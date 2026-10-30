@@ -13,18 +13,9 @@ import { VideoPlayerModal } from './components/VideoPlayerModal';
 import { DetailModal } from './components/DetailModal';
 import { Toast, ToastMessage } from './components/Toast';
 import { MediaItem } from './types/media';
-import { 
-  Film, 
-  Tv, 
-  Search, 
-  Heart, 
-  Sparkles, 
-  RotateCcw, 
-  ShieldCheck, 
-  ExternalLink,
-  Github,
-  Globe
-} from 'lucide-react';
+import { Search, Heart, Flame, Trophy, Film, Sparkles } from 'lucide-react';
+
+const ALPHABET = ['ALL', '#', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z'];
 
 export default function App() {
   const {
@@ -33,8 +24,6 @@ export default function App() {
     prevHero,
     categories,
     allItems,
-    isLoading,
-    refetch,
     searchQuery,
     setSearchQuery,
     searchResults,
@@ -49,6 +38,8 @@ export default function App() {
   const [selectedMediaForPlay, setSelectedMediaForPlay] = useState<MediaItem | null>(null);
   const [selectedMediaForDetail, setSelectedMediaForDetail] = useState<MediaItem | null>(null);
   const [selectedGenreFilter, setSelectedGenreFilter] = useState<string>('All');
+  const [selectedLetterFilter, setSelectedLetterFilter] = useState<string>('ALL');
+  const [searchTypeFilter, setSearchTypeFilter] = useState<'all' | 'movie' | 'tv' | 'anime' | 'kdrama' | 'bollywood'>('all');
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   const addToast = (msg: { title: string; description?: string; type?: 'info' | 'success' | 'warning' }) => {
@@ -91,29 +82,61 @@ export default function App() {
     return ['All', ...Array.from(set).sort()];
   }, [allItems]);
 
-  // Filtered items based on activeTab and genre filter
+  // Filtered items based on activeTab, letter filter, and genre filter
   const tabFilteredItems = useMemo(() => {
     let result = allItems;
 
     if (activeTab === 'tv') {
-      result = result.filter((item) => item.media_type === 'tv');
+      result = result.filter((item) => item.media_type === 'tv' && item.category !== 'anime');
     } else if (activeTab === 'movies') {
-      result = result.filter((item) => item.media_type === 'movie');
+      result = result.filter((item) => item.media_type === 'movie' && item.category !== 'anime');
+    } else if (activeTab === 'bollywood') {
+      result = result.filter((item) => item.category === 'bollywood' || item.genres.includes('Bollywood'));
+    } else if (activeTab === 'sports') {
+      result = result.filter((item) => item.category === 'sports' || item.genres.includes('Sports'));
+    } else if (activeTab === 'anime') {
+      result = result.filter((item) => item.category === 'anime' || item.genres.includes('Anime') || item.genres.includes('Animation'));
+    } else if (activeTab === 'kdrama') {
+      result = result.filter((item) => item.category === 'kdrama' || item.genres.includes('K-Drama'));
     } else if (activeTab === 'popular') {
-      result = result.filter((item) => item.match_score >= 95);
+      result = result.filter((item) => item.match_score >= 96);
     } else if (activeTab === 'mylist') {
       result = result.filter((item) => isInWatchlist(item.id) || isInWatchlist(item.tmdbId));
+    } else if (activeTab === 'atoz') {
+      result = [...result].sort((a, b) => a.title.localeCompare(b.title));
     }
 
+    // A-Z letter filtering
+    if (activeTab === 'atoz' && selectedLetterFilter !== 'ALL') {
+      if (selectedLetterFilter === '#') {
+        result = result.filter((item) => /^[0-9]/.test(item.title));
+      } else {
+        result = result.filter((item) => item.title.toUpperCase().startsWith(selectedLetterFilter));
+      }
+    }
+
+    // Genre filtering
     if (selectedGenreFilter !== 'All') {
       result = result.filter((item) => item.genres.includes(selectedGenreFilter));
     }
 
     return result;
-  }, [allItems, activeTab, selectedGenreFilter, isInWatchlist]);
+  }, [allItems, activeTab, selectedGenreFilter, selectedLetterFilter, isInWatchlist]);
 
   // Tab specific hero item
   const currentTabHero = useMemo(() => {
+    if (activeTab === 'bollywood') {
+      return allItems.find((i) => i.category === 'bollywood' && i.backdrop_path) || heroItem;
+    }
+    if (activeTab === 'sports') {
+      return allItems.find((i) => i.category === 'sports' && i.backdrop_path) || heroItem;
+    }
+    if (activeTab === 'anime') {
+      return allItems.find((i) => i.category === 'anime' && i.backdrop_path) || heroItem;
+    }
+    if (activeTab === 'kdrama') {
+      return allItems.find((i) => i.category === 'kdrama' && i.backdrop_path) || heroItem;
+    }
     if (activeTab === 'tv') {
       return allItems.find((i) => i.media_type === 'tv' && i.backdrop_path) || heroItem;
     }
@@ -135,6 +158,26 @@ export default function App() {
       .slice(0, 6);
   }, [selectedMediaForDetail, allItems]);
 
+  // Filtered search results
+  const filteredSearchResults = useMemo(() => {
+    if (searchTypeFilter === 'all') return searchResults;
+    if (searchTypeFilter === 'movie') return searchResults.filter((i) => i.media_type === 'movie');
+    if (searchTypeFilter === 'tv') return searchResults.filter((i) => i.media_type === 'tv');
+    if (searchTypeFilter === 'anime')
+      return searchResults.filter((i) =>
+        i.genres.some((g) => g.toLowerCase().includes('anime') || g.toLowerCase().includes('animation'))
+      );
+    if (searchTypeFilter === 'kdrama')
+      return searchResults.filter((i) =>
+        i.genres.some((g) => g.toLowerCase().includes('drama') || g.toLowerCase().includes('k-drama'))
+      );
+    if (searchTypeFilter === 'bollywood')
+      return searchResults.filter(
+        (i) => i.genres.some((g) => g.toLowerCase().includes('bollywood')) || i.category === 'bollywood'
+      );
+    return searchResults;
+  }, [searchResults, searchTypeFilter]);
+
   return (
     <div className="min-h-screen bg-[#141414] text-[#e5e5e5] font-sans selection:bg-[#E50914] selection:text-white flex flex-col">
       {/* Dark Navigation Bar */}
@@ -143,6 +186,7 @@ export default function App() {
         onSelectTab={(tab) => {
           setActiveTab(tab);
           setSelectedGenreFilter('All');
+          setSelectedLetterFilter('ALL');
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
         searchQuery={searchQuery}
@@ -154,31 +198,60 @@ export default function App() {
 
       {/* Main Streaming View */}
       <main className="flex-1 pb-16">
-        {/* If Active Search Query: Show Live Search Grid */}
+        {/* If Active Search Query: Show Live Multi-Search Grid */}
         {searchQuery.trim() ? (
           <div className="pt-24 sm:pt-28 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="flex items-center justify-between pb-6 border-b border-neutral-800">
-              <div>
-                <h1 className="text-xl sm:text-2xl font-bold text-white flex items-center gap-2">
-                  <Search className="w-5 h-5 text-[#E50914]" />
-                  Search Results for "{searchQuery}"
-                </h1>
-                <p className="text-xs text-neutral-400 mt-1">
-                  Found {searchResults.length} matching titles across TMDB live catalogs
-                </p>
+            <div className="pb-6 border-b border-neutral-800 space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h1 className="text-xl sm:text-2xl font-bold text-white flex items-center gap-2">
+                    <Search className="w-5 h-5 text-[#E50914]" />
+                    Search Results for "{searchQuery}"
+                  </h1>
+                  <p className="text-xs text-neutral-400 mt-1">
+                    {searchResults.length} titles found across global streaming index · 100% Free with Verified HD Thumbnails
+                  </p>
+                </div>
+
+                <button
+                  onClick={() => {
+                    setSearchQuery('');
+                    setSearchTypeFilter('all');
+                  }}
+                  className="text-xs text-neutral-400 hover:text-white underline cursor-pointer"
+                >
+                  Clear Search
+                </button>
               </div>
 
-              <button
-                onClick={() => setSearchQuery('')}
-                className="text-xs text-neutral-400 hover:text-white underline"
-              >
-                Clear Search
-              </button>
+              {/* Search Category Filter Pills */}
+              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
+                {[
+                  { id: 'all', label: 'All Results' },
+                  { id: 'movie', label: 'Movies' },
+                  { id: 'tv', label: 'TV Shows' },
+                  { id: 'bollywood', label: 'Bollywood & Hindi' },
+                  { id: 'anime', label: 'Anime' },
+                  { id: 'kdrama', label: 'Asian & K-Drama' }
+                ].map((pill) => (
+                  <button
+                    key={pill.id}
+                    onClick={() => setSearchTypeFilter(pill.id as any)}
+                    className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                      searchTypeFilter === pill.id
+                        ? 'bg-white text-black font-bold shadow'
+                        : 'bg-neutral-900 border border-neutral-800 text-neutral-400 hover:text-white hover:bg-neutral-800'
+                    }`}
+                  >
+                    {pill.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            {searchResults.length > 0 ? (
+            {filteredSearchResults.length > 0 ? (
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 pt-6">
-                {searchResults.map((item) => (
+                {filteredSearchResults.map((item) => (
                   <div key={item.id} className="w-full">
                     <MediaCard
                       media={item}
@@ -195,13 +268,14 @@ export default function App() {
             ) : (
               <div className="py-20 text-center space-y-4">
                 <p className="text-neutral-400 text-sm">
-                  Your search for "{searchQuery}" did not have any matches.
+                  No matching titles found in "{searchTypeFilter}" for "{searchQuery}".
                 </p>
-                <div className="text-xs text-neutral-500 max-w-md mx-auto space-y-1">
-                  <p>Suggestions:</p>
-                  <p>• Try different keywords or actors</p>
-                  <p>• Looking for a movie or TV show? Try searching by genre like "Sci-Fi" or "Action"</p>
-                </div>
+                <button
+                  onClick={() => setSearchTypeFilter('all')}
+                  className="px-4 py-2 bg-neutral-800 hover:bg-neutral-700 text-white text-xs rounded-md cursor-pointer"
+                >
+                  Show All Results
+                </button>
               </div>
             )}
           </div>
@@ -214,7 +288,7 @@ export default function App() {
                 My List
               </h1>
               <p className="text-xs sm:text-sm text-neutral-400 mt-1">
-                Your personal saved titles ready for instant streaming ({tabFilteredItems.length} titles)
+                Your saved movies and series ({tabFilteredItems.length} titles)
               </p>
             </div>
 
@@ -239,23 +313,72 @@ export default function App() {
                 <div className="w-16 h-16 rounded-full bg-neutral-900 border border-neutral-800 flex items-center justify-center mx-auto text-neutral-500">
                   <Heart className="w-8 h-8" />
                 </div>
-                <h3 className="text-lg font-bold text-white">You haven’t added any titles to your list yet</h3>
+                <h3 className="text-lg font-bold text-white">Your list is currently empty</h3>
                 <p className="text-xs text-neutral-400">
-                  Click the plus icon on any movie or TV series card to save it here for fast access.
+                  Add movies, series, anime, bollywood and dramas to your list to easily watch them later.
                 </p>
                 <button
                   onClick={() => setActiveTab('home')}
-                  className="px-6 py-2.5 bg-[#E50914] hover:bg-red-700 text-white font-semibold text-xs rounded transition-colors shadow-lg"
+                  className="px-6 py-2.5 bg-[#E50914] hover:bg-red-700 text-white font-semibold text-xs rounded transition-colors shadow-lg cursor-pointer"
                 >
-                  Browse Trending Titles
+                  Browse Popular Titles
                 </button>
               </div>
             )}
           </div>
+        ) : activeTab === 'atoz' ? (
+          /* A to Z Complete Catalog Explorer */
+          <div className="pt-24 sm:pt-28 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="pb-4 border-b border-neutral-800 space-y-3">
+              <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight flex items-center gap-2">
+                <Film className="w-6 h-6 text-[#E50914]" />
+                A to Z Complete Catalog Explorer
+              </h1>
+              <p className="text-xs sm:text-sm text-neutral-400">
+                Browse our entire 10,000+ title streaming library in alphabetical order ({tabFilteredItems.length} titles shown)
+              </p>
+
+              {/* Alphabet Letter Filter */}
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-2 font-mono text-xs">
+                <span className="text-neutral-400 text-xs font-sans mr-1 shrink-0">Letter:</span>
+                {ALPHABET.map((char) => (
+                  <button
+                    key={char}
+                    onClick={() => setSelectedLetterFilter(char)}
+                    data-testid={`atoz-letter-${char}`}
+                    className={`w-7 h-7 rounded flex items-center justify-center font-bold transition-colors cursor-pointer shrink-0 ${
+                      selectedLetterFilter === char
+                        ? 'bg-[#E50914] text-white shadow-md'
+                        : 'bg-neutral-900 text-neutral-400 hover:text-white hover:bg-neutral-800'
+                    }`}
+                  >
+                    {char}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Grid of titles */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 pt-6">
+              {tabFilteredItems.map((item) => (
+                <div key={item.id} className="w-full">
+                  <MediaCard
+                    media={item}
+                    onPlay={setSelectedMediaForPlay}
+                    onMoreInfo={setSelectedMediaForDetail}
+                    isWatchlisted={isInWatchlist(item.id)}
+                    onToggleWatchlist={handleWatchlistToggle}
+                    isLiked={isLiked(item.id)}
+                    onToggleLike={handleLikeToggle}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
         ) : (
-          /* Standard Streaming View (Home, TV Shows, Movies, Popular) */
+          /* Standard Streaming View (Home, TV Shows, Movies, Bollywood, Sports, Anime, Asian & K-Drama, Popular) */
           <div>
-            {/* Massive Movie Hero Banner */}
+            {/* Cinematic Hero Banner */}
             <HeroBanner
               media={currentTabHero}
               onPlay={setSelectedMediaForPlay}
@@ -270,10 +393,24 @@ export default function App() {
             {activeTab !== 'home' && (
               <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-2 flex flex-wrap items-center justify-between gap-4">
                 <div className="flex items-center gap-3">
-                  <h2 className="text-xl font-bold text-white tracking-tight">
-                    {activeTab === 'tv' && 'TV Series Catalog'}
-                    {activeTab === 'movies' && 'Blockbuster Movies'}
-                    {activeTab === 'popular' && 'New & Highly Rated'}
+                  <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight flex items-center gap-2">
+                    {activeTab === 'tv' && 'TV Shows'}
+                    {activeTab === 'movies' && 'Movies'}
+                    {activeTab === 'bollywood' && 'Bollywood & Hindi Cinema'}
+                    {activeTab === 'sports' && (
+                      <>
+                        <Trophy className="w-5 h-5 text-amber-400" />
+                        <span>Sports & Championship Documentaries</span>
+                      </>
+                    )}
+                    {activeTab === 'anime' && (
+                      <>
+                        <Flame className="w-5 h-5 text-red-400" />
+                        <span>Anime Catalog</span>
+                      </>
+                    )}
+                    {activeTab === 'kdrama' && 'Asian & K-Drama'}
+                    {activeTab === 'popular' && 'New & Popular'}
                   </h2>
                 </div>
 
@@ -284,7 +421,7 @@ export default function App() {
                     <button
                       key={genre}
                       onClick={() => setSelectedGenreFilter(genre)}
-                      className={`text-xs px-3 py-1 rounded-full whitespace-nowrap transition-colors ${
+                      className={`text-xs px-3 py-1 rounded-full whitespace-nowrap transition-colors cursor-pointer ${
                         selectedGenreFilter === genre
                           ? 'bg-[#E50914] text-white font-bold'
                           : 'bg-neutral-800/80 text-neutral-400 hover:text-white hover:bg-neutral-700'
@@ -341,7 +478,7 @@ export default function App() {
         )}
       </main>
 
-      {/* Global Full-Screen Video Streaming Modal Overlay */}
+      {/* Global Video Streaming Modal Overlay */}
       {selectedMediaForPlay && (
         <VideoPlayerModal
           media={selectedMediaForPlay}
@@ -369,55 +506,45 @@ export default function App() {
       {/* Toast Notification Container */}
       <Toast toasts={toasts} onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))} />
 
-      {/* Dark Footer */}
-      <footer className="mt-auto border-t border-neutral-800/80 bg-[#101010] py-12 text-xs text-neutral-500">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-2">
-              <span className="font-netflix text-2xl text-[#E50914] font-black">NETFLIX</span>
-              <span className="text-neutral-400 font-bold">·</span>
-              <span className="text-neutral-400">Open Source Streaming Platform</span>
-            </div>
+      {/* Authentic Netflix Dark Footer */}
+      <footer className="mt-auto border-t border-neutral-800/60 bg-[#101010] py-14 text-xs text-neutral-500">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+          <div className="flex items-center gap-2">
+            <span className="font-netflix text-2xl text-[#E50914] font-black">NETFLIX</span>
+          </div>
 
-            <div className="flex items-center gap-4 text-neutral-400">
-              <span className="flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                SSL Stream Encryption
-              </span>
-              <span className="flex items-center gap-1.5">
-                <Globe className="w-4 h-4 text-neutral-400" />
-                VidSrc Mirror v2.4
-              </span>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-[12px] text-neutral-400 py-2">
+            <div className="space-y-3">
+              <p className="hover:underline cursor-pointer">Audio Description</p>
+              <p className="hover:underline cursor-pointer">Investor Relations</p>
+              <p className="hover:underline cursor-pointer">Legal Notices</p>
+            </div>
+            <div className="space-y-3">
+              <p className="hover:underline cursor-pointer">Help Center</p>
+              <p className="hover:underline cursor-pointer">Jobs</p>
+              <p className="hover:underline cursor-pointer">Cookie Preferences</p>
+            </div>
+            <div className="space-y-3">
+              <p className="hover:underline cursor-pointer">Gift Cards</p>
+              <p className="hover:underline cursor-pointer">Terms of Use</p>
+              <p className="hover:underline cursor-pointer">Corporate Information</p>
+            </div>
+            <div className="space-y-3">
+              <p className="hover:underline cursor-pointer">Media Center</p>
+              <p className="hover:underline cursor-pointer">Privacy</p>
+              <p className="hover:underline cursor-pointer">Contact Us</p>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-[11px] text-neutral-400 py-4">
-            <div className="space-y-2">
-              <p className="hover:text-neutral-200 cursor-pointer">Audio Description</p>
-              <p className="hover:text-neutral-200 cursor-pointer">Investor Relations</p>
-              <p className="hover:text-neutral-200 cursor-pointer">Legal Notices</p>
-            </div>
-            <div className="space-y-2">
-              <p className="hover:text-neutral-200 cursor-pointer">Help Center</p>
-              <p className="hover:text-neutral-200 cursor-pointer">Jobs</p>
-              <p className="hover:text-neutral-200 cursor-pointer">Cookie Preferences</p>
-            </div>
-            <div className="space-y-2">
-              <p className="hover:text-neutral-200 cursor-pointer">Gift Cards</p>
-              <p className="hover:text-neutral-200 cursor-pointer">Terms of Use</p>
-              <p className="hover:text-neutral-200 cursor-pointer">Corporate Information</p>
-            </div>
-            <div className="space-y-2">
-              <p className="hover:text-neutral-200 cursor-pointer">Media Center</p>
-              <p className="hover:text-neutral-200 cursor-pointer">Privacy</p>
-              <p className="hover:text-neutral-200 cursor-pointer">Contact Us</p>
-            </div>
+          <div className="pt-2">
+            <button className="border border-neutral-600 px-3 py-1.5 text-[11px] text-neutral-400 hover:text-white rounded-none cursor-pointer">
+              Service Code
+            </button>
           </div>
 
-          <div className="pt-4 border-t border-neutral-900 flex flex-col sm:flex-row items-center justify-between gap-3 text-neutral-500">
-            <p>© 2026 Netflix Clone Enterprise. Built for high-performance open web streaming.</p>
-            <p className="text-[11px]">Stream engine powered by TMDB feeds & open video embed protocols.</p>
-          </div>
+          <p className="text-[11px] text-neutral-500">
+            © 1997-2026 Netflix, Inc. · 100% Free Open Platform
+          </p>
         </div>
       </footer>
     </div>

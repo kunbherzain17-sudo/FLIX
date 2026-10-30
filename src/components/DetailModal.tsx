@@ -1,6 +1,7 @@
-import React, { useEffect } from 'react';
-import { X, Play, Plus, Check, ThumbsUp, Star, Film, Tv, Clock, Share2 } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { X, Play, Plus, Check, ThumbsUp, Share2 } from 'lucide-react';
 import { MediaItem } from '../types/media';
+import { playNetflixTaDumSound } from '../utils/netflixMath';
 
 interface DetailModalProps {
   media: MediaItem | null;
@@ -27,6 +28,8 @@ export const DetailModal: React.FC<DetailModalProps> = ({
   onSelectSimilar,
   onNotify
 }) => {
+  const [backdropError, setBackdropError] = useState(false);
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -43,8 +46,8 @@ export const DetailModal: React.FC<DetailModalProps> = ({
     if (navigator.clipboard) {
       navigator.clipboard.writeText(window.location.href);
       onNotify?.({
-        title: 'Link Copied to Clipboard',
-        description: `Share ${media.title} with your friends`,
+        title: 'Link Copied',
+        description: `Ready to share ${media.title}`,
         type: 'success'
       });
     }
@@ -64,20 +67,27 @@ export const DetailModal: React.FC<DetailModalProps> = ({
         {/* Close Button */}
         <button
           onClick={onClose}
-          className="absolute top-4 right-4 z-30 w-10 h-10 rounded-full bg-black/70 hover:bg-black text-white flex items-center justify-center transition-transform hover:scale-110 focus:outline-none"
+          className="absolute top-4 right-4 z-30 w-10 h-10 rounded-full bg-black/70 hover:bg-black text-white flex items-center justify-center transition-transform hover:scale-110 focus:outline-none cursor-pointer"
           aria-label="Close dialog"
         >
           <X className="w-5 h-5" />
         </button>
 
         {/* Hero Banner in Modal */}
-        <div className="relative aspect-video sm:aspect-[21/9] w-full overflow-hidden">
-          <img
-            src={media.backdrop_path}
-            alt={media.title}
-            className="w-full h-full object-cover filter brightness-95"
-            referrerPolicy="no-referrer"
-          />
+        <div className="relative aspect-video sm:aspect-[21/9] w-full overflow-hidden bg-neutral-900">
+          {!backdropError ? (
+            <img
+              src={media.backdrop_path}
+              alt={media.title}
+              onError={() => setBackdropError(true)}
+              className="w-full h-full object-cover filter brightness-95"
+              referrerPolicy="no-referrer"
+            />
+          ) : (
+            <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-neutral-900 via-neutral-950 to-black">
+              <span className="font-netflix text-4xl text-[#E50914] font-black">NETFLIX</span>
+            </div>
+          )}
 
           <div className="absolute inset-0 bg-gradient-to-t from-[#181818] via-[#181818]/50 to-transparent" />
           <div className="absolute inset-0 bg-gradient-to-r from-[#181818]/90 via-transparent to-transparent" />
@@ -91,10 +101,11 @@ export const DetailModal: React.FC<DetailModalProps> = ({
             <div className="flex items-center gap-3">
               <button
                 onClick={() => {
+                  playNetflixTaDumSound();
                   onClose();
                   onPlay(media);
                 }}
-                className="flex items-center gap-2 px-6 py-2.5 bg-white hover:bg-neutral-200 text-black font-bold text-sm rounded-md transition-all shadow-lg hover:scale-105 active:scale-95"
+                className="flex items-center gap-2 px-6 py-2.5 bg-white hover:bg-neutral-200 text-black font-bold text-sm rounded-md transition-all shadow-lg hover:scale-105 active:scale-95 cursor-pointer"
               >
                 <Play className="w-4 h-4 fill-current ml-0.5" />
                 Play
@@ -102,7 +113,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
 
               <button
                 onClick={() => onToggleWatchlist(media.id)}
-                className="w-10 h-10 rounded-full bg-neutral-900/80 hover:bg-neutral-800 border border-neutral-600 text-white flex items-center justify-center transition-transform hover:scale-110"
+                className="w-10 h-10 rounded-full bg-neutral-900/80 hover:bg-neutral-800 border border-neutral-600 text-white flex items-center justify-center transition-transform hover:scale-110 cursor-pointer"
                 aria-label={isWatchlisted ? 'Remove from My List' : 'Add to My List'}
               >
                 {isWatchlisted ? <Check className="w-4 h-4 text-emerald-400" /> : <Plus className="w-4 h-4" />}
@@ -110,7 +121,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
 
               <button
                 onClick={() => onToggleLike(media.id)}
-                className={`w-10 h-10 rounded-full bg-neutral-900/80 hover:bg-neutral-800 border border-neutral-600 flex items-center justify-center transition-transform hover:scale-110 ${
+                className={`w-10 h-10 rounded-full bg-neutral-900/80 hover:bg-neutral-800 border border-neutral-600 flex items-center justify-center transition-transform hover:scale-110 cursor-pointer ${
                   isLiked ? 'text-[#E50914] border-red-500' : 'text-white'
                 }`}
                 aria-label={isLiked ? 'Liked' : 'Like'}
@@ -120,7 +131,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
 
               <button
                 onClick={handleShare}
-                className="w-10 h-10 rounded-full bg-neutral-900/80 hover:bg-neutral-800 border border-neutral-600 text-neutral-300 hover:text-white flex items-center justify-center transition-transform hover:scale-110 ml-auto"
+                className="w-10 h-10 rounded-full bg-neutral-900/80 hover:bg-neutral-800 border border-neutral-600 text-neutral-300 hover:text-white flex items-center justify-center transition-transform hover:scale-110 ml-auto cursor-pointer"
                 aria-label="Share title"
               >
                 <Share2 className="w-4 h-4" />
@@ -143,7 +154,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                 <span>·</span>
                 <span>{media.runtime}</span>
                 <span>·</span>
-                <span className="border border-neutral-600 px-1 py-0.2 text-[10px] rounded font-bold">HD</span>
+                <span className="border border-neutral-600 px-1 py-0.2 text-[10px] rounded font-bold">4K ULTRA HD</span>
               </div>
 
               <p className="text-sm text-neutral-200 leading-relaxed">
@@ -171,7 +182,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
               </div>
               <div>
                 <span className="text-neutral-500 block mb-0.5">Maturity Rating:</span>
-                <span className="text-neutral-300">Recommended for ages {media.age_rating} and above.</span>
+                <span className="text-neutral-300">Rated {media.age_rating}.</span>
               </div>
             </div>
           </div>
@@ -215,7 +226,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                     onClick={() => onSelectSimilar(item)}
                     className="bg-neutral-900 rounded-lg overflow-hidden border border-neutral-800 hover:border-neutral-600 cursor-pointer group transition-all"
                   >
-                    <div className="relative aspect-video">
+                    <div className="relative aspect-video bg-neutral-950">
                       <img
                         src={item.backdrop_path}
                         alt={item.title}

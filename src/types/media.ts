@@ -31,6 +31,7 @@ export interface MediaItem {
   age_rating: string;
   match_score: number;
   badge?: string;
+  category?: 'movie' | 'tv' | 'anime' | 'kdrama' | 'bollywood' | 'sports';
   seasons?: Season[];
   trailer_key?: string;
   video_url?: string;
@@ -41,13 +42,19 @@ export interface MediaItem {
 
 export type CategoryKey = 
   | 'trending'
+  | 'top_10'
+  | 'anime'
+  | 'asian_drama'
+  | 'bollywood'
+  | 'sports'
   | 'top_movies'
   | 'popular_tv'
   | 'action_thrillers'
   | 'scifi_fantasy'
-  | 'top_10'
   | 'award_winning'
-  | 'my_list';
+  | 'dark_crime'
+  | 'my_list'
+  | string;
 
 export interface CategorySection {
   id: CategoryKey;

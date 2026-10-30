@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Play, Plus, Check, ThumbsUp, ChevronDown, Volume2 } from 'lucide-react';
+import { Play, Plus, Check, ThumbsUp, ChevronDown } from 'lucide-react';
 import { MediaItem } from '../types/media';
+import { playNetflixTaDumSound } from '../utils/netflixMath';
 
 interface MediaCardProps {
   media: MediaItem;
@@ -23,15 +24,20 @@ export const MediaCard: React.FC<MediaCardProps> = ({
   isLiked,
   onToggleLike
 }) => {
-  const [isHovered, setIsHovered] = useState(false);
   const [imageError, setImageError] = useState(false);
+
+  const handlePlay = (e?: React.MouseEvent) => {
+    e?.stopPropagation?.();
+    playNetflixTaDumSound();
+    onPlay(media);
+  };
 
   // Top 10 Row Variant
   if (rank !== undefined) {
     return (
       <div
         className="relative flex-none w-44 sm:w-56 md:w-64 cursor-pointer group select-none py-4"
-        onClick={() => onPlay(media)}
+        onClick={() => handlePlay()}
       >
         <div className="flex items-end">
           {/* Giant Netflix Top 10 Number */}
@@ -51,9 +57,12 @@ export const MediaCard: React.FC<MediaCardProps> = ({
                 referrerPolicy="no-referrer"
               />
             ) : (
-              <div className="w-full h-full flex flex-col items-center justify-center p-3 text-center bg-gradient-to-br from-neutral-800 to-neutral-950">
-                <span className="text-red-600 font-netflix text-2xl font-black">N</span>
-                <span className="text-xs font-semibold text-neutral-300 mt-2 line-clamp-2">{media.title}</span>
+              <div className="w-full h-full flex flex-col justify-between p-3 bg-gradient-to-br from-neutral-800 via-neutral-900 to-black">
+                <span className="text-[#E50914] font-netflix text-2xl font-black">N</span>
+                <div>
+                  <span className="text-xs font-bold text-white block line-clamp-2 leading-tight">{media.title}</span>
+                  <span className="text-[10px] text-neutral-400 mt-1 block">{media.genres[0]}</span>
+                </div>
               </div>
             )}
 
@@ -85,12 +94,10 @@ export const MediaCard: React.FC<MediaCardProps> = ({
   return (
     <div
       className="relative flex-none w-56 sm:w-64 md:w-72 cursor-pointer group select-none py-2"
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
     >
       {/* Primary Thumbnail */}
       <div 
-        onClick={() => onPlay(media)}
+        onClick={() => handlePlay()}
         className="relative aspect-video rounded-md overflow-hidden bg-neutral-900 border border-neutral-800 shadow-md group-hover:shadow-2xl transition-all duration-300 transform group-hover:scale-[1.03]"
       >
         {!imageError ? (
@@ -103,9 +110,12 @@ export const MediaCard: React.FC<MediaCardProps> = ({
             referrerPolicy="no-referrer"
           />
         ) : (
-          <div className="w-full h-full flex flex-col items-center justify-center p-4 bg-gradient-to-br from-neutral-900 to-black text-center">
-            <span className="text-[#E50914] font-netflix text-2xl font-black">NETFLIX</span>
-            <span className="text-xs font-semibold text-neutral-300 mt-2 line-clamp-2">{media.title}</span>
+          <div className="w-full h-full flex flex-col justify-between p-4 bg-gradient-to-br from-neutral-900 via-neutral-950 to-black text-left">
+            <span className="text-[#E50914] font-netflix text-xl font-black">NETFLIX</span>
+            <div>
+              <span className="text-xs font-bold text-white block line-clamp-1">{media.title}</span>
+              <span className="text-[10px] text-neutral-400 block mt-0.5">{media.genres.slice(0, 2).join(' · ')}</span>
+            </div>
           </div>
         )}
 
@@ -116,22 +126,19 @@ export const MediaCard: React.FC<MediaCardProps> = ({
           </div>
         )}
 
-        {/* Audio tag in top right corner */}
-        <div className="absolute top-2 right-2 bg-black/60 backdrop-blur-sm text-[9px] font-semibold text-neutral-300 px-1.5 py-0.5 rounded">
+        {/* Media type tag in top right corner */}
+        <div className="absolute top-2 right-2 bg-black/60 backdrop-blur-sm text-[9px] font-semibold text-neutral-300 px-1.5 py-0.5 rounded uppercase">
           {media.media_type === 'movie' ? 'MOVIE' : 'SERIES'}
         </div>
 
-        {/* Hover Quick Action Tray */}
+        {/* Hover Action Overlay Tray */}
         <div className="absolute inset-0 bg-gradient-to-t from-[#141414] via-[#141414]/40 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex flex-col justify-end p-3">
           <div className="flex items-center justify-between mb-2">
             <div className="flex items-center gap-1.5">
               {/* Play Button */}
               <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onPlay(media);
-                }}
-                className="w-8 h-8 rounded-full bg-white hover:bg-neutral-200 text-black flex items-center justify-center shadow-lg transition-transform hover:scale-110"
+                onClick={(e) => handlePlay(e)}
+                className="w-8 h-8 rounded-full bg-white hover:bg-neutral-200 text-black flex items-center justify-center shadow-lg transition-transform hover:scale-110 cursor-pointer"
                 aria-label="Play title"
               >
                 <Play className="w-4 h-4 fill-current ml-0.5" />
@@ -143,7 +150,7 @@ export const MediaCard: React.FC<MediaCardProps> = ({
                   e.stopPropagation();
                   onToggleWatchlist(media.id);
                 }}
-                className="w-8 h-8 rounded-full bg-neutral-800/80 hover:bg-neutral-700 border border-neutral-600 text-white flex items-center justify-center transition-transform hover:scale-110"
+                className="w-8 h-8 rounded-full bg-neutral-800/90 hover:bg-neutral-700 border border-neutral-600 text-white flex items-center justify-center transition-transform hover:scale-110 cursor-pointer"
                 aria-label={isWatchlisted ? 'Remove from My List' : 'Add to My List'}
               >
                 {isWatchlisted ? <Check className="w-4 h-4 text-emerald-400" /> : <Plus className="w-4 h-4" />}
@@ -155,7 +162,7 @@ export const MediaCard: React.FC<MediaCardProps> = ({
                   e.stopPropagation();
                   onToggleLike(media.id);
                 }}
-                className={`w-8 h-8 rounded-full bg-neutral-800/80 hover:bg-neutral-700 border border-neutral-600 flex items-center justify-center transition-transform hover:scale-110 ${
+                className={`w-8 h-8 rounded-full bg-neutral-800/90 hover:bg-neutral-700 border border-neutral-600 flex items-center justify-center transition-transform hover:scale-110 cursor-pointer ${
                   isLiked ? 'text-[#E50914] border-red-500' : 'text-white'
                 }`}
                 aria-label={isLiked ? 'Liked' : 'Like'}
@@ -170,7 +177,7 @@ export const MediaCard: React.FC<MediaCardProps> = ({
                 e.stopPropagation();
                 onMoreInfo(media);
               }}
-              className="w-8 h-8 rounded-full bg-neutral-800/80 hover:bg-neutral-700 border border-neutral-600 text-white flex items-center justify-center transition-transform hover:scale-110"
+              className="w-8 h-8 rounded-full bg-neutral-800/90 hover:bg-neutral-700 border border-neutral-600 text-white flex items-center justify-center transition-transform hover:scale-110 cursor-pointer"
               aria-label="More details"
             >
               <ChevronDown className="w-4 h-4" />

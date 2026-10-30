@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Play, Info, Volume2, VolumeX, ChevronRight, ChevronLeft, Plus, Check } from 'lucide-react';
 import { MediaItem } from '../types/media';
+import { playNetflixTaDumSound } from '../utils/netflixMath';
 
 interface HeroBannerProps {
   media: MediaItem | null;
@@ -22,6 +23,13 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
   onToggleWatchlist
 }) => {
   const [isMuted, setIsMuted] = useState(true);
+
+  const handlePlayClick = () => {
+    if (media) {
+      playNetflixTaDumSound();
+      onPlay(media);
+    }
+  };
 
   if (!media) {
     return (
@@ -107,8 +115,9 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
           <div className="flex items-center gap-3 pt-2">
             {/* Active Primary Play Button */}
             <button
-              onClick={() => onPlay(media)}
-              className="flex items-center justify-center gap-2 px-6 sm:px-8 py-2.5 sm:py-3 bg-white hover:bg-neutral-200 text-black font-bold text-sm sm:text-base rounded-md transition-all duration-200 shadow-xl hover:scale-105 active:scale-95 group focus:outline-none focus:ring-2 focus:ring-white"
+              onClick={handlePlayClick}
+              data-testid="hero-play-button"
+              className="flex items-center justify-center gap-2 px-6 sm:px-8 py-2.5 sm:py-3 bg-white hover:bg-neutral-200 text-black font-bold text-sm sm:text-base rounded-md transition-all duration-200 shadow-xl hover:scale-105 active:scale-95 group focus:outline-none focus:ring-2 focus:ring-white cursor-pointer"
               aria-label={`Play ${media.title}`}
             >
               <Play className="w-5 h-5 fill-current text-black group-hover:scale-110 transition-transform" />

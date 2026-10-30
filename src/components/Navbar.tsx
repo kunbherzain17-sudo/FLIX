@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Search, Bell, X, Check, Heart, Film, Tv, Sparkles, User, Settings, LogOut, ChevronDown } from 'lucide-react';
+import { Search, Bell, X, Heart, Sparkles, User, Settings, LogOut, ChevronDown, Flame, Trophy, Film, Tv } from 'lucide-react';
 import { MediaItem } from '../types/media';
 
-export type NavTab = 'home' | 'tv' | 'movies' | 'popular' | 'mylist';
+export type NavTab = 'home' | 'tv' | 'movies' | 'anime' | 'kdrama' | 'bollywood' | 'sports' | 'atoz' | 'popular' | 'mylist';
 
 interface NavbarProps {
   activeTab: NavTab;
@@ -69,13 +69,13 @@ export const Navbar: React.FC<NavbarProps> = ({
           : 'bg-gradient-to-b from-black/90 via-black/50 to-transparent py-4'
       }`}
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-6">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
         {/* Left: Brand & Navigation */}
-        <div className="flex items-center gap-8 shrink-0">
+        <div className="flex items-center gap-5 xl:gap-7 shrink-0 min-w-0">
           {/* Netflix Red Brand Mark */}
           <button
             onClick={() => onSelectTab('home')}
-            className="flex items-center gap-1 group text-left focus:outline-none"
+            className="flex items-center gap-1 group text-left focus:outline-none cursor-pointer shrink-0"
             aria-label="Netflix Home"
           >
             <span className="font-netflix text-3xl sm:text-4xl text-[#E50914] tracking-wider leading-none select-none drop-shadow-[0_2px_12px_rgba(229,9,20,0.5)] group-hover:scale-105 transition-transform">
@@ -88,11 +88,11 @@ export const Navbar: React.FC<NavbarProps> = ({
             )}
           </button>
 
-          {/* Nav Links */}
-          <nav className="hidden md:flex items-center gap-5 text-sm font-medium">
+          {/* Desktop Nav Links */}
+          <nav className="hidden xl:flex items-center gap-4 text-xs font-semibold">
             <button
               onClick={() => onSelectTab('home')}
-              className={`transition-colors whitespace-nowrap ${
+              className={`transition-colors whitespace-nowrap cursor-pointer ${
                 activeTab === 'home'
                   ? 'text-white font-bold'
                   : 'text-neutral-400 hover:text-neutral-200'
@@ -102,40 +102,89 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
             <button
               onClick={() => onSelectTab('tv')}
-              className={`transition-colors whitespace-nowrap flex items-center gap-1.5 ${
+              className={`transition-colors whitespace-nowrap cursor-pointer ${
                 activeTab === 'tv'
                   ? 'text-white font-bold'
                   : 'text-neutral-400 hover:text-neutral-200'
               }`}
             >
-              <Tv className="w-3.5 h-3.5 opacity-70" />
               TV Shows
             </button>
             <button
               onClick={() => onSelectTab('movies')}
-              className={`transition-colors whitespace-nowrap flex items-center gap-1.5 ${
+              className={`transition-colors whitespace-nowrap cursor-pointer ${
                 activeTab === 'movies'
                   ? 'text-white font-bold'
                   : 'text-neutral-400 hover:text-neutral-200'
               }`}
             >
-              <Film className="w-3.5 h-3.5 opacity-70" />
               Movies
             </button>
             <button
+              onClick={() => onSelectTab('bollywood')}
+              className={`transition-colors whitespace-nowrap cursor-pointer ${
+                activeTab === 'bollywood'
+                  ? 'text-white font-bold'
+                  : 'text-neutral-400 hover:text-neutral-200'
+              }`}
+            >
+              Bollywood
+            </button>
+            <button
+              onClick={() => onSelectTab('sports')}
+              className={`transition-colors whitespace-nowrap flex items-center gap-1 cursor-pointer ${
+                activeTab === 'sports'
+                  ? 'text-white font-bold'
+                  : 'text-neutral-400 hover:text-neutral-200'
+              }`}
+            >
+              <Trophy className="w-3 h-3 text-amber-400" />
+              Sports
+            </button>
+            <button
+              onClick={() => onSelectTab('anime')}
+              className={`transition-colors whitespace-nowrap flex items-center gap-1 cursor-pointer ${
+                activeTab === 'anime'
+                  ? 'text-white font-bold'
+                  : 'text-neutral-400 hover:text-neutral-200'
+              }`}
+            >
+              <Flame className="w-3 h-3 text-red-400" />
+              Anime
+            </button>
+            <button
+              onClick={() => onSelectTab('kdrama')}
+              className={`transition-colors whitespace-nowrap cursor-pointer ${
+                activeTab === 'kdrama'
+                  ? 'text-white font-bold'
+                  : 'text-neutral-400 hover:text-neutral-200'
+              }`}
+            >
+              Asian & K-Drama
+            </button>
+            <button
+              onClick={() => onSelectTab('atoz')}
+              className={`transition-colors whitespace-nowrap cursor-pointer ${
+                activeTab === 'atoz'
+                  ? 'text-white font-bold'
+                  : 'text-neutral-400 hover:text-neutral-200'
+              }`}
+            >
+              A to Z
+            </button>
+            <button
               onClick={() => onSelectTab('popular')}
-              className={`transition-colors whitespace-nowrap flex items-center gap-1.5 ${
+              className={`transition-colors whitespace-nowrap cursor-pointer ${
                 activeTab === 'popular'
                   ? 'text-white font-bold'
                   : 'text-neutral-400 hover:text-neutral-200'
               }`}
             >
-              <Sparkles className="w-3.5 h-3.5 opacity-70 text-amber-400" />
               New & Popular
             </button>
             <button
               onClick={() => onSelectTab('mylist')}
-              className={`transition-colors whitespace-nowrap relative flex items-center gap-1.5 ${
+              className={`transition-colors whitespace-nowrap relative flex items-center gap-1.5 cursor-pointer ${
                 activeTab === 'mylist'
                   ? 'text-white font-bold'
                   : 'text-neutral-400 hover:text-neutral-200'
@@ -143,7 +192,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             >
               My List
               {watchlistCount > 0 && (
-                <span className="bg-[#E50914] text-white text-[10px] font-bold px-1.5 py-0.2 rounded-full tabular-nums">
+                <span className="bg-[#E50914] text-white text-[9px] font-bold px-1.5 py-0.2 rounded-full tabular-nums">
                   {watchlistCount}
                 </span>
               )}
@@ -152,19 +201,19 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
 
         {/* Right: Search, Notifications, Profile */}
-        <div className="flex items-center gap-3 sm:gap-4 shrink-0">
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           {/* Search Bar */}
           <div className="relative flex items-center">
             <div
               className={`flex items-center transition-all duration-300 rounded-full ${
                 isSearchOpen
-                  ? 'w-48 sm:w-72 bg-black/80 border border-neutral-700 px-3 py-1.5'
-                  : 'w-9 h-9 justify-center hover:bg-white/10'
+                  ? 'w-44 sm:w-64 bg-black/80 border border-neutral-700 px-3 py-1.5'
+                  : 'w-8 h-8 justify-center hover:bg-white/10 cursor-pointer'
               }`}
             >
               <button
                 onClick={handleSearchToggle}
-                className="text-neutral-300 hover:text-white transition-colors focus:outline-none shrink-0"
+                className="text-neutral-300 hover:text-white transition-colors focus:outline-none shrink-0 cursor-pointer"
                 aria-label="Search titles"
               >
                 <Search className="w-4 h-4" />
@@ -176,13 +225,13 @@ export const Navbar: React.FC<NavbarProps> = ({
                     type="text"
                     value={searchQuery}
                     onChange={(e) => onSearchChange(e.target.value)}
-                    placeholder="Titles, people, genres..."
+                    placeholder="Search 10,000+ titles, stars, genres..."
                     className="w-full bg-transparent border-none text-xs text-white placeholder-neutral-400 px-2 focus:outline-none"
                   />
                   {searchQuery && (
                     <button
                       onClick={() => onSearchChange('')}
-                      className="text-neutral-400 hover:text-white transition-colors p-0.5"
+                      className="text-neutral-400 hover:text-white transition-colors p-0.5 cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -195,7 +244,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           {/* Kids Mode Toggle */}
           <button
             onClick={() => setIsKidsMode(!isKidsMode)}
-            className={`text-xs font-semibold px-2.5 py-1 rounded transition-colors hidden sm:block ${
+            className={`text-xs font-semibold px-2 py-1 rounded transition-colors hidden sm:block cursor-pointer ${
               isKidsMode
                 ? 'bg-amber-400 text-black font-bold'
                 : 'text-neutral-300 hover:text-white hover:bg-white/10'
@@ -211,7 +260,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 setIsNotificationsOpen(!isNotificationsOpen);
                 setIsProfileOpen(false);
               }}
-              className="w-9 h-9 rounded-full flex items-center justify-center text-neutral-300 hover:text-white hover:bg-white/10 transition-colors relative"
+              className="w-8 h-8 rounded-full flex items-center justify-center text-neutral-300 hover:text-white hover:bg-white/10 transition-colors relative cursor-pointer"
               aria-label="View notifications"
             >
               <Bell className="w-4 h-4" />
@@ -221,8 +270,8 @@ export const Navbar: React.FC<NavbarProps> = ({
             {isNotificationsOpen && (
               <div className="absolute right-0 mt-3 w-80 bg-[#191919] border border-neutral-800 rounded-lg shadow-2xl py-3 z-50 text-xs animate-fade-in">
                 <div className="px-4 py-2 border-b border-neutral-800 flex items-center justify-between">
-                  <span className="font-semibold text-white">Recent Releases</span>
-                  <span className="text-[10px] text-neutral-400">Live Mirror Feed</span>
+                  <span className="font-semibold text-white">Notifications</span>
+                  <span className="text-[10px] text-neutral-400">Latest Releases</span>
                 </div>
                 <div className="max-h-72 overflow-y-auto divide-y divide-neutral-800/60">
                   {recentItems.slice(0, 4).map((item) => (
@@ -243,7 +292,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       <div className="flex-1 min-w-0">
                         <p className="font-semibold text-white truncate">{item.title}</p>
                         <p className="text-[11px] text-neutral-400 truncate mt-0.5">{item.genres.slice(0, 2).join(' · ')}</p>
-                        <span className="inline-block text-[10px] text-[#E50914] font-medium mt-1">Available to Stream Now</span>
+                        <span className="inline-block text-[10px] text-[#E50914] font-medium mt-1">Now Streaming</span>
                       </div>
                     </div>
                   ))}
@@ -259,20 +308,25 @@ export const Navbar: React.FC<NavbarProps> = ({
                 setIsProfileOpen(!isProfileOpen);
                 setIsNotificationsOpen(false);
               }}
-              className="flex items-center gap-1.5 focus:outline-none group"
+              className="flex items-center gap-1.5 focus:outline-none group cursor-pointer"
               aria-label="Account profile"
             >
               <div className="w-8 h-8 rounded bg-gradient-to-tr from-[#E50914] to-red-600 flex items-center justify-center font-bold text-xs text-white shadow-md group-hover:ring-2 group-hover:ring-white/40 transition-all">
-                N
+                A
               </div>
               <ChevronDown className="w-3.5 h-3.5 text-neutral-400 group-hover:text-white transition-transform duration-200" />
             </button>
 
             {isProfileOpen && (
               <div className="absolute right-0 mt-3 w-56 bg-[#191919] border border-neutral-800 rounded-lg shadow-2xl py-2 z-50 text-xs animate-fade-in">
-                <div className="px-4 py-3 border-b border-neutral-800">
-                  <p className="font-semibold text-white">Open Stream Member</p>
-                  <p className="text-[11px] text-neutral-400 truncate">github-enterprise@open-stream</p>
+                <div className="px-4 py-3 border-b border-neutral-800 flex items-center gap-3">
+                  <div className="w-8 h-8 rounded bg-[#E50914] flex items-center justify-center text-white font-bold text-sm">
+                    A
+                  </div>
+                  <div>
+                    <p className="font-semibold text-white">Alex</p>
+                    <p className="text-[10px] text-emerald-400">100% Free Lifetime Streaming</p>
+                  </div>
                 </div>
 
                 <div className="py-1">
@@ -281,34 +335,34 @@ export const Navbar: React.FC<NavbarProps> = ({
                       onSelectTab('mylist');
                       setIsProfileOpen(false);
                     }}
-                    className="w-full text-left px-4 py-2 hover:bg-white/10 text-neutral-200 flex items-center gap-2.5 transition-colors"
+                    className="w-full text-left px-4 py-2 hover:bg-white/10 text-neutral-200 flex items-center gap-2.5 transition-colors cursor-pointer"
                   >
                     <Heart className="w-4 h-4 text-[#E50914]" />
-                    My Watchlist ({watchlistCount})
+                    My List ({watchlistCount})
                   </button>
                   <button
                     onClick={() => {
                       setIsKidsMode(!isKidsMode);
                       setIsProfileOpen(false);
                     }}
-                    className="w-full text-left px-4 py-2 hover:bg-white/10 text-neutral-200 flex items-center gap-2.5 transition-colors"
+                    className="w-full text-left px-4 py-2 hover:bg-white/10 text-neutral-200 flex items-center gap-2.5 transition-colors cursor-pointer"
                   >
                     <User className="w-4 h-4 text-amber-400" />
                     {isKidsMode ? 'Exit Kids Profile' : 'Switch to Kids Profile'}
                   </button>
                   <button
                     onClick={() => setIsProfileOpen(false)}
-                    className="w-full text-left px-4 py-2 hover:bg-white/10 text-neutral-200 flex items-center gap-2.5 transition-colors"
+                    className="w-full text-left px-4 py-2 hover:bg-white/10 text-neutral-200 flex items-center gap-2.5 transition-colors cursor-pointer"
                   >
                     <Settings className="w-4 h-4 text-neutral-400" />
-                    Account & Playback Settings
+                    Account Settings
                   </button>
                 </div>
 
                 <div className="pt-1 border-t border-neutral-800">
                   <button
                     onClick={() => setIsProfileOpen(false)}
-                    className="w-full text-left px-4 py-2 hover:bg-white/10 text-neutral-400 hover:text-white flex items-center gap-2.5 transition-colors"
+                    className="w-full text-left px-4 py-2 hover:bg-white/10 text-neutral-400 hover:text-white flex items-center gap-2.5 transition-colors cursor-pointer"
                   >
                     <LogOut className="w-4 h-4" />
                     Sign Out of Netflix
@@ -320,29 +374,67 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
       </div>
 
-      {/* Mobile Nav Bar */}
-      <div className="md:hidden flex items-center justify-around px-4 pt-2 pb-1 border-t border-white/5 bg-[#141414]/90 text-xs">
+      {/* Sub-header Horizontal Scrollable Tabs for Large & Mobile screens */}
+      <div className="flex items-center gap-4 px-4 sm:px-6 lg:px-8 pt-2.5 pb-1 border-t border-white/5 bg-[#141414]/95 text-xs overflow-x-auto no-scrollbar">
         <button
           onClick={() => onSelectTab('home')}
-          className={`py-1 ${activeTab === 'home' ? 'text-[#E50914] font-bold' : 'text-neutral-400'}`}
+          className={`py-1 shrink-0 cursor-pointer ${activeTab === 'home' ? 'text-[#E50914] font-bold border-b-2 border-[#E50914]' : 'text-neutral-400 hover:text-white'}`}
         >
           Home
         </button>
         <button
           onClick={() => onSelectTab('tv')}
-          className={`py-1 ${activeTab === 'tv' ? 'text-[#E50914] font-bold' : 'text-neutral-400'}`}
+          className={`py-1 shrink-0 cursor-pointer ${activeTab === 'tv' ? 'text-[#E50914] font-bold border-b-2 border-[#E50914]' : 'text-neutral-400 hover:text-white'}`}
         >
           TV Shows
         </button>
         <button
           onClick={() => onSelectTab('movies')}
-          className={`py-1 ${activeTab === 'movies' ? 'text-[#E50914] font-bold' : 'text-neutral-400'}`}
+          className={`py-1 shrink-0 cursor-pointer ${activeTab === 'movies' ? 'text-[#E50914] font-bold border-b-2 border-[#E50914]' : 'text-neutral-400 hover:text-white'}`}
         >
           Movies
         </button>
         <button
+          onClick={() => onSelectTab('bollywood')}
+          className={`py-1 shrink-0 cursor-pointer ${activeTab === 'bollywood' ? 'text-[#E50914] font-bold border-b-2 border-[#E50914]' : 'text-neutral-400 hover:text-white'}`}
+        >
+          Bollywood & Hindi
+        </button>
+        <button
+          onClick={() => onSelectTab('sports')}
+          className={`py-1 shrink-0 cursor-pointer flex items-center gap-1 ${activeTab === 'sports' ? 'text-[#E50914] font-bold border-b-2 border-[#E50914]' : 'text-neutral-400 hover:text-white'}`}
+        >
+          <Trophy className="w-3 h-3 text-amber-400" />
+          Sports
+        </button>
+        <button
+          onClick={() => onSelectTab('anime')}
+          className={`py-1 shrink-0 cursor-pointer flex items-center gap-1 ${activeTab === 'anime' ? 'text-[#E50914] font-bold border-b-2 border-[#E50914]' : 'text-neutral-400 hover:text-white'}`}
+        >
+          <Flame className="w-3 h-3 text-red-400" />
+          Anime
+        </button>
+        <button
+          onClick={() => onSelectTab('kdrama')}
+          className={`py-1 shrink-0 cursor-pointer ${activeTab === 'kdrama' ? 'text-[#E50914] font-bold border-b-2 border-[#E50914]' : 'text-neutral-400 hover:text-white'}`}
+        >
+          Asian & K-Drama
+        </button>
+        <button
+          onClick={() => onSelectTab('atoz')}
+          className={`py-1 shrink-0 cursor-pointer font-mono ${activeTab === 'atoz' ? 'text-[#E50914] font-bold border-b-2 border-[#E50914]' : 'text-neutral-400 hover:text-white'}`}
+        >
+          A to Z Explorer
+        </button>
+        <button
+          onClick={() => onSelectTab('popular')}
+          className={`py-1 shrink-0 cursor-pointer ${activeTab === 'popular' ? 'text-[#E50914] font-bold border-b-2 border-[#E50914]' : 'text-neutral-400 hover:text-white'}`}
+        >
+          New & Popular
+        </button>
+        <button
           onClick={() => onSelectTab('mylist')}
-          className={`py-1 ${activeTab === 'mylist' ? 'text-[#E50914] font-bold' : 'text-neutral-400'}`}
+          className={`py-1 shrink-0 cursor-pointer ${activeTab === 'mylist' ? 'text-[#E50914] font-bold border-b-2 border-[#E50914]' : 'text-neutral-400 hover:text-white'}`}
         >
           My List {watchlistCount > 0 && `(${watchlistCount})`}
         </button>
