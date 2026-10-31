@@ -190,8 +190,8 @@ export default function App() {
   }, [searchResults, searchTypeFilter]);
 
   return (
-    <div className="min-h-screen bg-[#141414] text-[#e5e5e5] font-sans selection:bg-[#E50914] selection:text-white flex flex-col">
-      {/* Dark Navigation Bar */}
+    <div className="min-h-screen w-full overflow-x-hidden bg-[#141414] text-[#e5e5e5] font-sans selection:bg-[#E50914] selection:text-white flex flex-col">
+      {/* Unified Dark Navigation Bar */}
       <Navbar
         activeTab={activeTab}
         onSelectTab={(tab) => {
@@ -211,16 +211,16 @@ export default function App() {
       <main className="flex-1 pb-16">
         {/* If Active Search Query: Show Live Multi-Search Grid */}
         {searchQuery.trim() ? (
-          <div className="pt-24 sm:pt-28 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="pt-28 sm:pt-32 xl:pt-24 max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
             <div className="pb-6 border-b border-neutral-800 space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h1 className="text-xl sm:text-2xl font-bold text-white flex items-center gap-2">
-                    <Search className="w-5 h-5 text-[#E50914]" />
-                    Search Results for "{searchQuery}"
+              <div className="flex items-center justify-between gap-4">
+                <div className="min-w-0">
+                  <h1 className="text-xl sm:text-2xl font-bold text-white flex items-center gap-2 truncate">
+                    <Search className="w-5 h-5 text-[#E50914] shrink-0" />
+                    <span className="truncate">Search Results for "{searchQuery}"</span>
                   </h1>
                   <p className="text-xs text-neutral-400 mt-1">
-                    {searchResults.length} titles found across global streaming index · 100% Free with Verified HD Thumbnails
+                    {searchResults.length} titles found across global streaming index · 1080p Full HD
                   </p>
                 </div>
 
@@ -229,13 +229,13 @@ export default function App() {
                     setSearchQuery('');
                     setSearchTypeFilter('all');
                   }}
-                  className="text-xs text-neutral-400 hover:text-white underline cursor-pointer"
+                  className="text-xs text-neutral-300 hover:text-white underline cursor-pointer shrink-0"
                 >
                   Clear Search
                 </button>
               </div>
 
-              {/* Search Category Filter Pills */}
+              {/* Search Category Filter Tabs */}
               <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
                 {[
                   { id: 'all', label: 'All Results' },
@@ -249,7 +249,7 @@ export default function App() {
                   <button
                     key={pill.id}
                     onClick={() => setSearchTypeFilter(pill.id as any)}
-                    className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                    className={`px-3.5 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
                       searchTypeFilter === pill.id
                         ? 'bg-white text-black font-bold shadow'
                         : 'bg-neutral-900 border border-neutral-800 text-neutral-400 hover:text-white hover:bg-neutral-800'
@@ -262,11 +262,12 @@ export default function App() {
             </div>
 
             {filteredSearchResults.length > 0 ? (
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 pt-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-5 sm:gap-6 pt-6">
                 {filteredSearchResults.map((item) => (
-                  <div key={item.id} className="w-full">
+                  <div key={item.id} className="w-full min-w-0">
                     <MediaCard
                       media={item}
+                      layout="grid"
                       onPlay={setSelectedMediaForPlay}
                       onMoreInfo={setSelectedMediaForDetail}
                       isWatchlisted={isInWatchlist(item.id)}
@@ -293,11 +294,11 @@ export default function App() {
           </div>
         ) : activeTab === 'mylist' ? (
           /* My Watchlist Tab View */
-          <div className="pt-24 sm:pt-28 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="pt-28 sm:pt-32 xl:pt-24 max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
             <div className="pb-6 border-b border-neutral-800">
               <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight flex items-center gap-3">
                 <Heart className="w-6 h-6 text-[#E50914] fill-current" />
-                My List
+                <span>My List</span>
               </h1>
               <p className="text-xs sm:text-sm text-neutral-400 mt-1">
                 Your saved movies and series ({tabFilteredItems.length} titles)
@@ -305,11 +306,12 @@ export default function App() {
             </div>
 
             {tabFilteredItems.length > 0 ? (
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 pt-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-5 sm:gap-6 pt-6">
                 {tabFilteredItems.map((item) => (
-                  <div key={item.id} className="w-full">
+                  <div key={item.id} className="w-full min-w-0">
                     <MediaCard
                       media={item}
+                      layout="grid"
                       onPlay={setSelectedMediaForPlay}
                       onMoreInfo={setSelectedMediaForDetail}
                       isWatchlisted={isInWatchlist(item.id)}
@@ -327,7 +329,7 @@ export default function App() {
                 </div>
                 <h3 className="text-lg font-bold text-white">Your list is currently empty</h3>
                 <p className="text-xs text-neutral-400">
-                  Add movies, series, anime, bollywood and dramas to your list to easily watch them later.
+                  Add movies, series, anime, Bollywood, and dramas to your list to easily watch them later.
                 </p>
                 <button
                   onClick={() => setActiveTab('home')}
@@ -340,14 +342,14 @@ export default function App() {
           </div>
         ) : activeTab === 'atoz' ? (
           /* A to Z Complete Catalog Explorer */
-          <div className="pt-24 sm:pt-28 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="pt-28 sm:pt-32 xl:pt-24 max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
             <div className="pb-4 border-b border-neutral-800 space-y-3">
               <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight flex items-center gap-2">
                 <Film className="w-6 h-6 text-[#E50914]" />
-                A to Z Complete Catalog Explorer
+                <span>A to Z Complete Catalog Explorer</span>
               </h1>
               <p className="text-xs sm:text-sm text-neutral-400">
-                Browse our entire 40,000+ title streaming library in alphabetical order ({tabFilteredItems.length} titles shown)
+                Browse our 40,000+ title streaming library in alphabetical order ({tabFilteredItems.length} titles shown)
               </p>
 
               {/* Alphabet Letter Filter */}
@@ -371,11 +373,12 @@ export default function App() {
             </div>
 
             {/* Grid of titles */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 pt-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-5 sm:gap-6 pt-6">
               {tabFilteredItems.map((item) => (
-                <div key={item.id} className="w-full">
+                <div key={item.id} className="w-full min-w-0">
                   <MediaCard
                     media={item}
+                    layout="grid"
                     onPlay={setSelectedMediaForPlay}
                     onMoreInfo={setSelectedMediaForDetail}
                     isWatchlisted={isInWatchlist(item.id)}
@@ -401,9 +404,9 @@ export default function App() {
               onToggleWatchlist={handleWatchlistToggle}
             />
 
-            {/* Sub-header Filter Strip for Tab Views */}
+            {/* Sub-header Filter Strip for Category Views */}
             {activeTab !== 'home' && (
-              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-2 flex flex-wrap items-center justify-between gap-4">
+              <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-2 flex flex-wrap items-center justify-between gap-4">
                 <div className="flex items-center gap-3">
                   <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight flex items-center gap-2">
                     {activeTab === 'tv' && 'TV Shows'}
@@ -422,7 +425,7 @@ export default function App() {
                       </>
                     )}
                     {activeTab === 'kdrama' && 'Asian & K-Drama'}
-                    {activeTab === 'pakistani' && '🇵🇰 Pakistani Drama Serials & Cinema'}
+                    {activeTab === 'pakistani' && 'Pakistani Drama Serials & Cinema'}
                     {activeTab === 'popular' && 'New & Popular'}
                   </h2>
                 </div>
@@ -434,7 +437,7 @@ export default function App() {
                     <button
                       key={genre}
                       onClick={() => setSelectedGenreFilter(genre)}
-                      className={`text-xs px-3 py-1 rounded-full whitespace-nowrap transition-colors cursor-pointer ${
+                      className={`text-xs px-3 py-1.5 rounded-md whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
                         selectedGenreFilter === genre
                           ? 'bg-[#E50914] text-white font-bold'
                           : 'bg-neutral-800/80 text-neutral-400 hover:text-white hover:bg-neutral-700'
@@ -447,10 +450,9 @@ export default function App() {
               </div>
             )}
 
-            {/* Horizontal Scrolling Category Layout Lines */}
-            <div className="relative -mt-10 sm:-mt-16 z-20 space-y-2 sm:space-y-4">
+            {/* Category Rows / Filtered Grid */}
+            <div className="relative mt-2 sm:-mt-4 lg:-mt-8 z-20 space-y-2 sm:space-y-4">
               {activeTab === 'home' ? (
-                // Full curated category rows
                 categories.map((category) => (
                   <MediaRow
                     key={category.id}
@@ -467,13 +469,13 @@ export default function App() {
                   />
                 ))
               ) : (
-                // Filtered Tab View Rows
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
-                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+                <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-5 sm:gap-6">
                     {tabFilteredItems.map((item) => (
-                      <div key={item.id} className="w-full">
+                      <div key={item.id} className="w-full min-w-0">
                         <MediaCard
                           media={item}
+                          layout="grid"
                           onPlay={setSelectedMediaForPlay}
                           onMoreInfo={setSelectedMediaForDetail}
                           isWatchlisted={isInWatchlist(item.id)}
@@ -488,11 +490,11 @@ export default function App() {
               )}
 
               {/* Infinite Multi-Feed Ingestion / Load More Trigger */}
-              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 flex flex-col items-center justify-center gap-2">
+              <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-8 flex flex-col items-center justify-center gap-2">
                 <button
                   onClick={loadMore}
                   disabled={isFetching}
-                  className="px-6 py-2.5 rounded-full bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-xs font-semibold text-neutral-200 hover:text-white transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                  className="px-6 py-2.5 rounded-md bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-xs font-semibold text-neutral-200 hover:text-white transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
                 >
                   <Sparkles className="w-3.5 h-3.5 text-[#E50914]" />
                   <span>
@@ -536,8 +538,8 @@ export default function App() {
       <Toast toasts={toasts} onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))} />
 
       {/* Authentic Netflix Dark Footer */}
-      <footer className="mt-auto border-t border-neutral-800/60 bg-[#101010] py-14 text-xs text-neutral-500">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+      <footer className="mt-auto border-t border-neutral-800/60 bg-[#101010] py-12 sm:py-14 text-xs text-neutral-500">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
           <div className="flex items-center gap-2">
             <span className="font-netflix text-2xl text-[#E50914] font-black">NETFLIX</span>
           </div>
@@ -565,14 +567,8 @@ export default function App() {
             </div>
           </div>
 
-          <div className="pt-2">
-            <button className="border border-neutral-600 px-3 py-1.5 text-[11px] text-neutral-400 hover:text-white rounded-none cursor-pointer">
-              Service Code
-            </button>
-          </div>
-
           <p className="text-[11px] text-neutral-500">
-            © 1997-2026 Netflix, Inc. · 100% Free Open Platform
+            © 1997-2026 Netflix, Inc. · 1080p HD Streaming Platform
           </p>
         </div>
       </footer>

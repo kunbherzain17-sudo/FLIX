@@ -101,7 +101,7 @@ const FETCH_TIMEOUT_MS = 6500;
 const FETCH_RETRIES = 1;
 const FLUSH_INTERVAL_MS = 240;
 const DEFAULT_TTL_MS = 20 * 60 * 1000;
-const STORAGE_KEY = 'flix_enterprise_catalog_v8_fullstream';
+const STORAGE_KEY = 'flix_enterprise_catalog_v9_dedup';
 const STORAGE_MAX_AGE_MS = 30 * 60 * 1000;
 const STORAGE_MAX_ITEMS = 400;
 
@@ -380,6 +380,7 @@ function normalizeTitle(s: string): string {
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
+    .replace(/\([^)]*\)/g, ' ')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
 }
@@ -397,8 +398,7 @@ function extractNumericHash(idStr: string): number {
 }
 
 function getTitleYearKey(item: MediaItem): string {
-  const yr = (item.release_date || item.first_air_date || '').slice(0, 4);
-  return `${item.media_type}|${normalizeTitle(item.title)}|${yr}`;
+  return `${item.media_type}|${normalizeTitle(item.title)}`;
 }
 
 function isGenuineImdbId(imdbId: string | undefined, tmdbId?: number): boolean {

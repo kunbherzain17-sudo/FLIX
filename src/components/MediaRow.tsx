@@ -58,53 +58,54 @@ export const MediaRow: React.FC<MediaRowProps> = ({
   if (!items || items.length === 0) return null;
 
   return (
-    <div className="relative py-4 sm:py-6 group/row">
+    <section className="relative py-3 sm:py-5 group/row">
       {/* Row Header */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-2 flex items-baseline justify-between">
-        <div className="flex items-baseline gap-3">
-          <h2 className="text-lg sm:text-xl font-bold text-white tracking-tight group-hover/row:text-neutral-100 transition-colors">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 mb-2.5 flex items-baseline justify-between gap-4">
+        <div className="flex items-baseline gap-3 min-w-0">
+          <h2 className="text-base sm:text-lg lg:text-xl font-bold text-white tracking-tight truncate group-hover/row:text-neutral-100 transition-colors">
             {title}
           </h2>
           {subtitle && (
-            <span className="hidden sm:inline-block text-xs text-neutral-400 font-normal">
+            <span className="hidden md:inline-block text-xs text-neutral-400 font-normal truncate">
               {subtitle}
             </span>
           )}
         </div>
         <button
           onClick={() => handleScroll('right')}
-          className="text-xs font-semibold text-[#E50914] hover:text-red-400 transition-colors flex items-center gap-1 focus:outline-none"
+          className="text-xs font-semibold text-[#E50914] hover:text-red-400 transition-colors flex items-center gap-1 focus:outline-none shrink-0 cursor-pointer"
         >
-          Explore All
+          <span>Explore All</span>
           <ChevronRight className="w-3.5 h-3.5" />
         </button>
       </div>
 
       {/* Row Carousel Container */}
-      <div className="relative">
+      <div className="relative max-w-[1440px] mx-auto">
         {/* Left Scroll Button */}
         {canScrollLeft && (
           <button
             onClick={() => handleScroll('left')}
-            className="absolute left-0 top-0 bottom-0 z-30 w-12 sm:w-16 bg-gradient-to-r from-[#141414] via-[#141414]/80 to-transparent flex items-center justify-center text-white opacity-0 group-hover/row:opacity-100 transition-opacity duration-200 hover:text-red-500 focus:outline-none"
+            className="absolute left-0 top-0 bottom-8 z-30 w-10 sm:w-14 bg-gradient-to-r from-[#141414] via-[#141414]/80 to-transparent flex items-center justify-center text-white opacity-0 group-hover/row:opacity-100 transition-opacity duration-200 hover:text-red-500 focus:outline-none cursor-pointer"
             aria-label="Scroll left"
           >
-            <div className="w-10 h-10 rounded-full bg-black/70 flex items-center justify-center hover:bg-black transition-colors">
-              <ChevronLeft className="w-6 h-6" />
+            <div className="w-9 h-9 rounded-full bg-black/80 border border-white/15 flex items-center justify-center hover:bg-black transition-colors">
+              <ChevronLeft className="w-5 h-5" />
             </div>
           </button>
         )}
 
-        {/* Horizontal Items Track */}
+        {/* Horizontal Items Track with Generous Card Gap */}
         <div
           ref={rowRef}
           onScroll={checkScroll}
-          className="flex items-center gap-3 sm:gap-4 overflow-x-auto no-scrollbar scroll-smooth px-4 sm:px-6 lg:px-8"
+          className="flex items-start gap-4 sm:gap-5 lg:gap-6 overflow-x-auto no-scrollbar scroll-smooth px-4 sm:px-6 lg:px-8 py-1"
         >
           {items.map((item, index) => (
             <MediaCard
               key={`${item.id}-${index}`}
               media={item}
+              layout="row"
               rank={isTop10 ? index + 1 : undefined}
               onPlay={onPlay}
               onMoreInfo={onMoreInfo}
@@ -120,15 +121,15 @@ export const MediaRow: React.FC<MediaRowProps> = ({
         {canScrollRight && (
           <button
             onClick={() => handleScroll('right')}
-            className="absolute right-0 top-0 bottom-0 z-30 w-12 sm:w-16 bg-gradient-to-l from-[#141414] via-[#141414]/80 to-transparent flex items-center justify-center text-white opacity-0 group-hover/row:opacity-100 transition-opacity duration-200 hover:text-red-500 focus:outline-none"
+            className="absolute right-0 top-0 bottom-8 z-30 w-10 sm:w-14 bg-gradient-to-l from-[#141414] via-[#141414]/80 to-transparent flex items-center justify-center text-white opacity-0 group-hover/row:opacity-100 transition-opacity duration-200 hover:text-red-500 focus:outline-none cursor-pointer"
             aria-label="Scroll right"
           >
-            <div className="w-10 h-10 rounded-full bg-black/70 flex items-center justify-center hover:bg-black transition-colors">
-              <ChevronRight className="w-6 h-6" />
+            <div className="w-9 h-9 rounded-full bg-black/80 border border-white/15 flex items-center justify-center hover:bg-black transition-colors">
+              <ChevronRight className="w-5 h-5" />
             </div>
           </button>
         )}
       </div>
-    </div>
+    </section>
   );
 };

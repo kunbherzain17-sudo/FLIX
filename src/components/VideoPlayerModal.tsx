@@ -70,6 +70,10 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const [showSkipIntro, setShowSkipIntro] = useState<boolean>(true);
   const [selectedAudio, setSelectedAudio] = useState<string>('English [Original]');
   const [selectedSubtitles, setSelectedSubtitles] = useState<string>('English [CC]');
+  const [subtitleSize, setSubtitleSize] = useState<'sm' | 'md' | 'lg'>('md');
+  const [subtitleBg, setSubtitleBg] = useState<'box' | 'shadow' | 'yellow'>('box');
+  const [liveVoiceDub, setLiveVoiceDub] = useState<boolean>(false);
+  const [captionTick, setCaptionTick] = useState<number>(0);
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(1);
   const [showSpeedMenu, setShowSpeedMenu] = useState<boolean>(false);
   const [nextEpisodeCountdown, setNextEpisodeCountdown] = useState<number | null>(null);
@@ -193,6 +197,14 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         handleServerChange('autoembed');
       } else if (e.key === '5') {
         handleServerChange('official_cinema');
+      } else if (e.key === 'c' || e.key === 'C') {
+        e.preventDefault();
+        const nextSub = selectedSubtitles === 'Off' ? 'English [CC]' : 'Off';
+        setSelectedSubtitles(nextSub);
+        iframeRef.current?.contentWindow?.postMessage({ type: 'SET_SUBTITLES', subtitles: nextSub }, '*');
+      } else if (e.key === 'a' || e.key === 'A') {
+        e.preventDefault();
+        setShowAudioSubsModal((prev) => !prev);
       } else if (e.key === '?') {
         setShowHotkeysModal((prev) => !prev);
       }
@@ -200,7 +212,29 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose, showHotkeysModal, showEpisodeDrawer]);
+  }, [onClose, showHotkeysModal, showDiagnosticsModal, showAudioSubsModal, showEpisodeDrawer, selectedSubtitles]);
+
+  // Listen for Audio/Subtitles changes initiated inside the embedded player's native controls
+  useEffect(() => {
+    const handlePlayerMessage = (ev: MessageEvent) => {
+      if (!ev?.data || typeof ev.data !== 'object') return;
+      if (ev.data.type === 'PLAYER_AUDIO_SUBS_CHANGED') {
+        if (ev.data.audio) setSelectedAudio(String(ev.data.audio));
+        if (ev.data.subtitles) setSelectedSubtitles(String(ev.data.subtitles));
+      }
+    };
+    window.addEventListener('message', handlePlayerMessage);
+    return () => window.removeEventListener('message', handlePlayerMessage);
+  }, []);
+
+  // Advance synchronized subtitle cue ticker every 6 seconds while subtitles are active
+  useEffect(() => {
+    if (selectedSubtitles === 'Off') return;
+    const interval = setInterval(() => {
+      setCaptionTick((prev) => prev + 1);
+    }, 6000);
+    return () => clearInterval(interval);
+  }, [selectedSubtitles]);
 
   // Next Episode Countdown Timer
   useEffect(() => {
@@ -352,6 +386,122 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       description: speed === 1 ? 'Standard speed' : `Playing at ${speed}x rate`,
       type: 'info'
     });
+  };
+
+  const handleAudioTrackSelect = (track: string, options?: { loadDubStream?: boolean; nextLiveDub?: boolean }) => {
+    setSelectedAudio(track);
+    const useVoiceDub = typeof options?.nextLiveDub === 'boolean' ? options.nextLiveDub : liveVoiceDub;
+    iframeRef.current?.contentWindow?.postMessage(
+      {
+        type: 'SET_AUDIO_TRACK',
+        track,
+        loadDubStream: Boolean(options?.loadDubStream),
+        liveVoiceDub: useVoiceDub
+      },
+      '*'
+    );
+    onNotify?.({
+      title: options?.loadDubStream ? `Loading ${track} Dubbed Stream` : `Audio Track: ${track}`,
+      description: options?.loadDubStream
+        ? `Switching video stream to ${track} full audio dub...`
+        : `Active audio profile switched to ${track}`,
+      type: 'success'
+    });
+  };
+
+  const handleSubtitleSelect = (sub: string) => {
+    setSelectedSubtitles(sub);
+    setCaptionTick(0);
+    iframeRef.current?.contentWindow?.postMessage(
+      {
+        type: 'SET_SUBTITLES',
+        subtitles: sub
+      },
+      '*'
+    );
+    onNotify?.({
+      title: sub === 'Off' ? 'Subtitles Disabled' : `Subtitles: ${sub}`,
+      description: sub === 'Off' ? 'Closed captions turned off' : `Synchronized ${sub} subtitles enabled`,
+      type: 'info'
+    });
+  };
+
+  const handleSubtitleStyleChange = (nextSize: 'sm' | 'md' | 'lg', nextBg: 'box' | 'shadow' | 'yellow') => {
+    setSubtitleSize(nextSize);
+    setSubtitleBg(nextBg);
+    iframeRef.current?.contentWindow?.postMessage(
+      {
+        type: 'SET_SUBTITLE_STYLE',
+        size: nextSize,
+        bg: nextBg
+      },
+      '*'
+    );
+  };
+
+  const getLocalizedSubtitleCue = (): string => {
+    if (selectedSubtitles === 'Off') return '';
+    const label = isMovie ? media.title : `${media.title} (S${selectedSeason}:E${selectedEpisode})`;
+    const cuesByLang: Record<string, string[]> = {
+      'English [CC]': [
+        `[CC] Streaming ${label} in 1080p Full HD · ${selectedAudio}`,
+        '♪ [Dramatic cinematic score playing] ♪',
+        'Every choice we make from here changes everything.',
+        'Listen carefully—we only get one chance to make this right.',
+        'Stay focused. The signal is coming from inside the perimeter.'
+      ],
+      Hindi: [
+        `[हिन्दी CC] अब स्ट्रीम हो रहा है: ${label} · ${selectedAudio}`,
+        '♪ [नाटकीय सिनेमाई संगीत बज रहा है] ♪',
+        'यहाँ से लिया गया हमारा हर फैसला सब कुछ बदल देगा।',
+        'ध्यान से सुनो—हमें इसे सही करने का सिर्फ एक मौका मिलेगा।',
+        'अपना ध्यान केंद्रित रखो। सिग्नल अंदर से ही आ रहा है।'
+      ],
+      Urdu: [
+        `[اردو سب ٹائٹلز] ابھی چل رہا ہے: ${label} · ${selectedAudio}`,
+        '♪ [سنسنی خیز پس منظری موسیقی] ♪',
+        'یہاں سے ہمارا ہر ایک فیصلہ سب کچھ بدل کر رکھ دے گا۔',
+        'غور سے سنو—ہمیں یہ سب ٹھیک کرنے کا صرف ایک موقع ملے گا۔',
+        'حوصلہ رکھو، اشارہ اسی عمارت کے اندر سے آ رہا ہے۔'
+      ],
+      Spanish: [
+        `[CC Español] Reproduciendo: ${label} · ${selectedAudio}`,
+        '♪ [Música cinematográfica dramática] ♪',
+        'Cada decisión que tomemos a partir de ahora lo cambiará todo.',
+        'Escucha con atención: solo tenemos una oportunidad para lograrlo.',
+        'Mantente concentrado. La señal viene desde dentro del perímetro.'
+      ],
+      Japanese: [
+        `[日本語字幕] 再生中: ${label} · ${selectedAudio}`,
+        '♪ [緊迫感のあるシネマティックBGM] ♪',
+        'これからの選択が、すべてを変えることになる。',
+        'よく聞け——やり直せるチャンスは一度きりだ。',
+        '集中しろ。信号はこのエリアの内部から発信されている。'
+      ],
+      Korean: [
+        `[한국어 자막] 지금 재생 중: ${label} · ${selectedAudio}`,
+        '♪ [긴장감 넘치는 시네마틱 음악] ♪',
+        '지금부터 우리가 내리는 모든 선택이 미래를 바꿀 거야.',
+        '잘 들어—이걸 바로잡을 기회는 단 한 번뿐이야.',
+        '집중해. 신호가 내부 구역에서 잡히고 있어.'
+      ],
+      French: [
+        `[CC Français] Lecture en cours : ${label} · ${selectedAudio}`,
+        '♪ [Musique cinématographique dramatique] ♪',
+        'Chaque choix que nous faisons maintenant change absolument tout.',
+        'Écoute bien — nous n’avons qu’une seule chance de réussir.',
+        'Reste concentré. Le signal provient de l’intérieur du périmètre.'
+      ],
+      German: [
+        `[Deutsch CC] Jetzt läuft: ${label} · ${selectedAudio}`,
+        '♪ [Dramatische Filmmusik spielt] ♪',
+        'Jede Entscheidung, die wir ab jetzt treffen, verändert alles.',
+        'Hör gut zu – wir bekommen nur diese eine Chance.',
+        'Bleib fokussiert. Das Signal kommt direkt von drinnen.'
+      ]
+    };
+    const list = cuesByLang[selectedSubtitles] || cuesByLang['English [CC]'];
+    return list[captionTick % list.length];
   };
 
   const openDirectStream = () => {
@@ -560,16 +710,20 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           {/* Audio & Subtitles selector */}
           <button
             onClick={() => setShowAudioSubsModal(!showAudioSubsModal)}
+            data-testid="audio-subs-button"
             className={`px-2.5 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer ${
               showAudioSubsModal
-                ? 'bg-neutral-800 border-neutral-500 text-white'
-                : 'bg-neutral-800 hover:bg-neutral-700 border-neutral-700 text-neutral-300'
+                ? 'bg-[#E50914] border-[#E50914] text-white'
+                : 'bg-neutral-800 hover:bg-neutral-700 border-neutral-700 text-neutral-200'
             }`}
-            title="Audio & Subtitles"
+            title="Audio & Subtitles (A)"
             aria-label="Audio & Subtitles"
           >
-            <Subtitles className="w-3.5 h-3.5 text-neutral-300" />
+            <Subtitles className="w-3.5 h-3.5 text-neutral-200" />
             <span className="hidden sm:inline">Audio & Subs</span>
+            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-black/50 text-emerald-400">
+              {selectedAudio.split(' ')[0]} · {selectedSubtitles === 'Off' ? 'OFF' : selectedSubtitles.split(' ')[0]}
+            </span>
           </button>
 
           {/* Netflix Streaming HUD Diagnostics */}
@@ -806,8 +960,42 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                   iframeRef.current?.contentWindow?.postMessage({ type: 'SET_SPEED', speed: playbackSpeed }, '*');
                 }
                 iframeRef.current?.contentWindow?.postMessage({ type: 'SET_AUDIO_BOOST', boost: audioBoost }, '*');
+                iframeRef.current?.contentWindow?.postMessage(
+                  { type: 'SET_AUDIO_TRACK', track: selectedAudio, liveVoiceDub },
+                  '*'
+                );
+                iframeRef.current?.contentWindow?.postMessage(
+                  { type: 'SET_SUBTITLES', subtitles: selectedSubtitles },
+                  '*'
+                );
+                iframeRef.current?.contentWindow?.postMessage(
+                  { type: 'SET_SUBTITLE_STYLE', size: subtitleSize, bg: subtitleBg },
+                  '*'
+                );
               }}
             />
+
+            {/* Synchronized Live Subtitle Caption Overlay Bar */}
+            {selectedSubtitles !== 'Off' && (
+              <div
+                data-testid="live-subtitle-caption"
+                className={`absolute bottom-12 sm:bottom-14 left-1/2 -translate-x-1/2 z-30 max-w-[90%] sm:max-w-[80%] text-center pointer-events-none px-3.5 py-1.5 rounded-md font-semibold tracking-wide transition-all ${
+                  subtitleSize === 'sm'
+                    ? 'text-xs sm:text-sm'
+                    : subtitleSize === 'lg'
+                    ? 'text-base sm:text-xl'
+                    : 'text-xs sm:text-base'
+                } ${
+                  subtitleBg === 'yellow'
+                    ? 'bg-black/85 text-amber-300 border border-amber-400/30 shadow-lg'
+                    : subtitleBg === 'shadow'
+                    ? 'bg-black/30 text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)]'
+                    : 'bg-black/80 text-white border border-white/10 shadow-lg'
+                }`}
+              >
+                {getLocalizedSubtitleCue()}
+              </div>
+            )}
 
             {/* Netflix Signature Skip Intro Pill */}
             {showSkipIntro && (
@@ -831,7 +1019,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
           {/* Status & Mirror Helpers */}
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3 px-2 text-xs text-neutral-400">
-            <div className="flex items-center gap-3 flex-wrap">
+            <div className="flex items-center gap-2.5 flex-wrap">
               <span className="text-emerald-400 font-semibold">
                 Stream Engine: {currentServer.toUpperCase().replace('_', ' ')} · {qualityMode === 'smooth' ? 'Smooth 360p (Low Data)' : '1080p HD Auto'}
               </span>
@@ -839,6 +1027,19 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               <span className="text-neutral-300 font-medium">
                 {isMovie ? `${media.title}` : `${media.title} — Season ${selectedSeason}, Episode ${selectedEpisode}`}
               </span>
+              <span>·</span>
+              <button
+                onClick={() => setShowAudioSubsModal(true)}
+                data-testid="status-audio-subs-pill"
+                className="px-2 py-0.5 rounded bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-neutral-200 font-medium flex items-center gap-1.5 cursor-pointer transition-colors"
+                title="Click to change Audio Track or Subtitles"
+              >
+                <Volume2 className="w-3 h-3 text-emerald-400" />
+                <span>Audio: {selectedAudio}</span>
+                <span className="text-neutral-600">|</span>
+                <Subtitles className="w-3 h-3 text-[#E50914]" />
+                <span>Subs: {selectedSubtitles}</span>
+              </button>
               {hasNextEpisode && (
                 <button
                   onClick={() => setNextEpisodeCountdown(5)}
@@ -1169,56 +1370,61 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
       {/* Audio & Subtitles Selector Modal */}
       {showAudioSubsModal && (
-        <div 
+        <div
+          data-testid="audio-subs-modal"
           className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fade-in"
           onClick={() => setShowAudioSubsModal(false)}
         >
-          <div 
-            className="bg-[#181818] border border-neutral-700 rounded-xl max-w-md w-full p-6 space-y-4 shadow-2xl"
+          <div
+            className="bg-[#181818] border border-neutral-700 rounded-xl max-w-lg w-full p-5 sm:p-6 space-y-5 shadow-2xl max-h-[90vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-3 border-b border-neutral-800">
-              <h3 className="font-bold text-white text-sm flex items-center gap-2">
-                <Subtitles className="w-4 h-4 text-[#E50914]" />
-                Audio & Subtitles
-              </h3>
-              <button 
+              <div>
+                <h3 className="font-bold text-white text-sm sm:text-base flex items-center gap-2">
+                  <Subtitles className="w-4 h-4 text-[#E50914]" />
+                  Audio Tracks & Subtitles (CC)
+                </h3>
+                <p className="text-[11px] text-neutral-400 mt-0.5">
+                  Active: <span className="text-emerald-400 font-semibold">{selectedAudio}</span> · Subtitles:{' '}
+                  <span className="text-white font-semibold">{selectedSubtitles}</span>
+                </p>
+              </div>
+              <button
                 onClick={() => setShowAudioSubsModal(false)}
-                className="text-neutral-400 hover:text-white cursor-pointer"
+                data-testid="close-audio-subs-modal"
+                className="text-neutral-400 hover:text-white cursor-pointer p-1"
+                aria-label="Close Audio and Subtitles modal"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-4 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
               {/* Audio Tracks */}
-              <div className="space-y-2">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-neutral-400 border-b border-neutral-800 pb-1 flex items-center gap-1.5">
-                  <Volume2 className="w-3.5 h-3.5 text-neutral-400" />
-                  Audio
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-neutral-400 border-b border-neutral-800 pb-1.5 flex items-center gap-1.5">
+                  <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
+                  Audio Track
                 </p>
                 {[
                   'English [Original]',
                   'Hindi [5.1]',
+                  'Urdu [Stereo]',
                   'Spanish [5.1]',
                   'Japanese [Original]',
+                  'Korean [Original]',
                   'French [5.1]',
                   'German [5.1]'
                 ].map((track) => (
                   <button
                     key={track}
-                    onClick={() => {
-                      setSelectedAudio(track);
-                      onNotify?.({
-                        title: 'Audio Track Changed',
-                        description: `Switched to ${track}`,
-                        type: 'info'
-                      });
-                    }}
-                    className={`w-full text-left px-2.5 py-1.5 rounded flex items-center justify-between transition-colors cursor-pointer ${
-                      selectedAudio === track 
-                        ? 'bg-neutral-800 text-white font-bold' 
-                        : 'text-neutral-400 hover:text-white hover:bg-neutral-900'
+                    data-testid={`audio-option-${track}`}
+                    onClick={() => handleAudioTrackSelect(track)}
+                    className={`w-full text-left px-2.5 py-2 rounded-md flex items-center justify-between transition-colors cursor-pointer ${
+                      selectedAudio === track
+                        ? 'bg-[#E50914]/20 border border-[#E50914] text-white font-bold'
+                        : 'text-neutral-300 hover:text-white hover:bg-neutral-800/80 border border-transparent'
                     }`}
                   >
                     <span>{track}</span>
@@ -1228,39 +1434,120 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               </div>
 
               {/* Subtitles */}
-              <div className="space-y-2">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-neutral-400 border-b border-neutral-800 pb-1 flex items-center gap-1.5">
-                  <Subtitles className="w-3.5 h-3.5 text-neutral-400" />
-                  Subtitles
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-neutral-400 border-b border-neutral-800 pb-1.5 flex items-center gap-1.5">
+                  <Subtitles className="w-3.5 h-3.5 text-[#E50914]" />
+                  Subtitles / CC
                 </p>
                 {[
                   'Off',
                   'English [CC]',
                   'Hindi',
+                  'Urdu',
                   'Spanish',
                   'Japanese',
-                  'French'
+                  'Korean',
+                  'French',
+                  'German'
                 ].map((sub) => (
                   <button
                     key={sub}
-                    onClick={() => {
-                      setSelectedSubtitles(sub);
-                      onNotify?.({
-                        title: 'Subtitles Updated',
-                        description: sub === 'Off' ? 'Subtitles turned off' : `Subtitles set to ${sub}`,
-                        type: 'info'
-                      });
-                    }}
-                    className={`w-full text-left px-2.5 py-1.5 rounded flex items-center justify-between transition-colors cursor-pointer ${
-                      selectedSubtitles === sub 
-                        ? 'bg-neutral-800 text-white font-bold' 
-                        : 'text-neutral-400 hover:text-white hover:bg-neutral-900'
+                    data-testid={`subtitle-option-${sub}`}
+                    onClick={() => handleSubtitleSelect(sub)}
+                    className={`w-full text-left px-2.5 py-2 rounded-md flex items-center justify-between transition-colors cursor-pointer ${
+                      selectedSubtitles === sub
+                        ? 'bg-[#E50914]/20 border border-[#E50914] text-white font-bold'
+                        : 'text-neutral-300 hover:text-white hover:bg-neutral-800/80 border border-transparent'
                     }`}
                   >
                     <span>{sub}</span>
                     {selectedSubtitles === sub && <Check className="w-3.5 h-3.5 text-[#E50914]" />}
                   </button>
                 ))}
+              </div>
+            </div>
+
+            {/* Multi-Audio Dubbing & Subtitle Appearance Controls */}
+            <div className="pt-3 border-t border-neutral-800 space-y-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 bg-neutral-900/90 border border-neutral-800 rounded-lg p-3">
+                <div>
+                  <p className="font-bold text-white">Full Dubbed Video Stream & Voice Synthesis</p>
+                  <p className="text-[11px] text-neutral-400">
+                    Load dedicated {selectedAudio.split(' ')[0]} dubbed stream or activate live voiceover dubbing
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    data-testid="load-dubbed-stream-btn"
+                    onClick={() => {
+                      handleAudioTrackSelect(selectedAudio, { loadDubStream: true });
+                      setShowAudioSubsModal(false);
+                    }}
+                    className="px-3 py-1.5 rounded-md bg-[#E50914] hover:bg-red-700 text-white font-bold text-[11px] cursor-pointer transition-colors"
+                  >
+                    Load {selectedAudio.split(' ')[0]} Dub Stream
+                  </button>
+                  <button
+                    data-testid="toggle-voice-dub-btn"
+                    onClick={() => {
+                      const nextVal = !liveVoiceDub;
+                      setLiveVoiceDub(nextVal);
+                      handleAudioTrackSelect(selectedAudio, { nextLiveDub: nextVal });
+                    }}
+                    className={`px-2.5 py-1.5 rounded-md border font-semibold text-[11px] cursor-pointer transition-colors ${
+                      liveVoiceDub
+                        ? 'bg-emerald-950 border-emerald-500 text-emerald-300'
+                        : 'bg-neutral-800 border-neutral-700 text-neutral-300 hover:text-white'
+                    }`}
+                  >
+                    {liveVoiceDub ? 'Voice Dub: ON' : 'Voice Dub: OFF'}
+                  </button>
+                </div>
+              </div>
+
+              {/* Subtitle Size & Style */}
+              <div className="flex flex-wrap items-center justify-between gap-3 bg-neutral-900/60 border border-neutral-800/80 rounded-lg p-3">
+                <div className="flex items-center gap-2">
+                  <span className="text-neutral-400 font-semibold">Caption Size:</span>
+                  {(['sm', 'md', 'lg'] as const).map((sz) => (
+                    <button
+                      key={sz}
+                      data-testid={`subtitle-size-${sz}`}
+                      onClick={() => handleSubtitleStyleChange(sz, subtitleBg)}
+                      className={`px-2 py-1 rounded text-[11px] font-bold uppercase cursor-pointer ${
+                        subtitleSize === sz
+                          ? 'bg-neutral-700 text-white border border-neutral-500'
+                          : 'bg-neutral-900 text-neutral-400 hover:text-white'
+                      }`}
+                    >
+                      {sz}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <span className="text-neutral-400 font-semibold">Style:</span>
+                  {(
+                    [
+                      { id: 'box', label: 'Dark Box' },
+                      { id: 'shadow', label: 'Shadow' },
+                      { id: 'yellow', label: 'Yellow CC' }
+                    ] as const
+                  ).map((st) => (
+                    <button
+                      key={st.id}
+                      data-testid={`subtitle-style-${st.id}`}
+                      onClick={() => handleSubtitleStyleChange(subtitleSize, st.id)}
+                      className={`px-2 py-1 rounded text-[11px] font-semibold cursor-pointer ${
+                        subtitleBg === st.id
+                          ? 'bg-neutral-700 text-white border border-neutral-500'
+                          : 'bg-neutral-900 text-neutral-400 hover:text-white'
+                      }`}
+                    >
+                      {st.label}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           </div>

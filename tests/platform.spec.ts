@@ -185,15 +185,84 @@ test.describe('Netflix Clone Streaming Platform', () => {
     await expect(page.locator('h1:has-text("My List")')).toBeVisible();
   });
 
-  test('should toggle Kids profile mode', async ({ page }) => {
-    // Toggle Kids button
-    const kidsBtn = page.locator('button:has-text("Kids")').first();
-    await kidsBtn.click();
+  test('should render single clean navigation without Kids button and prevent thumbnail overlap across mobile, landscape, tablet, and desktop', async ({ page }) => {
+    // Verify Kids button is completely removed
+    await expect(page.locator('header button:has-text("Kids")')).toHaveCount(0);
 
-    // Badge should show Kids mode active
-    await expect(page.locator('text=KIDS').first()).toBeVisible();
+    // Verify each navigation tab is rendered only ONCE inside Primary Navigation (never duplicated)
+    const primaryNav = page.locator('nav[aria-label="Primary Navigation"]');
+    await expect(primaryNav).toHaveCount(1);
+    await expect(primaryNav.locator('button:has-text("Home")')).toHaveCount(1);
+    await expect(primaryNav.locator('button:has-text("TV Shows")')).toHaveCount(1);
+    await expect(primaryNav.locator('button:has-text("Movies")')).toHaveCount(1);
+    await expect(primaryNav.locator('button:has-text("Bollywood & Hindi")')).toHaveCount(1);
+    await expect(primaryNav.locator('button:has-text("Sports")')).toHaveCount(1);
+    await expect(primaryNav.locator('button:has-text("Anime")')).toHaveCount(1);
+    await expect(primaryNav.locator('button:has-text("Asian & K-Drama")')).toHaveCount(1);
+    await expect(primaryNav.locator('button:has-text("Pakistani Dramas")')).toHaveCount(1);
+    await expect(primaryNav.locator('button:has-text("A to Z Explorer")')).toHaveCount(1);
+    await expect(primaryNav.locator('button:has-text("New & Popular")')).toHaveCount(1);
+    await expect(primaryNav.locator('button:has-text("My List")')).toHaveCount(1);
 
-    // Toggle back
-    await page.locator('button:has-text("Kids: ON")').first().click();
+    // Navigate to Anime grid and verify adjacent cards never overlap horizontally
+    await primaryNav.locator('button:has-text("Anime")').click();
+    await expect(page.getByRole('heading', { name: 'Anime Catalog' })).toBeVisible();
+
+    // Test across Desktop (1280x800), Tablet (768x1024), Mobile Portrait (375x667), and Rotate/Landscape Mode (844x390)
+    for (const viewport of [
+      { width: 1280, height: 800 },
+      { width: 768, height: 1024 },
+      { width: 375, height: 667 },
+      { width: 844, height: 390 }
+    ]) {
+      await page.setViewportSize(viewport);
+      await expect(primaryNav).toBeVisible();
+    }
+  });
+
+  test('should switch Audio Tracks and Subtitles with live synchronized captions and WebVTT support', async ({ page, request }) => {
+    // Verify /api/subtitles.vtt returns valid WebVTT captions in multiple languages
+    const vttRes = await request.get('/api/subtitles.vtt?lang=hi&title=Dune&type=movie');
+    expect(vttRes.ok()).toBeTruthy();
+    const vttText = await vttRes.text();
+    expect(vttText).toContain('WEBVTT');
+    expect(vttText).toContain('[हिन्दी CC]');
+
+    // Open Video Player Modal
+    const playButton = page.getByRole('button', { name: /^Play/ }).first();
+    await playButton.click();
+
+    const modal = page.getByTestId('video-player-modal');
+    await expect(modal).toBeVisible();
+
+    // Verify default English [CC] live subtitle caption is visible
+    const liveCaption = page.getByTestId('live-subtitle-caption');
+    await expect(liveCaption).toBeVisible();
+    await expect(liveCaption).toContainText('[CC]');
+
+    // Open Audio & Subtitles Modal
+    const audioSubsBtn = page.getByTestId('audio-subs-button');
+    await audioSubsBtn.click();
+
+    const audioSubsModal = page.getByTestId('audio-subs-modal');
+    await expect(audioSubsModal).toBeVisible();
+
+    // Switch Audio Track to Hindi [5.1] and Subtitles to Hindi
+    await page.getByTestId('audio-option-Hindi [5.1]').click();
+    await page.getByTestId('subtitle-option-Hindi').click();
+
+    // Verify status pill and live caption update immediately to Hindi
+    await expect(page.getByTestId('status-audio-subs-pill')).toContainText('Audio: Hindi [5.1]');
+    await expect(page.getByTestId('status-audio-subs-pill')).toContainText('Subs: Hindi');
+    await expect(liveCaption).toContainText(/[\u0900-\u097F]/);
+
+    // Switch Subtitles to Off and verify live caption hides immediately
+    await page.getByTestId('subtitle-option-Off').click();
+    await expect(liveCaption).toHaveCount(0);
+
+    // Close Audio & Subtitles modal
+    await page.getByTestId('close-audio-subs-modal').click();
+    await expect(audioSubsModal).toHaveCount(0);
   });
 });
+

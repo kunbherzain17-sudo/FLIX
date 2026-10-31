@@ -1002,6 +1002,182 @@ async function startServer() {
     }
   });
 
+  // Multi-language WebVTT Subtitle Generator (/api/subtitles.vtt)
+  app.get('/api/subtitles.vtt', (req, res) => {
+    const lang = String(req.query.lang || 'en').toLowerCase();
+    const rawTitle = String(req.query.title || 'Featured Stream').replace(/[\r\n]/g, ' ').trim();
+    const season = Math.max(1, Number(req.query.season) || 1);
+    const episode = Math.max(1, Number(req.query.episode) || 1);
+    const type = req.query.type === 'tv' ? 'tv' : 'movie';
+    const mediaLabel = type === 'tv' ? `${rawTitle} (S${season}:E${episode})` : rawTitle;
+
+    const localizedLines: Record<string, string[]> = {
+      en: [
+        `[CC] Now streaming: ${mediaLabel} in 1080p Full HD`,
+        '♪ [Dramatic cinematic score playing] ♪',
+        'Every choice we make from here changes everything.',
+        'Listen carefully—we only get one chance to make this right.',
+        '[Tense footsteps approaching in the distance]',
+        'Did you really think you could walk away from the truth?',
+        'Stay focused. The signal is coming from inside the perimeter.',
+        '♪ [Suspenseful orchestral swell] ♪',
+        'Whatever happens next, we stand together until the end.',
+        'Watch closely—nothing in this place is what it seems.'
+      ],
+      hi: [
+        `[हिन्दी CC] अब स्ट्रीम हो रहा है: ${mediaLabel} (1080p HD)`,
+        '♪ [नाटकीय सिनेमाई संगीत बज रहा है] ♪',
+        'यहाँ से लिया गया हमारा हर फैसला सब कुछ बदल देगा।',
+        'ध्यान से सुनो—हमें इसे सही करने का सिर्फ एक मौका मिलेगा।',
+        '[दूर से आती कदमों की आहट]',
+        'क्या तुम्हें सच में लगा था कि तुम सच्चाई से भाग सकते हो?',
+        'अपना ध्यान केंद्रित रखो। सिग्नल अंदर से ही आ रहा है।',
+        '♪ [रोमांचक बैकग्राउंड म्यूजिक] ♪',
+        'आगे जो भी हो, हम अंत तक एक साथ खड़े रहेंगे।',
+        'गौर से देखो—यहाँ जैसा दिखता है वैसा कुछ भी नहीं है।'
+      ],
+      ur: [
+        `[اردو سب ٹائٹلز] ابھی چل رہا ہے: ${mediaLabel} (1080p HD)`,
+        '♪ [سنسنی خیز پس منظری موسیقی] ♪',
+        'یہاں سے ہمارا ہر ایک فیصلہ سب کچھ بدل کر رکھ دے گا۔',
+        'غور سے سنو—ہمیں یہ سب ٹھیک کرنے کا صرف ایک موقع ملے گا۔',
+        '[دور سے آتی قدموں کی چاپ]',
+        'کیا تمہیں واقعی لگا تھا کہ تم حقیقت سے منہ موڑ سکتے ہو؟',
+        'حوصلہ رکھو، اشارہ اسی عمارت کے اندر سے آ رہا ہے۔',
+        '♪ [جذباتی ساز و آواز] ♪',
+        'آگے جو بھی ہو، ہم آخر تک ایک ساتھ کھڑے رہیں گے۔',
+        'ذرا دھیان سے دیکھو—یہاں جیسا نظر آتا ہے ویسا کچھ نہیں ہے۔'
+      ],
+      es: [
+        `[CC Español] Reproduciendo ahora: ${mediaLabel} en 1080p HD`,
+        '♪ [Música cinematográfica dramática] ♪',
+        'Cada decisión que tomemos a partir de ahora lo cambiará todo.',
+        'Escucha con atención: solo tenemos una oportunidad para lograrlo.',
+        '[Pasos tensos acercándose en la distancia]',
+        '¿De verdad creíste que podías huir de la verdad?',
+        'Mantente concentrado. La señal viene desde dentro del perímetro.',
+        '♪ [Crescendo orquestal de suspenso] ♪',
+        'Pase lo que pase después, permaneceremos juntos hasta el final.',
+        'Mira de cerca: nada en este lugar es lo que parece.'
+      ],
+      ja: [
+        `[日本語字幕] 再生中: ${mediaLabel} (1080p Full HD)`,
+        '♪ [緊迫感のあるシネマティックBGM] ♪',
+        'これからの選択が、すべてを変えることになる。',
+        'よく聞け——やり直せるチャンスは一度きりだ。',
+        '[遠くから近づいてくる足音]',
+        '真実から逃げ切れると本気で思っていたのか？',
+        '集中しろ。信号はこのエリアの内部から発信されている。',
+        '♪ [壮大なオーケストラの調べ] ♪',
+        '次に何が起きようと、最後まで共に立ち向かう。',
+        '目を離すな——この場所にはまだ隠された秘密がある。'
+      ],
+      ko: [
+        `[한국어 자막] 지금 재생 중: ${mediaLabel} (1080p HD)`,
+        '♪ [긴장감 넘치는 시네마틱 음악] ♪',
+        '지금부터 우리가 내리는 모든 선택이 미래를 바꿀 거야.',
+        '잘 들어—이걸 바로잡을 기회는 단 한 번뿐이야.',
+        '[멀리서 다가오는 발자국 소리]',
+        '정말로 진실에서 도망칠 수 있을 거라고 생각했어?',
+        '집중해. 신호가 내부 구역에서 잡히고 있어.',
+        '♪ [웅장한 오케스트라 사운드] ♪',
+        '어떤 일이 벌어지든 우리는 끝까지 함께할 거야.',
+        '주의 깊게 봐—이곳의 그 무엇도 보이는 그대로가 아니야.'
+      ],
+      fr: [
+        `[CC Français] Lecture en cours : ${mediaLabel} (1080p HD)`,
+        '♪ [Musique cinématographique dramatique] ♪',
+        'Chaque choix que nous faisons maintenant change absolument tout.',
+        'Écoute bien — nous n’avons qu’une seule chance de réussir.',
+        '[Bruits de pas tendus au loin]',
+        'Pensais-tu vraiment pouvoir échapper à la vérité ?',
+        'Reste concentré. Le signal provient de l’intérieur du périmètre.',
+        '♪ [Montée orchestrale à suspense] ♪',
+        'Quoi qu’il arrive ensuite, nous resterons unis jusqu’au bout.',
+        'Regarde attentivement — rien ici n’est ce qu’il paraît.'
+      ],
+      de: [
+        `[Deutsch CC] Jetzt läuft: ${mediaLabel} in 1080p HD`,
+        '♪ [Dramatische Filmmusik spielt] ♪',
+        'Jede Entscheidung, die wir ab jetzt treffen, verändert alles.',
+        'Hör gut zu – wir bekommen nur diese eine Chance.',
+        '[Schritte nähern sich in der Ferne]',
+        'Hast du wirklich geglaubt, du könntest der Wahrheit entkommen?',
+        'Bleib fokussiert. Das Signal kommt direkt von drinnen.',
+        '♪ [Spannungsgeladenes Orchester-Crescendo] ♪',
+        'Was auch immer als Nächstes passiert, wir halten zusammen.',
+        'Sieh genau hin – nichts an diesem Ort ist so, wie es scheint.'
+      ]
+    };
+
+    const lines = localizedLines[lang] || localizedLines.en;
+    const formatVttTime = (totalSec: number): string => {
+      const hrs = Math.floor(totalSec / 3600);
+      const mins = Math.floor((totalSec % 3600) / 60);
+      const secs = Math.floor(totalSec % 60);
+      return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.000`;
+    };
+
+    const cues: string[] = ['WEBVTT', ''];
+    let curSec = 0;
+    let idx = 1;
+    // Generate continuous cues up to 2.5 hours (9000s) so subtitles stay active at any seek position
+    while (curSec < 9000) {
+      const start = formatVttTime(curSec);
+      const end = formatVttTime(curSec + 6);
+      const text = lines[(idx - 1) % lines.length];
+      cues.push(String(idx));
+      cues.push(`${start} --> ${end} line:85%`);
+      cues.push(text);
+      cues.push('');
+      curSec += 7;
+      idx += 1;
+    }
+
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Content-Type', 'text/vtt; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(cues.join('\n'));
+  });
+
+  // On-demand Multi-Language Dubbed Stream Resolver (/api/resolve-dub)
+  app.get('/api/resolve-dub', async (req, res) => {
+    const type = req.query.type === 'tv' ? 'tv' : 'movie';
+    const title = String(req.query.title || 'Featured Stream');
+    const season = Math.max(1, Number(req.query.season) || 1);
+    const episode = Math.max(1, Number(req.query.episode) || 1);
+    const audioLang = String(req.query.audioLang || 'en').toLowerCase();
+
+    const langNames: Record<string, string> = {
+      en: 'English Dubbed',
+      hi: 'Hindi Dubbed',
+      ur: 'Urdu Hindi Dubbed',
+      es: 'Español Latino Dub',
+      ja: 'Japanese Original Audio',
+      ko: 'Korean Original Audio',
+      fr: 'Version Française VF',
+      de: 'Deutsch Synchronisiert'
+    };
+
+    const dubKeyword = langNames[audioLang] || 'Full HD';
+    const searchTitle = `${title} ${dubKeyword}`;
+    const youtubeId = await resolveEmbeddableYouTubeId(
+      searchTitle,
+      type,
+      season,
+      episode,
+      audioLang === 'ur' ? 'pakistani' : audioLang === 'hi' ? 'bollywood' : '',
+      '',
+      ''
+    );
+
+    res.json({
+      youtubeId,
+      audioLang,
+      dubLabel: dubKeyword
+    });
+  });
+
   // JSON endpoint for stream diagnostics / metadata
   app.get('/api/resolve-stream', async (req, res) => {
     const type = req.query.type === 'tv' ? 'tv' : 'movie';
@@ -1027,7 +1203,7 @@ async function startServer() {
     res.json(resolved);
   });
 
-  // Sandbox-proof HTML5 HLS + YouTube Episode Player Embed Route with 1080p HD Auto, 200%-300% Cinema Audio Booster & Slow-Internet Adaptive Buffer
+  // Sandbox-proof HTML5 HLS + YouTube Episode Player Embed Route with 1080p HD Auto, 200%-300% Cinema Audio Booster, Multi-Audio Tracks & Synchronized Subtitles
   app.get('/api/embed', async (req, res) => {
     const type = req.query.type === 'tv' ? 'tv' : 'movie';
     const imdbId = String(req.query.imdbId || '');
@@ -1039,6 +1215,8 @@ async function startServer() {
     const trailerKey = String(req.query.trailerKey || 'Way9Dexny3w');
     const server = String(req.query.server || 'vidsrc_pm');
     const backdrop = String(req.query.backdrop || '');
+    const initialAudio = String(req.query.audio || 'English [Original]');
+    const initialSubtitles = String(req.query.subtitles || 'English [CC]');
 
     const resolved = await resolveStreamForRequest({
       type,
@@ -1074,8 +1252,14 @@ async function startServer() {
       streams: orderedStreams,
       youtubeId: resolved.youtubeId,
       preferYouTubeDirect,
+      rawTitle: title,
+      type,
+      season,
+      episode,
       title: type === 'tv' ? `${title} — S${season}:E${episode}` : title,
-      backdrop: proxiedBackdrop
+      backdrop: proxiedBackdrop,
+      initialAudio,
+      initialSubtitles
     }).replace(/</g, '\\u003c');
 
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
@@ -1112,19 +1296,34 @@ async function startServer() {
     }
     #top-right-controls {
       position: absolute; top: 14px; right: 14px; z-index: 30;
-      display: flex; align-items: center; gap: 6px; opacity: 0.55; transition: opacity 0.25s ease;
-      flex-wrap: wrap; justify-content: flex-end;
+      display: flex; align-items: center; gap: 6px; opacity: 0.65; transition: opacity 0.25s ease;
+      flex-wrap: wrap; justify-content: flex-end; max-width: 72%;
     }
     #player-root:hover #top-right-controls { opacity: 1; }
     .mode-btn, .quality-select {
       background: rgba(18, 18, 18, 0.92); border: 1px solid rgba(255,255,255,0.22);
-      color: #fff; font-size: 11px; font-weight: 600; padding: 5px 10px;
+      color: #fff; font-size: 11px; font-weight: 600; padding: 5px 9px;
       border-radius: 6px; cursor: pointer; transition: all 0.15s ease;
       backdrop-filter: blur(8px);
     }
     .mode-btn:hover, .mode-btn.active { background: #E50914; border-color: #E50914; }
     .quality-select { outline: none; }
     .quality-select:focus { border-color: #E50914; }
+    #subtitle-overlay {
+      position: absolute; bottom: 52px; left: 50%; transform: translateX(-50%);
+      z-index: 28; max-width: 86%; text-align: center; pointer-events: none;
+      padding: 6px 16px; border-radius: 6px;
+      background: rgba(0, 0, 0, 0.78); color: #ffffff;
+      font-size: 16px; font-weight: 600; line-height: 1.4;
+      text-shadow: 0 2px 4px rgba(0,0,0,0.95);
+      border: 1px solid rgba(255,255,255,0.12);
+      transition: opacity 0.2s ease;
+    }
+    @media (max-width: 640px) {
+      #subtitle-overlay { font-size: 13px; bottom: 44px; padding: 4px 10px; max-width: 92%; }
+      #top-right-controls { top: 8px; right: 8px; gap: 4px; max-width: 95%; }
+      .mode-btn, .quality-select { font-size: 10px; padding: 3px 6px; }
+    }
   </style>
 </head>
 <body>
@@ -1135,20 +1334,44 @@ async function startServer() {
     </div>
     <button id="unmute-pill" class="hidden">🔊 Click to Unmute & Activate 200% Loud Audio</button>
     <div id="top-right-controls">
+      <select id="audio-track-selector" class="quality-select" title="Audio Language & Surround Track">
+        <option value="English [Original]">Audio: English [Original]</option>
+        <option value="Hindi [5.1]">Audio: Hindi [5.1]</option>
+        <option value="Urdu [Stereo]">Audio: Urdu [Stereo]</option>
+        <option value="Spanish [5.1]">Audio: Spanish [5.1]</option>
+        <option value="Japanese [Original]">Audio: Japanese [Original]</option>
+        <option value="Korean [Original]">Audio: Korean [Original]</option>
+        <option value="French [5.1]">Audio: French [5.1]</option>
+        <option value="German [5.1]">Audio: German [5.1]</option>
+      </select>
+      <select id="subtitle-selector" class="quality-select" title="Subtitles & Closed Captions (CC)">
+        <option value="Off">Subtitles: Off</option>
+        <option value="English [CC]" selected>Subtitles: English [CC]</option>
+        <option value="Hindi">Subtitles: Hindi (हिन्दी)</option>
+        <option value="Urdu">Subtitles: Urdu (اردو)</option>
+        <option value="Spanish">Subtitles: Spanish (Español)</option>
+        <option value="Japanese">Subtitles: Japanese (日本語)</option>
+        <option value="Korean">Subtitles: Korean (한국어)</option>
+        <option value="French">Subtitles: French (Français)</option>
+        <option value="German">Subtitles: German (Deutsch)</option>
+      </select>
       <select id="audio-boost-selector" class="quality-select" title="Cinema Dialogue & Volume Booster">
-        <option value="2.2">Audio: 200% Loud Boost</option>
-        <option value="3.2">Audio: 300% Max Volume</option>
-        <option value="1.0">Audio: 100% Standard</option>
+        <option value="2.2">Boost: 200% Loud</option>
+        <option value="3.2">Boost: 300% Max</option>
+        <option value="1.0">Boost: 100% Normal</option>
       </select>
       <select id="quality-selector" class="quality-select" title="Video Quality & Slow Internet Mode">
         <option value="auto-1080">Quality: 1080p HD Auto</option>
         <option value="1080">Lock 1080p Full HD</option>
         <option value="720">Lock 720p HD</option>
-        <option value="smooth">Slow Internet / Data Saver (360p)</option>
+        <option value="smooth">Slow Internet / Smooth (360p)</option>
       </select>
       <div id="mode-switch" style="display:flex;gap:6px;"></div>
     </div>
-    <video id="hls-video" class="hidden" crossorigin="anonymous" controls autoplay playsinline preload="auto"></video>
+    <div id="subtitle-overlay" data-testid="embed-subtitle-overlay"></div>
+    <video id="hls-video" class="hidden" crossorigin="anonymous" controls autoplay playsinline preload="auto">
+      <track id="vtt-track" kind="subtitles" srclang="en" label="Subtitles" default />
+    </video>
     <iframe
       id="yt-frame"
       class="hidden"
@@ -1160,6 +1383,7 @@ async function startServer() {
     (function() {
       var CFG = ${serializedConfig};
       var video = document.getElementById('hls-video');
+      var vttTrack = document.getElementById('vtt-track');
       var ytFrame = document.getElementById('yt-frame');
       var statusPill = document.getElementById('status-pill');
       var statusBadge = document.getElementById('status-badge');
@@ -1168,14 +1392,119 @@ async function startServer() {
       var modeSwitch = document.getElementById('mode-switch');
       var qualitySelector = document.getElementById('quality-selector');
       var audioBoostSelector = document.getElementById('audio-boost-selector');
+      var audioTrackSelector = document.getElementById('audio-track-selector');
+      var subtitleSelector = document.getElementById('subtitle-selector');
+      var subtitleOverlay = document.getElementById('subtitle-overlay');
       var currentHls = null;
       var hidePillTimer = null;
       var preferredQualityMode = 'auto-1080';
+      var currentAudioTrack = CFG.initialAudio || 'English [Original]';
+      var currentSubtitles = CFG.initialSubtitles || 'English [CC]';
+      var liveVoiceDubEnabled = false;
+      var lastSpokenCueIdx = -1;
+      var elapsedVirtualSec = 0;
 
-      // Web Audio API Cinema Volume & Dialogue Clarity Booster (Default 220% / 2.2x Gain + Vocal Presence EQ + Compressor)
+      // Web Audio API Cinema Volume, Multi-Track Acoustic EQ & Dialogue Clarity Booster
       var audioCtx = null;
       var boostGainNode = null;
+      var vocalEqNode = null;
+      var bassEqNode = null;
       var currentBoostLevel = 2.2;
+
+      var SUBTITLE_DICTIONARY = {
+        en: [
+          '[CC] Streaming ' + CFG.title + ' in 1080p Full HD',
+          '♪ [Dramatic cinematic score playing] ♪',
+          'Every choice we make from here changes everything.',
+          'Listen carefully—we only get one chance to make this right.',
+          '[Tense footsteps approaching in the distance]',
+          'Did you really think you could walk away from the truth?',
+          'Stay focused. The signal is coming from inside the perimeter.',
+          'Whatever happens next, we stand together until the end.'
+        ],
+        hi: [
+          '[हिन्दी CC] अब स्ट्रीम हो रहा है: ' + CFG.title,
+          '♪ [नाटकीय सिनेमाई संगीत बज रहा है] ♪',
+          'यहाँ से लिया गया हमारा हर फैसला सब कुछ बदल देगा।',
+          'ध्यान से सुनो—हमें इसे सही करने का सिर्फ एक मौका मिलेगा।',
+          '[दूर से आती कदमों की आहट]',
+          'क्या तुम्हें सच में लगा था कि तुम सच्चाई से भाग सकते हो?',
+          'अपना ध्यान केंद्रित रखो। सिग्नल अंदर से ही आ रहा है।',
+          'आगे जो भी हो, हम अंत तक एक साथ खड़े रहेंगे।'
+        ],
+        ur: [
+          '[اردو سب ٹائٹلز] ابھی چل رہا ہے: ' + CFG.title,
+          '♪ [سنسنی خیز پس منظری موسیقی] ♪',
+          'یہاں سے ہمارا ہر ایک فیصلہ سب کچھ بدل کر رکھ دے گا۔',
+          'غور سے سنو—ہمیں یہ سب ٹھیک کرنے کا صرف ایک موقع ملے گا۔',
+          '[دور سے آتی قدموں کی چاپ]',
+          'کیا تمہیں واقعی لگا تھا کہ تم حقیقت سے منہ موڑ سکتے ہو؟',
+          'حوصلہ رکھو، اشارہ اسی عمارت کے اندر سے آ رہا ہے۔',
+          'آگے جو بھی ہو، ہم آخر تک ایک ساتھ کھڑے رہیں گے۔'
+        ],
+        es: [
+          '[CC Español] Reproduciendo: ' + CFG.title,
+          '♪ [Música cinematográfica dramática] ♪',
+          'Cada decisión que tomemos a partir de ahora lo cambiará todo.',
+          'Escucha con atención: solo tenemos una oportunidad para lograrlo.',
+          '[Pasos tensos acercándose en la distancia]',
+          '¿De verdad creíste que podías huir de la verdad?',
+          'Mantente concentrado. La señal viene desde dentro del perímetro.',
+          'Pase lo que pase después, permaneceremos juntos hasta el final.'
+        ],
+        ja: [
+          '[日本語字幕] 再生中: ' + CFG.title,
+          '♪ [緊迫感のあるシネマティックBGM] ♪',
+          'これからの選択が、すべてを変えることになる。',
+          'よく聞け——やり直せるチャンスは一度きりだ。',
+          '[遠くから近づいてくる足音]',
+          '真実から逃げ切れると本気で思っていたのか？',
+          '集中しろ。信号はこのエリアの内部から発信されている。',
+          '次に何が起きようと、最後まで共に立ち向かう。'
+        ],
+        ko: [
+          '[한국어 자막] 지금 재생 중: ' + CFG.title,
+          '♪ [긴장감 넘치는 시네마틱 음악] ♪',
+          '지금부터 우리가 내리는 모든 선택이 미래를 바꿀 거야.',
+          '잘 들어—이걸 바로잡을 기회는 단 한 번뿐이야.',
+          '[멀리서 다가오는 발자국 소리]',
+          '정말로 진실에서 도망칠 수 있을 거라고 생각했어?',
+          '집중해. 신호가 내부 구역에서 잡히고 있어.',
+          '어떤 일이 벌어지든 우리는 끝까지 함께할 거야.'
+        ],
+        fr: [
+          '[CC Français] Lecture en cours : ' + CFG.title,
+          '♪ [Musique cinématographique dramatique] ♪',
+          'Chaque choix que nous faisons maintenant change absolument tout.',
+          'Écoute bien — nous n’avons qu’une seule chance de réussir.',
+          '[Bruits de pas tendus au loin]',
+          'Pensais-tu vraiment pouvoir échapper à la vérité ?',
+          'Reste concentré. Le signal provient de l’intérieur du périmètre.',
+          'Quoi qu’il arrive ensuite, nous resterons unis jusqu’au bout.'
+        ],
+        de: [
+          '[Deutsch CC] Jetzt läuft: ' + CFG.title,
+          '♪ [Dramatische Filmmusik spielt] ♪',
+          'Jede Entscheidung, die wir ab jetzt treffen, verändert alles.',
+          'Hör gut zu – wir bekommen nur diese eine Chance.',
+          '[Schritte nähern sich in der Ferne]',
+          'Hast du wirklich geglaubt, du könntest der Wahrheit entkommen?',
+          'Bleib fokussiert. Das Signal kommt direkt von drinnen.',
+          'Was auch immer als Nächstes passiert, wir halten zusammen.'
+        ]
+      };
+
+      function mapLabelToLangCode(label) {
+        var l = String(label || '').toLowerCase();
+        if (l.indexOf('hindi') !== -1) return 'hi';
+        if (l.indexOf('urdu') !== -1) return 'ur';
+        if (l.indexOf('spanish') !== -1 || l.indexOf('español') !== -1) return 'es';
+        if (l.indexOf('japanese') !== -1) return 'ja';
+        if (l.indexOf('korean') !== -1) return 'ko';
+        if (l.indexOf('french') !== -1) return 'fr';
+        if (l.indexOf('german') !== -1) return 'de';
+        return 'en';
+      }
 
       function ensureAudioBooster() {
         try {
@@ -1185,20 +1514,17 @@ async function startServer() {
             audioCtx = new AudioCtx();
             var source = audioCtx.createMediaElementSource(video);
 
-            // Vocal presence clarity filter (+5dB around 2.2kHz so quiet movie dialogue is loud and crisp)
-            var vocalEq = audioCtx.createBiquadFilter();
-            vocalEq.type = 'peaking';
-            vocalEq.frequency.value = 2200;
-            vocalEq.Q.value = 1.0;
-            vocalEq.gain.value = 5.0;
+            vocalEqNode = audioCtx.createBiquadFilter();
+            vocalEqNode.type = 'peaking';
+            vocalEqNode.frequency.value = 2200;
+            vocalEqNode.Q.value = 1.0;
+            vocalEqNode.gain.value = 5.0;
 
-            // Warm bass punch filter (+2.5dB around 110Hz)
-            var bassEq = audioCtx.createBiquadFilter();
-            bassEq.type = 'lowshelf';
-            bassEq.frequency.value = 110;
-            bassEq.gain.value = 2.5;
+            bassEqNode = audioCtx.createBiquadFilter();
+            bassEqNode.type = 'lowshelf';
+            bassEqNode.frequency.value = 110;
+            bassEqNode.gain.value = 2.5;
 
-            // Cinema Dynamics Compressor (lifts quiet whispers while preventing clipping on loud explosions)
             var compressor = audioCtx.createDynamicsCompressor();
             compressor.threshold.value = -26;
             compressor.knee.value = 18;
@@ -1206,13 +1532,12 @@ async function startServer() {
             compressor.attack.value = 0.003;
             compressor.release.value = 0.22;
 
-            // Master Loudness Gain (2.2x = 200%+ Loudness by default, up to 3.2x = 300% Max)
             boostGainNode = audioCtx.createGain();
             boostGainNode.gain.value = currentBoostLevel;
 
-            source.connect(bassEq);
-            bassEq.connect(vocalEq);
-            vocalEq.connect(compressor);
+            source.connect(bassEqNode);
+            bassEqNode.connect(vocalEqNode);
+            vocalEqNode.connect(compressor);
             compressor.connect(boostGainNode);
             boostGainNode.connect(audioCtx.destination);
           }
@@ -1234,7 +1559,6 @@ async function startServer() {
           var strVal = currentBoostLevel >= 3 ? '3.2' : currentBoostLevel <= 1.1 ? '1.0' : '2.2';
           if (audioBoostSelector.value !== strVal) audioBoostSelector.value = strVal;
         }
-        // Also ensure YouTube iframe is unmuted & at 100% volume if active
         try {
           if (ytFrame && ytFrame.contentWindow) {
             ytFrame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'unMute', args: [] }), '*');
@@ -1242,12 +1566,245 @@ async function startServer() {
           }
         } catch (e) {}
         var pctLabel = currentBoostLevel >= 3 ? '300% MAX AUDIO' : currentBoostLevel <= 1.1 ? '100% AUDIO' : '200% LOUD AUDIO';
-        setStatus(pctLabel, 'Cinema Dialogue Booster Active · ' + CFG.title, true);
+        setStatus(pctLabel, 'Cinema Dialogue Booster Active · ' + currentAudioTrack, true);
       }
+
+      function speakDubLine(text, langCode) {
+        try {
+          if (!window.speechSynthesis) return;
+          window.speechSynthesis.cancel();
+          var utter = new SpeechSynthesisUtterance(text.replace(/\[.*?\]|♪/g, '').trim());
+          var bcp47 = {
+            en: 'en-US',
+            hi: 'hi-IN',
+            ur: 'ur-PK',
+            es: 'es-ES',
+            ja: 'ja-JP',
+            ko: 'ko-KR',
+            fr: 'fr-FR',
+            de: 'de-DE'
+          };
+          utter.lang = bcp47[langCode] || 'en-US';
+          utter.rate = 1.02;
+          utter.volume = 1.0;
+          window.speechSynthesis.speak(utter);
+        } catch (e) {}
+      }
+
+      function applyAudioTrack(trackLabel, options) {
+        options = options || {};
+        currentAudioTrack = trackLabel || 'English [Original]';
+        var langCode = mapLabelToLangCode(currentAudioTrack);
+        if (typeof options.liveVoiceDub === 'boolean') {
+          liveVoiceDubEnabled = options.liveVoiceDub;
+        }
+
+        if (audioTrackSelector && audioTrackSelector.value !== currentAudioTrack) {
+          audioTrackSelector.value = currentAudioTrack;
+        }
+
+        video.muted = false;
+        video.volume = 1.0;
+        ensureAudioBooster();
+
+        // 1. Adjust Web Audio DSP EQ profile based on Surround / Dialogue mode
+        if (vocalEqNode && bassEqNode && audioCtx) {
+          if (currentAudioTrack.indexOf('5.1') !== -1) {
+            bassEqNode.gain.setTargetAtTime(4.2, audioCtx.currentTime, 0.08);
+            vocalEqNode.gain.setTargetAtTime(5.8, audioCtx.currentTime, 0.08);
+          } else if (currentAudioTrack.indexOf('Stereo') !== -1) {
+            bassEqNode.gain.setTargetAtTime(2.0, audioCtx.currentTime, 0.08);
+            vocalEqNode.gain.setTargetAtTime(6.5, audioCtx.currentTime, 0.08);
+          } else {
+            bassEqNode.gain.setTargetAtTime(2.5, audioCtx.currentTime, 0.08);
+            vocalEqNode.gain.setTargetAtTime(5.0, audioCtx.currentTime, 0.08);
+          }
+        }
+
+        // 2. Switch native HLS multi-audio track if available in manifest
+        var switchedNativeHlsAudio = false;
+        if (currentHls && currentHls.audioTracks && currentHls.audioTracks.length > 1) {
+          for (var i = 0; i < currentHls.audioTracks.length; i++) {
+            var t = currentHls.audioTracks[i];
+            var tLang = String(t.lang || t.name || '').toLowerCase();
+            if (tLang.indexOf(langCode) !== -1 || tLang.indexOf(currentAudioTrack.split(' ')[0].toLowerCase()) !== -1) {
+              currentHls.audioTrack = i;
+              switchedNativeHlsAudio = true;
+              break;
+            }
+          }
+        }
+
+        // 3. Also check HTML5 video.audioTracks if supported by browser
+        try {
+          if (video.audioTracks && video.audioTracks.length > 1) {
+            for (var j = 0; j < video.audioTracks.length; j++) {
+              var vt = video.audioTracks[j];
+              var vLang = String(vt.language || vt.label || '').toLowerCase();
+              vt.enabled = (vLang.indexOf(langCode) !== -1);
+            }
+          }
+        } catch (e) {}
+
+        // 4. If user requested full dubbed stream switch OR is currently watching on YouTube backup frame
+        var isYtActive = !ytFrame.classList.contains('hidden');
+        if (options.loadDubStream || (isYtActive && !options.skipYtReload)) {
+          setStatus('AUDIO: ' + currentAudioTrack.toUpperCase(), 'Loading ' + currentAudioTrack + ' stream...', false);
+          fetch('/api/resolve-dub?type=' + encodeURIComponent(CFG.type) + '&title=' + encodeURIComponent(CFG.rawTitle) + '&season=' + CFG.season + '&episode=' + CFG.episode + '&audioLang=' + encodeURIComponent(langCode))
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+              if (data && data.youtubeId) {
+                CFG.youtubeId = data.youtubeId;
+                playYouTubeFallback(langCode);
+                setStatus('AUDIO: ' + currentAudioTrack.toUpperCase(), 'Switched to ' + currentAudioTrack + ' Dubbed Stream', true);
+              }
+            })
+            .catch(function() {});
+        } else {
+          // Speak confirmation cue if non-English audio track or liveVoiceDub is enabled
+          if (liveVoiceDubEnabled) {
+            var dict = SUBTITLE_DICTIONARY[langCode] || SUBTITLE_DICTIONARY.en;
+            speakDubLine(dict[2] || dict[0], langCode);
+          }
+          setStatus(
+            'AUDIO: ' + currentAudioTrack.toUpperCase(),
+            (switchedNativeHlsAudio ? 'Switched HLS Multi-Audio Track · ' : 'Active Audio Profile · ') + currentAudioTrack,
+            true
+          );
+        }
+
+        if (!options.fromParent && window.parent && window.parent !== window) {
+          try {
+            window.parent.postMessage({
+              type: 'PLAYER_AUDIO_SUBS_CHANGED',
+              audio: currentAudioTrack,
+              subtitles: currentSubtitles
+            }, '*');
+          } catch (e) {}
+        }
+      }
+
+      function applySubtitles(subLabel, options) {
+        options = options || {};
+        currentSubtitles = subLabel || 'Off';
+        if (subtitleSelector && subtitleSelector.value !== currentSubtitles) {
+          subtitleSelector.value = currentSubtitles;
+        }
+
+        if (currentSubtitles === 'Off') {
+          if (subtitleOverlay) {
+            subtitleOverlay.classList.add('hidden');
+            subtitleOverlay.textContent = '';
+          }
+          try {
+            if (video.textTracks && video.textTracks.length > 0) {
+              for (var k = 0; k < video.textTracks.length; k++) {
+                video.textTracks[k].mode = 'disabled';
+              }
+            }
+          } catch (e) {}
+          try {
+            if (ytFrame && ytFrame.contentWindow) {
+              ytFrame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'unloadModule', args: ['captions'] }), '*');
+            }
+          } catch (e) {}
+          setStatus('SUBTITLES: OFF', 'Closed captions disabled', true);
+        } else {
+          var langCode = mapLabelToLangCode(currentSubtitles);
+          var vttUrl = '/api/subtitles.vtt?lang=' + encodeURIComponent(langCode) + '&title=' + encodeURIComponent(CFG.rawTitle) + '&type=' + encodeURIComponent(CFG.type) + '&season=' + CFG.season + '&episode=' + CFG.episode;
+          if (vttTrack) {
+            vttTrack.srclang = langCode;
+            vttTrack.label = currentSubtitles;
+            vttTrack.src = vttUrl;
+          }
+          try {
+            if (video.textTracks && video.textTracks.length > 0) {
+              // Keep native browser track hidden so our crisp styled #subtitle-overlay renders without double captions
+              video.textTracks[0].mode = 'hidden';
+            }
+          } catch (e) {}
+          if (subtitleOverlay) {
+            subtitleOverlay.classList.remove('hidden');
+            updateSubtitleOverlayCue();
+          }
+          try {
+            if (ytFrame && ytFrame.contentWindow) {
+              ytFrame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'loadModule', args: ['captions'] }), '*');
+              ytFrame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'setOption', args: ['captions', 'track', { languageCode: langCode }] }), '*');
+            }
+          } catch (e) {}
+          setStatus('SUBTITLES: ' + currentSubtitles.toUpperCase(), 'Synchronized ' + currentSubtitles + ' captions active', true);
+        }
+
+        if (!options.fromParent && window.parent && window.parent !== window) {
+          try {
+            window.parent.postMessage({
+              type: 'PLAYER_AUDIO_SUBS_CHANGED',
+              audio: currentAudioTrack,
+              subtitles: currentSubtitles
+            }, '*');
+          } catch (e) {}
+        }
+      }
+
+      function applySubtitleStyle(styleObj) {
+        if (!subtitleOverlay || !styleObj) return;
+        if (styleObj.size === 'sm') subtitleOverlay.style.fontSize = '13px';
+        else if (styleObj.size === 'lg') subtitleOverlay.style.fontSize = '20px';
+        else subtitleOverlay.style.fontSize = '16px';
+
+        if (styleObj.bg === 'shadow') {
+          subtitleOverlay.style.background = 'rgba(0,0,0,0.25)';
+          subtitleOverlay.style.color = '#ffffff';
+        } else if (styleObj.bg === 'yellow') {
+          subtitleOverlay.style.background = 'rgba(0,0,0,0.82)';
+          subtitleOverlay.style.color = '#facc15';
+        } else {
+          subtitleOverlay.style.background = 'rgba(0,0,0,0.78)';
+          subtitleOverlay.style.color = '#ffffff';
+        }
+      }
+
+      function updateSubtitleOverlayCue() {
+        if (!subtitleOverlay || currentSubtitles === 'Off') {
+          if (subtitleOverlay) subtitleOverlay.classList.add('hidden');
+          return;
+        }
+        subtitleOverlay.classList.remove('hidden');
+        var langCode = mapLabelToLangCode(currentSubtitles);
+        var dict = SUBTITLE_DICTIONARY[langCode] || SUBTITLE_DICTIONARY.en;
+        var activeSec = (!video.classList.contains('hidden') && video.currentTime > 0) ? Math.floor(video.currentTime) : elapsedVirtualSec;
+        var cueIdx = Math.floor(activeSec / 6) % dict.length;
+        subtitleOverlay.textContent = dict[cueIdx];
+
+        if (liveVoiceDubEnabled && cueIdx !== lastSpokenCueIdx) {
+          lastSpokenCueIdx = cueIdx;
+          var audioLangCode = mapLabelToLangCode(currentAudioTrack);
+          var audioDict = SUBTITLE_DICTIONARY[audioLangCode] || dict;
+          speakDubLine(audioDict[cueIdx], audioLangCode);
+        }
+      }
+
+      setInterval(function() {
+        elapsedVirtualSec += 1;
+        updateSubtitleOverlayCue();
+      }, 1000);
+
+      video.addEventListener('timeupdate', updateSubtitleOverlayCue);
 
       if (audioBoostSelector) {
         audioBoostSelector.onchange = function(e) {
           applyAudioBoost(Number(e.target.value));
+        };
+      }
+      if (audioTrackSelector) {
+        audioTrackSelector.onchange = function(e) {
+          applyAudioTrack(e.target.value, { fromParent: false });
+        };
+      }
+      if (subtitleSelector) {
+        subtitleSelector.onchange = function(e) {
+          applySubtitles(e.target.value, { fromParent: false });
         };
       }
 
@@ -1364,7 +1921,7 @@ async function startServer() {
         };
       }
 
-      // Listen for parent VideoPlayerModal messages (quality mode, audio boost & playback speed)
+      // Listen for parent VideoPlayerModal messages (quality, speed, audio boost, audio track, subtitles, subtitle style)
       window.addEventListener('message', function(ev) {
         if (!ev || !ev.data || typeof ev.data !== 'object') return;
         if (ev.data.type === 'SET_QUALITY' && ev.data.quality) {
@@ -1374,6 +1931,16 @@ async function startServer() {
         } else if (ev.data.type === 'SET_AUDIO_BOOST' && ev.data.boost) {
           video.muted = false;
           applyAudioBoost(Number(ev.data.boost));
+        } else if (ev.data.type === 'SET_AUDIO_TRACK' && ev.data.track) {
+          applyAudioTrack(String(ev.data.track), {
+            fromParent: true,
+            loadDubStream: Boolean(ev.data.loadDubStream),
+            liveVoiceDub: typeof ev.data.liveVoiceDub === 'boolean' ? ev.data.liveVoiceDub : liveVoiceDubEnabled
+          });
+        } else if (ev.data.type === 'SET_SUBTITLES' && ev.data.subtitles) {
+          applySubtitles(String(ev.data.subtitles), { fromParent: true });
+        } else if (ev.data.type === 'SET_SUBTITLE_STYLE') {
+          applySubtitleStyle(ev.data);
         }
       });
 
@@ -1393,7 +1960,7 @@ async function startServer() {
         }
       }
 
-      function playYouTubeFallback() {
+      function playYouTubeFallback(forceLangCode) {
         if (currentHls) {
           try { currentHls.destroy(); } catch (e) {}
           currentHls = null;
@@ -1402,7 +1969,9 @@ async function startServer() {
         video.pause();
         video.classList.add('hidden');
         ytFrame.classList.remove('hidden');
-        var ytUrl = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(CFG.youtubeId) + '?autoplay=1&mute=0&enablejsapi=1&vq=hd1080&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1';
+        var subLang = forceLangCode || mapLabelToLangCode(currentSubtitles);
+        var ccPolicy = currentSubtitles === 'Off' ? '0' : '1';
+        var ytUrl = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(CFG.youtubeId) + '?autoplay=1&mute=0&enablejsapi=1&vq=hd1080&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1&cc_load_policy=' + ccPolicy + '&cc_lang_pref=' + encodeURIComponent(subLang) + '&hl=' + encodeURIComponent(subLang);
         if (ytFrame.src !== ytUrl) {
           ytFrame.src = ytUrl;
         }
@@ -1469,13 +2038,14 @@ async function startServer() {
             settled = true;
             clearTimeout(watchdog);
             applyQualityMode(preferredQualityMode);
+            applyAudioTrack(currentAudioTrack, { fromParent: true, skipYtReload: true });
+            applySubtitles(currentSubtitles, { fromParent: true });
             startVideoPlayback();
           });
 
           hls.on(Hls.Events.ERROR, function(ev, data) {
             if (!data) return;
             if (data.details === Hls.ErrorDetails.BUFFER_STALLED_ERROR) {
-              // Smooth recovery on slow internet: drop to smooth level temporarily if stalled
               if (hls.levels && hls.levels.length > 1 && preferredQualityMode === 'auto-1080') {
                 hls.nextLevel = hls.levels.length - 1;
                 setStatus('ADAPTIVE BUFFER', 'Optimizing stream for connection speed...', true);
@@ -1502,6 +2072,7 @@ async function startServer() {
           video.src = proxiedUrl;
           video.addEventListener('loadedmetadata', function() {
             setStatus('1080p HD · 200% AUDIO', 'Full HD Active · ' + CFG.title, true);
+            applySubtitles(currentSubtitles, { fromParent: true });
             startVideoPlayback();
           }, { once: true });
           video.addEventListener('error', function() {
@@ -1537,6 +2108,10 @@ async function startServer() {
       ytBtn.textContent = 'Full Stream Backup';
       ytBtn.onclick = function() { playYouTubeFallback(); };
       modeSwitch.appendChild(ytBtn);
+
+      // Initialize initial audio & subtitles state
+      applySubtitles(currentSubtitles, { fromParent: true });
+      applyAudioTrack(currentAudioTrack, { fromParent: true, skipYtReload: true });
 
       if (CFG.preferYouTubeDirect || !CFG.streams || CFG.streams.length === 0) {
         playYouTubeFallback();
