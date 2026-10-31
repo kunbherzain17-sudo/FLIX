@@ -6,6 +6,8 @@ import {
   fetchAllSeasonsForMedia,
   fetchSeasonEpisodesOnDemand,
   buildFallbackSeasons,
+  getOptimizedImageUrl,
+  getResponsiveSrcSet,
   VERIFIED_CINEMA_BACKDROPS
 } from '../utils/mediaEnricher';
 
@@ -49,7 +51,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
 
   useEffect(() => {
     if (!media) return;
-    setBackdropSrc(media.backdrop_path || media.poster_path);
+    setBackdropSrc(getOptimizedImageUrl(media.backdrop_path || media.poster_path, 'w1280'));
 
     if (media.media_type === 'tv') {
       let cancelled = false;
@@ -124,7 +126,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
       aria-modal="true"
     >
       <div
-        className="relative bg-[#181818] border border-neutral-800 rounded-xl max-w-4xl w-full overflow-hidden shadow-2xl my-auto text-left"
+        className="relative bg-[#181818] border border-white/10 rounded-xl max-w-4xl w-full overflow-hidden shadow-2xl my-auto text-left"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Close Button */}
@@ -142,15 +144,22 @@ export const DetailModal: React.FC<DetailModalProps> = ({
             src={backdropSrc}
             alt={media.title}
             onError={() => {
-              if (media.poster_path && backdropSrc !== media.poster_path) {
-                setBackdropSrc(media.poster_path);
+              const posterFallback = media.poster_path
+                ? getOptimizedImageUrl(media.poster_path, 'w780')
+                : '';
+              if (posterFallback && backdropSrc !== posterFallback) {
+                setBackdropSrc(posterFallback);
               } else {
                 const seed = Number(media.tmdbId) || media.title.length;
-                setBackdropSrc(VERIFIED_CINEMA_BACKDROPS[Math.abs(seed) % VERIFIED_CINEMA_BACKDROPS.length]);
+                setBackdropSrc(
+                  getOptimizedImageUrl(
+                    VERIFIED_CINEMA_BACKDROPS[Math.abs(seed) % VERIFIED_CINEMA_BACKDROPS.length],
+                    'w1280'
+                  )
+                );
               }
             }}
-            className="w-full h-full object-cover filter brightness-95"
-            referrerPolicy="no-referrer"
+            className="w-full h-full object-cover hd-thumbnail filter brightness-95 contrast-[1.03]"
           />
 
           <div className="absolute inset-0 bg-gradient-to-t from-[#181818] via-[#181818]/50 to-transparent" />
@@ -169,10 +178,10 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                   onClose();
                   onPlay({ ...media, seasons: seasons.length > 0 ? seasons : media.seasons });
                 }}
-                className="flex items-center gap-2 px-6 py-2.5 bg-white hover:bg-neutral-200 text-black font-bold text-sm rounded-md transition-all shadow-lg hover:scale-105 active:scale-95 cursor-pointer"
+                className="flex items-center gap-2 px-6 py-2.5 bg-white hover:bg-neutral-200 text-black font-bold text-sm rounded-md transition-all shadow-lg hover:scale-105 active:scale-95 cursor-pointer whitespace-nowrap"
               >
                 <Play className="w-4 h-4 fill-current ml-0.5" />
-                Play
+                Play 1080p HD
               </button>
 
               <button
@@ -209,20 +218,20 @@ export const DetailModal: React.FC<DetailModalProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {/* Left 2 Cols: Info */}
             <div className="md:col-span-2 space-y-4">
-              <div className="flex flex-wrap items-center gap-2.5 text-xs sm:text-sm font-semibold text-neutral-300">
+              <div className="flex flex-wrap items-center gap-2.5 text-xs sm:text-sm font-semibold text-neutral-300 tabular-nums">
                 <span className="text-emerald-400 font-bold">{media.match_score}% Match</span>
-                <span>·</span>
+                <span aria-hidden="true">·</span>
                 <span>{media.release_date?.slice(0, 4) || media.first_air_date?.slice(0, 4)}</span>
-                <span>·</span>
-                <span className="border border-neutral-600 px-1.5 py-0.5 text-xs rounded">{media.age_rating}</span>
-                <span>·</span>
+                <span aria-hidden="true">·</span>
+                <span className="text-neutral-200">{media.age_rating}</span>
+                <span aria-hidden="true">·</span>
                 <span>
                   {!isMovie && seasons.length > 0
                     ? `${seasons.length} Season${seasons.length > 1 ? 's' : ''}`
                     : media.runtime}
                 </span>
-                <span>·</span>
-                <span className="border border-neutral-600 px-1 py-0.2 text-[10px] rounded font-bold">4K ULTRA HD</span>
+                <span aria-hidden="true">·</span>
+                <span className="text-emerald-400 font-bold">1080p HD AUTO</span>
               </div>
 
               <p className="text-sm text-neutral-200 leading-relaxed">
@@ -305,17 +314,21 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                       </span>
                       <div className="relative w-28 sm:w-32 aspect-video rounded overflow-hidden bg-neutral-950 shrink-0 border border-neutral-800">
                         <img
-                          src={ep.thumbnail || ep.still_path || media.backdrop_path || media.poster_path}
+                          src={getOptimizedImageUrl(
+                            ep.thumbnail || ep.still_path || media.backdrop_path || media.poster_path,
+                            'w500'
+                          )}
                           alt={ep.title}
                           loading="lazy"
                           decoding="async"
-                          referrerPolicy="no-referrer"
                           onError={(e) => {
                             const target = e.currentTarget;
-                            if (media.backdrop_path && target.src !== media.backdrop_path) {
-                              target.src = media.backdrop_path;
-                            } else if (media.poster_path && target.src !== media.poster_path) {
-                              target.src = media.poster_path;
+                            const fallback = getOptimizedImageUrl(
+                              media.backdrop_path || media.poster_path || VERIFIED_CINEMA_BACKDROPS[0],
+                              'w500'
+                            );
+                            if (target.src !== fallback) {
+                              target.src = fallback;
                             }
                           }}
                           className="w-full h-full object-cover filter brightness-90 group-hover:brightness-110 transition-all"
@@ -353,18 +366,19 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                   >
                     <div className="relative aspect-video bg-neutral-950">
                       <img
-                        src={item.backdrop_path || item.poster_path}
+                        src={getOptimizedImageUrl(item.backdrop_path || item.poster_path, 'w500')}
                         alt={item.title}
                         onError={(e) => {
                           const target = e.currentTarget;
-                          if (item.poster_path && target.src !== item.poster_path) {
-                            target.src = item.poster_path;
-                          } else {
-                            target.src = VERIFIED_CINEMA_BACKDROPS[0];
+                          const fallback = getOptimizedImageUrl(
+                            item.poster_path || VERIFIED_CINEMA_BACKDROPS[0],
+                            'w500'
+                          );
+                          if (target.src !== fallback) {
+                            target.src = fallback;
                           }
                         }}
                         className="w-full h-full object-cover filter brightness-95 group-hover:brightness-105 transition-all"
-                        referrerPolicy="no-referrer"
                       />
                       <div className="absolute top-2 right-2 text-[10px] font-bold text-emerald-400 bg-black/70 px-1.5 py-0.5 rounded">
                         {item.match_score}%

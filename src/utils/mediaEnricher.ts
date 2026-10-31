@@ -26,18 +26,18 @@ const TMDB_BASE = 'https://api.themoviedb.org/3';
 const CINEMETA_BASE = 'https://v3-cinemeta.strem.io';
 const TMDB_IMG_BASE = 'https://image.tmdb.org/t/p';
 
-// High-reliability Verified TMDB & Unsplash Cinema Backdrops/Posters for deterministic fallback
+// High-reliability Verified 200 OK TMDB Cinema Backdrops/Posters for deterministic fallback
 export const VERIFIED_CINEMA_BACKDROPS: readonly string[] = [
-  'https://image.tmdb.org/t/p/w1280/xOMo8BRK7PfcJv9JCnx7s5200bm.jpg',
-  'https://image.tmdb.org/t/p/w1280/yDHYTjA3R0jFYba16jBB1jv8M9l.jpg',
   'https://image.tmdb.org/t/p/w1280/nb3xI8XI3w4pMVZ38VijbsyBqP4.jpg',
-  'https://image.tmdb.org/t/p/w1280/rAiYTsqjiik70VOeCR8r8b94nlx.jpg',
   'https://image.tmdb.org/t/p/w1280/dqK9Hag1054tghRQSqLSfrkvQnA.jpg',
   'https://image.tmdb.org/t/p/w1280/8ZTVqvKDQ8emSGUEMjsS4yHAwrp.jpg',
   'https://image.tmdb.org/t/p/w1280/4HodYYKEIsGOdinkGi2Ucz6X9i0.jpg',
   'https://image.tmdb.org/t/p/w1280/56v2KjBlU4XaOv9rVYEQypROD7P.jpg',
   'https://image.tmdb.org/t/p/w1280/tsRy63Mu5cu8etL1X7ZLyf7UP1M.jpg',
-  'https://image.tmdb.org/t/p/w1280/2meX1nMdScFOoV4370rqHWFDxZq.jpg'
+  'https://image.tmdb.org/t/p/w1280/eZ239CUp1d6OryZEBPnO2n87gMG.jpg',
+  'https://image.tmdb.org/t/p/w1280/by8z9Fe8y7p4jo2YlW2SZDnptyT.jpg',
+  'https://image.tmdb.org/t/p/w1280/i0Y0wP8H6SRgjr6QmuwbtQbS24D.jpg',
+  'https://image.tmdb.org/t/p/w1280/pUIsEL8JyeIFrvgNU8i6Zb6kSd1.jpg'
 ];
 
 export const VERIFIED_CINEMA_POSTERS: readonly string[] = [
@@ -50,12 +50,48 @@ export const VERIFIED_CINEMA_POSTERS: readonly string[] = [
   'https://image.tmdb.org/t/p/w500/8Vt6mWEReuy4Of61Lnj5Xj704m8.jpg',
   'https://image.tmdb.org/t/p/w500/49WJfeN0moxb9IPfGn8AIqMGskD.jpg',
   'https://image.tmdb.org/t/p/w500/ztkUQFLlC19CCMYHW9o1zWhJRNq.jpg',
-  'https://image.tmdb.org/t/p/w500/dDlGcae1yAeqy6z544v6hC2Mfq9.jpg'
+  'https://image.tmdb.org/t/p/w500/6izwz7rsy95ARzTR3poZ8H6c5pp.jpg'
 ];
 
 const seasonCache = new Map<string, Season[]>();
 const seasonEpisodesCache = new Map<string, Episode[]>();
 const artworkCache = new Map<string, { poster?: string; backdrop?: string }>();
+
+/**
+ * Converts a TMDB or external image URL to the requested HD resolution size ('w300' | 'w500' | 'w780' | 'w1280' | 'original')
+ * and routes it through our same-origin `/api/img` CDN proxy so thumbnails load instantaneously
+ * even when an ISP blocks or throttles `image.tmdb.org`.
+ */
+export function getOptimizedImageUrl(
+  url: string | undefined,
+  size: 'w300' | 'w500' | 'w780' | 'w1280' | 'original' = 'w780'
+): string {
+  const raw = url && url.trim().length > 0 ? url.trim() : VERIFIED_CINEMA_BACKDROPS[0];
+  if (raw.startsWith('/api/img?url=')) {
+    return raw;
+  }
+  let sized = raw;
+  if (raw.includes('image.tmdb.org/t/p/')) {
+    sized = raw.replace(/\/t\/p\/(w\d+|original)\//, `/t/p/${size}/`);
+  } else if (raw.startsWith('/') && !raw.startsWith('/assets/')) {
+    sized = `${TMDB_IMG_BASE}/${size}${raw}`;
+  }
+  if (sized.startsWith('http://') || sized.startsWith('https://')) {
+    return `/api/img?url=${encodeURIComponent(sized)}`;
+  }
+  return sized;
+}
+
+/**
+ * Returns undefined so browsers always load through the single fast `/api/img` same-origin proxy
+ * without triggering direct multi-variant `image.tmdb.org` connection storms or ISP blocks.
+ */
+export function getResponsiveSrcSet(
+  _url: string | undefined,
+  _kind: 'backdrop' | 'poster' | 'hero' = 'backdrop'
+): string | undefined {
+  return undefined;
+}
 
 async function fetchJsonWithTimeout(url: string, timeoutMs = 4500): Promise<any> {
   const controller = new AbortController();

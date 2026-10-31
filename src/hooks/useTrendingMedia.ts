@@ -101,7 +101,7 @@ const FETCH_TIMEOUT_MS = 6500;
 const FETCH_RETRIES = 1;
 const FLUSH_INTERVAL_MS = 240;
 const DEFAULT_TTL_MS = 20 * 60 * 1000;
-const STORAGE_KEY = 'flix_enterprise_catalog_v4_verified';
+const STORAGE_KEY = 'flix_enterprise_catalog_v7_hd';
 const STORAGE_MAX_AGE_MS = 30 * 60 * 1000;
 const STORAGE_MAX_ITEMS = 400;
 

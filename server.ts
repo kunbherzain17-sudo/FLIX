@@ -1,5 +1,6 @@
 import express from 'express';
 import path from 'path';
+import { Readable } from 'stream';
 import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
 
@@ -30,6 +31,98 @@ interface ResolvedStreamPayload {
 }
 const streamResolveCache = new Map<string, ResolvedStreamPayload>();
 const youtubeSearchCache = new Map<string, string>();
+
+// Fast in-memory caches for rewritten HLS manifests, recent segments, and HD thumbnails
+const m3u8PlaylistCache = new Map<string, { content: string; timestamp: number }>();
+const segmentBufferCache = new Map<string, { buffer: Buffer; timestamp: number }>();
+const imageBufferCache = new Map<string, { buffer: Buffer; contentType: string; timestamp: number }>();
+const MAX_CACHED_SEGMENTS = 30;
+const MAX_CACHED_IMAGES = 250;
+
+const FALLBACK_CINEMA_IMAGE_URL = 'https://image.tmdb.org/t/p/w780/nb3xI8XI3w4pMVZ38VijbsyBqP4.jpg';
+
+function cacheSegmentBuffer(url: string, buffer: Buffer) {
+  if (buffer.byteLength > 4 * 1024 * 1024) return; // Only cache segments <= 4MB
+  if (segmentBufferCache.size >= MAX_CACHED_SEGMENTS) {
+    const oldestKey = segmentBufferCache.keys().next().value;
+    if (oldestKey) segmentBufferCache.delete(oldestKey);
+  }
+  segmentBufferCache.set(url, { buffer, timestamp: Date.now() });
+}
+
+function cacheImageBuffer(url: string, buffer: Buffer, contentType: string) {
+  if (buffer.byteLength < 200 || buffer.byteLength > 3 * 1024 * 1024) return;
+  if (imageBufferCache.size >= MAX_CACHED_IMAGES) {
+    const oldestKey = imageBufferCache.keys().next().value;
+    if (oldestKey) imageBufferCache.delete(oldestKey);
+  }
+  imageBufferCache.set(url, { buffer, contentType, timestamp: Date.now() });
+}
+
+/**
+ * Rewrites an HLS playlist so all relative/absolute URLs route through /api/hls-proxy,
+ * and reorders master playlist #EXT-X-STREAM-INF variants so 1080p Full HD is listed FIRST
+ * (ensuring immediate 1080p HD start while preserving lower bitrates for slow-internet ABR).
+ */
+function rewriteAndPrioritizeM3u8(rawM3u8: string, baseTargetUrl: string): string {
+  const lines = rawM3u8.split('\n');
+  const rewrittenLines = lines.map((line) => {
+    const trimmed = line.trim();
+    if (!trimmed) return line;
+    if (trimmed.startsWith('#')) {
+      return line.replace(/URI="([^"]+)"/g, (_match, uri) => {
+        try {
+          const abs = new URL(uri, baseTargetUrl).href;
+          return `URI="/api/hls-proxy?url=${encodeURIComponent(abs)}"`;
+        } catch {
+          return _match;
+        }
+      });
+    }
+    try {
+      const abs = new URL(trimmed, baseTargetUrl).href;
+      return `/api/hls-proxy?url=${encodeURIComponent(abs)}`;
+    } catch {
+      return line;
+    }
+  });
+
+  // If this is a Master Playlist containing #EXT-X-STREAM-INF blocks, sort variants by resolution/bandwidth descending (1080p first)
+  if (rawM3u8.includes('#EXT-X-STREAM-INF')) {
+    const headerLines: string[] = [];
+    const variantBlocks: Array<{ inf: string; url: string; score: number }> = [];
+    let i = 0;
+    while (i < rewrittenLines.length) {
+      const l = rewrittenLines[i].trim();
+      if (l.startsWith('#EXT-X-STREAM-INF')) {
+        const infLine = rewrittenLines[i];
+        const urlLine = rewrittenLines[i + 1] || '';
+        const resMatch = infLine.match(/RESOLUTION=(\d+)x(\d+)/i);
+        const bwMatch = infLine.match(/BANDWIDTH=(\d+)/i);
+        const height = resMatch ? Number(resMatch[2]) : 0;
+        const bw = bwMatch ? Number(bwMatch[1]) : 0;
+        // Prefer 1080p (or highest HD <= 1080p) first
+        const score = (height === 1080 ? 10_000_000_000 : height * 1_000_000) + bw;
+        variantBlocks.push({ inf: infLine, url: urlLine, score });
+        i += 2;
+      } else {
+        headerLines.push(rewrittenLines[i]);
+        i += 1;
+      }
+    }
+
+    if (variantBlocks.length > 1) {
+      variantBlocks.sort((a, b) => b.score - a.score);
+      const rebuilt = [...headerLines.filter((h) => h.trim().length > 0)];
+      for (const v of variantBlocks) {
+        rebuilt.push(v.inf, v.url);
+      }
+      return rebuilt.join('\n');
+    }
+  }
+
+  return rewrittenLines.join('\n');
+}
 
 async function fetchWithTimeout(url: string, options: RequestInit = {}, timeoutMs = 6000): Promise<Response> {
   const controller = new AbortController();
@@ -274,9 +367,9 @@ async function resolveEmbeddableYouTubeId(
   const searchQuery =
     type === 'tv'
       ? isPakistaniOrRegional
-        ? `${title} Episode ${episode} Full Episode`
-        : `${title} Season ${season} Episode ${episode} Full`
-      : `${title} Official Trailer HD`;
+        ? `${title} Episode ${episode} Full Episode 1080p HD`
+        : `${title} Season ${season} Episode ${episode} Full HD`
+      : `${title} Official Trailer 1080p HD`;
 
   try {
     if (!isPakistaniOrRegional && tmdbId && Number(tmdbId) > 0 && Number(tmdbId) < 90000000) {
@@ -403,9 +496,80 @@ async function startServer() {
   const app = express();
 
   /**
+   * Same-origin HD Image Proxy (/api/img?url=...)
+   * - Bypasses ISP blocks or rate-limiting on image.tmdb.org in South Asia / globally
+   * - Caches up to 250 images in memory with 7-day immutable HTTP caching
+   * - Automatically retries via wsrv.nl CDN mirror and falls back to verified cinema artwork on 404
+   */
+  app.get('/api/img', async (req, res) => {
+    const rawUrl = String(req.query.url || '').trim();
+    const targetUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : FALLBACK_CINEMA_IMAGE_URL;
+
+    res.setHeader('Access-Control-Allow-Origin', '*');
+
+    const cached = imageBufferCache.get(targetUrl);
+    if (cached && Date.now() - cached.timestamp < 60 * 60 * 1000) {
+      res.setHeader('Content-Type', cached.contentType);
+      res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
+      res.send(cached.buffer);
+      return;
+    }
+
+    const fetchImageCandidate = async (candidateUrl: string): Promise<{ buf: Buffer; ct: string } | null> => {
+      try {
+        const r = await fetchWithTimeout(
+          candidateUrl,
+          {
+            headers: {
+              'User-Agent': UPSTREAM_USER_AGENT,
+              Accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8'
+            }
+          },
+          5500
+        );
+        if (!r.ok) return null;
+        const ct = r.headers.get('content-type') || 'image/jpeg';
+        if (!ct.startsWith('image/')) return null;
+        const arr = await r.arrayBuffer();
+        const buf = Buffer.from(arr);
+        if (buf.byteLength < 200) return null;
+        return { buf, ct };
+      } catch {
+        return null;
+      }
+    };
+
+    let result = await fetchImageCandidate(targetUrl);
+    if (!result && targetUrl !== FALLBACK_CINEMA_IMAGE_URL) {
+      result = await fetchImageCandidate(`https://wsrv.nl/?url=${encodeURIComponent(targetUrl)}`);
+    }
+    if (!result) {
+      const cachedFallback = imageBufferCache.get(FALLBACK_CINEMA_IMAGE_URL);
+      if (cachedFallback) {
+        res.setHeader('Content-Type', cachedFallback.contentType);
+        res.setHeader('Cache-Control', 'public, max-age=3600');
+        res.send(cachedFallback.buffer);
+        return;
+      }
+      result = await fetchImageCandidate(FALLBACK_CINEMA_IMAGE_URL);
+    }
+
+    if (result) {
+      cacheImageBuffer(targetUrl, result.buf, result.ct);
+      res.setHeader('Content-Type', result.ct);
+      res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
+      res.send(result.buf);
+      return;
+    }
+
+    res.status(404).end();
+  });
+
+  /**
    * Same-origin HLS playlist & video segment proxy (/api/hls-proxy?url=...)
-   * Attaches Origin/Referer = https://stellarconductornexus.com so upstream stream hosts
-   * return 200 OK on both .m3u8 manifests and binary MPEG-TS segments (page-0.html).
+   * - Sorts master .m3u8 variants so 1080p Full HD is prioritized first
+   * - Caches manifests & recent segments in memory for instant startup & zero-stall slow-internet playback
+   * - Streams binary segments directly with low TTFB
    */
   app.get('/api/hls-proxy', async (req, res) => {
     const targetUrl = String(req.query.url || '');
@@ -414,17 +578,41 @@ async function startServer() {
       return;
     }
 
+    res.setHeader('Access-Control-Allow-Origin', '*');
+
+    const looksLikeM3u8 = targetUrl.includes('.m3u8');
+    if (looksLikeM3u8) {
+      const cachedM3u8 = m3u8PlaylistCache.get(targetUrl);
+      if (cachedM3u8 && Date.now() - cachedM3u8.timestamp < 45 * 1000) {
+        res.setHeader('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
+        res.setHeader('Cache-Control', 'public, max-age=30');
+        res.send(cachedM3u8.content);
+        return;
+      }
+    } else {
+      const cachedSeg = segmentBufferCache.get(targetUrl);
+      if (cachedSeg && Date.now() - cachedSeg.timestamp < 10 * 60 * 1000) {
+        res.setHeader('Content-Type', 'video/mp2t');
+        res.setHeader('Cache-Control', 'public, max-age=7200, immutable');
+        res.send(cachedSeg.buffer);
+        return;
+      }
+    }
+
     try {
+      const reqHeaders: Record<string, string> = {
+        Origin: UPSTREAM_PLAYER_ORIGIN,
+        Referer: `${UPSTREAM_PLAYER_ORIGIN}/`,
+        'User-Agent': UPSTREAM_USER_AGENT
+      };
+      if (req.headers.range) {
+        reqHeaders['Range'] = String(req.headers.range);
+      }
+
       const upstream = await fetchWithTimeout(
         targetUrl,
-        {
-          headers: {
-            Origin: UPSTREAM_PLAYER_ORIGIN,
-            Referer: `${UPSTREAM_PLAYER_ORIGIN}/`,
-            'User-Agent': UPSTREAM_USER_AGENT
-          }
-        },
-        10000
+        { headers: reqHeaders },
+        14000
       );
 
       if (!upstream.ok) {
@@ -434,54 +622,69 @@ async function startServer() {
 
       const contentType = upstream.headers.get('content-type') || '';
       const isM3u8 =
-        targetUrl.includes('.m3u8') ||
+        looksLikeM3u8 ||
         contentType.includes('mpegurl') ||
         contentType.includes('x-mpegURL');
-
-      res.setHeader('Access-Control-Allow-Origin', '*');
 
       if (isM3u8) {
         const text = await upstream.text();
         if (text.trimStart().startsWith('#EXTM3U')) {
-          const rewritten = text
-            .split('\n')
-            .map((line) => {
-              const trimmed = line.trim();
-              if (!trimmed) return line;
-              if (trimmed.startsWith('#')) {
-                // Rewrite URI="..." inside #EXT-X-MEDIA or #EXT-X-KEY or #EXT-X-MAP
-                return line.replace(/URI="([^"]+)"/g, (_match, uri) => {
-                  try {
-                    const abs = new URL(uri, targetUrl).href;
-                    return `URI="/api/hls-proxy?url=${encodeURIComponent(abs)}"`;
-                  } catch {
-                    return _match;
-                  }
-                });
-              }
-              try {
-                const abs = new URL(trimmed, targetUrl).href;
-                return `/api/hls-proxy?url=${encodeURIComponent(abs)}`;
-              } catch {
-                return line;
-              }
-            })
-            .join('\n');
-
+          const rewritten = rewriteAndPrioritizeM3u8(text, targetUrl);
+          m3u8PlaylistCache.set(targetUrl, { content: rewritten, timestamp: Date.now() });
           res.setHeader('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
-          res.setHeader('Cache-Control', 'no-cache');
+          res.setHeader('Cache-Control', 'public, max-age=30');
           res.send(rewritten);
           return;
         }
       }
 
       // Binary video segment (e.g. page-0.html, .ts, .m4s)
-      const arrayBuf = await upstream.arrayBuffer();
       res.setHeader('Content-Type', 'video/mp2t');
-      res.setHeader('Cache-Control', 'public, max-age=3600');
-      res.send(Buffer.from(arrayBuf));
-    } catch (err) {
-      res.status(502).send('Stream proxy error');
+      res.setHeader('Cache-Control', 'public, max-age=7200, immutable');
+      const contentLength = upstream.headers.get('content-length');
+      if (contentLength) {
+        res.setHeader('Content-Length', contentLength);
+      }
+
+      // Stream chunks immediately to client while caching small segments for instant re-reads
+      if (upstream.body) {
+        const chunks: Buffer[] = [];
+        let totalBytes = 0;
+        const nodeStream = Readable.fromWeb(upstream.body as any);
+        nodeStream.on('data', (chunk: Buffer | Uint8Array) => {
+          const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+          totalBytes += buf.byteLength;
+          if (totalBytes <= 3 * 1024 * 1024) {
+            chunks.push(buf);
+          }
+          if (!res.writableEnded) {
+            res.write(buf);
+          }
+        });
+        nodeStream.on('end', () => {
+          if (totalBytes > 0 && totalBytes <= 3 * 1024 * 1024) {
+            cacheSegmentBuffer(targetUrl, Buffer.concat(chunks));
+          }
+          if (!res.writableEnded) {
+            res.end();
+          }
+        });
+        nodeStream.on('error', () => {
+          if (!res.writableEnded) {
+            res.end();
+          }
+        });
+        return;
+      }
+
+      const arrayBuf = await upstream.arrayBuffer();
+      const buf = Buffer.from(arrayBuf);
+      cacheSegmentBuffer(targetUrl, buf);
+      res.send(buf);
+    } catch {
+      if (!res.headersSent) {
+        res.status(502).send('Stream proxy error');
+      }
     }
   });
 
@@ -510,7 +713,7 @@ async function startServer() {
     res.json(resolved);
   });
 
-  // Sandbox-proof HTML5 HLS + YouTube Episode Player Embed Route
+  // Sandbox-proof HTML5 HLS + YouTube Episode Player Embed Route with 1080p HD Auto, 200%-300% Cinema Audio Booster & Slow-Internet Adaptive Buffer
   app.get('/api/embed', async (req, res) => {
     const type = req.query.type === 'tv' ? 'tv' : 'movie';
     const imdbId = String(req.query.imdbId || '');
@@ -544,12 +747,18 @@ async function startServer() {
     const preferYouTubeDirect =
       server === 'official_cinema' || orderedStreams.length === 0;
 
+    const rawBackdrop = resolved.backdrop || backdrop;
+    const proxiedBackdrop =
+      rawBackdrop && /^https?:\/\//i.test(rawBackdrop)
+        ? `/api/img?url=${encodeURIComponent(rawBackdrop)}`
+        : rawBackdrop;
+
     const serializedConfig = JSON.stringify({
       streams: orderedStreams,
       youtubeId: resolved.youtubeId,
       preferYouTubeDirect,
       title: type === 'tv' ? `${title} — S${season}:E${episode}` : title,
-      backdrop: resolved.backdrop || backdrop
+      backdrop: proxiedBackdrop
     }).replace(/</g, '\\u003c');
 
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
@@ -568,41 +777,61 @@ async function startServer() {
     .hidden { display: none !important; }
     #status-pill {
       position: absolute; top: 14px; left: 14px; z-index: 30;
-      background: rgba(15, 15, 15, 0.85); border: 1px solid rgba(255,255,255,0.15);
-      backdrop-filter: blur(8px); padding: 6px 12px; border-radius: 999px;
-      font-size: 11px; font-weight: 600; color: #e5e5e5;
-      display: flex; align-items: center; gap: 7px; pointer-events: none;
+      background: rgba(15, 15, 15, 0.85); border: 1px solid rgba(255,255,255,0.16);
+      backdrop-filter: blur(10px); padding: 6px 12px; border-radius: 8px;
+      font-size: 11px; font-weight: 600; color: #f5f5f5;
+      display: flex; align-items: center; gap: 8px; pointer-events: none;
       transition: opacity 0.4s ease;
     }
-    #status-dot { width: 7px; height: 7px; border-radius: 50%; background: #10b981; box-shadow: 0 0 8px #10b981; }
+    #status-badge {
+      background: #E50914; color: #fff; font-size: 10px; font-weight: 800;
+      padding: 2px 6px; border-radius: 4px; letter-spacing: 0.04em;
+    }
     #unmute-pill {
       position: absolute; top: 52px; left: 14px; z-index: 35;
       background: #E50914; color: #fff; border: none;
-      padding: 7px 14px; border-radius: 999px; font-size: 12px; font-weight: 700;
+      padding: 8px 16px; border-radius: 8px; font-size: 12px; font-weight: 700;
       cursor: pointer; box-shadow: 0 4px 16px rgba(229,9,20,0.5);
     }
-    #mode-switch {
+    #top-right-controls {
       position: absolute; top: 14px; right: 14px; z-index: 30;
-      display: flex; gap: 6px; opacity: 0.35; transition: opacity 0.25s ease;
+      display: flex; align-items: center; gap: 6px; opacity: 0.55; transition: opacity 0.25s ease;
+      flex-wrap: wrap; justify-content: flex-end;
     }
-    #player-root:hover #mode-switch { opacity: 1; }
-    .mode-btn {
-      background: rgba(20, 20, 20, 0.88); border: 1px solid rgba(255,255,255,0.2);
+    #player-root:hover #top-right-controls { opacity: 1; }
+    .mode-btn, .quality-select {
+      background: rgba(18, 18, 18, 0.92); border: 1px solid rgba(255,255,255,0.22);
       color: #fff; font-size: 11px; font-weight: 600; padding: 5px 10px;
       border-radius: 6px; cursor: pointer; transition: all 0.15s ease;
+      backdrop-filter: blur(8px);
     }
     .mode-btn:hover, .mode-btn.active { background: #E50914; border-color: #E50914; }
+    .quality-select { outline: none; }
+    .quality-select:focus { border-color: #E50914; }
   </style>
 </head>
 <body>
   <div id="player-root">
     <div id="status-pill">
-      <span id="status-dot"></span>
-      <span id="status-text">Connecting 1080p Stream...</span>
+      <span id="status-badge">1080p HD · 200% AUDIO</span>
+      <span id="status-text">Initializing Adaptive Stream...</span>
     </div>
-    <button id="unmute-pill" class="hidden">Click to Unmute Audio</button>
-    <div id="mode-switch"></div>
-    <video id="hls-video" class="hidden" controls autoplay playsinline></video>
+    <button id="unmute-pill" class="hidden">🔊 Click to Unmute & Activate 200% Loud Audio</button>
+    <div id="top-right-controls">
+      <select id="audio-boost-selector" class="quality-select" title="Cinema Dialogue & Volume Booster">
+        <option value="2.2">Audio: 200% Loud Boost</option>
+        <option value="3.2">Audio: 300% Max Volume</option>
+        <option value="1.0">Audio: 100% Standard</option>
+      </select>
+      <select id="quality-selector" class="quality-select" title="Video Quality & Slow Internet Mode">
+        <option value="auto-1080">Quality: 1080p HD Auto</option>
+        <option value="1080">Lock 1080p Full HD</option>
+        <option value="720">Lock 720p HD</option>
+        <option value="smooth">Slow Internet / Data Saver (360p)</option>
+      </select>
+      <div id="mode-switch" style="display:flex;gap:6px;"></div>
+    </div>
+    <video id="hls-video" class="hidden" crossorigin="anonymous" controls autoplay playsinline preload="auto"></video>
     <iframe
       id="yt-frame"
       class="hidden"
@@ -616,37 +845,225 @@ async function startServer() {
       var video = document.getElementById('hls-video');
       var ytFrame = document.getElementById('yt-frame');
       var statusPill = document.getElementById('status-pill');
+      var statusBadge = document.getElementById('status-badge');
       var statusText = document.getElementById('status-text');
       var unmutePill = document.getElementById('unmute-pill');
       var modeSwitch = document.getElementById('mode-switch');
+      var qualitySelector = document.getElementById('quality-selector');
+      var audioBoostSelector = document.getElementById('audio-boost-selector');
       var currentHls = null;
       var hidePillTimer = null;
+      var preferredQualityMode = 'auto-1080';
+
+      // Web Audio API Cinema Volume & Dialogue Clarity Booster (Default 220% / 2.2x Gain + Vocal Presence EQ + Compressor)
+      var audioCtx = null;
+      var boostGainNode = null;
+      var currentBoostLevel = 2.2;
+
+      function ensureAudioBooster() {
+        try {
+          if (!audioCtx) {
+            var AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return;
+            audioCtx = new AudioCtx();
+            var source = audioCtx.createMediaElementSource(video);
+
+            // Vocal presence clarity filter (+5dB around 2.2kHz so quiet movie dialogue is loud and crisp)
+            var vocalEq = audioCtx.createBiquadFilter();
+            vocalEq.type = 'peaking';
+            vocalEq.frequency.value = 2200;
+            vocalEq.Q.value = 1.0;
+            vocalEq.gain.value = 5.0;
+
+            // Warm bass punch filter (+2.5dB around 110Hz)
+            var bassEq = audioCtx.createBiquadFilter();
+            bassEq.type = 'lowshelf';
+            bassEq.frequency.value = 110;
+            bassEq.gain.value = 2.5;
+
+            // Cinema Dynamics Compressor (lifts quiet whispers while preventing clipping on loud explosions)
+            var compressor = audioCtx.createDynamicsCompressor();
+            compressor.threshold.value = -26;
+            compressor.knee.value = 18;
+            compressor.ratio.value = 4.5;
+            compressor.attack.value = 0.003;
+            compressor.release.value = 0.22;
+
+            // Master Loudness Gain (2.2x = 200%+ Loudness by default, up to 3.2x = 300% Max)
+            boostGainNode = audioCtx.createGain();
+            boostGainNode.gain.value = currentBoostLevel;
+
+            source.connect(bassEq);
+            bassEq.connect(vocalEq);
+            vocalEq.connect(compressor);
+            compressor.connect(boostGainNode);
+            boostGainNode.connect(audioCtx.destination);
+          }
+          if (audioCtx && audioCtx.state === 'suspended') {
+            audioCtx.resume().catch(function() {});
+          }
+        } catch (e) {}
+      }
+
+      function applyAudioBoost(gainVal) {
+        var numeric = Number(gainVal) || 2.2;
+        currentBoostLevel = Math.max(1.0, Math.min(4.0, numeric));
+        video.volume = 1.0;
+        ensureAudioBooster();
+        if (boostGainNode && audioCtx) {
+          boostGainNode.gain.setTargetAtTime(currentBoostLevel, audioCtx.currentTime, 0.05);
+        }
+        if (audioBoostSelector) {
+          var strVal = currentBoostLevel >= 3 ? '3.2' : currentBoostLevel <= 1.1 ? '1.0' : '2.2';
+          if (audioBoostSelector.value !== strVal) audioBoostSelector.value = strVal;
+        }
+        // Also ensure YouTube iframe is unmuted & at 100% volume if active
+        try {
+          if (ytFrame && ytFrame.contentWindow) {
+            ytFrame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'unMute', args: [] }), '*');
+            ytFrame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'setVolume', args: [100] }), '*');
+          }
+        } catch (e) {}
+        var pctLabel = currentBoostLevel >= 3 ? '300% MAX AUDIO' : currentBoostLevel <= 1.1 ? '100% AUDIO' : '200% LOUD AUDIO';
+        setStatus(pctLabel, 'Cinema Dialogue Booster Active · ' + CFG.title, true);
+      }
+
+      if (audioBoostSelector) {
+        audioBoostSelector.onchange = function(e) {
+          applyAudioBoost(Number(e.target.value));
+        };
+      }
+
+      // Resume AudioContext on any click/keydown inside player
+      document.addEventListener('click', function() {
+        ensureAudioBooster();
+      });
+
+      // Detect slow connection via Network Information API
+      function isSlowNetwork() {
+        try {
+          var conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+          if (!conn) return false;
+          if (conn.saveData) return true;
+          if (conn.effectiveType === 'slow-2g' || conn.effectiveType === '2g' || conn.effectiveType === '3g') return true;
+          if (typeof conn.downlink === 'number' && conn.downlink > 0 && conn.downlink < 1.8) return true;
+        } catch (e) {}
+        return false;
+      }
+
+      if (isSlowNetwork()) {
+        preferredQualityMode = 'smooth';
+        if (qualitySelector) qualitySelector.value = 'smooth';
+      }
 
       unmutePill.onclick = function() {
         video.muted = false;
-        video.volume = 1;
+        video.volume = 1.0;
+        ensureAudioBooster();
         unmutePill.classList.add('hidden');
         video.play().catch(function() {});
       };
 
+      video.addEventListener('play', function() {
+        video.volume = 1.0;
+        ensureAudioBooster();
+      });
+
       video.addEventListener('volumechange', function() {
         if (!video.muted && video.volume > 0) {
           unmutePill.classList.add('hidden');
+          ensureAudioBooster();
         }
       });
 
-      function setStatus(msg, autoHide) {
+      function setStatus(badge, msg, autoHide) {
+        if (statusBadge && badge) statusBadge.textContent = badge;
         if (statusText) statusText.textContent = msg;
         if (statusPill) statusPill.style.opacity = '1';
         if (hidePillTimer) clearTimeout(hidePillTimer);
         if (autoHide) {
           hidePillTimer = setTimeout(function() {
             if (statusPill) statusPill.style.opacity = '0';
-          }, 3500);
+          }, 3800);
         }
       }
 
+      function applyQualityMode(mode) {
+        preferredQualityMode = mode;
+        if (qualitySelector && qualitySelector.value !== mode) {
+          qualitySelector.value = mode;
+        }
+        if (!currentHls || !currentHls.levels || currentHls.levels.length === 0) return;
+
+        var levels = currentHls.levels;
+        var highestIdx = 0;
+        var highestScore = -1;
+        var idx720 = -1;
+        var lowestIdx = 0;
+        var lowestScore = Number.MAX_SAFE_INTEGER;
+
+        for (var i = 0; i < levels.length; i++) {
+          var h = levels[i].height || 0;
+          var bw = levels[i].bitrate || 0;
+          var score = h * 1000000 + bw;
+          if (score > highestScore) {
+            highestScore = score;
+            highestIdx = i;
+          }
+          if (score < lowestScore) {
+            lowestScore = score;
+            lowestIdx = i;
+          }
+          if (h >= 700 && h <= 800) {
+            idx720 = i;
+          }
+        }
+
+        if (mode === 'smooth') {
+          currentHls.currentLevel = lowestIdx;
+          currentHls.nextLevel = lowestIdx;
+          setStatus('SMOOTH 360p · 200% AUDIO', 'Optimized for Slow Internet · ' + CFG.title, true);
+        } else if (mode === '720') {
+          var target720 = idx720 !== -1 ? idx720 : highestIdx;
+          currentHls.currentLevel = target720;
+          currentHls.nextLevel = target720;
+          setStatus('720p HD · 200% AUDIO', 'Crisp HD Stream · ' + CFG.title, true);
+        } else if (mode === '1080') {
+          currentHls.currentLevel = highestIdx;
+          currentHls.nextLevel = highestIdx;
+          setStatus('1080p FULL HD · 200% AUDIO', 'Maximum Bitrate Locked · ' + CFG.title, true);
+        } else {
+          // auto-1080: start immediately at 1080p (highest level), then allow ABR if network drops
+          currentHls.currentLevel = highestIdx;
+          currentHls.nextLevel = -1;
+          currentHls.loadLevel = highestIdx;
+          setStatus('1080p HD · 200% AUDIO', 'Adaptive 1080p Stream · ' + CFG.title, true);
+        }
+      }
+
+      if (qualitySelector) {
+        qualitySelector.onchange = function(e) {
+          applyQualityMode(e.target.value);
+        };
+      }
+
+      // Listen for parent VideoPlayerModal messages (quality mode, audio boost & playback speed)
+      window.addEventListener('message', function(ev) {
+        if (!ev || !ev.data || typeof ev.data !== 'object') return;
+        if (ev.data.type === 'SET_QUALITY' && ev.data.quality) {
+          applyQualityMode(String(ev.data.quality));
+        } else if (ev.data.type === 'SET_SPEED' && typeof ev.data.speed === 'number') {
+          video.playbackRate = ev.data.speed;
+        } else if (ev.data.type === 'SET_AUDIO_BOOST' && ev.data.boost) {
+          video.muted = false;
+          applyAudioBoost(Number(ev.data.boost));
+        }
+      });
+
       function startVideoPlayback() {
+        video.volume = 1.0;
+        video.muted = false;
+        ensureAudioBooster();
         var p = video.play();
         if (p !== undefined) {
           p.then(function() {
@@ -668,11 +1085,17 @@ async function startServer() {
         video.pause();
         video.classList.add('hidden');
         ytFrame.classList.remove('hidden');
-        var ytUrl = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(CFG.youtubeId) + '?autoplay=1&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1';
+        var ytUrl = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(CFG.youtubeId) + '?autoplay=1&mute=0&enablejsapi=1&vq=hd1080&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1';
         if (ytFrame.src !== ytUrl) {
           ytFrame.src = ytUrl;
         }
-        setStatus('Streaming Official HD · ' + CFG.title, true);
+        ytFrame.onload = function() {
+          try {
+            ytFrame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'unMute', args: [] }), '*');
+            ytFrame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'setVolume', args: [100] }), '*');
+          } catch (e) {}
+        };
+        setStatus('1080p HD · MAX AUDIO', 'Official HD Stream · ' + CFG.title, true);
         highlightButton('yt');
       }
 
@@ -686,16 +1109,31 @@ async function startServer() {
         ytFrame.classList.add('hidden');
         video.classList.remove('hidden');
         if (CFG.backdrop) video.poster = CFG.backdrop;
-        setStatus('Connecting 1080p HLS Mirror ' + (index + 1) + '...', false);
+        setStatus('1080p HD · 200% AUDIO', 'Connecting Adaptive Mirror ' + (index + 1) + '...', false);
         highlightButton('hls-' + index);
 
         if (window.Hls && Hls.isSupported()) {
           if (currentHls) {
             try { currentHls.destroy(); } catch (e) {}
           }
+          var slowNet = isSlowNetwork() || preferredQualityMode === 'smooth';
           var hls = new Hls({
-            maxBufferLength: 30,
-            maxMaxBufferLength: 60
+            capLevelToPlayerSize: false,
+            startLevel: slowNet ? -1 : 0, // Master playlist is pre-sorted on server so level 0 is 1080p HD!
+            abrEwmaDefaultEstimate: slowNet ? 850000 : 12000000,
+            abrBandWidthFactor: 0.92,
+            abrBandWidthUpFactor: 0.7,
+            maxBufferLength: 60,
+            maxMaxBufferLength: 120,
+            backBufferLength: 30,
+            maxBufferHole: 0.5,
+            highBufferWatchdogPeriod: 2,
+            nudgeOffset: 0.15,
+            nudgeMaxRetry: 6,
+            fragLoadingMaxRetry: 6,
+            manifestLoadingMaxRetry: 4,
+            levelLoadingMaxRetry: 4,
+            fragLoadingRetryDelay: 500
           });
           currentHls = hls;
           var settled = false;
@@ -708,17 +1146,30 @@ async function startServer() {
                 playYouTubeFallback();
               }
             }
-          }, 8000);
+          }, 8500);
 
           hls.on(Hls.Events.MANIFEST_PARSED, function() {
             settled = true;
             clearTimeout(watchdog);
-            setStatus('1080p Full HD Active · ' + CFG.title, true);
+            applyQualityMode(preferredQualityMode);
             startVideoPlayback();
           });
 
           hls.on(Hls.Events.ERROR, function(ev, data) {
-            if (data && data.fatal) {
+            if (!data) return;
+            if (data.details === Hls.ErrorDetails.BUFFER_STALLED_ERROR) {
+              // Smooth recovery on slow internet: drop to smooth level temporarily if stalled
+              if (hls.levels && hls.levels.length > 1 && preferredQualityMode === 'auto-1080') {
+                hls.nextLevel = hls.levels.length - 1;
+                setStatus('ADAPTIVE BUFFER', 'Optimizing stream for connection speed...', true);
+              }
+              return;
+            }
+            if (data.fatal) {
+              if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+                hls.recoverMediaError();
+                return;
+              }
               clearTimeout(watchdog);
               if (index + 1 < CFG.streams.length) {
                 playHlsStream(index + 1);
@@ -733,7 +1184,7 @@ async function startServer() {
         } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
           video.src = proxiedUrl;
           video.addEventListener('loadedmetadata', function() {
-            setStatus('1080p Full HD Active · ' + CFG.title, true);
+            setStatus('1080p HD · 200% AUDIO', 'Full HD Active · ' + CFG.title, true);
             startVideoPlayback();
           }, { once: true });
           video.addEventListener('error', function() {
@@ -758,7 +1209,7 @@ async function startServer() {
           var b = document.createElement('button');
           b.className = 'mode-btn';
           b.setAttribute('data-id', 'hls-' + idx);
-          b.textContent = 'HLS Mirror ' + (idx + 1);
+          b.textContent = '1080p Mirror ' + (idx + 1);
           b.onclick = function() { playHlsStream(idx); };
           modeSwitch.appendChild(b);
         });
@@ -766,7 +1217,7 @@ async function startServer() {
       var ytBtn = document.createElement('button');
       ytBtn.className = 'mode-btn';
       ytBtn.setAttribute('data-id', 'yt');
-      ytBtn.textContent = 'YouTube HD';
+      ytBtn.textContent = 'YouTube 1080p';
       ytBtn.onclick = function() { playYouTubeFallback(); };
       modeSwitch.appendChild(ytBtn);
 

@@ -128,9 +128,9 @@ export function playNetflixTaDumSound(): void {
 
     const now = ctx.currentTime;
 
-    // Master Gain
+    // Master Gain (boosted for louder, clearer audio)
     const masterGain = ctx.createGain();
-    masterGain.gain.setValueAtTime(0.35, now);
+    masterGain.gain.setValueAtTime(0.75, now);
     masterGain.connect(ctx.destination);
 
     // 1. First Sub Bass Hit ("Ta")

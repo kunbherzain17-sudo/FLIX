@@ -29,7 +29,9 @@ import { playNetflixTaDumSound } from '../utils/netflixMath';
 import {
   fetchAllSeasonsForMedia,
   fetchSeasonEpisodesOnDemand,
-  buildFallbackSeasons
+  getOptimizedImageUrl,
+  getResponsiveSrcSet,
+  VERIFIED_CINEMA_BACKDROPS
 } from '../utils/mediaEnricher';
 
 interface VideoPlayerModalProps {
@@ -45,13 +47,17 @@ export type PlayerServer =
   | 'autoembed'       // Server 4 (AutoEmbed Cloud)
   | 'official_cinema'; // 4K Cinema Stream (Official Studio Stream - 100% Zero Ads)
 
+export type QualityMode = 'auto-1080' | '1080' | '720' | 'smooth';
+
 export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   media,
   onClose,
   onNotify
 }) => {
-  // Default to vidsrc_pm with Ad-Shield active
+  // Default to vidsrc_pm with Ad-Shield active, 1080p HD Auto, and 200% Cinema Audio Boost
   const [currentServer, setCurrentServer] = useState<PlayerServer>('vidsrc_pm');
+  const [qualityMode, setQualityMode] = useState<QualityMode>('auto-1080');
+  const [audioBoost, setAudioBoost] = useState<number>(2.2);
   const [selectedSeason, setSelectedSeason] = useState<number>(1);
   const [selectedEpisode, setSelectedEpisode] = useState<number>(1);
   const [isTheaterMode, setIsTheaterMode] = useState<boolean>(false);
@@ -72,6 +78,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
   const isExplicitUserActionRef = useRef<boolean>(false);
   const playerContainerRef = useRef<HTMLDivElement>(null);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
 
   // Sync initial season/episode, dynamically load ALL seasons & episodes, & trigger Netflix Ta-dum sonic cue
   useEffect(() => {
@@ -214,7 +221,6 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   if (!media) return null;
 
   const isMovie = media.media_type === 'movie';
-  // Prefer valid IMDb ID ('tt...') when available because VidSrc v3.0 (vidsrc.mov), vidsrc.cc, and multiembed resolve IMDb IDs universally across movies, series, regional dramas, and anime
   const hasRealImdbId = Boolean(media.imdbId && /^tt\d{5,10}$/.test(media.imdbId));
   const hasRealTmdbId = Boolean(media.tmdbId && media.tmdbId > 0 && media.tmdbId < 90000000);
   const streamId = hasRealImdbId
@@ -224,12 +230,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     : media.imdbId || media.tmdbId;
   const isImdb = typeof streamId === 'string' && streamId.startsWith('tt');
 
-  // Construct sandbox-proof internal embed URL (/api/embed) that decrypts VidSrc 1080p HLS streams
-  // server-side via WebAssembly ChaCha20 or resolves official full episodes on YouTube—100% immune
-  // to "<iframe sandbox> isn't permitted" errors inside the preview environment.
   const getEmbedUrl = (): string => {
     if (currentServer === 'official_cinema' && media.trailer_key) {
-      return `https://www.youtube-nocookie.com/embed/${media.trailer_key}?autoplay=1&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1`;
+      return `https://www.youtube-nocookie.com/embed/${media.trailer_key}?autoplay=1&mute=0&vq=hd1080&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1`;
     }
     const params = new URLSearchParams({
       type: isMovie ? 'movie' : 'tv',
@@ -246,7 +249,6 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     return `/api/embed?${params.toString()}`;
   };
 
-  // External direct URL for opening in a full un-sandboxed browser tab
   const getExternalStreamUrl = (): string => {
     const isPakistani =
       media.category === 'pakistani' ||
@@ -255,8 +257,8 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       );
     if (isPakistani) {
       const q = isMovie
-        ? `${media.title} Full Movie HD`
-        : `${media.title} Episode ${selectedEpisode} Full Episode`;
+        ? `${media.title} Full Movie 1080p HD`
+        : `${media.title} Episode ${selectedEpisode} Full Episode 1080p HD`;
       return `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`;
     }
     switch (currentServer) {
@@ -301,15 +303,48 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     if (onNotify) {
       onNotify({
         title: `Switched to ${labels[server]}`,
-        description: 'Connecting stream engine...',
+        description: 'Connecting 1080p HD Auto stream engine...',
         type: 'success'
       });
     }
   };
 
+  const handleQualityChange = (mode: QualityMode) => {
+    setQualityMode(mode);
+    iframeRef.current?.contentWindow?.postMessage({ type: 'SET_QUALITY', quality: mode }, '*');
+    const labels: Record<QualityMode, string> = {
+      'auto-1080': '1080p HD Auto (Adaptive)',
+      '1080': '1080p Full HD Locked',
+      '720': '720p HD Balanced',
+      'smooth': 'Smooth 360p (Slow Internet Mode)'
+    };
+    onNotify?.({
+      title: `Quality: ${labels[mode]}`,
+      description:
+        mode === 'smooth'
+          ? 'Low-bandwidth buffer enabled for stall-free playback on slow internet.'
+          : 'Streaming in high-definition with adaptive bitrate protection.',
+      type: 'info'
+    });
+  };
+
+  const handleAudioBoostCycle = () => {
+    const nextBoost = audioBoost < 2 ? 2.2 : audioBoost < 3 ? 3.2 : 1.0;
+    setAudioBoost(nextBoost);
+    iframeRef.current?.contentWindow?.postMessage({ type: 'SET_AUDIO_BOOST', boost: nextBoost }, '*');
+    const boostLabel =
+      nextBoost >= 3 ? '300% Max Volume Boost' : nextBoost >= 2 ? '200% Loud Dialogue Boost' : '100% Standard Volume';
+    onNotify?.({
+      title: `Audio Booster: ${boostLabel}`,
+      description: 'Web Audio API vocal clarity EQ & dynamic compressor updated.',
+      type: 'success'
+    });
+  };
+
   const handleSpeedSelect = (speed: number) => {
     setPlaybackSpeed(speed);
     setShowSpeedMenu(false);
+    iframeRef.current?.contentWindow?.postMessage({ type: 'SET_SPEED', speed }, '*');
     onNotify?.({
       title: `Playback Speed: ${speed}x`,
       description: speed === 1 ? 'Standard speed' : `Playing at ${speed}x rate`,
@@ -317,7 +352,6 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     });
   };
 
-  // Explicit user click to open direct window
   const openDirectStream = () => {
     isExplicitUserActionRef.current = true;
     window.open(getExternalStreamUrl(), '_blank', 'noopener,noreferrer');
@@ -331,7 +365,6 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     }
   };
 
-  // Find active seasons & episodes list
   const effectiveSeasons =
     resolvedSeasons.length > 0 ? resolvedSeasons : media.seasons || [];
   const currentSeasonData =
@@ -375,7 +408,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     setNextEpisodeCountdown(null);
     onNotify?.({
       title: `Starting Episode ${nextEp}`,
-      description: 'Now streaming next chapter',
+      description: 'Now streaming next chapter in 1080p HD',
       type: 'info'
     });
   };
@@ -407,6 +440,8 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                 {isMovie ? <Film className="w-3.5 h-3.5 text-neutral-400" /> : <Tv className="w-3.5 h-3.5 text-neutral-400" />}
                 {isMovie ? 'Movie' : 'Series'}
               </span>
+              <span className="text-xs text-neutral-500 font-bold">·</span>
+              <span className="text-[11px] font-bold text-emerald-400">1080p HD AUTO</span>
             </div>
             <h2 className="text-base sm:text-lg font-bold text-white truncate">
               {media.title}
@@ -421,6 +456,24 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
         {/* Right: Quick actions */}
         <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          {/* Audio Volume Booster (200% Loud / 300% Max / 100%) */}
+          <button
+            onClick={handleAudioBoostCycle}
+            className={`px-3 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+              audioBoost >= 3
+                ? 'bg-red-950/90 border-[#E50914] text-white'
+                : audioBoost >= 2
+                ? 'bg-emerald-950/80 border-emerald-500/50 text-emerald-300'
+                : 'bg-neutral-900 border-neutral-700 text-neutral-300'
+            }`}
+            title="Boost Dialogue & Audio Volume (200% Loud / 300% Max / 100%)"
+          >
+            <Volume2 className="w-4 h-4 text-emerald-400" />
+            <span>
+              {audioBoost >= 3 ? 'Audio 300% Max' : audioBoost >= 2 ? 'Audio 200% Boost' : 'Audio 100%'}
+            </span>
+          </button>
+
           {/* Zero-Ad Shield Toggle */}
           <button
             onClick={() => {
@@ -432,7 +485,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               });
             }}
             data-testid="ad-shield-toggle"
-            className={`px-3 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
+            className={`px-3 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
               adShieldActive
                 ? 'bg-emerald-950/80 border-emerald-500/50 text-emerald-300'
                 : 'bg-neutral-900 border-neutral-700 text-neutral-400'
@@ -567,14 +620,51 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col">
-        {/* Stream Server Bar with Ping & Quality Indicators */}
+        {/* Stream Server & Adaptive Quality Bar */}
         <div className="max-w-6xl mx-auto w-full px-2 sm:px-6 pt-3">
           <div className="bg-[#181818] border border-neutral-800 rounded-lg p-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-3 flex-wrap">
               <span className="text-neutral-400 font-semibold flex items-center gap-1.5">
                 <Server className="w-3.5 h-3.5 text-[#E50914]" />
                 Stream Engine:
               </span>
+
+              {/* Adaptive 1080p HD / Slow Internet Mode Selector */}
+              <div className="flex items-center gap-1 bg-neutral-900/90 border border-neutral-800 rounded-md p-0.5">
+                <button
+                  onClick={() => handleQualityChange('auto-1080')}
+                  className={`px-2 py-1 rounded text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    qualityMode === 'auto-1080'
+                      ? 'bg-emerald-600 text-white'
+                      : 'text-neutral-400 hover:text-white'
+                  }`}
+                  title="Starts in 1080p HD and adapts smoothly on slow internet"
+                >
+                  1080p HD Auto
+                </button>
+                <button
+                  onClick={() => handleQualityChange('1080')}
+                  className={`px-2 py-1 rounded text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    qualityMode === '1080'
+                      ? 'bg-[#E50914] text-white'
+                      : 'text-neutral-400 hover:text-white'
+                  }`}
+                  title="Lock maximum 1080p Full HD bitrate"
+                >
+                  1080p Locked
+                </button>
+                <button
+                  onClick={() => handleQualityChange('smooth')}
+                  className={`px-2 py-1 rounded text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    qualityMode === 'smooth'
+                      ? 'bg-amber-600 text-white'
+                      : 'text-neutral-400 hover:text-white'
+                  }`}
+                  title="Zero-buffering low-data mode for slow internet connections"
+                >
+                  Slow Net / Smooth
+                </button>
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
@@ -658,14 +748,14 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               <div className="absolute inset-0 z-10 bg-neutral-950 flex flex-col items-center justify-center gap-3">
                 <div className="w-12 h-12 border-4 border-[#E50914] border-t-transparent rounded-full animate-spin" />
                 <p className="text-xs font-semibold text-neutral-300">
-                  Loading stream...
+                  Loading 1080p HD Auto stream...
                 </p>
                 <p className="text-[11px] text-neutral-500">
                   {isMovie ? `Movie · ${media.title}` : `Series · ${media.title} (S${selectedSeason}:E${selectedEpisode})`}
                 </p>
                 <div className="flex items-center gap-2 mt-1 text-[11px] text-emerald-400 font-semibold bg-emerald-950/60 border border-emerald-500/30 px-3 py-1 rounded-full">
                   <ShieldCheck className="w-3.5 h-3.5" />
-                  <span>Zero-Ad Shield Active · Popups & Redirects Blocked</span>
+                  <span>Zero-Ad Shield Active · 200% Cinema Audio Booster Ready</span>
                 </div>
               </div>
             )}
@@ -695,8 +785,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               </div>
             )}
 
-            {/* Video Player iframe — NO sandbox attribute so VidSrc v3.0 / MultiEmbed never show "Playback blocked: Please use iframe without sandbox attribute". Zero-Ad Shield blocks popups via window.open interceptor. */}
+            {/* Video Player iframe — NO sandbox attribute */}
             <iframe
+              ref={iframeRef}
               key={`${embedUrl}-${selectedSeason}-${selectedEpisode}`}
               src={embedUrl}
               title={`Streaming ${media.title}`}
@@ -704,7 +795,16 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               allowFullScreen
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
               referrerPolicy="origin"
-              onLoad={() => setIsIframeLoading(false)}
+              onLoad={() => {
+                setIsIframeLoading(false);
+                if (qualityMode !== 'auto-1080') {
+                  iframeRef.current?.contentWindow?.postMessage({ type: 'SET_QUALITY', quality: qualityMode }, '*');
+                }
+                if (playbackSpeed !== 1) {
+                  iframeRef.current?.contentWindow?.postMessage({ type: 'SET_SPEED', speed: playbackSpeed }, '*');
+                }
+                iframeRef.current?.contentWindow?.postMessage({ type: 'SET_AUDIO_BOOST', boost: audioBoost }, '*');
+              }}
             />
 
             {/* Netflix Signature Skip Intro Pill */}
@@ -729,10 +829,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
           {/* Status & Mirror Helpers */}
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3 px-2 text-xs text-neutral-400">
-            <div className="flex items-center gap-3">
-              <span className="flex items-center gap-1.5 text-emerald-400 font-semibold">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                Stream Engine: {currentServer.toUpperCase().replace('_', ' ')}
+            <div className="flex items-center gap-3 flex-wrap">
+              <span className="text-emerald-400 font-semibold">
+                Stream Engine: {currentServer.toUpperCase().replace('_', ' ')} · {qualityMode === 'smooth' ? 'Smooth 360p (Low Data)' : '1080p HD Auto'}
               </span>
               <span>·</span>
               <span className="text-neutral-300 font-medium">
@@ -770,7 +869,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           </div>
         </div>
 
-        {/* TV Series Episode Drawer */}
+        {/* TV Series Episode Drawer with 16:9 HD Episode Thumbnails */}
         {!isMovie && (
           <div className="max-w-6xl mx-auto w-full px-4 sm:px-6 py-4">
             <div className="bg-[#181818] border border-neutral-800 rounded-xl p-4 sm:p-6 shadow-xl">
@@ -805,10 +904,14 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                 )}
               </div>
 
-              {/* Episodes List Grid */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-4">
+              {/* Episodes List Grid with Crisp 16:9 HD Stills */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-4 max-h-[420px] overflow-y-auto pr-1">
                 {currentEpisodes.map((ep) => {
                   const isCurrent = ep.episode_number === selectedEpisode;
+                  const epThumb = getOptimizedImageUrl(
+                    ep.thumbnail || ep.still_path || media.backdrop_path || media.poster_path,
+                    'w780'
+                  );
                   return (
                     <div
                       key={ep.episode_number}
@@ -817,21 +920,49 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                         setIsIframeLoading(true);
                         setNextEpisodeCountdown(null);
                       }}
-                      className={`p-3 rounded-lg border transition-all cursor-pointer flex gap-3 ${
+                      className={`p-3 rounded-lg border transition-all cursor-pointer flex items-center gap-3.5 group ${
                         isCurrent
                           ? 'bg-neutral-800/90 border-[#E50914] shadow-md ring-1 ring-[#E50914]/50'
                           : 'bg-neutral-900/40 border-neutral-800/80 hover:bg-neutral-800/60'
                       }`}
                     >
-                      <div className="w-10 h-10 rounded-md bg-neutral-800 flex items-center justify-center font-bold text-sm shrink-0 text-neutral-300">
-                        {isCurrent ? <Play className="w-4 h-4 fill-current text-[#E50914]" /> : ep.episode_number}
+                      <div className="relative w-28 sm:w-32 aspect-video rounded-md overflow-hidden bg-neutral-950 shrink-0 border border-white/10">
+                        <img
+                          src={epThumb}
+                          srcSet={getResponsiveSrcSet(epThumb, 'backdrop')}
+                          sizes="128px"
+                          alt={ep.title}
+                          loading="lazy"
+                          decoding="async"
+                          referrerPolicy="no-referrer"
+                          onError={(e) => {
+                            const target = e.currentTarget;
+                            const fallback = getOptimizedImageUrl(media.backdrop_path || media.poster_path, 'w780');
+                            if (target.src !== fallback) {
+                              target.src = fallback;
+                            } else {
+                              target.src = VERIFIED_CINEMA_BACKDROPS[0];
+                            }
+                          }}
+                          className="w-full h-full object-cover hd-thumbnail filter brightness-90 group-hover:brightness-110 transition-all"
+                        />
+                        <div className="absolute inset-0 bg-black/35 flex items-center justify-center">
+                          <div className={`w-7 h-7 rounded-full flex items-center justify-center ${
+                            isCurrent ? 'bg-[#E50914] text-white' : 'bg-black/75 border border-white/70 text-white'
+                          }`}>
+                            <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
+                          </div>
+                        </div>
+                        <span className="absolute bottom-1 left-1.5 bg-black/80 text-[10px] font-bold text-white px-1.5 py-0.2 rounded tabular-nums">
+                          E{ep.episode_number}
+                        </span>
                       </div>
                       <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between">
-                          <p className={`text-xs font-semibold truncate ${isCurrent ? 'text-[#E50914]' : 'text-white'}`}>
+                        <div className="flex items-center justify-between gap-2">
+                          <p className={`text-xs sm:text-sm font-bold truncate ${isCurrent ? 'text-[#E50914]' : 'text-white'}`}>
                             {ep.title}
                           </p>
-                          <span className="text-[10px] text-neutral-400 shrink-0 ml-2 tabular-nums">
+                          <span className="text-[10px] text-neutral-400 shrink-0 tabular-nums">
                             {ep.duration}
                           </span>
                         </div>

@@ -61,3 +61,26 @@
 .animate-fade-in {
   animation: fadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
+
+@keyframes cinemaShimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.cinema-shimmer {
+  background: linear-gradient(
+    90deg,
+    #181818 0%,
+    #242424 50%,
+    #181818 100%
+  );
+  background-size: 200% 100%;
+  animation: cinemaShimmer 1.8s ease-in-out infinite;
+}
+
+.hd-thumbnail {
+  image-rendering: -webkit-optimize-contrast;
+  backface-visibility: hidden;
+  transform: translateZ(0);
+}
+

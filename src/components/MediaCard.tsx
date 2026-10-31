@@ -4,6 +4,8 @@ import { MediaItem } from '../types/media';
 import { playNetflixTaDumSound } from '../utils/netflixMath';
 import {
   resolveLiveArtworkForMedia,
+  getOptimizedImageUrl,
+  getResponsiveSrcSet,
   VERIFIED_CINEMA_BACKDROPS,
   VERIFIED_CINEMA_POSTERS
 } from '../utils/mediaEnricher';
@@ -29,45 +31,66 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
   isLiked,
   onToggleLike
 }) => {
-  const [posterSrc, setPosterSrc] = useState<string>(media.poster_path);
-  const [backdropSrc, setBackdropSrc] = useState<string>(media.backdrop_path || media.poster_path);
+  const [posterSrc, setPosterSrc] = useState<string>(() =>
+    getOptimizedImageUrl(media.poster_path, 'w500')
+  );
+  const [backdropSrc, setBackdropSrc] = useState<string>(() =>
+    getOptimizedImageUrl(media.backdrop_path || media.poster_path, 'w780')
+  );
   const [attemptedLiveResolve, setAttemptedLiveResolve] = useState<boolean>(false);
+  const [isImageLoaded, setIsImageLoaded] = useState<boolean>(false);
 
   useEffect(() => {
-    setPosterSrc(media.poster_path);
-    setBackdropSrc(media.backdrop_path || media.poster_path);
+    setPosterSrc(getOptimizedImageUrl(media.poster_path, 'w500'));
+    setBackdropSrc(getOptimizedImageUrl(media.backdrop_path || media.poster_path, 'w780'));
     setAttemptedLiveResolve(false);
+    setIsImageLoaded(false);
   }, [media.id, media.poster_path, media.backdrop_path]);
 
   const handlePosterError = async () => {
+    const seed = Number(media.tmdbId) || media.title.length;
+    const fallbackUrl = getOptimizedImageUrl(
+      VERIFIED_CINEMA_POSTERS[Math.abs(seed) % VERIFIED_CINEMA_POSTERS.length],
+      'w500'
+    );
     if (!attemptedLiveResolve) {
       setAttemptedLiveResolve(true);
-      const seed = Number(media.tmdbId) || media.title.length;
-      setPosterSrc(VERIFIED_CINEMA_POSTERS[Math.abs(seed) % VERIFIED_CINEMA_POSTERS.length]);
+      setPosterSrc(fallbackUrl);
+      setIsImageLoaded(true);
       const resolved = await resolveLiveArtworkForMedia(media);
-      if (resolved.poster) setPosterSrc(resolved.poster);
+      if (resolved.poster) setPosterSrc(getOptimizedImageUrl(resolved.poster, 'w500'));
+    } else {
+      setPosterSrc(fallbackUrl);
+      setIsImageLoaded(true);
     }
   };
 
   const handleBackdropError = async () => {
+    const seed = Number(media.tmdbId) || media.title.length;
+    const fallbackUrl = getOptimizedImageUrl(
+      VERIFIED_CINEMA_BACKDROPS[Math.abs(seed) % VERIFIED_CINEMA_BACKDROPS.length],
+      'w780'
+    );
     if (!attemptedLiveResolve) {
       setAttemptedLiveResolve(true);
-      // Immediately switch to poster_path if different, or verified cinema backdrop so there is zero black box
-      const seed = Number(media.tmdbId) || media.title.length;
-      if (media.poster_path && media.poster_path !== backdropSrc) {
-        setBackdropSrc(media.poster_path);
+      const posterFallback = media.poster_path
+        ? getOptimizedImageUrl(media.poster_path, 'w780')
+        : '';
+      if (posterFallback && posterFallback !== backdropSrc) {
+        setBackdropSrc(posterFallback);
       } else {
-        setBackdropSrc(VERIFIED_CINEMA_BACKDROPS[Math.abs(seed) % VERIFIED_CINEMA_BACKDROPS.length]);
+        setBackdropSrc(fallbackUrl);
       }
+      setIsImageLoaded(true);
       const resolved = await resolveLiveArtworkForMedia(media);
       if (resolved.backdrop) {
-        setBackdropSrc(resolved.backdrop);
+        setBackdropSrc(getOptimizedImageUrl(resolved.backdrop, 'w780'));
       } else if (resolved.poster) {
-        setBackdropSrc(resolved.poster);
+        setBackdropSrc(getOptimizedImageUrl(resolved.poster, 'w780'));
       }
     } else {
-      const seed = Number(media.tmdbId) || media.title.length;
-      setBackdropSrc(VERIFIED_CINEMA_BACKDROPS[Math.abs(seed) % VERIFIED_CINEMA_BACKDROPS.length]);
+      setBackdropSrc(fallbackUrl);
+      setIsImageLoaded(true);
     }
   };
 
@@ -86,35 +109,29 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
       >
         <div className="flex items-end">
           {/* Giant Netflix Top 10 Number */}
-          <div className="text-8xl sm:text-9xl font-black top-10-num leading-none -mr-4 sm:-mr-6 z-10 select-none transition-transform group-hover:scale-105 duration-300">
+          <div className="text-8xl sm:text-9xl font-black top-10-num leading-none -mr-4 sm:-mr-6 z-10 select-none transition-transform group-hover:scale-105 duration-200">
             {rank}
           </div>
 
           {/* Poster Card */}
-          <div className="relative aspect-[2/3] w-28 sm:w-36 md:w-40 rounded-md overflow-hidden bg-neutral-900 border border-neutral-800 shadow-xl group-hover:shadow-2xl group-hover:scale-105 transition-all duration-300">
+          <div className="relative aspect-[2/3] w-28 sm:w-36 md:w-40 rounded-lg overflow-hidden bg-neutral-900 border border-white/10 group-hover:border-white/30 shadow-xl group-hover:shadow-2xl group-hover:scale-105 transition-all duration-200">
+            {!isImageLoaded && <div className="absolute inset-0 cinema-shimmer pointer-events-none" />}
             <img
               src={posterSrc}
               alt={media.title}
+              onLoad={() => setIsImageLoaded(true)}
               onError={handlePosterError}
-              className="w-full h-full object-cover filter brightness-95 group-hover:brightness-105 transition-all"
-              loading="lazy"
+              className="relative z-10 w-full h-full object-cover hd-thumbnail filter brightness-95 contrast-[1.03] group-hover:brightness-105 opacity-100"
+              loading={rank <= 6 ? 'eager' : 'lazy'}
               decoding="async"
-              referrerPolicy="no-referrer"
             />
 
             {/* Quick Play overlay on hover */}
-            <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
-              <div className="w-10 h-10 rounded-full bg-white flex items-center justify-center text-black shadow-lg transform scale-90 group-hover:scale-100 transition-transform">
+            <div className="absolute inset-0 z-20 bg-black/45 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity duration-150">
+              <div className="w-10 h-10 rounded-full bg-white flex items-center justify-center text-black shadow-lg transform scale-90 group-hover:scale-100 transition-transform duration-150">
                 <Play className="w-5 h-5 fill-current ml-0.5" />
               </div>
             </div>
-
-            {/* Top Badge */}
-            {media.badge && (
-              <div className="absolute top-2 right-2 bg-[#E50914] text-[9px] font-bold text-white px-1.5 py-0.5 rounded uppercase tracking-wider shadow">
-                Top 10
-              </div>
-            )}
           </div>
         </div>
 
@@ -128,41 +145,39 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
 
   // Standard Landscape / Carousel Card
   return (
-    <div
-      className="relative flex-none w-56 sm:w-64 md:w-72 cursor-pointer group select-none py-2"
-    >
+    <div className="relative flex-none w-56 sm:w-64 md:w-72 cursor-pointer group select-none py-2">
       {/* Primary Thumbnail */}
-      <div 
+      <div
         onClick={() => handlePlay()}
-        className="relative aspect-video rounded-md overflow-hidden bg-neutral-900 border border-neutral-800 shadow-md group-hover:shadow-2xl transition-all duration-300 transform group-hover:scale-[1.03]"
+        className="relative aspect-video rounded-lg overflow-hidden bg-neutral-900 border border-white/10 group-hover:border-white/25 shadow-md group-hover:shadow-[0_14px_32px_rgba(0,0,0,0.85)] transition-all duration-200 transform group-hover:scale-[1.035]"
       >
+        {!isImageLoaded && <div className="absolute inset-0 cinema-shimmer pointer-events-none" />}
         <img
           src={backdropSrc}
           alt={media.title}
+          onLoad={() => setIsImageLoaded(true)}
           onError={handleBackdropError}
-          className="w-full h-full object-cover filter brightness-95 group-hover:brightness-105 transition-all"
+          className="relative z-10 w-full h-full object-cover hd-thumbnail filter brightness-95 contrast-[1.03] group-hover:brightness-105 opacity-100"
           loading="lazy"
           decoding="async"
-          referrerPolicy="no-referrer"
         />
 
-        {/* Subtle bottom gradient for title legibility */}
-        <div className="absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/80 via-black/30 to-transparent pointer-events-none" />
+        {/* Subtle bottom gradient for legibility */}
+        <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/85 via-black/35 to-transparent pointer-events-none" />
 
-        {/* Badge in top left corner */}
-        {media.badge && (
-          <div className="absolute top-2 left-2 bg-[#E50914] text-[9px] font-bold text-white px-1.5 py-0.5 rounded uppercase tracking-wider shadow">
-            {media.badge}
-          </div>
-        )}
+        {/* Quiet Netflix N + Category Kicker in top-left */}
+        <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5 bg-black/65 backdrop-blur-md px-2 py-0.5 rounded text-[10px] font-bold tracking-wider text-white">
+          <span className="text-[#E50914] font-netflix text-xs leading-none">N</span>
+          <span>{media.badge || (media.media_type === 'movie' ? 'FILM' : 'SERIES')}</span>
+        </div>
 
-        {/* Media type tag in top right corner */}
-        <div className="absolute top-2 right-2 bg-black/60 backdrop-blur-sm text-[9px] font-semibold text-neutral-300 px-1.5 py-0.5 rounded uppercase">
-          {media.media_type === 'movie' ? 'MOVIE' : 'SERIES'}
+        {/* 1080p HD indicator in top-right */}
+        <div className="absolute top-2.5 right-2.5 bg-black/65 backdrop-blur-md text-[9px] font-bold text-emerald-400 px-1.5 py-0.5 rounded tracking-wider">
+          1080p HD
         </div>
 
         {/* Hover Action Overlay Tray */}
-        <div className="absolute inset-0 bg-gradient-to-t from-[#141414] via-[#141414]/40 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex flex-col justify-end p-3">
+        <div className="absolute inset-0 bg-gradient-to-t from-[#141414] via-[#141414]/55 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-150 flex flex-col justify-end p-3">
           <div className="flex items-center justify-between mb-2">
             <div className="flex items-center gap-1.5">
               {/* Play Button */}
@@ -180,7 +195,7 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
                   e.stopPropagation();
                   onToggleWatchlist(media.id);
                 }}
-                className="w-8 h-8 rounded-full bg-neutral-800/90 hover:bg-neutral-700 border border-neutral-600 text-white flex items-center justify-center transition-transform hover:scale-110 cursor-pointer"
+                className="w-8 h-8 rounded-full bg-neutral-900/90 hover:bg-neutral-800 border border-white/25 text-white flex items-center justify-center transition-transform hover:scale-110 cursor-pointer"
                 aria-label={isWatchlisted ? 'Remove from My List' : 'Add to My List'}
               >
                 {isWatchlisted ? <Check className="w-4 h-4 text-emerald-400" /> : <Plus className="w-4 h-4" />}
@@ -192,8 +207,8 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
                   e.stopPropagation();
                   onToggleLike(media.id);
                 }}
-                className={`w-8 h-8 rounded-full bg-neutral-800/90 hover:bg-neutral-700 border border-neutral-600 flex items-center justify-center transition-transform hover:scale-110 cursor-pointer ${
-                  isLiked ? 'text-[#E50914] border-red-500' : 'text-white'
+                className={`w-8 h-8 rounded-full bg-neutral-900/90 hover:bg-neutral-800 border flex items-center justify-center transition-transform hover:scale-110 cursor-pointer ${
+                  isLiked ? 'text-[#E50914] border-[#E50914]' : 'text-white border-white/25'
                 }`}
                 aria-label={isLiked ? 'Liked' : 'Like'}
               >
@@ -207,35 +222,35 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
                 e.stopPropagation();
                 onMoreInfo(media);
               }}
-              className="w-8 h-8 rounded-full bg-neutral-800/90 hover:bg-neutral-700 border border-neutral-600 text-white flex items-center justify-center transition-transform hover:scale-110 cursor-pointer"
+              className="w-8 h-8 rounded-full bg-neutral-900/90 hover:bg-neutral-800 border border-white/25 text-white flex items-center justify-center transition-transform hover:scale-110 cursor-pointer"
               aria-label="More details"
             >
               <ChevronDown className="w-4 h-4" />
             </button>
           </div>
 
-          {/* Quick info row */}
-          <div className="flex items-center gap-2 text-[11px] font-medium text-neutral-300">
+          {/* Clean unboxed metadata row */}
+          <div className="flex items-center gap-1.5 text-[11px] font-medium text-neutral-300 tabular-nums">
             <span className="text-emerald-400 font-bold">{media.match_score}% Match</span>
-            <span>·</span>
-            <span className="border border-neutral-600 px-1 py-0.2 text-[9px] rounded">{media.age_rating}</span>
-            <span>·</span>
-            <span>{media.runtime}</span>
+            <span aria-hidden="true">·</span>
+            <span className="text-neutral-200">{media.age_rating}</span>
+            <span aria-hidden="true">·</span>
+            <span className="truncate">{media.runtime}</span>
           </div>
 
           {/* Genres row */}
-          <p className="text-[10px] text-neutral-400 truncate mt-1">
+          <p className="text-[10px] text-neutral-400 truncate mt-0.5">
             {media.genres.join(' · ')}
           </p>
         </div>
       </div>
 
       {/* Title display */}
-      <div className="mt-1.5 flex items-center justify-between">
+      <div className="mt-2 flex items-center justify-between gap-2 px-0.5">
         <p className="text-xs font-semibold text-neutral-200 group-hover:text-white truncate transition-colors">
           {media.title}
         </p>
-        <span className="text-[10px] text-neutral-500 shrink-0 tabular-nums">
+        <span className="text-[10px] text-neutral-400 shrink-0 tabular-nums">
           {media.release_date?.slice(0, 4) || media.first_air_date?.slice(0, 4)}
         </span>
       </div>
@@ -244,3 +259,4 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
 };
 
 export const MediaCard = React.memo(MediaCardComponent);
+
