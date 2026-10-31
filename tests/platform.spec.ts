@@ -144,6 +144,12 @@ test.describe('Netflix Clone Streaming Platform', () => {
     // Close hotkeys modal via escape key
     await page.keyboard.press('Escape');
 
+    // Verify player iframe has NO sandbox attribute so VidSrc v3.0 never shows "Playback blocked"
+    const playerIframe = modal.locator('iframe').first();
+    await expect(playerIframe).toBeVisible();
+    const sandboxAttr = await playerIframe.getAttribute('sandbox');
+    expect(sandboxAttr).toBeNull();
+
     // Close video player modal
     const closeBtn = page.locator('button[aria-label="Close player"]');
     await closeBtn.click();

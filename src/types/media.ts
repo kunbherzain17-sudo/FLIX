@@ -4,6 +4,7 @@ export interface Episode {
   duration: string;
   overview: string;
   thumbnail?: string;
+  still_path?: string;
   video_url?: string;
 }
 
@@ -31,7 +32,7 @@ export interface MediaItem {
   age_rating: string;
   match_score: number;
   badge?: string;
-  category?: 'movie' | 'tv' | 'anime' | 'kdrama' | 'bollywood' | 'sports';
+  category?: 'movie' | 'tv' | 'anime' | 'kdrama' | 'bollywood' | 'sports' | 'pakistani';
   seasons?: Season[];
   trailer_key?: string;
   video_url?: string;

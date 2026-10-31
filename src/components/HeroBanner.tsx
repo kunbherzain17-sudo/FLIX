@@ -44,8 +44,16 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
       {/* Background Backdrop Image */}
       <div className="absolute inset-0 z-0">
         <img
-          src={media.backdrop_path}
+          src={media.backdrop_path || media.poster_path}
           alt={media.title}
+          onError={(e) => {
+            const target = e.currentTarget;
+            if (media.poster_path && target.src !== media.poster_path) {
+              target.src = media.poster_path;
+            } else {
+              target.src = 'https://image.tmdb.org/t/p/w1280/yDHYTjA3R0jFYba16jBB1jv8M9l.jpg';
+            }
+          }}
           className="w-full h-full object-cover object-center filter brightness-95 transform scale-105 transition-all duration-1000 ease-out"
           referrerPolicy="no-referrer"
         />

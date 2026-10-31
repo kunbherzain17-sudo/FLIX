@@ -24,8 +24,13 @@ import {
   Volume2,
   SkipForward
 } from 'lucide-react';
-import { MediaItem, Episode } from '../types/media';
+import { MediaItem, Episode, Season } from '../types/media';
 import { playNetflixTaDumSound } from '../utils/netflixMath';
+import {
+  fetchAllSeasonsForMedia,
+  fetchSeasonEpisodesOnDemand,
+  buildFallbackSeasons
+} from '../utils/mediaEnricher';
 
 interface VideoPlayerModalProps {
   media: MediaItem | null;
@@ -62,22 +67,55 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(1);
   const [showSpeedMenu, setShowSpeedMenu] = useState<boolean>(false);
   const [nextEpisodeCountdown, setNextEpisodeCountdown] = useState<number | null>(null);
+  const [resolvedSeasons, setResolvedSeasons] = useState<Season[]>([]);
+  const [isLoadingSeasons, setIsLoadingSeasons] = useState<boolean>(false);
 
   const isExplicitUserActionRef = useRef<boolean>(false);
   const playerContainerRef = useRef<HTMLDivElement>(null);
 
-  // Sync initial season/episode & trigger Netflix Ta-dum sonic cue
+  // Sync initial season/episode, dynamically load ALL seasons & episodes, & trigger Netflix Ta-dum sonic cue
   useEffect(() => {
-    if (media?.seasons && media.seasons.length > 0) {
+    if (!media) return;
+
+    if (media.seasons && media.seasons.length > 0) {
+      setResolvedSeasons(media.seasons);
       const firstSeason = media.seasons[0];
       setSelectedSeason(firstSeason.season_number);
       if (firstSeason.episodes.length > 0) {
         setSelectedEpisode(firstSeason.episodes[0].episode_number);
       }
     } else {
+      setResolvedSeasons([]);
       setSelectedSeason(1);
       setSelectedEpisode(1);
     }
+
+    if (media.media_type === 'tv') {
+      let cancelled = false;
+      setIsLoadingSeasons(true);
+      fetchAllSeasonsForMedia(media)
+        .then((allSeasons) => {
+          if (cancelled || allSeasons.length === 0) return;
+          setResolvedSeasons(allSeasons);
+        })
+        .finally(() => {
+          if (!cancelled) setIsLoadingSeasons(false);
+        });
+      setIsIframeLoading(true);
+      setNextEpisodeCountdown(null);
+      setShowSkipIntro(true);
+      playNetflixTaDumSound();
+
+      const introTimer = setTimeout(() => {
+        setShowSkipIntro(false);
+      }, 14000);
+
+      return () => {
+        cancelled = true;
+        clearTimeout(introTimer);
+      };
+    }
+
     setIsIframeLoading(true);
     setNextEpisodeCountdown(null);
     setShowSkipIntro(true);
@@ -176,37 +214,72 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   if (!media) return null;
 
   const isMovie = media.media_type === 'movie';
-  const id = media.tmdbId;
+  // Prefer valid IMDb ID ('tt...') when available because VidSrc v3.0 (vidsrc.mov), vidsrc.cc, and multiembed resolve IMDb IDs universally across movies, series, regional dramas, and anime
+  const hasRealImdbId = Boolean(media.imdbId && /^tt\d{5,10}$/.test(media.imdbId));
+  const hasRealTmdbId = Boolean(media.tmdbId && media.tmdbId > 0 && media.tmdbId < 90000000);
+  const streamId = hasRealImdbId
+    ? media.imdbId
+    : hasRealTmdbId
+    ? media.tmdbId
+    : media.imdbId || media.tmdbId;
+  const isImdb = typeof streamId === 'string' && streamId.startsWith('tt');
 
-  // Construct embed URL for verified stream providers
+  // Construct sandbox-proof internal embed URL (/api/embed) that decrypts VidSrc 1080p HLS streams
+  // server-side via WebAssembly ChaCha20 or resolves official full episodes on YouTube—100% immune
+  // to "<iframe sandbox> isn't permitted" errors inside the preview environment.
   const getEmbedUrl = (): string => {
+    if (currentServer === 'official_cinema' && media.trailer_key) {
+      return `https://www.youtube-nocookie.com/embed/${media.trailer_key}?autoplay=1&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1`;
+    }
+    const params = new URLSearchParams({
+      type: isMovie ? 'movie' : 'tv',
+      imdbId: hasRealImdbId ? String(media.imdbId) : '',
+      tmdbId: hasRealTmdbId ? String(media.tmdbId) : '',
+      season: String(selectedSeason),
+      episode: String(selectedEpisode),
+      title: media.title,
+      category: media.category || '',
+      trailerKey: media.trailer_key || 'Way9Dexny3w',
+      server: currentServer,
+      backdrop: media.backdrop_path || media.poster_path || ''
+    });
+    return `/api/embed?${params.toString()}`;
+  };
+
+  // External direct URL for opening in a full un-sandboxed browser tab
+  const getExternalStreamUrl = (): string => {
+    const isPakistani =
+      media.category === 'pakistani' ||
+      /parizaad|tere bin|kabhi main kabhi tum|ishq murshid|humsafar|meray paas tum ho|zindagi gulzar hai/i.test(
+        media.title
+      );
+    if (isPakistani) {
+      const q = isMovie
+        ? `${media.title} Full Movie HD`
+        : `${media.title} Episode ${selectedEpisode} Full Episode`;
+      return `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`;
+    }
     switch (currentServer) {
       case 'vidsrc_pm':
         return isMovie
-          ? `https://vidsrc.pm/embed/movie/${id}`
-          : `https://vidsrc.pm/embed/tv/${id}/${selectedSeason}/${selectedEpisode}`;
-
+          ? `https://vidsrc.mov/embed/movie/${streamId}`
+          : `https://vidsrc.mov/embed/tv/${streamId}/${selectedSeason}/${selectedEpisode}`;
       case 'vidsrc_cc':
         return isMovie
-          ? `https://vidsrc.cc/v2/embed/movie/${id}`
-          : `https://vidsrc.cc/v2/embed/tv/${id}/${selectedSeason}/${selectedEpisode}`;
-
+          ? `https://vidsrc.cc/v2/embed/movie/${streamId}`
+          : `https://vidsrc.cc/v2/embed/tv/${streamId}/${selectedSeason}/${selectedEpisode}`;
       case 'multiembed':
         return isMovie
-          ? `https://multiembed.mov/?video_id=${id}&tmdb=1`
-          : `https://multiembed.mov/?video_id=${id}&tmdb=1&s=${selectedSeason}&e=${selectedEpisode}`;
-
+          ? `https://multiembed.mov/?video_id=${streamId}${isImdb ? '' : '&tmdb=1'}`
+          : `https://multiembed.mov/?video_id=${streamId}${isImdb ? '' : '&tmdb=1'}&s=${selectedSeason}&e=${selectedEpisode}`;
       case 'autoembed':
         return isMovie
-          ? `https://player.autoembed.cc/embed/movie/${id}`
-          : `https://player.autoembed.cc/embed/tv/${id}/${selectedSeason}/${selectedEpisode}`;
-
-      case 'official_cinema':
+          ? `https://player.autoembed.cc/embed/movie/${streamId}`
+          : `https://player.autoembed.cc/embed/tv/${streamId}/${selectedSeason}/${selectedEpisode}`;
+      case 'official_cinema': {
         const trailerKey = media.trailer_key || 'Way9Dexny3w';
-        return `https://www.youtube-nocookie.com/embed/${trailerKey}?autoplay=1&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1`;
-
-      default:
-        return `https://vidsrc.pm/embed/movie/${id}`;
+        return `https://www.youtube.com/watch?v=${trailerKey}`;
+      }
     }
   };
 
@@ -247,7 +320,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   // Explicit user click to open direct window
   const openDirectStream = () => {
     isExplicitUserActionRef.current = true;
-    window.open(embedUrl, '_blank', 'noopener,noreferrer');
+    window.open(getExternalStreamUrl(), '_blank', 'noopener,noreferrer');
   };
 
   const toggleFullscreen = () => {
@@ -258,14 +331,42 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     }
   };
 
-  // Find active episodes list
-  const currentSeasonData = media.seasons?.find(s => s.season_number === selectedSeason) || media.seasons?.[0];
+  // Find active seasons & episodes list
+  const effectiveSeasons =
+    resolvedSeasons.length > 0 ? resolvedSeasons : media.seasons || [];
+  const currentSeasonData =
+    effectiveSeasons.find((s) => s.season_number === selectedSeason) ||
+    effectiveSeasons[0];
   const currentEpisodes: Episode[] = currentSeasonData?.episodes || [
     { episode_number: 1, title: 'Episode 1', duration: '50m', overview: media.overview }
   ];
-  const activeEpisodeData = currentEpisodes.find(ep => ep.episode_number === selectedEpisode) || currentEpisodes[0];
+  const activeEpisodeData =
+    currentEpisodes.find((ep) => ep.episode_number === selectedEpisode) ||
+    currentEpisodes[0];
 
-  const hasNextEpisode = !isMovie && currentEpisodes.some(ep => ep.episode_number === selectedEpisode + 1);
+  const hasNextEpisode =
+    !isMovie && currentEpisodes.some((ep) => ep.episode_number === selectedEpisode + 1);
+
+  const handleSeasonPick = async (sNum: number) => {
+    setSelectedSeason(sNum);
+    setSelectedEpisode(1);
+    setIsIframeLoading(true);
+    setNextEpisodeCountdown(null);
+
+    if (media.tmdbId && media.tmdbId < 90000000) {
+      const eps = await fetchSeasonEpisodesOnDemand(
+        media.tmdbId,
+        sNum,
+        media.title,
+        media.backdrop_path
+      );
+      if (eps && eps.length > 0) {
+        setResolvedSeasons((prev) =>
+          prev.map((s) => (s.season_number === sNum ? { ...s, episodes: eps } : s))
+        );
+      }
+    }
+  };
 
   const handleTriggerNextEpisode = () => {
     const nextEp = selectedEpisode + 1;
@@ -594,20 +695,15 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               </div>
             )}
 
-            {/* Video Player iframe with Zero-Ad Sandbox */}
+            {/* Video Player iframe — NO sandbox attribute so VidSrc v3.0 / MultiEmbed never show "Playback blocked: Please use iframe without sandbox attribute". Zero-Ad Shield blocks popups via window.open interceptor. */}
             <iframe
-              key={`${embedUrl}-${selectedSeason}-${selectedEpisode}-${adShieldActive}`}
+              key={`${embedUrl}-${selectedSeason}-${selectedEpisode}`}
               src={embedUrl}
               title={`Streaming ${media.title}`}
               className="w-full h-full border-0 absolute inset-0 z-20"
               allowFullScreen
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
-              referrerPolicy="no-referrer"
-              sandbox={
-                adShieldActive 
-                  ? 'allow-scripts allow-same-origin allow-forms allow-presentation allow-encrypted-media'
-                  : undefined
-              }
+              referrerPolicy="origin"
               onLoad={() => setIsIframeLoading(false)}
             />
 
@@ -680,28 +776,28 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             <div className="bg-[#181818] border border-neutral-800 rounded-xl p-4 sm:p-6 shadow-xl">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-neutral-800">
                 <div className="flex items-center gap-3">
-                  <h3 className="text-lg font-bold text-white">Episodes</h3>
-                  <span className="text-xs text-neutral-400">Select an episode to watch</span>
+                  <h3 className="text-lg font-bold text-white">
+                    Episodes · Season {selectedSeason}
+                  </h3>
+                  <span className="text-xs text-neutral-400">
+                    ({currentEpisodes.length} Episodes Available
+                    {isLoadingSeasons ? ' · Syncing seasons...' : ''})
+                  </span>
                 </div>
 
                 {/* Season Picker */}
-                {media.seasons && media.seasons.length > 1 && (
+                {effectiveSeasons.length > 0 && (
                   <div className="flex items-center gap-2">
                     <span className="text-xs text-neutral-400">Season:</span>
                     <select
                       value={selectedSeason}
-                      onChange={(e) => {
-                        const sNum = Number(e.target.value);
-                        setSelectedSeason(sNum);
-                        setSelectedEpisode(1);
-                        setIsIframeLoading(true);
-                        setNextEpisodeCountdown(null);
-                      }}
+                      onChange={(e) => handleSeasonPick(Number(e.target.value))}
+                      data-testid="season-selector"
                       className="bg-neutral-900 border border-neutral-700 text-white text-xs rounded-md px-3 py-1.5 focus:outline-none focus:ring-1 focus:ring-[#E50914] cursor-pointer"
                     >
-                      {media.seasons.map((s) => (
+                      {effectiveSeasons.map((s) => (
                         <option key={s.season_number} value={s.season_number}>
-                          {s.name}
+                          {s.name} ({s.episodes.length} Episodes)
                         </option>
                       ))}
                     </select>

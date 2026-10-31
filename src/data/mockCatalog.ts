@@ -8,8 +8,8 @@ export const MOCK_MEDIA_CATALOG: MediaItem[] = [
     imdbId: 'tt15239678',
     title: 'Dune: Part Two',
     overview: 'Follow the mythic journey of Paul Atreides as he unites with Chani and the Fremen while on a warpath of revenge against the conspirators who destroyed his family. Facing a choice between the love of his life and the fate of the universe, he endeavors to prevent a terrible future only he can foresee.',
-    backdrop_path: 'https://image.tmdb.org/t/p/original/xOMo8BRK7PfcJv9JCnx7s5200bm.jpg',
-    poster_path: 'https://image.tmdb.org/t/p/w500/1pdfLvkbY9ohJlCjQH2CZjjYVvJ.jpg',
+    backdrop_path: 'https://image.tmdb.org/t/p/w1280/eZ239CUp1d6OryZEBPnO2n87gMG.jpg',
+    poster_path: 'https://image.tmdb.org/t/p/w500/6izwz7rsy95ARzTR3poZ8H6c5pp.jpg',
     media_type: 'movie',
     category: 'movie',
     release_date: '2024-03-01',
@@ -31,7 +31,7 @@ export const MOCK_MEDIA_CATALOG: MediaItem[] = [
     imdbId: 'tt6263850',
     title: 'Deadpool & Wolverine',
     overview: 'A listless Wade Wilson toils away in civilian life with his days as the morally flexible mercenary Deadpool behind him. But when his homeworld faces an existential threat, Wade must reluctantly suit-up again with an even more reluctant Wolverine.',
-    backdrop_path: 'https://image.tmdb.org/t/p/original/yDHYTjA3R0jFYba16jBB1jv8M9l.jpg',
+    backdrop_path: 'https://image.tmdb.org/t/p/w1280/by8z9Fe8y7p4jo2YlW2SZDnptyT.jpg',
     poster_path: 'https://image.tmdb.org/t/p/w500/8cdWjvZQUExUUTzyp4t6EDMubfO.jpg',
     media_type: 'movie',
     category: 'movie',
@@ -54,7 +54,7 @@ export const MOCK_MEDIA_CATALOG: MediaItem[] = [
     imdbId: 'tt15398776',
     title: 'Oppenheimer',
     overview: 'The story of J. Robert Oppenheimer’s role in the development of the atomic bomb during World War II, probing deep into moral dilemmas, historical triumphs, and personal consequences of scientific revolution.',
-    backdrop_path: 'https://image.tmdb.org/t/p/original/nb3xI8XI3w4pMVZ38VijbsyBqP4.jpg',
+    backdrop_path: 'https://image.tmdb.org/t/p/w1280/neeNHeXjMF5fXoCJRsOmkNGC7q.jpg',
     poster_path: 'https://image.tmdb.org/t/p/w500/8Gxv8gSFCU0XGDykEGv7zR1n2ua.jpg',
     media_type: 'movie',
     category: 'movie',
@@ -77,7 +77,7 @@ export const MOCK_MEDIA_CATALOG: MediaItem[] = [
     imdbId: 'tt9660502',
     title: 'Gladiator II',
     overview: 'Years after witnessing the death of the revered hero Maximus at the hands of his uncle, Lucius must enter the Colosseum after his home is conquered by the tyrannical Emperors who now lead Rome with an iron fist.',
-    backdrop_path: 'https://image.tmdb.org/t/p/original/euYIwmwkmz95mnEx7vBM0MhuZAc.jpg',
+    backdrop_path: 'https://image.tmdb.org/t/p/w1280/tOqIwliWMovSIZ9DyvHcHI7p2im.jpg',
     poster_path: 'https://image.tmdb.org/t/p/w500/2cxhvwyEwRlysAmRH4iodkvo0z5.jpg',
     media_type: 'movie',
     category: 'movie',
@@ -100,8 +100,8 @@ export const MOCK_MEDIA_CATALOG: MediaItem[] = [
     imdbId: 'tt0816692',
     title: 'Interstellar',
     overview: 'The adventures of a group of explorers who make use of a newly discovered wormhole to surpass the limitations on human space travel and conquer the vast distances involved in an interstellar voyage.',
-    backdrop_path: 'https://image.tmdb.org/t/p/original/rAiYTsqjiik70VOeCR8r8b94nlx.jpg',
-    poster_path: 'https://image.tmdb.org/t/p/w500/gEU2QniE6E77NI6lCU6MxlNBvIx.jpg',
+    backdrop_path: 'https://image.tmdb.org/t/p/w1280/8sNiAPPYU14PUepFNeSNGUTiHW.jpg',
+    poster_path: 'https://image.tmdb.org/t/p/w500/yQvGrMoipbRoddT0ZR8tPoR7NfX.jpg',
     media_type: 'movie',
     category: 'movie',
     release_date: '2014-11-05',
@@ -123,7 +123,7 @@ export const MOCK_MEDIA_CATALOG: MediaItem[] = [
     imdbId: 'tt0468569',
     title: 'The Dark Knight',
     overview: 'Batman raises the stakes in his war on crime. With the help of Lt. Jim Gordon and District Attorney Harvey Dent, Batman sets out to dismantle the remaining criminal organizations that plague the streets. The partnership proves to be effective, but they soon find themselves prey to a reign of chaos unleashed by the Joker.',
-    backdrop_path: 'https://image.tmdb.org/t/p/original/dqK9Hag1054tghRQSqLSfrkvQnA.jpg',
+    backdrop_path: 'https://image.tmdb.org/t/p/w1280/9FE5eD92WfVCiivM9Pq9GVSrlWk.jpg',
     poster_path: 'https://image.tmdb.org/t/p/w500/qJ2tW6WMUDux911r6m7haRef0WH.jpg',
     media_type: 'movie',
     category: 'movie',
@@ -146,8 +146,8 @@ export const MOCK_MEDIA_CATALOG: MediaItem[] = [
     imdbId: 'tt1375666',
     title: 'Inception',
     overview: 'Cobb, a skilled thief who steals corporate secrets through the use of dream-sharing technology, is given the inverse task of planting an idea into the mind of a C.E.O., but his tragic past may doom the project and his team to disaster.',
-    backdrop_path: 'https://image.tmdb.org/t/p/original/8ZTVqvKDQ8emSGUEMjsS4yHAwrp.jpg',
-    poster_path: 'https://image.tmdb.org/t/p/w500/oYuLEt3zVCKq57qu2F8dT7NIa6f.jpg',
+    backdrop_path: 'https://image.tmdb.org/t/p/w1280/8ZTVqvKDQ8emSGUEMjsS4yHAwrp.jpg',
+    poster_path: 'https://image.tmdb.org/t/p/w500/xlaY2zyzMfkhk0HSC5VUwzoZPU1.jpg',
     media_type: 'movie',
     category: 'movie',
     release_date: '2010-07-15',
@@ -169,7 +169,7 @@ export const MOCK_MEDIA_CATALOG: MediaItem[] = [
     imdbId: 'tt9362722',
     title: 'Spider-Man: Across the Spider-Verse',
     overview: 'After reuniting with Gwen Stacy, Brooklyn’s full-time, friendly neighborhood Spider-Man is catapulted across the Multiverse, where he encounters the Spider Society, a team of Spider-People charged with protecting the Multiverse’s very existence.',
-    backdrop_path: 'https://image.tmdb.org/t/p/original/4HodYYKEIsGOdinkGi2Ucz6X9i0.jpg',
+    backdrop_path: 'https://image.tmdb.org/t/p/w1280/kVd3a9YeLGkoeR50jGEXM6EqseS.jpg',
     poster_path: 'https://image.tmdb.org/t/p/w500/8Vt6mWEReuy4Of61Lnj5Xj704m8.jpg',
     media_type: 'movie',
     category: 'movie',
@@ -192,8 +192,8 @@ export const MOCK_MEDIA_CATALOG: MediaItem[] = [
     imdbId: 'tt0110912',
     title: 'Pulp Fiction',
     overview: 'A burger-loving hit man, his philosophical partner, a drug-addled gangster\'s moll and a washed-up boxer converge in four tales of violence and redemption.',
-    backdrop_path: 'https://image.tmdb.org/t/p/original/suaEOtk1N1sgg2MTM7oZd2cfVp3.jpg',
-    poster_path: 'https://image.tmdb.org/t/p/w500/d5iIlFn5s0ImszYzBPb8JPIfbXD.jpg',
+    backdrop_path: 'https://image.tmdb.org/t/p/w1280/suaEOtk1N1sgg2MTM7oZd2cfVp3.jpg',
+    poster_path: 'https://image.tmdb.org/t/p/w500/vQWk5YBFWF4bZaofAbv0tShwBvQ.jpg',
     media_type: 'movie',
     category: 'movie',
     release_date: '1994-09-10',
@@ -215,7 +215,7 @@ export const MOCK_MEDIA_CATALOG: MediaItem[] = [
     imdbId: 'tt10366206',
     title: 'John Wick: Chapter 4',
     overview: 'With the price on his head ever increasing, John Wick uncovers a path to defeating The High Table. But before he can earn his freedom, Wick must face off against a new enemy with powerful alliances across the globe.',
-    backdrop_path: 'https://image.tmdb.org/t/p/original/7I6VUdPj6tQECNHdviJkUHD2389.jpg',
+    backdrop_path: 'https://image.tmdb.org/t/p/w1280/7I6VUdPj6tQECNHdviJkUHD2u89.jpg',
     poster_path: 'https://image.tmdb.org/t/p/w500/vZloFAK7NmvMGKE7VkF5UHaz0I.jpg',
     media_type: 'movie',
     category: 'movie',
@@ -240,8 +240,8 @@ export const MOCK_MEDIA_CATALOG: MediaItem[] = [
     imdbId: 'tt8178634',
     title: 'RRR (Rise Roar Revolt)',
     overview: 'A fearless revolutionary and an officer in the British force, who once shared an unbreakable bond of brotherhood, decide to join hands and wage a fierce war against the British tyrants in 1920s India.',
-    backdrop_path: 'https://image.tmdb.org/t/p/original/7nfpkR9k5W37E27nB9yX8g2Q0n5.jpg',
-    poster_path: 'https://image.tmdb.org/t/p/w500/wE0noFUq1rUlkbZ0bF5b6G7M8t.jpg',
+    backdrop_path: 'https://image.tmdb.org/t/p/w1280/i0Y0wP8H6SRgjr6QmuwbtQbS24D.jpg',
+    poster_path: 'https://image.tmdb.org/t/p/w500/wE0I6efAW4cDDmZQWtwZMOW44EJ.jpg',
     media_type: 'movie',
     category: 'bollywood',
     release_date: '2022-03-24',
@@ -263,8 +263,8 @@ export const MOCK_MEDIA_CATALOG: MediaItem[] = [
     imdbId: 'tt12735488',
     title: 'Kalki 2898 AD',
     overview: 'Set in a post-apocalyptic world in the year 2898 AD, a modern avatar of Vishnu is believed to have descended to earth to protect the world from evil forces in the sacred city of Kasi.',
-    backdrop_path: 'https://image.tmdb.org/t/p/original/2w8B29yWqK7e5R0k5W37E27nB9.jpg',
-    poster_path: 'https://image.tmdb.org/t/p/w500/y00tX1A5b6G7M8t1rUlkbZ0bF.jpg',
+    backdrop_path: 'https://image.tmdb.org/t/p/w1280/o8XSR1SONnjcsv84NRu6Mwsl5io.jpg',
+    poster_path: 'https://image.tmdb.org/t/p/w500/rstcAnBeCkxNQjNp3YXrF6IP1tW.jpg',
     media_type: 'movie',
     category: 'bollywood',
     release_date: '2024-06-27',
@@ -286,8 +286,8 @@ export const MOCK_MEDIA_CATALOG: MediaItem[] = [
     imdbId: 'tt15354916',
     title: 'Jawan',
     overview: 'A man is driven by a personal vendetta to rectify the wrongs in society, while keeping a promise made years ago. He comes up against a monstrous outlaw with no fear who has caused extreme suffering to many.',
-    backdrop_path: 'https://image.tmdb.org/t/p/original/qZ4v5wX1k7e5R0k5W37E27nB9.jpg',
-    poster_path: 'https://image.tmdb.org/t/p/w500/jLLtx3nTRSLGPAKl4RoIv1Fb8.jpg',
+    backdrop_path: 'https://image.tmdb.org/t/p/w1280/5LtSjMNw6j3LkG29Oa4O0iY5U8.jpg',
+    poster_path: 'https://image.tmdb.org/t/p/w500/jFt1gS4BGHlK8xt76Y81Alp4dbt.jpg',
     media_type: 'movie',
     category: 'bollywood',
     release_date: '2023-09-07',
@@ -309,8 +309,8 @@ export const MOCK_MEDIA_CATALOG: MediaItem[] = [
     imdbId: 'tt1187043',
     title: '3 Idiots',
     overview: 'Two friends embark on a quest for a lost buddy. On this journey, they encounter a long forgotten bet, a wedding they must crash, and a funeral that goes impossibly out of control, remembering their college days with the eccentric Rancho.',
-    backdrop_path: 'https://image.tmdb.org/t/p/original/u7v1b7lD6k5M4e3z1p9w3q2G3.jpg',
-    poster_path: 'https://image.tmdb.org/t/p/w500/66A9MqXGECXtKJyd6RTRbh37qpG.jpg',
+    backdrop_path: 'https://image.tmdb.org/t/p/w1280/u7kuUaySqXBVAtqEl9vkTkAzHV9.jpg',
+    poster_path: 'https://image.tmdb.org/t/p/w500/66A9MqXOyVFCssoloscw79z8Tew.jpg',
     media_type: 'movie',
     category: 'bollywood',
     release_date: '2009-12-25',
@@ -332,8 +332,8 @@ export const MOCK_MEDIA_CATALOG: MediaItem[] = [
     imdbId: 'tt5074352',
     title: 'Dangal',
     overview: 'Former wrestler Mahavir Singh Phogat and his two wrestler daughters struggle towards glory at the Commonwealth Games in the face of societal oppression.',
-    backdrop_path: 'https://image.tmdb.org/t/p/original/5rpHk01fH6A6m1wFm1KqX8E2R3.jpg',
-    poster_path: 'https://image.tmdb.org/t/p/w500/xUfRZu2mi8jH6SzQEJGP6tjBu.jpg',
+    backdrop_path: 'https://image.tmdb.org/t/p/w1280/l0fNAHLOFReQJsxCOmGWvJDnimn.jpg',
+    poster_path: 'https://image.tmdb.org/t/p/w500/cJRPOLEexI7qp2DKtFfCh7YaaUG.jpg',
     media_type: 'movie',
     category: 'bollywood',
     release_date: '2016-12-21',
@@ -350,13 +350,13 @@ export const MOCK_MEDIA_CATALOG: MediaItem[] = [
     audio_formats: ['Hindi 5.1 Audio', 'Dolby Atmos']
   },
   {
-    id: 1079091,
-    tmdbId: 1079091,
+    id: 1112426,
+    tmdbId: 1112426,
     imdbId: 'tt27777086',
     title: 'Stree 2: Sarkate Ka Aatank',
     overview: 'The town of Chanderi is haunted once again by a terrifying headless spirit who kidnaps modern women. The local youth, armed with bizarre remedies, seek the help of their old supernatural acquaintance to save their town.',
-    backdrop_path: 'https://image.tmdb.org/t/p/original/9rpHk01fH6A6m1wFm1KqX8E2R3u.jpg',
-    poster_path: 'https://image.tmdb.org/t/p/w500/m1wFm1KqX8E2R3u1Y4fG5h7k8L.jpg',
+    backdrop_path: 'https://image.tmdb.org/t/p/w1280/fVV0A67kDjTTQ4CvUn8LoletRmI.jpg',
+    poster_path: 'https://image.tmdb.org/t/p/w500/nfnhwfUEFuSOxxf4jDdBlY6Lccw.jpg',
     media_type: 'movie',
     category: 'bollywood',
     release_date: '2024-08-15',
@@ -380,8 +380,8 @@ export const MOCK_MEDIA_CATALOG: MediaItem[] = [
     imdbId: 'tt8289930',
     title: 'Formula 1: Drive to Survive',
     overview: 'Drivers, managers and team owners live life in the fast lane — both on and off the track — during each cutthroat season of Formula 1 racing around the world.',
-    backdrop_path: 'https://image.tmdb.org/t/p/original/cZ814e4hG2XfO0V2e4Q5T7p8e1m.jpg',
-    poster_path: 'https://image.tmdb.org/t/p/w500/y4WcZq3e9aB2YxP9U0t1y8u2I3.jpg',
+    backdrop_path: 'https://image.tmdb.org/t/p/w1280/xefmNmSGCApfRPaqhIRTaAjFlpo.jpg',
+    poster_path: 'https://image.tmdb.org/t/p/w500/xGOGjJFYYeRSoOpnhN9IHZTXIxj.jpg',
     media_type: 'tv',
     category: 'sports',
     first_air_date: '2019-03-08',
@@ -395,33 +395,16 @@ export const MOCK_MEDIA_CATALOG: MediaItem[] = [
     trailer_key: 'wtJPe1ksS6E',
     cast: ['Lewis Hamilton', 'Max Verstappen', 'Charles Leclerc', 'Christian Horner', 'Toto Wolff'],
     director: 'James Gay-Rees, Paul Martin',
-    audio_formats: ['4K Ultra HD', 'Dolby Atmos', 'Spatial Audio'],
-    seasons: [
-      {
-        season_number: 1,
-        name: 'Season 1',
-        episodes: [
-          { episode_number: 1, title: 'All to Play For', duration: '40m', overview: 'Red Bull Racing and Haas make their moves as the Formula 1 season kicks off at Melbourne.' },
-          { episode_number: 2, title: 'The King of Spain', duration: '38m', overview: 'Carlos Sainz Jr. and Fernando Alonso battle in front of their home fans.' }
-        ]
-      },
-      {
-        season_number: 6,
-        name: 'Season 6',
-        episodes: [
-          { episode_number: 1, title: 'Money, Money, Money', duration: '45m', overview: 'Lawrence Stroll makes major power moves at Aston Martin while testing begins in Bahrain.' }
-        ]
-      }
-    ]
+    audio_formats: ['4K Ultra HD', 'Dolby Atmos', 'Spatial Audio']
   },
   {
-    id: 102427,
-    tmdbId: 102427,
+    id: 79525,
+    tmdbId: 79525,
     imdbId: 'tt8420184',
     title: 'The Last Dance',
     overview: 'This docuseries gives a definitive, never-before-seen account of Michael Jordan and the 1990s Chicago Bulls, featuring exclusive unreleased footage from the unforgettable 1997-98 championship season.',
-    backdrop_path: 'https://image.tmdb.org/t/p/original/hiKmpFc49kuQm92577u6vgqqQq5.jpg',
-    poster_path: 'https://image.tmdb.org/t/p/w500/7IiTTgloJzvGI1TAYymCfbfl3vT.jpg',
+    backdrop_path: 'https://image.tmdb.org/t/p/w1280/kY0h95L73t7a6ev6Rv0aHSCtN7y.jpg',
+    poster_path: 'https://image.tmdb.org/t/p/w500/oVf4xGGbDtwVHiKn8uTuSriY7PH.jpg',
     media_type: 'tv',
     category: 'sports',
     first_air_date: '2020-04-19',
@@ -435,26 +418,16 @@ export const MOCK_MEDIA_CATALOG: MediaItem[] = [
     trailer_key: 'Peh9Yqf1GX8',
     cast: ['Michael Jordan', 'Scottie Pippen', 'Dennis Rodman', 'Phil Jackson', 'Steve Kerr'],
     director: 'Jason Hehir',
-    audio_formats: ['4K Ultra HD', '5.1 Audio'],
-    seasons: [
-      {
-        season_number: 1,
-        name: 'Miniseries',
-        episodes: [
-          { episode_number: 1, title: 'Episode I: High Hopes', duration: '50m', overview: 'Flashbacks chronicle Michael Jordan\'s college career and early days with the Chicago Bulls.' },
-          { episode_number: 2, title: 'Episode II: The Pippen Dilemma', duration: '50m', overview: 'Scottie Pippen emerges as one of the NBA\'s greatest and battles front-office contract issues.' }
-        ]
-      }
-    ]
+    audio_formats: ['4K Ultra HD', '5.1 Audio']
   },
   {
-    id: 211128,
-    tmdbId: 211128,
+    id: 235345,
+    tmdbId: 235345,
     imdbId: 'tt21287010',
     title: 'Beckham',
     overview: 'Featuring never-before-seen footage, this docuseries follows David Beckham\'s meteoric rise from humble working-class beginnings to global football icon.',
-    backdrop_path: 'https://image.tmdb.org/t/p/original/nb3xI8XI3w4pMVZ38VijbsyBqP4.jpg',
-    poster_path: 'https://image.tmdb.org/t/p/w500/8cdWjvZQUExUUTzyp4t6EDMubfO.jpg',
+    backdrop_path: 'https://image.tmdb.org/t/p/w1280/aYpkxxsDznjkAsJ7tsSH7I0ZbGT.jpg',
+    poster_path: 'https://image.tmdb.org/t/p/w500/y9d3trMAczZWFqYvGSW6V695vf3.jpg',
     media_type: 'tv',
     category: 'sports',
     first_air_date: '2023-10-04',
@@ -478,7 +451,7 @@ export const MOCK_MEDIA_CATALOG: MediaItem[] = [
     imdbId: 'tt2560140',
     title: 'Attack on Titan',
     overview: 'After his hometown is destroyed and his mother is killed, young Eren Jaeger vows to cleanse the earth of the giant humanoid Titans that have brought humanity to the brink of extinction.',
-    backdrop_path: 'https://image.tmdb.org/t/p/original/hP92xQ2G3QO4D94Q1vN0V3w1t0m.jpg',
+    backdrop_path: 'https://image.tmdb.org/t/p/w1280/rqbCbjB19amtOtFQbb3K2lgm2zv.jpg',
     poster_path: 'https://image.tmdb.org/t/p/w500/hTP1DtLGFamjfu8WqjnuQdP1n4i.jpg',
     media_type: 'tv',
     category: 'anime',
@@ -493,25 +466,7 @@ export const MOCK_MEDIA_CATALOG: MediaItem[] = [
     trailer_key: 'M_OauHnAFc8',
     cast: ['Yuki Kaji', 'Yui Ishikawa', 'Marina Inoue', 'Hiroshi Kamiya'],
     director: 'Tetsuro Araki, Yuichiro Hayashi',
-    audio_formats: ['Original Japanese', 'English Dub', '5.1 Audio'],
-    seasons: [
-      {
-        season_number: 1,
-        name: 'Season 1',
-        episodes: [
-          { episode_number: 1, title: 'To You, in 2000 Years: The Fall of Shiganshina, Part 1', duration: '24m', overview: 'After 100 years of peace, humanity is suddenly reminded of the terror of being at the mercy of the Titans.' },
-          { episode_number: 2, title: 'That Day: The Fall of Shiganshina, Part 2', duration: '24m', overview: 'As Shiganshina falls, Eren, Mikasa and Armin flee to the inner wall.' },
-          { episode_number: 3, title: 'A Dim Light Amid Despair: Humanity\'s Comeback, Part 1', duration: '24m', overview: 'Eren begins his training with the 104th Cadet Corps.' }
-        ]
-      },
-      {
-        season_number: 4,
-        name: 'The Final Season',
-        episodes: [
-          { episode_number: 1, title: 'The Other Side of the Sea', duration: '24m', overview: 'Across the sea, the Marleyan military wages a desperate campaign against the Mid-East Allied Forces.' }
-        ]
-      }
-    ]
+    audio_formats: ['Original Japanese', 'English Dub', '5.1 Audio']
   },
   {
     id: 85937,
@@ -519,7 +474,7 @@ export const MOCK_MEDIA_CATALOG: MediaItem[] = [
     imdbId: 'tt9335498',
     title: 'Demon Slayer: Kimetsu no Yaiba',
     overview: 'It is the Taisho Period in Japan. Tanjiro, a kindhearted boy who sells charcoal for a living, finds his family slaughtered by a demon. To make matters worse, his younger sister Nezuko, the sole survivor, has been transformed into a demon herself. Tanjiro sets out on a dangerous journey to turn his sister back into a human and hunt down the demon who murdered his family.',
-    backdrop_path: 'https://image.tmdb.org/t/p/original/nTvM4mhqZlHIvUkI1gVnWumrSlq.jpg',
+    backdrop_path: 'https://image.tmdb.org/t/p/w1280/nTvM4mhqNlHIvUkI1gVnW6XP7GG.jpg',
     poster_path: 'https://image.tmdb.org/t/p/w500/xUfRZu2mi8jH6SzQEJGP6tjBuYj.jpg',
     media_type: 'tv',
     category: 'anime',
@@ -534,17 +489,7 @@ export const MOCK_MEDIA_CATALOG: MediaItem[] = [
     trailer_key: 'VQGCKyvzIM4',
     cast: ['Natsuki Hanae', 'Akari Kito', 'Hiro Shimono', 'Yoshitsugu Matsuoka'],
     director: 'Haruo Sotozaki (ufotable)',
-    audio_formats: ['Japanese 5.1', 'English Dub', 'Dolby Atmos'],
-    seasons: [
-      {
-        season_number: 1,
-        name: 'Tanjiro Kamado, Unwavering Resolve Arc',
-        episodes: [
-          { episode_number: 1, title: 'Cruelty', duration: '24m', overview: 'Tanjiro discovers the horrifying fate of his family and meets the Water Hashira, Giyu Tomioka.' },
-          { episode_number: 2, title: 'Trainer Sakonji Urokodaki', duration: '24m', overview: 'Tanjiro heads toward Mt. Sagiri with his demon sister Nezuko to seek training.' }
-        ]
-      }
-    ]
+    audio_formats: ['Japanese 5.1', 'English Dub', 'Dolby Atmos']
   },
   {
     id: 95479,
@@ -552,8 +497,8 @@ export const MOCK_MEDIA_CATALOG: MediaItem[] = [
     imdbId: 'tt12343534',
     title: 'Jujutsu Kaisen',
     overview: 'Yuji Itadori, a high school student possessing phenomenal physical strength, joins the Tokyo Metropolitan Magic Technical College after swallowing a cursed talisman—the finger of Ryomen Sukuna—to become a powerful sorcerer who can protect others from grotesque Curses.',
-    backdrop_path: 'https://image.tmdb.org/t/p/original/9rpHk01fH6A6m1wFm1KqX8E2R3u.jpg',
-    poster_path: 'https://image.tmdb.org/t/p/w500/fHpKWddggyZ6Z832a8m31F89rZf.jpg',
+    backdrop_path: 'https://image.tmdb.org/t/p/w1280/qpin8cASXEVtwhzNsprHYFiOAGk.jpg',
+    poster_path: 'https://image.tmdb.org/t/p/w500/6qQzMJG27XOJsyAEEIisoJB45j2.jpg',
     media_type: 'tv',
     category: 'anime',
     first_air_date: '2020-10-03',
@@ -567,25 +512,16 @@ export const MOCK_MEDIA_CATALOG: MediaItem[] = [
     trailer_key: 'pkKu9hVR-Ps',
     cast: ['Junya Enoki', 'Yuma Uchida', 'Asami Seto', 'Yuichi Nakamura (Satoru Gojo)'],
     director: 'Sunghoo Park, Shota Goshozono (MAPPA)',
-    audio_formats: ['Japanese Original', 'English 5.1', 'Dolby Atmos'],
-    seasons: [
-      {
-        season_number: 1,
-        name: 'Season 1',
-        episodes: [
-          { episode_number: 1, title: 'Ryomen Sukuna', duration: '24m', overview: 'High schooler Yuji Itadori swallows a cursed object to save his occult club friends.' }
-        ]
-      }
-    ]
+    audio_formats: ['Japanese Original', 'English 5.1', 'Dolby Atmos']
   },
   {
-    id: 215070,
-    tmdbId: 215070,
+    id: 127532,
+    tmdbId: 127532,
     imdbId: 'tt21209876',
     title: 'Solo Leveling',
     overview: 'They say whatever doesn’t kill you makes you stronger, but that’s not the case for the world’s weakest hunter Sung Jinwoo. After being brutally slaughtered by monsters in a high-ranking dungeon, Jinwoo came back with the System, a program only he can see, that’s leveling him up in every way.',
-    backdrop_path: 'https://image.tmdb.org/t/p/original/4uB1wXkY7f9r8VqWb7lD6k5M4e3.jpg',
-    poster_path: 'https://image.tmdb.org/t/p/w500/geCRueV3ElhRTr0xtJuPxJ8BGdM.jpg',
+    backdrop_path: 'https://image.tmdb.org/t/p/w1280/xMNH87maNLt9n2bMDYeI6db5VFm.jpg',
+    poster_path: 'https://image.tmdb.org/t/p/w500/geCRueV3ElhRTr0xtJuEWJt6dJ1.jpg',
     media_type: 'tv',
     category: 'anime',
     first_air_date: '2024-01-07',
@@ -607,8 +543,8 @@ export const MOCK_MEDIA_CATALOG: MediaItem[] = [
     imdbId: 'tt0877057',
     title: 'Death Note',
     overview: 'Light Yagami, a brilliant high school student, stumbles upon a notebook dropped by a Shinigami god of death. Those whose names are written in the notebook die. Light decides to use this divine power to eliminate criminals and create a utopian world where he reigns as god.',
-    backdrop_path: 'https://image.tmdb.org/t/p/original/iE3U2i8z0oW0eXm4qQcW1a2b3c4.jpg',
-    poster_path: 'https://image.tmdb.org/t/p/w500/iigTJJskR1PcjjXqxdyAElG3AcM.jpg',
+    backdrop_path: 'https://image.tmdb.org/t/p/w1280/koBa94NxTaGe2FoDzlXMuJptsv0.jpg',
+    poster_path: 'https://image.tmdb.org/t/p/w500/tCZFfYTIwrR7n94J6G14Y4hAFU6.jpg',
     media_type: 'tv',
     category: 'anime',
     first_air_date: '2006-10-04',
@@ -630,8 +566,8 @@ export const MOCK_MEDIA_CATALOG: MediaItem[] = [
     imdbId: 'tt12590266',
     title: 'Cyberpunk: Edgerunners',
     overview: 'In a dystopia riddled with corruption and cybernetic implants, a talented but reckless street kid named David Martinez strives to become a mercenary outlaw known as an edgerunner after losing everything.',
-    backdrop_path: 'https://image.tmdb.org/t/p/original/70rQIyX2yq3jC9Z1Y5rE2s1p9w3.jpg',
-    poster_path: 'https://image.tmdb.org/t/p/w500/7jG9m1h6x4X3z5k7u9y8A2b3c4D.jpg',
+    backdrop_path: 'https://image.tmdb.org/t/p/w1280/w0lU7U89Fm4K8BQD4hJQpQthxu9.jpg',
+    poster_path: 'https://image.tmdb.org/t/p/w500/v3JuB15WybKmxDeT1hWdK3j6eSJ.jpg',
     media_type: 'tv',
     category: 'anime',
     first_air_date: '2022-09-13',
@@ -653,8 +589,8 @@ export const MOCK_MEDIA_CATALOG: MediaItem[] = [
     imdbId: 'tt5311514',
     title: 'Your Name (Kimi no Na wa)',
     overview: 'High schoolers Mitsuha and Taki are complete strangers living separate lives. But suddenly, one night, they switch bodies in their dreams. To survive each other\'s lives, they must leave notes, forming a deep connection across space and time.',
-    backdrop_path: 'https://image.tmdb.org/t/p/original/dIWwZW7dJJ1qC6CsqPaAyQmCYSm.jpg',
-    poster_path: 'https://image.tmdb.org/t/p/w500/q719jXXEzOoYaps6babgKnONONX.jpg',
+    backdrop_path: 'https://image.tmdb.org/t/p/w1280/mMtUybQ6hL24FXo0F3Z4j2KG7kZ.jpg',
+    poster_path: 'https://image.tmdb.org/t/p/w500/vfJFJPepRKapMd5G2ro7klIRysq.jpg',
     media_type: 'movie',
     category: 'anime',
     release_date: '2016-08-26',
@@ -676,7 +612,7 @@ export const MOCK_MEDIA_CATALOG: MediaItem[] = [
     imdbId: 'tt0245429',
     title: 'Spirited Away',
     overview: 'A young girl, Chihiro, becomes trapped in a strange new world of spirits. When her parents undergo a mysterious transformation, she must call upon the courage she never knew she had to free her family.',
-    backdrop_path: 'https://image.tmdb.org/t/p/original/mSDsSDwaP3E7dEfUPWy4J0djt4O.jpg',
+    backdrop_path: 'https://image.tmdb.org/t/p/w1280/m4TUa2ciEWSlk37rOsjiSIvZDXE.jpg',
     poster_path: 'https://image.tmdb.org/t/p/w500/39wmItIWsg5sZMyRUHLkWBcuVCM.jpg',
     media_type: 'movie',
     category: 'anime',
@@ -701,8 +637,8 @@ export const MOCK_MEDIA_CATALOG: MediaItem[] = [
     imdbId: 'tt10919420',
     title: 'Squid Game',
     overview: 'Hundreds of cash-strapped players accept a strange invitation to compete in children\'s games with high stakes. Inside awaits a tempting prize: 45.6 billion won. But the price of losing is fatal.',
-    backdrop_path: 'https://image.tmdb.org/t/p/original/2meX1nMdScFOoV4370rqHWFDxZq.jpg',
-    poster_path: 'https://image.tmdb.org/t/p/w500/dDlGcae1yAeqy6z544v6hC2Mfq9.jpg',
+    backdrop_path: 'https://image.tmdb.org/t/p/w1280/2meX1nMdScFOoV4370rqHWKmXhY.jpg',
+    poster_path: 'https://image.tmdb.org/t/p/w500/1QdXdRYfktUSONkl1oD5gc6Be0s.jpg',
     media_type: 'tv',
     category: 'kdrama',
     first_air_date: '2021-09-17',
@@ -716,25 +652,7 @@ export const MOCK_MEDIA_CATALOG: MediaItem[] = [
     trailer_key: 'oqxAJKy0ii4',
     cast: ['Lee Jung-jae', 'Park Hae-soo', 'Wi Ha-jun', 'Jung Ho-yeon'],
     director: 'Hwang Dong-hyuk',
-    audio_formats: ['Original Korean 5.1', 'English Dub', 'Dolby Atmos'],
-    seasons: [
-      {
-        season_number: 1,
-        name: 'Season 1',
-        episodes: [
-          { episode_number: 1, title: 'Red Light, Green Light', duration: '60m', overview: 'Hoping to win easy money, a desperate Gi-hun agrees to take part in an enigmatic game.' },
-          { episode_number: 2, title: 'Hell', duration: '62m', overview: 'Split on whether to continue or quit, the group holds a vote.' },
-          { episode_number: 3, title: 'The Man with the Umbrella', duration: '54m', overview: 'A few players enter the next round with hidden advantages.' }
-        ]
-      },
-      {
-        season_number: 2,
-        name: 'Season 2',
-        episodes: [
-          { episode_number: 1, title: 'Bread and Lottery', duration: '55m', overview: 'Three years after winning Squid Game, Player 456 gave up going to the states and comes back with a new resolution.' }
-        ]
-      }
-    ]
+    audio_formats: ['Original Korean 5.1', 'English Dub', 'Dolby Atmos']
   },
   {
     id: 94796,
@@ -742,8 +660,8 @@ export const MOCK_MEDIA_CATALOG: MediaItem[] = [
     imdbId: 'tt10850932',
     title: 'Crash Landing on You',
     overview: 'A paragliding mishap drops a South Korean heiress into North Korea - and into the life of an army officer, who decides he will help her hide and escape, sparking an impossible romance across the DMZ.',
-    backdrop_path: 'https://image.tmdb.org/t/p/original/cZ814e4hG2XfO0V2e4Q5T7p8e1m.jpg',
-    poster_path: 'https://image.tmdb.org/t/p/w500/g4b5p7z3fX9nE2V5e4T1m8q9p2.jpg',
+    backdrop_path: 'https://image.tmdb.org/t/p/w1280/3yEHM2HT2vrUtO93YzTJNgEfiZG.jpg',
+    poster_path: 'https://image.tmdb.org/t/p/w500/fgBNLPr6mC8pxuR79ENAJY4nBmj.jpg',
     media_type: 'tv',
     category: 'kdrama',
     first_air_date: '2019-12-14',
@@ -760,13 +678,13 @@ export const MOCK_MEDIA_CATALOG: MediaItem[] = [
     audio_formats: ['Korean 5.1', 'Subtitles in 32 Languages']
   },
   {
-    id: 209867,
-    tmdbId: 209867,
+    id: 215720,
+    tmdbId: 215720,
     imdbId: 'tt27777085',
     title: 'Queen of Tears',
     overview: 'The queen of department stores and the prince of supermarkets weather a marital crisis - until love miraculously begins to bloom again between them against all odds.',
-    backdrop_path: 'https://image.tmdb.org/t/p/original/zW9XvO8E2R3u1Y4fG5h7k8L9m0p.jpg',
-    poster_path: 'https://image.tmdb.org/t/p/w500/3oQv7mYk1y8a9B2c4D5e6F7g8h.jpg',
+    backdrop_path: 'https://image.tmdb.org/t/p/w1280/wcP3FsRLog4GNEs9PFrDKKQdcof.jpg',
+    poster_path: 'https://image.tmdb.org/t/p/w500/7ZXLZ3KYL3IVvsSHBZaHjcNQzNU.jpg',
     media_type: 'tv',
     category: 'kdrama',
     first_air_date: '2024-03-09',
@@ -788,8 +706,8 @@ export const MOCK_MEDIA_CATALOG: MediaItem[] = [
     imdbId: 'tt21344706',
     title: 'The Glory',
     overview: 'Years after surviving horrific abuse in high school, a woman puts an elaborate revenge plot in motion to make her perpetrators pay for their crimes one by one.',
-    backdrop_path: 'https://image.tmdb.org/t/p/original/9rpHk01fH6A6m1wFm1KqX8E2R3u.jpg',
-    poster_path: 'https://image.tmdb.org/t/p/w500/y4WcZq3e9aB2YxP9U0t1y8u2I3.jpg',
+    backdrop_path: 'https://image.tmdb.org/t/p/w1280/AjwoDj77HLlqcpwEGqsnvMXm5my.jpg',
+    poster_path: 'https://image.tmdb.org/t/p/w500/uUM4LVlPgIrww07OoEKrGWlS1Ej.jpg',
     media_type: 'tv',
     category: 'kdrama',
     first_air_date: '2022-12-30',
@@ -811,8 +729,8 @@ export const MOCK_MEDIA_CATALOG: MediaItem[] = [
     imdbId: 'tt14169960',
     title: 'All of Us Are Dead',
     overview: 'A high school becomes ground zero for a zombie virus outbreak. Trapped students must fight their way out or turn into one of the rabid infected.',
-    backdrop_path: 'https://image.tmdb.org/t/p/original/1R6cvNdG2cE25J7aR0V3w1t0m.jpg',
-    poster_path: 'https://image.tmdb.org/t/p/w500/8j5tVj8z0oW0eXm4qQcW1a2b3c4.jpg',
+    backdrop_path: 'https://image.tmdb.org/t/p/w1280/8hp2CuGnw1iP5dLBVMAPUv23swx.jpg',
+    poster_path: 'https://image.tmdb.org/t/p/w500/pTEFqAjLd5YTsMD6NSUxV6Dq7A6.jpg',
     media_type: 'tv',
     category: 'kdrama',
     first_air_date: '2022-01-28',
@@ -834,7 +752,7 @@ export const MOCK_MEDIA_CATALOG: MediaItem[] = [
     imdbId: 'tt6751668',
     title: 'Parasite',
     overview: 'All unemployed, Ki-taek\'s family takes peculiar interest in the wealthy and glamorous Parks for their livelihood until they get entangled in an unexpected incident.',
-    backdrop_path: 'https://image.tmdb.org/t/p/original/hiKmpFc49kuQm92577u6vgqqQq5.jpg',
+    backdrop_path: 'https://image.tmdb.org/t/p/w1280/TU9NIjwzjoKPwQHoHshkFcQUCG.jpg',
     poster_path: 'https://image.tmdb.org/t/p/w500/7IiTTgloJzvGI1TAYymCfbfl3vT.jpg',
     media_type: 'movie',
     category: 'kdrama',
@@ -859,8 +777,8 @@ export const MOCK_MEDIA_CATALOG: MediaItem[] = [
     imdbId: 'tt4574334',
     title: 'Stranger Things',
     overview: 'When a young boy vanishes, a small town uncovers a mystery involving secret experiments, terrifying supernatural forces and one strange little girl.',
-    backdrop_path: 'https://image.tmdb.org/t/p/original/56v2KjBlU4XaOv9rVYEQypROD7P.jpg',
-    poster_path: 'https://image.tmdb.org/t/p/w500/49WJfeN0moxb9IPfGn8AIqMGskD.jpg',
+    backdrop_path: 'https://image.tmdb.org/t/p/w1280/9P4IIMYY3HifqeruZq0ZZ9g7YUi.jpg',
+    poster_path: 'https://image.tmdb.org/t/p/w500/uOOtwVbSr4QDjAGIifLDwpb2Pdl.jpg',
     media_type: 'tv',
     category: 'tv',
     first_air_date: '2016-07-15',
@@ -874,24 +792,7 @@ export const MOCK_MEDIA_CATALOG: MediaItem[] = [
     trailer_key: 'b9EkMc79ZSU',
     cast: ['Millie Bobby Brown', 'Finn Wolfhard', 'Winona Ryder', 'David Harbour'],
     director: 'The Duffer Brothers',
-    audio_formats: ['4K Ultra HD', 'Dolby Atmos', 'Spatial Audio'],
-    seasons: [
-      {
-        season_number: 1,
-        name: 'Season 1',
-        episodes: [
-          { episode_number: 1, title: 'Chapter One: The Vanishing of Will Byers', duration: '48m', overview: 'On his way home from a friend’s house, young Will sees something terrifying.' },
-          { episode_number: 2, title: 'Chapter Two: The Weirdo on Maple Street', duration: '55m', overview: 'Lucas, Mike and Dustin try to talk to the girl they found in the woods.' }
-        ]
-      },
-      {
-        season_number: 4,
-        name: 'Season 4',
-        episodes: [
-          { episode_number: 1, title: 'Chapter One: The Hellfire Club', duration: '1h 16m', overview: 'El struggles to fit in at school in California, while back in Hawkins, the high school D&D team recruits a new player.' }
-        ]
-      }
-    ]
+    audio_formats: ['4K Ultra HD', 'Dolby Atmos', 'Spatial Audio']
   },
   {
     id: 1396,
@@ -899,8 +800,8 @@ export const MOCK_MEDIA_CATALOG: MediaItem[] = [
     imdbId: 'tt0903747',
     title: 'Breaking Bad',
     overview: 'Walter White, a New Mexico chemistry teacher, is diagnosed with Stage III cancer and given a prognosis of two years to live. He chooses to enter a dangerous world of drugs and crime with ex-student Jesse Pinkman to ensure his family\'s financial future.',
-    backdrop_path: 'https://image.tmdb.org/t/p/original/tsRy63Mu5cu8etL1X7ZLyf7UP1M.jpg',
-    poster_path: 'https://image.tmdb.org/t/p/w500/ztkUQFLlC19CCMYHW9o1zWhJRNq.jpg',
+    backdrop_path: 'https://image.tmdb.org/t/p/w1280/tsRy63Mu5cu8etL1X7ZLyf7UP1M.jpg',
+    poster_path: 'https://image.tmdb.org/t/p/w500/anFx9aTOOYqgS3v7x3R84Kz67ly.jpg',
     media_type: 'tv',
     category: 'tv',
     first_air_date: '2008-01-20',
@@ -914,17 +815,7 @@ export const MOCK_MEDIA_CATALOG: MediaItem[] = [
     trailer_key: 'HhesaQXLuRY',
     cast: ['Bryan Cranston', 'Aaron Paul', 'Anna Gunn', 'Dean Norris', 'Giancarlo Esposito'],
     director: 'Vince Gilligan',
-    audio_formats: ['4K Ultra HD', '5.1 Audio'],
-    seasons: [
-      {
-        season_number: 1,
-        name: 'Season 1',
-        episodes: [
-          { episode_number: 1, title: 'Pilot', duration: '58m', overview: 'Diagnosed with terminal lung cancer, a chemistry teacher teams up with a former student to cook crystal meth.' },
-          { episode_number: 2, title: 'Cat\'s in the Bag...', duration: '48m', overview: 'Walt and Jesse attempt to dispose of two bodies in the RV.' }
-        ]
-      }
-    ]
+    audio_formats: ['4K Ultra HD', '5.1 Audio']
   },
   {
     id: 100088,
@@ -932,8 +823,8 @@ export const MOCK_MEDIA_CATALOG: MediaItem[] = [
     imdbId: 'tt3581920',
     title: 'The Last of Us',
     overview: 'Twenty years after modern civilization has been destroyed, Joel, a hardened survivor, is hired to smuggle Ellie, a 14-year-old girl, out of an oppressive quarantine zone across a brutal, post-apocalyptic United States.',
-    backdrop_path: 'https://image.tmdb.org/t/p/original/uDgy6hyPd82kOHh6I95FLtLnj6p.jpg',
-    poster_path: 'https://image.tmdb.org/t/p/w500/uKvVjHNqB5VmOrdxqAt2V7JMrRI.jpg',
+    backdrop_path: 'https://image.tmdb.org/t/p/w1280/lY2DhbA7Hy44fAKddr06UrXWWaQ.jpg',
+    poster_path: 'https://image.tmdb.org/t/p/w500/dmo6TYuuJgaYinXBPjrgG9mB5od.jpg',
     media_type: 'tv',
     category: 'tv',
     first_air_date: '2023-01-15',
@@ -955,8 +846,8 @@ export const MOCK_MEDIA_CATALOG: MediaItem[] = [
     imdbId: 'tt11126994',
     title: 'Arcane',
     overview: 'Amid the stark discord of twin cities Piltover and Zaun, two sisters fight on rival sides of a war between magic technologies and incompatible convictions.',
-    backdrop_path: 'https://image.tmdb.org/t/p/original/fqvXv6q9QB2e9A2b3c4D5e6F7g.jpg',
-    poster_path: 'https://image.tmdb.org/t/p/w500/fq2qN6Fm5hJz1Y4fG5h7k8L9m.jpg',
+    backdrop_path: 'https://image.tmdb.org/t/p/w1280/5cvnxEHT3e39DvT6ARw4GNCFrB0.jpg',
+    poster_path: 'https://image.tmdb.org/t/p/w500/87C0wecB8bHb1PsrKBI4kJiEkgV.jpg',
     media_type: 'tv',
     category: 'tv',
     first_air_date: '2021-11-06',
@@ -978,7 +869,7 @@ export const MOCK_MEDIA_CATALOG: MediaItem[] = [
     imdbId: 'tt13443470',
     title: 'Wednesday',
     overview: 'A sleuthing, supernaturally infused mystery charting Wednesday Addams\' years as a student at Nevermore Academy, as she attempts to master her emerging psychic ability and thwart a monstrous killing spree.',
-    backdrop_path: 'https://image.tmdb.org/t/p/original/iHSwvRVsRyxpX7FE7GbviaDvgGZ.jpg',
+    backdrop_path: 'https://image.tmdb.org/t/p/w1280/iHSwvRVsRyxpX7FE7GbviaDvgGZ.jpg',
     poster_path: 'https://image.tmdb.org/t/p/w500/9PFonBhy4cQy7Jz20NpMygczOkv.jpg',
     media_type: 'tv',
     category: 'tv',
@@ -1001,8 +892,8 @@ export const MOCK_MEDIA_CATALOG: MediaItem[] = [
     imdbId: 'tt1190634',
     title: 'The Boys',
     overview: 'A fun and irreverent take on what happens when superheroes—who are as popular as celebrities, as influential as politicians, and as revered as gods—abuse their superpowers rather than use them for good.',
-    backdrop_path: 'https://image.tmdb.org/t/p/original/nxxCPRgtL15s9qZqfLsqvQ3qg0E.jpg',
-    poster_path: 'https://image.tmdb.org/t/p/w500/7Ns6tO3aYjVOVGZ09zcq7uYk9jG.jpg',
+    backdrop_path: 'https://image.tmdb.org/t/p/w1280/bq28ajZaoMyzEIm6REelqyqtEDZ.jpg',
+    poster_path: 'https://image.tmdb.org/t/p/w500/in1R2dDc421JxsoRWaIIAqVI2KE.jpg',
     media_type: 'tv',
     category: 'tv',
     first_air_date: '2019-07-26',
@@ -1019,13 +910,13 @@ export const MOCK_MEDIA_CATALOG: MediaItem[] = [
     audio_formats: ['4K Ultra HD', '5.1 Audio']
   },
   {
-    id: 95557,
-    tmdbId: 95557,
+    id: 95396,
+    tmdbId: 95396,
     imdbId: 'tt11280740',
     title: 'Severance',
     overview: 'Mark leads a team of office workers whose memories have been surgically divided between their work and personal lives. When a mysterious colleague appears outside of work, it begins a journey to discover the truth about their jobs.',
-    backdrop_path: 'https://image.tmdb.org/t/p/original/7c4sV5jD6k7oK4QyB5oXhS7rW9U.jpg',
-    poster_path: 'https://image.tmdb.org/t/p/w500/bOzLqZq8YjQoU9Lq3e9aB2YxP9U.jpg',
+    backdrop_path: 'https://image.tmdb.org/t/p/w1280/ixgFmf1X59PUZam2qbAfskx2gQr.jpg',
+    poster_path: 'https://image.tmdb.org/t/p/w500/pPHpeI2X1qEd1CS1SeyrdhZ4qnT.jpg',
     media_type: 'tv',
     category: 'tv',
     first_air_date: '2022-02-18',
@@ -1047,8 +938,8 @@ export const MOCK_MEDIA_CATALOG: MediaItem[] = [
     imdbId: 'tt11198330',
     title: 'House of the Dragon',
     overview: 'The Targaryen dynasty is at the absolute apex of its power, with more than 15 dragons under their yoke. Most empires crumble from such heights. In the case of the Targaryens, their slow fall begins when King Viserys breaks with a century of tradition by naming his daughter Rhaenyra heir to the Iron Throne.',
-    backdrop_path: 'https://image.tmdb.org/t/p/original/etj5CuMuam3hGQnQCF35X3BGLF4.jpg',
-    poster_path: 'https://image.tmdb.org/t/p/w500/t9XkeFsDh0vLlO7Z19r9swqJ2Z.jpg',
+    backdrop_path: 'https://image.tmdb.org/t/p/w1280/577eXC8wFQT0eUrJcgznSiFPRmk.jpg',
+    poster_path: 'https://image.tmdb.org/t/p/w500/7V0Ebks0GgpKvQ7QbLAIdX5dos4.jpg',
     media_type: 'tv',
     category: 'tv',
     first_air_date: '2022-08-21',

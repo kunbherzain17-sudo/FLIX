@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Search, Bell, X, Heart, Sparkles, User, Settings, LogOut, ChevronDown, Flame, Trophy, Film, Tv } from 'lucide-react';
 import { MediaItem } from '../types/media';
 
-export type NavTab = 'home' | 'tv' | 'movies' | 'anime' | 'kdrama' | 'bollywood' | 'sports' | 'atoz' | 'popular' | 'mylist';
+export type NavTab = 'home' | 'tv' | 'movies' | 'anime' | 'kdrama' | 'bollywood' | 'pakistani' | 'sports' | 'atoz' | 'popular' | 'mylist';
 
 interface NavbarProps {
   activeTab: NavTab;
@@ -163,6 +163,16 @@ export const Navbar: React.FC<NavbarProps> = ({
               Asian & K-Drama
             </button>
             <button
+              onClick={() => onSelectTab('pakistani')}
+              className={`transition-colors whitespace-nowrap cursor-pointer ${
+                activeTab === 'pakistani'
+                  ? 'text-white font-bold'
+                  : 'text-neutral-400 hover:text-neutral-200'
+              }`}
+            >
+              Pakistani Dramas
+            </button>
+            <button
               onClick={() => onSelectTab('atoz')}
               className={`transition-colors whitespace-nowrap cursor-pointer ${
                 activeTab === 'atoz'
@@ -225,7 +235,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     type="text"
                     value={searchQuery}
                     onChange={(e) => onSearchChange(e.target.value)}
-                    placeholder="Search 10,000+ titles, stars, genres..."
+                    placeholder="Search 40,000+ titles, stars, genres..."
                     className="w-full bg-transparent border-none text-xs text-white placeholder-neutral-400 px-2 focus:outline-none"
                   />
                   {searchQuery && (
@@ -419,6 +429,12 @@ export const Navbar: React.FC<NavbarProps> = ({
           className={`py-1 shrink-0 cursor-pointer ${activeTab === 'kdrama' ? 'text-[#E50914] font-bold border-b-2 border-[#E50914]' : 'text-neutral-400 hover:text-white'}`}
         >
           Asian & K-Drama
+        </button>
+        <button
+          onClick={() => onSelectTab('pakistani')}
+          className={`py-1 shrink-0 cursor-pointer ${activeTab === 'pakistani' ? 'text-[#E50914] font-bold border-b-2 border-[#E50914]' : 'text-neutral-400 hover:text-white'}`}
+        >
+          Pakistani Dramas
         </button>
         <button
           onClick={() => onSelectTab('atoz')}

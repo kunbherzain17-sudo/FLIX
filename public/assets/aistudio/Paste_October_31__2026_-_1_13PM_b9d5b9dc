@@ -1,0 +1,1142 @@
+'use client';
+
+/**
+ * src/hooks/useTrendingMedia.ts
+ *
+ * Aggregates many catalogs (Cinemeta, Kitsu anime, optional TMDB) into one
+ * deduplicated, category-grouped media library.
+ *
+ *  - Concurrent, bounded fetching (worker pool) with per-request timeout + retry
+ *  - Promise.allSettled semantics: one failing catalog never breaks the rest
+ *  - Progressive rendering: tier-0 catalogs paint first, deeper pages stream in
+ *  - Dedupe by IMDb/TMDB/Kitsu id AND by normalised title+year across providers
+ *  - Pre-grouped category matrix (featured / format / region / platform / genre)
+ *  - Module-level TTL cache + in-flight request sharing (StrictMode safe)
+ *  - sessionStorage snapshot for instant repeat paints
+ *
+ * Optional env (enables Bollywood / K-Drama / Netflix / Prime / HBO rows):
+ *   NEXT_PUBLIC_TMDB_API_KEY=...   (or pass `tmdbBaseUrl` pointing at your own proxy)
+ */
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+
+/* -------------------------------------------------------------------------- */
+/*  Categories                                                                */
+/* -------------------------------------------------------------------------- */
+
+export type CategoryGroup = 'featured' | 'format' | 'region' | 'platform' | 'genre';
+
+interface CategoryDef {
+  readonly id: string;
+  readonly label: string;
+  readonly group: CategoryGroup;
+}
+
+export const CATEGORY_DEFS = [
+  { id: 'trending', label: 'Trending Now', group: 'featured' },
+  { id: 'top-rated', label: 'Top Rated', group: 'featured' },
+  { id: 'new-releases', label: 'New Releases', group: 'featured' },
+
+  { id: 'movies', label: 'Movies', group: 'format' },
+  { id: 'series', label: 'TV Series', group: 'format' },
+  { id: 'anime', label: 'Anime', group: 'format' },
+
+  { id: 'hollywood', label: 'Hollywood', group: 'region' },
+  { id: 'bollywood', label: 'Bollywood', group: 'region' },
+  { id: 'kdrama', label: 'Korean Dramas & Movies', group: 'region' },
+
+  { id: 'netflix', label: 'Netflix', group: 'platform' },
+  { id: 'prime-video', label: 'Prime Video', group: 'platform' },
+  { id: 'disney-plus', label: 'Disney+', group: 'platform' },
+  { id: 'hbo-max', label: 'HBO / Max', group: 'platform' },
+  { id: 'apple-tv', label: 'Apple TV+', group: 'platform' },
+  { id: 'hulu', label: 'Hulu', group: 'platform' },
+
+  { id: 'action', label: 'Action', group: 'genre' },
+  { id: 'adventure', label: 'Adventure', group: 'genre' },
+  { id: 'animation', label: 'Animation', group: 'genre' },
+  { id: 'comedy', label: 'Comedy', group: 'genre' },
+  { id: 'crime', label: 'Crime', group: 'genre' },
+  { id: 'documentary', label: 'Documentary', group: 'genre' },
+  { id: 'drama', label: 'Drama', group: 'genre' },
+  { id: 'family', label: 'Family', group: 'genre' },
+  { id: 'fantasy', label: 'Fantasy', group: 'genre' },
+  { id: 'history', label: 'History', group: 'genre' },
+  { id: 'horror', label: 'Horror', group: 'genre' },
+  { id: 'mystery', label: 'Mystery', group: 'genre' },
+  { id: 'reality-tv', label: 'Reality TV', group: 'genre' },
+  { id: 'romance', label: 'Romance', group: 'genre' },
+  { id: 'sci-fi', label: 'Sci-Fi', group: 'genre' },
+  { id: 'sport', label: 'Sports', group: 'genre' },
+  { id: 'thriller', label: 'Thriller', group: 'genre' },
+  { id: 'war', label: 'War', group: 'genre' },
+  { id: 'western', label: 'Western', group: 'genre' },
+] as const satisfies readonly CategoryDef[];
+
+export type CategoryId = (typeof CATEGORY_DEFS)[number]['id'];
+export type MediaType = 'movie' | 'series' | 'anime';
+export type CatalogProvider = 'cinemeta' | 'kitsu' | 'tmdb';
+export type LoadStatus = 'idle' | 'loading' | 'partial' | 'ready' | 'error';
+
+const CATEGORY_GROUPS: readonly CategoryGroup[] = ['featured', 'format', 'region', 'platform', 'genre'];
+const MEDIA_TYPES: readonly MediaType[] = ['movie', 'series', 'anime'];
+const CATEGORY_ID_SET: ReadonlySet<string> = new Set(CATEGORY_DEFS.map((d) => d.id));
+
+/* -------------------------------------------------------------------------- */
+/*  Public types                                                              */
+/* -------------------------------------------------------------------------- */
+
+export interface MediaItem {
+  /** Canonical id: IMDb id when known, otherwise `tmdb:<movie|tv>:<n>` or `kitsu:<n>`. */
+  readonly id: string;
+  /** Every other id this title is known by (useful for detail/stream lookups). */
+  readonly altIds: readonly string[];
+  readonly imdbId?: string;
+  readonly tmdbId?: number;
+  readonly type: MediaType;
+  readonly title: string;
+  readonly poster?: string;
+  readonly backdrop?: string;
+  readonly logo?: string;
+  readonly description?: string;
+  readonly year?: number;
+  /** 0-10 scale. */
+  readonly rating?: number;
+  readonly runtime?: string;
+  /** ISO 639-1 original language when the provider exposes it. */
+  readonly language?: string;
+  readonly genres: readonly string[];
+  readonly categories: readonly CategoryId[];
+  /** Catalog source ids that contributed this item. */
+  readonly sources: readonly string[];
+  /** Lower = more popular. Best rank across all sources. */
+  readonly rank: number;
+}
+
+export interface CategoryRow {
+  readonly id: CategoryId;
+  readonly label: string;
+  readonly group: CategoryGroup;
+  /** Capped to `rowLimit` for fast rendering. Use `byCategory` for the full list. */
+  readonly items: readonly MediaItem[];
+  readonly total: number;
+}
+
+export interface SourceError {
+  readonly sourceId: string;
+  readonly provider: CatalogProvider;
+  readonly message: string;
+}
+
+export interface LoadProgress {
+  readonly completed: number;
+  readonly total: number;
+  readonly ratio: number;
+}
+
+export interface UseTrendingMediaOptions {
+  enabled?: boolean;
+  /** Pages of the main Cinemeta "top" catalogs (100 items/page). Default 5. */
+  topPages?: number;
+  /** Pages per Cinemeta genre catalog. Default 3. */
+  genrePages?: number;
+  /** Pages per TMDB query (20 items/page). Default 5. */
+  tmdbPages?: number;
+  /** Max simultaneous requests. Default 8. */
+  concurrency?: number;
+  /** Max items per row in `rows`/`matrix`. Default 80. */
+  rowLimit?: number;
+  /** In-memory cache TTL. Default 10 minutes. */
+  cacheTtlMs?: number;
+  /** TMDB v3 key. Defaults to NEXT_PUBLIC_TMDB_API_KEY. */
+  tmdbApiKey?: string;
+  /** Point at your own proxy (e.g. `/api/tmdb`) to keep the key server-side. */
+  tmdbBaseUrl?: string;
+  /** ISO 3166-1 region for streaming-platform availability. Default 'US'. */
+  tmdbRegion?: string;
+}
+
+export interface UseTrendingMediaResult {
+  readonly items: readonly MediaItem[];
+  readonly total: number;
+  readonly rows: readonly CategoryRow[];
+  readonly matrix: Readonly<Record<CategoryGroup, readonly CategoryRow[]>>;
+  readonly byCategory: Readonly<Record<CategoryId, readonly MediaItem[]>>;
+  readonly byType: Readonly<Record<MediaType, readonly MediaItem[]>>;
+  readonly hero: readonly MediaItem[];
+  readonly status: LoadStatus;
+  readonly isLoading: boolean;
+  readonly isFetching: boolean;
+  readonly progress: LoadProgress;
+  readonly errors: readonly SourceError[];
+  readonly getById: (id: string) => MediaItem | undefined;
+  readonly search: (query: string, limit?: number) => readonly MediaItem[];
+  readonly refetch: () => void;
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Constants                                                                 */
+/* -------------------------------------------------------------------------- */
+
+const CINEMETA_BASE = 'https://v3-cinemeta.strem.io';
+const CINEMETA_PAGE_SIZE = 100;
+const KITSU_BASE = 'https://anime-kitsu.strem.fun';
+const TMDB_DEFAULT_BASE = 'https://api.themoviedb.org/3';
+const TMDB_PAGE_SIZE = 20;
+const TMDB_IMG_BASE = 'https://image.tmdb.org/t/p';
+
+const FETCH_TIMEOUT_MS = 10_000;
+const FETCH_RETRIES = 2;
+const FLUSH_INTERVAL_MS = 250;
+const DEFAULT_TTL_MS = 10 * 60 * 1000;
+const CURRENT_YEAR = new Date().getFullYear();
+
+const STORAGE_KEY = 'useTrendingMedia:v1';
+const STORAGE_MAX_AGE_MS = 30 * 60 * 1000;
+const STORAGE_MAX_ITEMS = 300;
+
+const CINEMETA_MOVIE_GENRES = [
+  'Action', 'Adventure', 'Animation', 'Biography', 'Comedy', 'Crime', 'Documentary',
+  'Drama', 'Family', 'Fantasy', 'History', 'Horror', 'Mystery', 'Romance', 'Sci-Fi',
+  'Sport', 'Thriller', 'War', 'Western',
+] as const;
+
+const CINEMETA_SERIES_GENRES = [
+  'Action', 'Adventure', 'Animation', 'Comedy', 'Crime', 'Documentary', 'Drama',
+  'Family', 'Fantasy', 'History', 'Horror', 'Mystery', 'Reality-TV', 'Romance',
+  'Sci-Fi', 'Sport', 'Thriller', 'War', 'Western',
+] as const;
+
+const KITSU_CATALOGS: ReadonlyArray<{ id: string; categories: readonly CategoryId[] }> = [
+  { id: 'kitsu-anime-trending', categories: ['anime', 'trending'] },
+  { id: 'kitsu-anime-popular', categories: ['anime'] },
+  { id: 'kitsu-anime-airing', categories: ['anime', 'new-releases'] },
+  { id: 'kitsu-anime-rating', categories: ['anime', 'top-rated'] },
+];
+
+const TMDB_PLATFORMS: ReadonlyArray<{ category: CategoryId; provider: string }> = [
+  { category: 'netflix', provider: '8' },
+  { category: 'prime-video', provider: '9' },
+  { category: 'disney-plus', provider: '337' },
+  { category: 'hbo-max', provider: '1899|384' },
+  { category: 'apple-tv', provider: '350' },
+  { category: 'hulu', provider: '15' },
+];
+
+const TMDB_GENRES: ReadonlyMap<number, string> = new Map<number, string>([
+  [28, 'Action'], [12, 'Adventure'], [16, 'Animation'], [35, 'Comedy'], [80, 'Crime'],
+  [99, 'Documentary'], [18, 'Drama'], [10751, 'Family'], [14, 'Fantasy'], [36, 'History'],
+  [27, 'Horror'], [10402, 'Music'], [9648, 'Mystery'], [10749, 'Romance'], [878, 'Sci-Fi'],
+  [10770, 'TV Movie'], [53, 'Thriller'], [10752, 'War'], [37, 'Western'],
+  [10759, 'Action & Adventure'], [10762, 'Kids'], [10763, 'News'], [10764, 'Reality-TV'],
+  [10765, 'Sci-Fi & Fantasy'], [10766, 'Soap'], [10767, 'Talk'], [10768, 'War & Politics'],
+]);
+
+const GENRE_TO_CATEGORIES: Readonly<Record<string, readonly CategoryId[]>> = {
+  action: ['action'],
+  'action & adventure': ['action', 'adventure'],
+  adventure: ['adventure'],
+  animation: ['animation'],
+  comedy: ['comedy'],
+  crime: ['crime'],
+  documentary: ['documentary'],
+  drama: ['drama'],
+  family: ['family'],
+  kids: ['family'],
+  fantasy: ['fantasy'],
+  history: ['history'],
+  horror: ['horror'],
+  mystery: ['mystery'],
+  reality: ['reality-tv'],
+  'reality-tv': ['reality-tv'],
+  romance: ['romance'],
+  'sci-fi': ['sci-fi'],
+  'science fiction': ['sci-fi'],
+  'sci-fi & fantasy': ['sci-fi', 'fantasy'],
+  sport: ['sport'],
+  sports: ['sport'],
+  thriller: ['thriller'],
+  war: ['war'],
+  'war & politics': ['war'],
+  western: ['western'],
+};
+
+/* -------------------------------------------------------------------------- */
+/*  Small type-safe helpers                                                   */
+/* -------------------------------------------------------------------------- */
+
+type Json = Record<string, unknown>;
+
+const isRecord = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+const asString = (v: unknown): string | undefined =>
+  typeof v === 'string' && v.trim().length > 0 ? v.trim() : undefined;
+
+const asNumber = (v: unknown): number | undefined => {
+  const n = typeof v === 'number' ? v : typeof v === 'string' ? Number.parseFloat(v) : Number.NaN;
+  return Number.isFinite(n) ? n : undefined;
+};
+
+const asStringArray = (v: unknown): string[] =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.trim().length > 0) : [];
+
+const asNumberArray = (v: unknown): number[] =>
+  Array.isArray(v) ? v.filter((x): x is number => typeof x === 'number') : [];
+
+const parseYear = (v: unknown): number | undefined => {
+  const s = asString(v);
+  if (!s) return undefined;
+  const m = /(?:19|20)\d{2}/.exec(s);
+  return m ? Number.parseInt(m[0], 10) : undefined;
+};
+
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+const toMessage = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+function union<T>(a: readonly T[], b: readonly T[]): T[] {
+  return Array.from(new Set<T>([...a, ...b]));
+}
+
+function normalizeText(s: string): string {
+  return s
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
+function buildCategoryRecord<T>(factory: () => T): Record<CategoryId, T> {
+  const out = {} as Record<CategoryId, T>;
+  for (const def of CATEGORY_DEFS) out[def.id] = factory();
+  return out;
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Item construction, categorisation & merging                               */
+/* -------------------------------------------------------------------------- */
+
+interface ItemInput {
+  id: string;
+  imdbId?: string;
+  tmdbId?: number;
+  type: MediaType;
+  title: string;
+  poster?: string;
+  backdrop?: string;
+  logo?: string;
+  description?: string;
+  year?: number;
+  rating?: number;
+  runtime?: string;
+  language?: string;
+  genres: readonly string[];
+  declared: readonly CategoryId[];
+  sourceId: string;
+  rank: number;
+}
+
+function deriveCategories(
+  type: MediaType,
+  genres: readonly string[],
+  language: string | undefined,
+  year: number | undefined,
+  rating: number | undefined,
+  declared: readonly CategoryId[],
+): CategoryId[] {
+  const set = new Set<CategoryId>(declared);
+
+  if (type === 'movie') set.add('movies');
+  else if (type === 'series') set.add('series');
+  else set.add('anime');
+
+  for (const genre of genres) {
+    const mapped = GENRE_TO_CATEGORIES[genre.toLowerCase()];
+    if (mapped) for (const c of mapped) set.add(c);
+  }
+
+  if (language === 'ja' && set.has('animation')) set.add('anime');
+  if (language === 'hi') set.add('bollywood');
+  if (language === 'ko') set.add('kdrama');
+  if (year !== undefined && year >= CURRENT_YEAR - 1) set.add('new-releases');
+  if (rating !== undefined && rating >= 8) set.add('top-rated');
+
+  return Array.from(set);
+}
+
+function createItem(input: ItemInput): MediaItem {
+  const isAnime =
+    input.type === 'anime' ||
+    (input.type === 'series' &&
+      input.language === 'ja' &&
+      input.genres.some((g) => g.toLowerCase() === 'animation'));
+  const type: MediaType = isAnime ? 'anime' : input.type;
+
+  const item: MediaItem = {
+    id: input.id,
+    altIds: [],
+    ...(input.imdbId !== undefined && { imdbId: input.imdbId }),
+    ...(input.tmdbId !== undefined && { tmdbId: input.tmdbId }),
+    type,
+    title: input.title,
+    ...(input.poster !== undefined && { poster: input.poster }),
+    ...(input.backdrop !== undefined && { backdrop: input.backdrop }),
+    ...(input.logo !== undefined && { logo: input.logo }),
+    ...(input.description !== undefined && { description: input.description }),
+    ...(input.year !== undefined && { year: input.year }),
+    ...(input.rating !== undefined && { rating: input.rating }),
+    ...(input.runtime !== undefined && { runtime: input.runtime }),
+    ...(input.language !== undefined && { language: input.language }),
+    genres: input.genres,
+    categories: deriveCategories(type, input.genres, input.language, input.year, input.rating, input.declared),
+    sources: [input.sourceId],
+    rank: input.rank,
+  };
+  return item;
+}
+
+/** Hollywood is only a safe label while the language is unknown or English. */
+function reconcileRegions(item: MediaItem): MediaItem {
+  if (item.language !== undefined && item.language !== 'en' && item.categories.includes('hollywood')) {
+    return { ...item, categories: item.categories.filter((c) => c !== 'hollywood') };
+  }
+  return item;
+}
+
+function mergeItems(a: MediaItem, b: MediaItem): MediaItem {
+  const imdbId = a.imdbId ?? b.imdbId;
+  const tmdbId = a.tmdbId ?? b.tmdbId;
+  const id = imdbId ?? a.id;
+  const poster = a.poster ?? b.poster;
+  const backdrop = a.backdrop ?? b.backdrop;
+  const logo = a.logo ?? b.logo;
+  const description =
+    (a.description?.length ?? 0) >= (b.description?.length ?? 0) ? a.description ?? b.description : b.description;
+  const year = a.year ?? b.year;
+  const rating = a.rating ?? b.rating;
+  const runtime = a.runtime ?? b.runtime;
+  const language = a.language ?? b.language;
+
+  const merged: MediaItem = {
+    id,
+    altIds: union(union(a.altIds, b.altIds), [a.id, b.id]).filter((x) => x !== id),
+    ...(imdbId !== undefined && { imdbId }),
+    ...(tmdbId !== undefined && { tmdbId }),
+    type: a.type === 'anime' || b.type === 'anime' ? 'anime' : a.type,
+    title: a.title,
+    ...(poster !== undefined && { poster }),
+    ...(backdrop !== undefined && { backdrop }),
+    ...(logo !== undefined && { logo }),
+    ...(description !== undefined && { description }),
+    ...(year !== undefined && { year }),
+    ...(rating !== undefined && { rating }),
+    ...(runtime !== undefined && { runtime }),
+    ...(language !== undefined && { language }),
+    genres: union(a.genres, b.genres),
+    categories: union(a.categories, b.categories),
+    sources: union(a.sources, b.sources),
+    rank: Math.min(a.rank, b.rank),
+  };
+  return reconcileRegions(merged);
+}
+
+function titleKey(item: MediaItem): string {
+  return `${item.type === 'movie' ? 'm' : 's'}|${normalizeText(item.title)}|${item.year ?? ''}`;
+}
+
+/** Mutable, non-React store that dedupes by id and by title+year. */
+class MediaStore {
+  private readonly items = new Map<string, MediaItem>();
+  private readonly titleIndex = new Map<string, string>();
+
+  get size(): number {
+    return this.items.size;
+  }
+
+  values(): MediaItem[] {
+    return Array.from(this.items.values());
+  }
+
+  ingest(batch: readonly MediaItem[]): void {
+    for (const incoming of batch) {
+      const key = titleKey(incoming);
+      const existingId = this.items.has(incoming.id) ? incoming.id : this.titleIndex.get(key);
+      const existing = existingId !== undefined ? this.items.get(existingId) : undefined;
+
+      if (existingId === undefined || existing === undefined) {
+        const fresh = reconcileRegions(incoming);
+        this.items.set(fresh.id, fresh);
+        this.titleIndex.set(key, fresh.id);
+        continue;
+      }
+
+      const merged = mergeItems(existing, incoming);
+      if (merged.id !== existingId) this.items.delete(existingId);
+      this.items.set(merged.id, merged);
+      this.titleIndex.set(key, merged.id);
+      this.titleIndex.set(titleKey(existing), merged.id);
+    }
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Parsers                                                                   */
+/* -------------------------------------------------------------------------- */
+
+interface StremioParseOptions {
+  sourceId: string;
+  categories: readonly CategoryId[];
+  offset: number;
+  forcedType?: MediaType;
+}
+
+const IMDB_ID = /^tt\d+$/;
+
+function parseStremio(json: unknown, o: StremioParseOptions): MediaItem[] {
+  if (!isRecord(json) || !Array.isArray(json.metas)) return [];
+  const metas: unknown[] = json.metas;
+  const out: MediaItem[] = [];
+
+  for (let index = 0; index < metas.length; index++) {
+    const raw = metas[index];
+    if (!isRecord(raw)) continue;
+
+    const id = asString(raw.id);
+    const title = asString(raw.name);
+    if (!id || !title) continue;
+
+    const rawImdb = asString(raw.imdb_id);
+    const imdbId = IMDB_ID.test(id) ? id : rawImdb && IMDB_ID.test(rawImdb) ? rawImdb : undefined;
+    const type: MediaType = o.forcedType ?? (asString(raw.type) === 'movie' ? 'movie' : 'series');
+    const genres = asStringArray(raw.genres);
+    const fallbackGenres = genres.length > 0 ? genres : asStringArray(raw.genre);
+    const year = parseYear(raw.year) ?? parseYear(raw.releaseInfo);
+
+    out.push(
+      createItem({
+        id: imdbId ?? id,
+        ...(imdbId !== undefined && { imdbId }),
+        type,
+        title,
+        ...optional('poster', asString(raw.poster)),
+        ...optional('backdrop', asString(raw.background)),
+        ...optional('logo', asString(raw.logo)),
+        ...optional('description', asString(raw.description)),
+        ...optional('year', year),
+        ...optional('rating', asNumber(raw.imdbRating)),
+        ...optional('runtime', asString(raw.runtime)),
+        genres: fallbackGenres,
+        declared: o.categories,
+        sourceId: o.sourceId,
+        rank: o.offset + index,
+      }),
+    );
+  }
+  return out;
+}
+
+interface TmdbParseOptions {
+  sourceId: string;
+  kind: 'movie' | 'tv' | 'auto';
+  categories: readonly CategoryId[];
+  offset: number;
+}
+
+function tmdbImage(path: string | undefined, size: 'w500' | 'w1280'): string | undefined {
+  return path ? `${TMDB_IMG_BASE}/${size}${path}` : undefined;
+}
+
+function parseTmdb(json: unknown, o: TmdbParseOptions): MediaItem[] {
+  if (!isRecord(json) || !Array.isArray(json.results)) return [];
+  const results: unknown[] = json.results;
+  const out: MediaItem[] = [];
+
+  for (let index = 0; index < results.length; index++) {
+    const raw = results[index];
+    if (!isRecord(raw)) continue;
+
+    const tmdbId = asNumber(raw.id);
+    if (tmdbId === undefined) continue;
+
+    const kind = o.kind === 'auto' ? asString(raw.media_type) : o.kind;
+    if (kind !== 'movie' && kind !== 'tv') continue;
+
+    const title = kind === 'movie' ? asString(raw.title) : asString(raw.name);
+    if (!title) continue;
+
+    const genres = asNumberArray(raw.genre_ids)
+      .map((g) => TMDB_GENRES.get(g))
+      .filter((g): g is string => g !== undefined);
+    const date = kind === 'movie' ? raw.release_date : raw.first_air_date;
+    const votes = asNumber(raw.vote_count) ?? 0;
+    const average = asNumber(raw.vote_average);
+
+    out.push(
+      createItem({
+        id: `tmdb:${kind}:${tmdbId}`,
+        tmdbId,
+        type: kind === 'movie' ? 'movie' : 'series',
+        title,
+        ...optional('poster', tmdbImage(asString(raw.poster_path), 'w500')),
+        ...optional('backdrop', tmdbImage(asString(raw.backdrop_path), 'w1280')),
+        ...optional('description', asString(raw.overview)),
+        ...optional('year', parseYear(date)),
+        ...optional('rating', votes >= 20 && average !== undefined && average > 0 ? average : undefined),
+        ...optional('language', asString(raw.original_language)),
+        genres,
+        declared: o.categories,
+        sourceId: o.sourceId,
+        rank: o.offset + index,
+      }),
+    );
+  }
+  return out;
+}
+
+/** Spreads `{ [key]: value }` only when value is defined (keeps optional props clean). */
+function optional<K extends string, V>(key: K, value: V | undefined): { [P in K]?: V } {
+  return (value === undefined ? {} : { [key]: value }) as { [P in K]?: V };
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Source catalogue                                                          */
+/* -------------------------------------------------------------------------- */
+
+interface CatalogSource {
+  readonly id: string;
+  readonly provider: CatalogProvider;
+  /** 0 = paint first, 1 = breadth, 2 = depth. */
+  readonly tier: 0 | 1 | 2;
+  readonly url: string;
+  readonly parse: (json: unknown) => MediaItem[];
+}
+
+interface TmdbConfig {
+  readonly baseUrl: string;
+  readonly apiKey: string | undefined;
+  readonly region: string;
+}
+
+interface SourcePlan {
+  readonly topPages: number;
+  readonly genrePages: number;
+  readonly tmdbPages: number;
+  readonly tmdb: TmdbConfig | null;
+}
+
+function stremioUrl(
+  base: string,
+  type: string,
+  catalogId: string,
+  extra: Readonly<Record<string, string | number | undefined>>,
+): string {
+  const parts = Object.entries(extra)
+    .filter((entry): entry is [string, string | number] => entry[1] !== undefined)
+    .map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`);
+  return `${base}/catalog/${type}/${catalogId}${parts.length > 0 ? `/${parts.join('&')}` : ''}.json`;
+}
+
+function tmdbUrl(cfg: TmdbConfig, path: string, params: Readonly<Record<string, string>>, page: number): string {
+  const query = new URLSearchParams({ language: 'en-US', page: String(page), ...params });
+  if (cfg.apiKey) query.set('api_key', cfg.apiKey);
+  return `${cfg.baseUrl}${path}?${query.toString()}`;
+}
+
+interface TmdbQuery {
+  readonly id: string;
+  readonly path: string;
+  readonly params: Readonly<Record<string, string>>;
+  readonly kind: 'movie' | 'tv' | 'auto';
+  readonly categories: readonly CategoryId[];
+}
+
+function tmdbQueries(region: string): TmdbQuery[] {
+  const popular = { sort_by: 'popularity.desc', 'vote_count.gte': '20' } as const;
+  const queries: TmdbQuery[] = [
+    { id: 'trending-week', path: '/trending/all/week', params: {}, kind: 'auto', categories: ['trending'] },
+    { id: 'bollywood-movies', path: '/discover/movie', params: { ...popular, with_original_language: 'hi' }, kind: 'movie', categories: ['bollywood'] },
+    { id: 'bollywood-series', path: '/discover/tv', params: { ...popular, with_original_language: 'hi' }, kind: 'tv', categories: ['bollywood'] },
+    { id: 'kdrama-series', path: '/discover/tv', params: { ...popular, with_original_language: 'ko' }, kind: 'tv', categories: ['kdrama'] },
+    { id: 'korean-movies', path: '/discover/movie', params: { ...popular, with_original_language: 'ko' }, kind: 'movie', categories: ['kdrama'] },
+    { id: 'hollywood-movies', path: '/discover/movie', params: { ...popular, with_original_language: 'en', with_origin_country: 'US' }, kind: 'movie', categories: ['hollywood'] },
+    { id: 'hollywood-series', path: '/discover/tv', params: { ...popular, with_original_language: 'en', with_origin_country: 'US' }, kind: 'tv', categories: ['hollywood'] },
+    { id: 'anime-series', path: '/discover/tv', params: { ...popular, with_genres: '16', with_original_language: 'ja' }, kind: 'tv', categories: ['anime'] },
+    { id: 'anime-movies', path: '/discover/movie', params: { ...popular, with_genres: '16', with_original_language: 'ja' }, kind: 'movie', categories: ['anime'] },
+  ];
+
+  for (const platform of TMDB_PLATFORMS) {
+    for (const kind of ['movie', 'tv'] as const) {
+      queries.push({
+        id: `${platform.category}-${kind}`,
+        path: `/discover/${kind}`,
+        params: {
+          ...popular,
+          with_watch_providers: platform.provider,
+          watch_region: region,
+          with_watch_monetization_types: 'flatrate',
+        },
+        kind,
+        categories: [platform.category],
+      });
+    }
+  }
+  return queries;
+}
+
+function buildSources(plan: SourcePlan): CatalogSource[] {
+  const sources: CatalogSource[] = [];
+
+  // Cinemeta: top movies / series (IMDb-backed, predominantly English-language).
+  for (const type of ['movie', 'series'] as const) {
+    for (let page = 0; page < plan.topPages; page++) {
+      const offset = page * CINEMETA_PAGE_SIZE;
+      const id = `cinemeta:${type}:top:${page}`;
+      const categories: readonly CategoryId[] = page === 0 ? ['trending', 'hollywood'] : ['hollywood'];
+      sources.push({
+        id,
+        provider: 'cinemeta',
+        tier: page === 0 ? 0 : 2,
+        url: stremioUrl(CINEMETA_BASE, type, 'top', { skip: offset > 0 ? offset : undefined }),
+        parse: (json) => parseStremio(json, { sourceId: id, categories, offset }),
+      });
+    }
+  }
+
+  // Cinemeta: per-genre catalogs (action, sci-fi, sport, ...).
+  const genreSets = [
+    { type: 'movie', genres: CINEMETA_MOVIE_GENRES },
+    { type: 'series', genres: CINEMETA_SERIES_GENRES },
+  ] as const;
+  for (const { type, genres } of genreSets) {
+    for (const genre of genres) {
+      for (let page = 0; page < plan.genrePages; page++) {
+        const offset = page * CINEMETA_PAGE_SIZE;
+        const id = `cinemeta:${type}:${genre}:${page}`;
+        sources.push({
+          id,
+          provider: 'cinemeta',
+          tier: page === 0 ? 1 : 2,
+          url: stremioUrl(CINEMETA_BASE, type, 'top', { genre, skip: offset > 0 ? offset : undefined }),
+          parse: (json) => parseStremio(json, { sourceId: id, categories: [], offset }),
+        });
+      }
+    }
+  }
+
+  // Kitsu: anime catalogs (no API key).
+  for (const catalog of KITSU_CATALOGS) {
+    const id = `kitsu:${catalog.id}`;
+    sources.push({
+      id,
+      provider: 'kitsu',
+      tier: 1,
+      url: stremioUrl(KITSU_BASE, 'anime', catalog.id, {}),
+      parse: (json) =>
+        parseStremio(json, { sourceId: id, categories: catalog.categories, offset: 0, forcedType: 'anime' }),
+    });
+  }
+
+  // TMDB: regional + streaming-platform catalogs (needs key or proxy).
+  const tmdb = plan.tmdb;
+  if (tmdb) {
+    for (const query of tmdbQueries(tmdb.region)) {
+      for (let page = 1; page <= plan.tmdbPages; page++) {
+        const offset = (page - 1) * TMDB_PAGE_SIZE;
+        const id = `tmdb:${query.id}:${page}`;
+        sources.push({
+          id,
+          provider: 'tmdb',
+          tier: page === 1 ? (query.id === 'trending-week' ? 0 : 1) : 2,
+          url: tmdbUrl(tmdb, query.path, query.params, page),
+          parse: (json) =>
+            parseTmdb(json, { sourceId: id, kind: query.kind, categories: query.categories, offset }),
+        });
+      }
+    }
+  }
+
+  // Stable sort by tier (Array.prototype.sort is stable in modern engines).
+  return sources.sort((x, y) => x.tier - y.tier);
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Networking: timeout, retry, cache, in-flight sharing                      */
+/* -------------------------------------------------------------------------- */
+
+class HttpError extends Error {
+  readonly retryable: boolean;
+  constructor(readonly status: number) {
+    super(`HTTP ${status}`);
+    this.name = 'HttpError';
+    this.retryable = status === 429 || status >= 500;
+  }
+}
+
+async function fetchJson(url: string): Promise<unknown> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= FETCH_RETRIES; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    try {
+      const response = await fetch(url, { signal: controller.signal, headers: { Accept: 'application/json' } });
+      if (!response.ok) throw new HttpError(response.status);
+      return (await response.json()) as unknown;
+    } catch (error) {
+      if (error instanceof HttpError && !error.retryable) throw error;
+      lastError = error;
+    } finally {
+      clearTimeout(timer);
+    }
+    if (attempt < FETCH_RETRIES) await sleep(300 * 2 ** attempt + Math.random() * 150);
+  }
+  throw lastError instanceof Error ? lastError : new Error(String(lastError));
+}
+
+interface CacheEntry {
+  readonly expires: number;
+  readonly items: readonly MediaItem[];
+}
+
+const catalogCache = new Map<string, CacheEntry>();
+const inflight = new Map<string, Promise<readonly MediaItem[]>>();
+
+function loadSource(source: CatalogSource, force: boolean, ttlMs: number): Promise<readonly MediaItem[]> {
+  const cached = catalogCache.get(source.url);
+  if (!force && cached && cached.expires > Date.now()) return Promise.resolve(cached.items);
+
+  const pending = inflight.get(source.url);
+  if (pending) return pending;
+
+  // The shared request is intentionally NOT tied to any single consumer's
+  // abort signal, so a StrictMode remount can reuse it safely.
+  const promise = fetchJson(source.url)
+    .then((json) => {
+      const items = source.parse(json);
+      catalogCache.set(source.url, { expires: Date.now() + ttlMs, items });
+      return items;
+    })
+    .finally(() => {
+      inflight.delete(source.url);
+    });
+  inflight.set(source.url, promise);
+  return promise;
+}
+
+/** Runs tasks with bounded concurrency; individual task failures never reject. */
+async function runPool(tasks: ReadonlyArray<() => Promise<void>>, limit: number): Promise<void> {
+  let cursor = 0;
+  const worker = async (): Promise<void> => {
+    while (cursor < tasks.length) {
+      const task = tasks[cursor++];
+      if (task) await task();
+    }
+  };
+  const workers = Array.from({ length: Math.max(1, Math.min(limit, tasks.length)) }, () => worker());
+  await Promise.allSettled(workers);
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Snapshot (grouping matrix)                                                */
+/* -------------------------------------------------------------------------- */
+
+interface Snapshot {
+  readonly items: readonly MediaItem[];
+  readonly byCategory: Readonly<Record<CategoryId, readonly MediaItem[]>>;
+  readonly byType: Readonly<Record<MediaType, readonly MediaItem[]>>;
+  readonly rows: readonly CategoryRow[];
+  readonly matrix: Readonly<Record<CategoryGroup, readonly CategoryRow[]>>;
+  readonly hero: readonly MediaItem[];
+}
+
+const byRank = (a: MediaItem, b: MediaItem): number =>
+  a.rank - b.rank || (b.rating ?? 0) - (a.rating ?? 0) || a.title.localeCompare(b.title);
+
+const byRating = (a: MediaItem, b: MediaItem): number =>
+  (b.rating ?? 0) - (a.rating ?? 0) || a.rank - b.rank;
+
+const byNewest = (a: MediaItem, b: MediaItem): number =>
+  (b.year ?? 0) - (a.year ?? 0) || a.rank - b.rank;
+
+function buildSnapshot(source: readonly MediaItem[], rowLimit: number): Snapshot {
+  const items = [...source].sort(byRank);
+
+  const byCategory = buildCategoryRecord<MediaItem[]>(() => []);
+  const byType: Record<MediaType, MediaItem[]> = { movie: [], series: [], anime: [] };
+
+  for (const item of items) {
+    byType[item.type].push(item);
+    for (const category of item.categories) byCategory[category].push(item);
+  }
+  byCategory['top-rated'].sort(byRating);
+  byCategory['new-releases'].sort(byNewest);
+
+  const rows: CategoryRow[] = [];
+  const matrix: Record<CategoryGroup, CategoryRow[]> = {
+    featured: [], format: [], region: [], platform: [], genre: [],
+  };
+  for (const def of CATEGORY_DEFS) {
+    const all = byCategory[def.id];
+    if (all.length === 0) continue;
+    const row: CategoryRow = {
+      id: def.id,
+      label: def.label,
+      group: def.group,
+      items: all.slice(0, rowLimit),
+      total: all.length,
+    };
+    rows.push(row);
+    matrix[def.group].push(row);
+  }
+
+  const heroPool = byCategory.trending.length > 0 ? byCategory.trending : items;
+  const hero = heroPool.filter((i) => i.backdrop !== undefined && i.description !== undefined).slice(0, 8);
+
+  return { items, byCategory, byType, rows, matrix, hero };
+}
+
+const EMPTY_SNAPSHOT: Snapshot = buildSnapshot([], 0);
+
+/* -------------------------------------------------------------------------- */
+/*  sessionStorage persistence                                                */
+/* -------------------------------------------------------------------------- */
+
+function isMediaItem(v: unknown): v is MediaItem {
+  if (!isRecord(v)) return false;
+  return (
+    typeof v.id === 'string' &&
+    typeof v.title === 'string' &&
+    typeof v.rank === 'number' &&
+    typeof v.type === 'string' &&
+    (MEDIA_TYPES as readonly string[]).includes(v.type) &&
+    Array.isArray(v.genres) &&
+    Array.isArray(v.altIds) &&
+    Array.isArray(v.sources) &&
+    Array.isArray(v.categories) &&
+    v.categories.every((c: unknown) => typeof c === 'string' && CATEGORY_ID_SET.has(c))
+  );
+}
+
+function readPersisted(): MediaItem[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.sessionStorage.getItem(STORAGE_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!isRecord(parsed) || typeof parsed.savedAt !== 'number' || !Array.isArray(parsed.items)) return [];
+    if (Date.now() - parsed.savedAt > STORAGE_MAX_AGE_MS) return [];
+    return parsed.items.filter(isMediaItem);
+  } catch {
+    return [];
+  }
+}
+
+function writePersisted(items: readonly MediaItem[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const slim = [...items]
+      .sort(byRank)
+      .slice(0, STORAGE_MAX_ITEMS)
+      .map((i) => ({ ...i, description: undefined }));
+    window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ savedAt: Date.now(), items: slim }));
+  } catch {
+    /* quota / privacy mode: ignore */
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/*  The hook                                                                  */
+/* -------------------------------------------------------------------------- */
+
+interface HookState {
+  readonly status: LoadStatus;
+  readonly snapshot: Snapshot;
+  readonly completed: number;
+  readonly total: number;
+  readonly errors: readonly SourceError[];
+}
+
+const INITIAL_STATE: HookState = {
+  status: 'idle',
+  snapshot: EMPTY_SNAPSHOT,
+  completed: 0,
+  total: 0,
+  errors: [],
+};
+
+export function useTrendingMedia(options: UseTrendingMediaOptions = {}): UseTrendingMediaResult {
+  const {
+    enabled = true,
+    topPages = 5,
+    genrePages = 3,
+    tmdbPages = 5,
+    concurrency = 8,
+    rowLimit = 80,
+    cacheTtlMs = DEFAULT_TTL_MS,
+    tmdbApiKey = process.env.NEXT_PUBLIC_TMDB_API_KEY,
+    tmdbBaseUrl = TMDB_DEFAULT_BASE,
+    tmdbRegion = 'US',
+  } = options;
+
+  const [state, setState] = useState<HookState>(INITIAL_STATE);
+  const [reloadToken, setReloadToken] = useState(0);
+  const forceRef = useRef(false);
+
+  useEffect(() => {
+    if (!enabled) {
+      setState(INITIAL_STATE);
+      return undefined;
+    }
+
+    const controller = new AbortController();
+    const { signal } = controller;
+    const force = forceRef.current;
+    forceRef.current = false;
+
+    const tmdbEnabled = Boolean(tmdbApiKey) || tmdbBaseUrl !== TMDB_DEFAULT_BASE;
+    const sources = buildSources({
+      topPages,
+      genrePages,
+      tmdbPages,
+      tmdb: tmdbEnabled ? { baseUrl: tmdbBaseUrl, apiKey: tmdbApiKey, region: tmdbRegion } : null,
+    });
+
+    const store = new MediaStore();
+    const errors: SourceError[] = [];
+    const fallback = force ? [] : readPersisted();
+    let completed = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const publish = (status: LoadStatus): void => {
+      if (signal.aborted) return;
+      const current = store.size > 0 ? store.values() : fallback;
+      setState({
+        status,
+        snapshot: buildSnapshot(current, rowLimit),
+        completed,
+        total: sources.length,
+        errors: [...errors],
+      });
+    };
+
+    const schedule = (): void => {
+      if (timer !== undefined || signal.aborted) return;
+      timer = setTimeout(() => {
+        timer = undefined;
+        publish('partial');
+      }, FLUSH_INTERVAL_MS);
+    };
+
+    publish(fallback.length > 0 ? 'partial' : 'loading');
+
+    const tasks = sources.map((source) => async (): Promise<void> => {
+      if (signal.aborted) return;
+      try {
+        const items = await loadSource(source, force, cacheTtlMs);
+        if (!signal.aborted) store.ingest(items);
+      } catch (error) {
+        if (!signal.aborted) {
+          errors.push({ sourceId: source.id, provider: source.provider, message: toMessage(error) });
+        }
+      } finally {
+        completed += 1;
+        schedule();
+      }
+    });
+
+    void runPool(tasks, concurrency).then(() => {
+      if (signal.aborted) return;
+      if (timer !== undefined) {
+        clearTimeout(timer);
+        timer = undefined;
+      }
+      if (store.size > 0) writePersisted(store.values());
+      publish(store.size > 0 ? 'ready' : 'error');
+    });
+
+    return () => {
+      controller.abort();
+      if (timer !== undefined) clearTimeout(timer);
+    };
+  }, [
+    enabled, topPages, genrePages, tmdbPages, concurrency, rowLimit,
+    cacheTtlMs, tmdbApiKey, tmdbBaseUrl, tmdbRegion, reloadToken,
+  ]);
+
+  const { snapshot } = state;
+
+  const idIndex = useMemo(() => {
+    const map = new Map<string, MediaItem>();
+    for (const item of snapshot.items) {
+      map.set(item.id, item);
+      for (const alt of item.altIds) if (!map.has(alt)) map.set(alt, item);
+    }
+    return map;
+  }, [snapshot.items]);
+
+  const searchIndex = useMemo(
+    () =>
+      snapshot.items.map((item) => ({
+        item,
+        title: normalizeText(item.title),
+        haystack: normalizeText(`${item.title} ${item.genres.join(' ')} ${item.year ?? ''}`),
+      })),
+    [snapshot.items],
+  );
+
+  const getById = useCallback((id: string) => idIndex.get(id), [idIndex]);
+
+  const search = useCallback(
+    (query: string, limit = 40): readonly MediaItem[] => {
+      const normalized = normalizeText(query);
+      if (normalized.length === 0) return [];
+      const tokens = normalized.split(' ');
+      const hits: Array<{ item: MediaItem; score: number }> = [];
+      for (const entry of searchIndex) {
+        if (!tokens.every((t) => entry.haystack.includes(t))) continue;
+        const score = entry.title === normalized ? 0 : entry.title.startsWith(normalized) ? 1 : 2;
+        hits.push({ item: entry.item, score });
+      }
+      hits.sort((a, b) => a.score - b.score || a.item.rank - b.item.rank);
+      return hits.slice(0, limit).map((h) => h.item);
+    },
+    [searchIndex],
+  );
+
+  const refetch = useCallback((): void => {
+    forceRef.current = true;
+    setReloadToken((n) => n + 1);
+  }, []);
+
+  const progress = useMemo<LoadProgress>(
+    () => ({
+      completed: state.completed,
+      total: state.total,
+      ratio: state.total > 0 ? state.completed / state.total : 0,
+    }),
+    [state.completed, state.total],
+  );
+
+  return useMemo<UseTrendingMediaResult>(
+    () => ({
+      items: snapshot.items,
+      total: snapshot.items.length,
+      rows: snapshot.rows,
+      matrix: snapshot.matrix,
+      byCategory: snapshot.byCategory,
+      byType: snapshot.byType,
+      hero: snapshot.hero,
+      status: state.status,
+      isLoading: state.status === 'loading',
+      isFetching: state.status === 'loading' || state.status === 'partial',
+      progress,
+      errors: state.errors,
+      getById,
+      search,
+      refetch,
+    }),
+    [snapshot, state.status, state.errors, progress, getById, search, refetch],
+  );
+}
+
+export { CATEGORY_GROUPS };

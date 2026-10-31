@@ -24,6 +24,8 @@ export default function App() {
     prevHero,
     categories,
     allItems,
+    isFetching,
+    loadMore,
     searchQuery,
     setSearchQuery,
     searchResults,
@@ -39,7 +41,7 @@ export default function App() {
   const [selectedMediaForDetail, setSelectedMediaForDetail] = useState<MediaItem | null>(null);
   const [selectedGenreFilter, setSelectedGenreFilter] = useState<string>('All');
   const [selectedLetterFilter, setSelectedLetterFilter] = useState<string>('ALL');
-  const [searchTypeFilter, setSearchTypeFilter] = useState<'all' | 'movie' | 'tv' | 'anime' | 'kdrama' | 'bollywood'>('all');
+  const [searchTypeFilter, setSearchTypeFilter] = useState<'all' | 'movie' | 'tv' | 'anime' | 'kdrama' | 'bollywood' | 'pakistani'>('all');
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   const addToast = (msg: { title: string; description?: string; type?: 'info' | 'success' | 'warning' }) => {
@@ -98,6 +100,8 @@ export default function App() {
       result = result.filter((item) => item.category === 'anime' || item.genres.includes('Anime') || item.genres.includes('Animation'));
     } else if (activeTab === 'kdrama') {
       result = result.filter((item) => item.category === 'kdrama' || item.genres.includes('K-Drama'));
+    } else if (activeTab === 'pakistani') {
+      result = result.filter((item) => item.category === 'pakistani' || item.genres.some((g) => g.toLowerCase().includes('pakistani')));
     } else if (activeTab === 'popular') {
       result = result.filter((item) => item.match_score >= 96);
     } else if (activeTab === 'mylist') {
@@ -137,6 +141,9 @@ export default function App() {
     if (activeTab === 'kdrama') {
       return allItems.find((i) => i.category === 'kdrama' && i.backdrop_path) || heroItem;
     }
+    if (activeTab === 'pakistani') {
+      return allItems.find((i) => i.category === 'pakistani' && i.backdrop_path) || heroItem;
+    }
     if (activeTab === 'tv') {
       return allItems.find((i) => i.media_type === 'tv' && i.backdrop_path) || heroItem;
     }
@@ -174,6 +181,10 @@ export default function App() {
     if (searchTypeFilter === 'bollywood')
       return searchResults.filter(
         (i) => i.genres.some((g) => g.toLowerCase().includes('bollywood')) || i.category === 'bollywood'
+      );
+    if (searchTypeFilter === 'pakistani')
+      return searchResults.filter(
+        (i) => i.genres.some((g) => g.toLowerCase().includes('pakistani')) || i.category === 'pakistani'
       );
     return searchResults;
   }, [searchResults, searchTypeFilter]);
@@ -231,6 +242,7 @@ export default function App() {
                   { id: 'movie', label: 'Movies' },
                   { id: 'tv', label: 'TV Shows' },
                   { id: 'bollywood', label: 'Bollywood & Hindi' },
+                  { id: 'pakistani', label: 'Pakistani Dramas' },
                   { id: 'anime', label: 'Anime' },
                   { id: 'kdrama', label: 'Asian & K-Drama' }
                 ].map((pill) => (
@@ -335,7 +347,7 @@ export default function App() {
                 A to Z Complete Catalog Explorer
               </h1>
               <p className="text-xs sm:text-sm text-neutral-400">
-                Browse our entire 10,000+ title streaming library in alphabetical order ({tabFilteredItems.length} titles shown)
+                Browse our entire 40,000+ title streaming library in alphabetical order ({tabFilteredItems.length} titles shown)
               </p>
 
               {/* Alphabet Letter Filter */}
@@ -410,6 +422,7 @@ export default function App() {
                       </>
                     )}
                     {activeTab === 'kdrama' && 'Asian & K-Drama'}
+                    {activeTab === 'pakistani' && '🇵🇰 Pakistani Drama Serials & Cinema'}
                     {activeTab === 'popular' && 'New & Popular'}
                   </h2>
                 </div>
@@ -473,6 +486,22 @@ export default function App() {
                   </div>
                 </div>
               )}
+
+              {/* Infinite Multi-Feed Ingestion / Load More Trigger */}
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 flex flex-col items-center justify-center gap-2">
+                <button
+                  onClick={loadMore}
+                  disabled={isFetching}
+                  className="px-6 py-2.5 rounded-full bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-xs font-semibold text-neutral-200 hover:text-white transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-[#E50914]" />
+                  <span>
+                    {isFetching
+                      ? `Ingesting Global Streams (${allItems.length.toLocaleString()} Cached)...`
+                      : `Load More from 40,000+ Global Index (${allItems.length.toLocaleString()} Loaded)`}
+                  </span>
+                </button>
+              </div>
             </div>
           </div>
         )}

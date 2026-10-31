@@ -1,7 +1,12 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Play, Plus, Check, ThumbsUp, ChevronDown } from 'lucide-react';
 import { MediaItem } from '../types/media';
 import { playNetflixTaDumSound } from '../utils/netflixMath';
+import {
+  resolveLiveArtworkForMedia,
+  VERIFIED_CINEMA_BACKDROPS,
+  VERIFIED_CINEMA_POSTERS
+} from '../utils/mediaEnricher';
 
 interface MediaCardProps {
   media: MediaItem;
@@ -14,7 +19,7 @@ interface MediaCardProps {
   onToggleLike: (id: number | string) => void;
 }
 
-export const MediaCard: React.FC<MediaCardProps> = ({
+const MediaCardComponent: React.FC<MediaCardProps> = ({
   media,
   rank,
   onPlay,
@@ -24,7 +29,47 @@ export const MediaCard: React.FC<MediaCardProps> = ({
   isLiked,
   onToggleLike
 }) => {
-  const [imageError, setImageError] = useState(false);
+  const [posterSrc, setPosterSrc] = useState<string>(media.poster_path);
+  const [backdropSrc, setBackdropSrc] = useState<string>(media.backdrop_path || media.poster_path);
+  const [attemptedLiveResolve, setAttemptedLiveResolve] = useState<boolean>(false);
+
+  useEffect(() => {
+    setPosterSrc(media.poster_path);
+    setBackdropSrc(media.backdrop_path || media.poster_path);
+    setAttemptedLiveResolve(false);
+  }, [media.id, media.poster_path, media.backdrop_path]);
+
+  const handlePosterError = async () => {
+    if (!attemptedLiveResolve) {
+      setAttemptedLiveResolve(true);
+      const seed = Number(media.tmdbId) || media.title.length;
+      setPosterSrc(VERIFIED_CINEMA_POSTERS[Math.abs(seed) % VERIFIED_CINEMA_POSTERS.length]);
+      const resolved = await resolveLiveArtworkForMedia(media);
+      if (resolved.poster) setPosterSrc(resolved.poster);
+    }
+  };
+
+  const handleBackdropError = async () => {
+    if (!attemptedLiveResolve) {
+      setAttemptedLiveResolve(true);
+      // Immediately switch to poster_path if different, or verified cinema backdrop so there is zero black box
+      const seed = Number(media.tmdbId) || media.title.length;
+      if (media.poster_path && media.poster_path !== backdropSrc) {
+        setBackdropSrc(media.poster_path);
+      } else {
+        setBackdropSrc(VERIFIED_CINEMA_BACKDROPS[Math.abs(seed) % VERIFIED_CINEMA_BACKDROPS.length]);
+      }
+      const resolved = await resolveLiveArtworkForMedia(media);
+      if (resolved.backdrop) {
+        setBackdropSrc(resolved.backdrop);
+      } else if (resolved.poster) {
+        setBackdropSrc(resolved.poster);
+      }
+    } else {
+      const seed = Number(media.tmdbId) || media.title.length;
+      setBackdropSrc(VERIFIED_CINEMA_BACKDROPS[Math.abs(seed) % VERIFIED_CINEMA_BACKDROPS.length]);
+    }
+  };
 
   const handlePlay = (e?: React.MouseEvent) => {
     e?.stopPropagation?.();
@@ -47,24 +92,15 @@ export const MediaCard: React.FC<MediaCardProps> = ({
 
           {/* Poster Card */}
           <div className="relative aspect-[2/3] w-28 sm:w-36 md:w-40 rounded-md overflow-hidden bg-neutral-900 border border-neutral-800 shadow-xl group-hover:shadow-2xl group-hover:scale-105 transition-all duration-300">
-            {!imageError ? (
-              <img
-                src={media.poster_path}
-                alt={media.title}
-                onError={() => setImageError(true)}
-                className="w-full h-full object-cover filter brightness-95 group-hover:brightness-105 transition-all"
-                loading="lazy"
-                referrerPolicy="no-referrer"
-              />
-            ) : (
-              <div className="w-full h-full flex flex-col justify-between p-3 bg-gradient-to-br from-neutral-800 via-neutral-900 to-black">
-                <span className="text-[#E50914] font-netflix text-2xl font-black">N</span>
-                <div>
-                  <span className="text-xs font-bold text-white block line-clamp-2 leading-tight">{media.title}</span>
-                  <span className="text-[10px] text-neutral-400 mt-1 block">{media.genres[0]}</span>
-                </div>
-              </div>
-            )}
+            <img
+              src={posterSrc}
+              alt={media.title}
+              onError={handlePosterError}
+              className="w-full h-full object-cover filter brightness-95 group-hover:brightness-105 transition-all"
+              loading="lazy"
+              decoding="async"
+              referrerPolicy="no-referrer"
+            />
 
             {/* Quick Play overlay on hover */}
             <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
@@ -100,24 +136,18 @@ export const MediaCard: React.FC<MediaCardProps> = ({
         onClick={() => handlePlay()}
         className="relative aspect-video rounded-md overflow-hidden bg-neutral-900 border border-neutral-800 shadow-md group-hover:shadow-2xl transition-all duration-300 transform group-hover:scale-[1.03]"
       >
-        {!imageError ? (
-          <img
-            src={media.backdrop_path || media.poster_path}
-            alt={media.title}
-            onError={() => setImageError(true)}
-            className="w-full h-full object-cover filter brightness-95 group-hover:brightness-105 transition-all"
-            loading="lazy"
-            referrerPolicy="no-referrer"
-          />
-        ) : (
-          <div className="w-full h-full flex flex-col justify-between p-4 bg-gradient-to-br from-neutral-900 via-neutral-950 to-black text-left">
-            <span className="text-[#E50914] font-netflix text-xl font-black">NETFLIX</span>
-            <div>
-              <span className="text-xs font-bold text-white block line-clamp-1">{media.title}</span>
-              <span className="text-[10px] text-neutral-400 block mt-0.5">{media.genres.slice(0, 2).join(' · ')}</span>
-            </div>
-          </div>
-        )}
+        <img
+          src={backdropSrc}
+          alt={media.title}
+          onError={handleBackdropError}
+          className="w-full h-full object-cover filter brightness-95 group-hover:brightness-105 transition-all"
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+        />
+
+        {/* Subtle bottom gradient for title legibility */}
+        <div className="absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/80 via-black/30 to-transparent pointer-events-none" />
 
         {/* Badge in top left corner */}
         {media.badge && (
@@ -212,3 +242,5 @@ export const MediaCard: React.FC<MediaCardProps> = ({
     </div>
   );
 };
+
+export const MediaCard = React.memo(MediaCardComponent);
