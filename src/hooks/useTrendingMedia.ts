@@ -101,7 +101,7 @@ const FETCH_TIMEOUT_MS = 6500;
 const FETCH_RETRIES = 1;
 const FLUSH_INTERVAL_MS = 240;
 const DEFAULT_TTL_MS = 20 * 60 * 1000;
-const STORAGE_KEY = 'flix_enterprise_catalog_v7_hd';
+const STORAGE_KEY = 'flix_enterprise_catalog_v8_fullstream';
 const STORAGE_MAX_AGE_MS = 30 * 60 * 1000;
 const STORAGE_MAX_ITEMS = 400;
 
@@ -401,6 +401,15 @@ function getTitleYearKey(item: MediaItem): string {
   return `${item.media_type}|${normalizeTitle(item.title)}|${yr}`;
 }
 
+function isGenuineImdbId(imdbId: string | undefined, tmdbId?: number): boolean {
+  if (!imdbId || typeof imdbId !== 'string') return false;
+  const clean = imdbId.trim();
+  if (!/^tt\d{6,10}$/.test(clean)) return false;
+  if (tmdbId && clean === `tt${tmdbId}`) return false;
+  if (/^tt9\d{7,}$/.test(clean)) return false;
+  return true;
+}
+
 function mergeMediaItems(existing: MediaItem, incoming: MediaItem): MediaItem {
   const hasRealExistingTmdb = existing.tmdbId > 0 && existing.tmdbId < 90000000;
   const hasRealIncomingTmdb = incoming.tmdbId > 0 && incoming.tmdbId < 90000000;
@@ -411,10 +420,11 @@ function mergeMediaItems(existing: MediaItem, incoming: MediaItem): MediaItem {
     ? incoming.tmdbId
     : existing.tmdbId || incoming.tmdbId;
 
-  const imdbId =
-    existing.imdbId && existing.imdbId.startsWith('tt') && !existing.imdbId.startsWith('tt9')
-      ? existing.imdbId
-      : incoming.imdbId || existing.imdbId;
+  const imdbId = isGenuineImdbId(existing.imdbId, existing.tmdbId)
+    ? existing.imdbId
+    : isGenuineImdbId(incoming.imdbId, incoming.tmdbId)
+    ? incoming.imdbId
+    : '';
 
   const combinedGenres = Array.from(new Set([...existing.genres, ...incoming.genres]));
 
@@ -473,12 +483,12 @@ class GlobalMediaStore {
 
       const tKey = getTitleYearKey(incoming);
       const hasRealTmdb = incoming.tmdbId > 0 && incoming.tmdbId < 90000000;
-      const hasRealImdb = Boolean(incoming.imdbId && /^tt\d{5,10}$/.test(incoming.imdbId));
+      const hasRealImdb = isGenuineImdbId(incoming.imdbId, incoming.tmdbId);
 
       let existingStoreKey: string | undefined;
       if (hasRealTmdb && this.tmdbIndex.has(incoming.tmdbId)) {
         existingStoreKey = this.tmdbIndex.get(incoming.tmdbId);
-      } else if (hasRealImdb && this.imdbIndex.has(incoming.imdbId)) {
+      } else if (hasRealImdb && incoming.imdbId && this.imdbIndex.has(incoming.imdbId)) {
         existingStoreKey = this.imdbIndex.get(incoming.imdbId);
       } else if (this.titleIndex.has(tKey)) {
         existingStoreKey = this.titleIndex.get(tKey);
@@ -491,18 +501,21 @@ class GlobalMediaStore {
         if (merged.tmdbId > 0 && merged.tmdbId < 90000000) {
           this.tmdbIndex.set(merged.tmdbId, existingStoreKey);
         }
-        if (merged.imdbId && /^tt\d{5,10}$/.test(merged.imdbId)) {
+        if (isGenuineImdbId(merged.imdbId, merged.tmdbId) && merged.imdbId) {
           this.imdbIndex.set(merged.imdbId, existingStoreKey);
         }
         this.titleIndex.set(getTitleYearKey(merged), existingStoreKey);
       } else {
         const storeKey = `${incoming.media_type}:${incoming.id}`;
-        this.byKey.set(storeKey, incoming);
+        const cleanedIncoming: MediaItem = hasRealImdb
+          ? incoming
+          : { ...incoming, imdbId: '' };
+        this.byKey.set(storeKey, cleanedIncoming);
         if (hasRealTmdb) {
-          this.tmdbIndex.set(incoming.tmdbId, storeKey);
+          this.tmdbIndex.set(cleanedIncoming.tmdbId, storeKey);
         }
-        if (hasRealImdb) {
-          this.imdbIndex.set(incoming.imdbId, storeKey);
+        if (hasRealImdb && cleanedIncoming.imdbId) {
+          this.imdbIndex.set(cleanedIncoming.imdbId, storeKey);
         }
         this.titleIndex.set(tKey, storeKey);
       }
@@ -588,7 +601,7 @@ function parseTmdbResults(json: any, opts: TmdbParseOptions): MediaItem[] {
     out.push({
       id: tmdbId,
       tmdbId,
-      imdbId: `tt${tmdbId}`,
+      imdbId: typeof raw.imdb_id === 'string' && /^tt\d{6,10}$/.test(raw.imdb_id) ? raw.imdb_id : '',
       title,
       overview:
         typeof raw.overview === 'string' && raw.overview.trim().length > 0
@@ -638,7 +651,7 @@ function parseStremioMetas(json: any, opts: StremioParseOptions): MediaItem[] {
       ? rawId
       : typeof raw.imdb_id === 'string' && raw.imdb_id.startsWith('tt')
       ? raw.imdb_id
-      : `tt${extractNumericHash(rawId)}`;
+      : '';
 
     const numericId = extractNumericHash(imdbId || rawId);
     const rawGenres: string[] = Array.isArray(raw.genres)
@@ -684,7 +697,7 @@ function parseStremioMetas(json: any, opts: StremioParseOptions): MediaItem[] {
     if (!backdrop_path && !poster_path) continue;
 
     out.push({
-      id: imdbId,
+      id: imdbId || rawId,
       tmdbId: numericId,
       imdbId,
       title,
@@ -1132,9 +1145,12 @@ function buildBatchSources(batchNumber: number, userFavoriteGenres: string[]): C
           .filter((entry: any) => entry && (entry.imdb_id || entry.tmdb_id) && entry.title)
           .map((entry: any): MediaItem => {
             const tmdbId = Number(entry.tmdb_id) || extractNumericHash(String(entry.imdb_id || entry.title));
-            const imdbId = String(entry.imdb_id || `tt${tmdbId}`);
+            const imdbId =
+              typeof entry.imdb_id === 'string' && /^tt\d{6,10}$/.test(entry.imdb_id)
+                ? entry.imdb_id
+                : '';
             return {
-              id: imdbId,
+              id: imdbId || tmdbId,
               tmdbId,
               imdbId,
               title: String(entry.title).trim(),

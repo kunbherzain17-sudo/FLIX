@@ -221,19 +221,21 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   if (!media) return null;
 
   const isMovie = media.media_type === 'movie';
-  const hasRealImdbId = Boolean(media.imdbId && /^tt\d{5,10}$/.test(media.imdbId));
+  const hasRealImdbId = Boolean(
+    media.imdbId &&
+      /^tt\d{6,10}$/.test(media.imdbId) &&
+      media.imdbId !== `tt${media.tmdbId}` &&
+      !/^tt9\d{7,}$/.test(media.imdbId)
+  );
   const hasRealTmdbId = Boolean(media.tmdbId && media.tmdbId > 0 && media.tmdbId < 90000000);
-  const streamId = hasRealImdbId
-    ? media.imdbId
-    : hasRealTmdbId
+  const streamId = hasRealTmdbId
     ? media.tmdbId
+    : hasRealImdbId
+    ? media.imdbId
     : media.imdbId || media.tmdbId;
   const isImdb = typeof streamId === 'string' && streamId.startsWith('tt');
 
   const getEmbedUrl = (): string => {
-    if (currentServer === 'official_cinema' && media.trailer_key) {
-      return `https://www.youtube-nocookie.com/embed/${media.trailer_key}?autoplay=1&mute=0&vq=hd1080&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1`;
-    }
     const params = new URLSearchParams({
       type: isMovie ? 'movie' : 'tv',
       imdbId: hasRealImdbId ? String(media.imdbId) : '',
@@ -242,7 +244,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       episode: String(selectedEpisode),
       title: media.title,
       category: media.category || '',
-      trailerKey: media.trailer_key || 'Way9Dexny3w',
+      trailerKey: media.trailer_key || '',
       server: currentServer,
       backdrop: media.backdrop_path || media.poster_path || ''
     });
@@ -255,7 +257,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       /parizaad|tere bin|kabhi main kabhi tum|ishq murshid|humsafar|meray paas tum ho|zindagi gulzar hai/i.test(
         media.title
       );
-    if (isPakistani) {
+    if (isPakistani || currentServer === 'official_cinema') {
       const q = isMovie
         ? `${media.title} Full Movie 1080p HD`
         : `${media.title} Episode ${selectedEpisode} Full Episode 1080p HD`;
@@ -278,10 +280,10 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         return isMovie
           ? `https://player.autoembed.cc/embed/movie/${streamId}`
           : `https://player.autoembed.cc/embed/tv/${streamId}/${selectedSeason}/${selectedEpisode}`;
-      case 'official_cinema': {
-        const trailerKey = media.trailer_key || 'Way9Dexny3w';
-        return `https://www.youtube.com/watch?v=${trailerKey}`;
-      }
+      default:
+        return isMovie
+          ? `https://vidsrc.mov/embed/movie/${streamId}`
+          : `https://vidsrc.mov/embed/tv/${streamId}/${selectedSeason}/${selectedEpisode}`;
     }
   };
 

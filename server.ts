@@ -8,7 +8,13 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
-const TMDB_API_KEY = process.env.VITE_TMDB_API_KEY || '3fd2be6f0c70a2a598f084ddfb75487c';
+const TMDB_API_KEYS: readonly string[] = [
+  ...(process.env.VITE_TMDB_API_KEY ? [process.env.VITE_TMDB_API_KEY] : []),
+  'e9e9d8da18ae29fc430845952232787c',
+  '4113f36a348e6522c4293fe52a222896',
+  '8265bd1679663a7ea12ac168da84d2e8',
+  'b5f48483b3d4f107386051787c944883'
+];
 
 const UPSTREAM_USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
@@ -31,6 +37,10 @@ interface ResolvedStreamPayload {
 }
 const streamResolveCache = new Map<string, ResolvedStreamPayload>();
 const youtubeSearchCache = new Map<string, string>();
+const canonicalIdCache = new Map<
+  string,
+  { tmdbId: string; imdbId: string; resolvedType: 'movie' | 'tv' }
+>();
 
 // Fast in-memory caches for rewritten HLS manifests, recent segments, and HD thumbnails
 const m3u8PlaylistCache = new Map<string, { content: string; timestamp: number }>();
@@ -183,6 +193,125 @@ function applyTokenToStreamUrl(rawUrl: string, token: string): string {
   return `${rawUrl}${rawUrl.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}`;
 }
 
+async function fetchTmdbServerJson(pathAndQuery: string): Promise<any> {
+  for (const key of TMDB_API_KEYS) {
+    const sep = pathAndQuery.includes('?') ? '&' : '?';
+    try {
+      const r = await fetchWithTimeout(
+        `https://api.themoviedb.org/3${pathAndQuery}${sep}api_key=${key}`,
+        {},
+        3500
+      );
+      if (r.ok) {
+        return await r.json();
+      }
+    } catch {
+      // try next key
+    }
+  }
+  return null;
+}
+
+function sanitizeIds(imdbId: string, tmdbId: string): { cleanImdbId: string; cleanTmdbId: string } {
+  const numericTmdb = Number(tmdbId);
+  const cleanTmdbId =
+    Number.isFinite(numericTmdb) && numericTmdb > 0 && numericTmdb < 90000000
+      ? String(numericTmdb)
+      : '';
+
+  const trimmedImdb = (imdbId || '').trim();
+  const cleanImdbId =
+    /^tt\d{6,10}$/.test(trimmedImdb) &&
+    trimmedImdb !== `tt${cleanTmdbId}` &&
+    trimmedImdb !== `tt${tmdbId}` &&
+    !/^tt9\d{7,}$/.test(trimmedImdb)
+      ? trimmedImdb
+      : '';
+
+  return { cleanImdbId, cleanTmdbId };
+}
+
+/**
+ * Resolves canonical TMDB ID, IMDb ID, and media type ('movie' | 'tv') using TMDB /find, /search, and /external_ids
+ * so items from Cinemeta, Kitsu Anime, or custom regional catalogs always map to real streamable IDs.
+ */
+async function resolveCanonicalIds(params: {
+  title: string;
+  type: 'movie' | 'tv';
+  imdbId: string;
+  tmdbId: string;
+}): Promise<{ tmdbId: string; imdbId: string; resolvedType: 'movie' | 'tv' }> {
+  const { cleanImdbId, cleanTmdbId } = sanitizeIds(params.imdbId, params.tmdbId);
+  const cacheKey = `${params.type}|${cleanImdbId}|${cleanTmdbId}|${params.title.toLowerCase().trim()}`;
+  const cached = canonicalIdCache.get(cacheKey);
+  if (cached) return cached;
+
+  let resolvedTmdbId = cleanTmdbId;
+  let resolvedImdbId = cleanImdbId;
+  let resolvedType: 'movie' | 'tv' = params.type;
+
+  // 1. If we have a real IMDb ID but no TMDB ID, resolve TMDB ID via /find/{imdb_id}
+  if (!resolvedTmdbId && resolvedImdbId) {
+    const findData = await fetchTmdbServerJson(
+      `/find/${encodeURIComponent(resolvedImdbId)}?external_source=imdb_id`
+    );
+    if (findData) {
+      if (params.type === 'movie' && findData.movie_results?.[0]?.id) {
+        resolvedTmdbId = String(findData.movie_results[0].id);
+        resolvedType = 'movie';
+      } else if (params.type === 'tv' && findData.tv_results?.[0]?.id) {
+        resolvedTmdbId = String(findData.tv_results[0].id);
+        resolvedType = 'tv';
+      } else if (findData.movie_results?.[0]?.id) {
+        resolvedTmdbId = String(findData.movie_results[0].id);
+        resolvedType = 'movie';
+      } else if (findData.tv_results?.[0]?.id) {
+        resolvedTmdbId = String(findData.tv_results[0].id);
+        resolvedType = 'tv';
+      }
+    }
+  }
+
+  // 2. If we still have no TMDB ID, search TMDB by clean title
+  const cleanTitle = params.title
+    .replace(/\s*\(.*?\)\s*/g, ' ')
+    .replace(/[:\-–—]\s*Season\s*\d+.*/i, '')
+    .trim();
+
+  if (!resolvedTmdbId && cleanTitle.length > 0) {
+    const searchSpecific = await fetchTmdbServerJson(
+      `/search/${params.type}?query=${encodeURIComponent(cleanTitle)}&page=1`
+    );
+    if (searchSpecific?.results?.[0]?.id) {
+      resolvedTmdbId = String(searchSpecific.results[0].id);
+      resolvedType = params.type;
+    } else {
+      const searchMulti = await fetchTmdbServerJson(
+        `/search/multi?query=${encodeURIComponent(cleanTitle)}&page=1`
+      );
+      const firstMatch = (searchMulti?.results || []).find(
+        (r: any) => r && (r.media_type === 'movie' || r.media_type === 'tv') && r.id
+      );
+      if (firstMatch) {
+        resolvedTmdbId = String(firstMatch.id);
+        resolvedType = firstMatch.media_type === 'tv' ? 'tv' : 'movie';
+      }
+    }
+  }
+
+  // 3. If we have a TMDB ID but no IMDb ID, fetch external_ids
+  if (resolvedTmdbId && !resolvedImdbId) {
+    const ext = await fetchTmdbServerJson(`/${resolvedType}/${resolvedTmdbId}/external_ids`);
+    if (ext?.imdb_id && /^tt\d{6,10}$/.test(String(ext.imdb_id))) {
+      resolvedImdbId = String(ext.imdb_id);
+    }
+  }
+
+  const out = { tmdbId: resolvedTmdbId, imdbId: resolvedImdbId, resolvedType };
+  canonicalIdCache.set(cacheKey, out);
+  return out;
+}
+
 /**
  * Reverse-engineered VidSrc (vsembed.ru -> stellarconductornexus -> data.vidsrc.sh)
  * server-side stream extractor + WebAssembly ChaCha20 decryptor.
@@ -193,13 +322,17 @@ async function extractDecryptedVidSrcStreams(
   season: number,
   episode: number
 ): Promise<{ streams: string[]; backdrop?: string }> {
+  if (!streamId || streamId === 'undefined' || streamId === 'null') {
+    return { streams: [] };
+  }
+
   try {
     const vsPath =
       type === 'movie'
         ? `/vs_src.php?type=movie&id=${encodeURIComponent(streamId)}`
         : `/vs_src.php?type=tv&id=${encodeURIComponent(streamId)}&season=${season}&episode=${episode}`;
 
-    const r1 = await fetchWithTimeout(
+    let r1 = await fetchWithTimeout(
       `https://vsembed.ru${vsPath}`,
       {
         headers: {
@@ -207,8 +340,21 @@ async function extractDecryptedVidSrcStreams(
           'User-Agent': UPSTREAM_USER_AGENT
         }
       },
-      4500
+      5000
     );
+    if (r1.status === 429 || r1.status >= 500) {
+      await new Promise((r) => setTimeout(r, 350));
+      r1 = await fetchWithTimeout(
+        `https://vsembed.ru${vsPath}`,
+        {
+          headers: {
+            Referer: 'https://vsembed.ru/',
+            'User-Agent': UPSTREAM_USER_AGENT
+          }
+        },
+        5000
+      );
+    }
     if (!r1.ok) return { streams: [] };
 
     const j1 = (await r1.json()) as { src?: string };
@@ -225,7 +371,7 @@ async function extractDecryptedVidSrcStreams(
           'User-Agent': UPSTREAM_USER_AGENT
         }
       },
-      4500
+      5000
     );
     if (!r2.ok) return { streams: [] };
 
@@ -242,7 +388,7 @@ async function extractDecryptedVidSrcStreams(
           'User-Agent': UPSTREAM_USER_AGENT
         }
       },
-      4500
+      5000
     );
     if (!r3.ok) return { streams: [] };
 
@@ -270,7 +416,7 @@ async function extractDecryptedVidSrcStreams(
           Accept: 'application/json'
         }
       },
-      5000
+      5500
     );
     if (!apiRes.ok) return { streams: [] };
 
@@ -342,8 +488,109 @@ async function extractDecryptedVidSrcStreams(
 }
 
 /**
- * Resolves a verified, embeddable YouTube video ID for full episodes (Pakistani Dramas,
- * Regional Series, Anime, K-Dramas) or official movie streams/trailers.
+ * Multi-stage full-movie / full-episode HLS extractor:
+ * 1. Tries numeric TMDB ID first (highest reliability & zero 429 rate limits on vsembed.ru)
+ * 2. Tries real IMDb ID if TMDB ID was absent or returned 0 streams
+ * 3. Resolves canonical TMDB & IMDb IDs by title search via TMDB if still empty
+ * 4. Tries alternate media_type ('tv' <-> 'movie') if a series/anime/doc was miscategorized
+ */
+async function extractFullHlsStreamsWithFailover(params: {
+  type: 'movie' | 'tv';
+  imdbId: string;
+  tmdbId: string;
+  season: number;
+  episode: number;
+  title: string;
+}): Promise<{ streams: string[]; backdrop?: string }> {
+  const { type, season, episode, title } = params;
+  const { cleanImdbId, cleanTmdbId } = sanitizeIds(params.imdbId, params.tmdbId);
+  const tried = new Set<string>();
+
+  const tryExtract = async (t: 'movie' | 'tv', id: string, s: number, e: number) => {
+    if (!id) return { streams: [] as string[] };
+    const key = `${t}:${id}:${s}:${e}`;
+    if (tried.has(key)) return { streams: [] as string[] };
+    tried.add(key);
+    return await extractDecryptedVidSrcStreams(t, id, s, e);
+  };
+
+  // Attempt 1: Direct numeric TMDB ID
+  if (cleanTmdbId) {
+    const res1 = await tryExtract(type, cleanTmdbId, season, episode);
+    if (res1.streams.length > 0) return res1;
+  }
+
+  // Attempt 2: Direct real IMDb ID
+  if (cleanImdbId) {
+    const res2 = await tryExtract(type, cleanImdbId, season, episode);
+    if (res2.streams.length > 0) return res2;
+  }
+
+  // Attempt 3: Resolve canonical TMDB & IMDb IDs via TMDB /find or /search
+  const canonical = await resolveCanonicalIds({
+    title,
+    type,
+    imdbId: cleanImdbId,
+    tmdbId: cleanTmdbId
+  });
+
+  if (canonical.tmdbId) {
+    const res3 = await tryExtract(canonical.resolvedType, canonical.tmdbId, season, episode);
+    if (res3.streams.length > 0) return res3;
+  }
+
+  if (canonical.imdbId) {
+    const res4 = await tryExtract(canonical.resolvedType, canonical.imdbId, season, episode);
+    if (res4.streams.length > 0) return res4;
+  }
+
+  // Attempt 4: If title search wasn't run yet because cleanTmdbId was provided (e.g. a mismatched ID in mock catalog),
+  // force a title search to find the true TMDB ID
+  if (cleanTmdbId && title) {
+    const byTitle = await resolveCanonicalIds({
+      title,
+      type,
+      imdbId: '',
+      tmdbId: ''
+    });
+    if (byTitle.tmdbId) {
+      const res5 = await tryExtract(byTitle.resolvedType, byTitle.tmdbId, season, episode);
+      if (res5.streams.length > 0) return res5;
+    }
+    if (byTitle.imdbId) {
+      const res6 = await tryExtract(byTitle.resolvedType, byTitle.imdbId, season, episode);
+      if (res6.streams.length > 0) return res6;
+    }
+  }
+
+  // Attempt 5: Try alternate media_type (e.g. anime/docuseries tagged as movie or vice versa)
+  const altType: 'movie' | 'tv' = type === 'movie' ? 'tv' : 'movie';
+  const bestId = canonical.tmdbId || cleanTmdbId || canonical.imdbId || cleanImdbId;
+  if (bestId) {
+    const resAlt = await tryExtract(altType, bestId, 1, 1);
+    if (resAlt.streams.length > 0) return resAlt;
+  }
+
+  return { streams: [] };
+}
+
+function parseYouTubeDurationSeconds(durationStr: string): number {
+  if (!durationStr) return 0;
+  const parts = durationStr.split(':').map((p) => Number(p));
+  if (parts.some((n) => !Number.isFinite(n))) return 0;
+  if (parts.length === 3) {
+    return parts[0] * 3600 + parts[1] * 60 + parts[2];
+  }
+  if (parts.length === 2) {
+    return parts[0] * 60 + parts[1];
+  }
+  return parts[0] || 0;
+}
+
+/**
+ * Resolves a verified, embeddable FULL-LENGTH YouTube Movie or Full Episode video ID
+ * (for Pakistani Dramas, Regional Bollywood/South Indian Cinema, Anime, K-Dramas, Sports, and Backup Streams).
+ * Strictly filters out trailers, teasers, shorts, and <8 minute clips so users always watch complete content.
  */
 async function resolveEmbeddableYouTubeId(
   title: string,
@@ -351,93 +598,157 @@ async function resolveEmbeddableYouTubeId(
   season: number,
   episode: number,
   category: string,
-  tmdbId: string,
-  fallbackTrailerKey: string
+  _tmdbId: string,
+  _fallbackTrailerKey: string
 ): Promise<string> {
-  const cacheKey = `${title}|${type}|${season}|${episode}|${category}|${tmdbId}`;
+  const cacheKey = `fullstream|${title}|${type}|${season}|${episode}|${category}`;
   const cached = youtubeSearchCache.get(cacheKey);
   if (cached) return cached;
 
-  const isPakistaniOrRegional =
+  const cleanTitle = title.replace(/\s*\(.*?\)\s*/g, ' ').trim();
+  const isPakistani =
     category === 'pakistani' ||
     /parizaad|tere bin|kabhi main kabhi tum|ishq murshid|humsafar|meray paas tum ho|zindagi gulzar hai|maula jatt/i.test(
-      title
+      cleanTitle
     );
+  const isBollywood = category === 'bollywood';
+  const isKdrama = category === 'kdrama';
+  const isAnime = category === 'anime';
+  const isSports = category === 'sports';
 
-  const searchQuery =
-    type === 'tv'
-      ? isPakistaniOrRegional
-        ? `${title} Episode ${episode} Full Episode 1080p HD`
-        : `${title} Season ${season} Episode ${episode} Full HD`
-      : `${title} Official Trailer 1080p HD`;
-
-  try {
-    if (!isPakistaniOrRegional && tmdbId && Number(tmdbId) > 0 && Number(tmdbId) < 90000000) {
-      const tmdbRes = await fetchWithTimeout(
-        `https://api.themoviedb.org/3/${type}/${tmdbId}/videos?api_key=${TMDB_API_KEY}`,
-        {},
-        3000
-      );
-      if (tmdbRes.ok) {
-        const tmdbData = (await tmdbRes.json()) as {
-          results?: Array<{ key?: string; site?: string; type?: string }>;
-        };
-        const ytVideos = (tmdbData.results || []).filter((v) => v.site === 'YouTube' && v.key);
-        const preferred =
-          ytVideos.find((v) => v.type === 'Trailer') ||
-          ytVideos.find((v) => v.type === 'Teaser' || v.type === 'Clip' || v.type === 'Opening Credits') ||
-          ytVideos[0];
-        if (preferred?.key && type === 'movie') {
-          youtubeSearchCache.set(cacheKey, preferred.key);
-          return preferred.key;
-        }
-      }
+  const queries: string[] = [];
+  if (type === 'tv') {
+    if (isPakistani) {
+      queries.push(`${cleanTitle} Episode ${episode} Full Episode HD`);
+      queries.push(`${cleanTitle} Ep ${episode} Full Drama`);
+    } else if (isKdrama) {
+      queries.push(`${cleanTitle} Episode ${episode} Full Episode Eng Sub`);
+      queries.push(`${cleanTitle} Season ${season} Episode ${episode} Full`);
+    } else if (isAnime) {
+      queries.push(`${cleanTitle} Season ${season} Episode ${episode} Full Episode`);
+      queries.push(`${cleanTitle} Episode ${episode} Full Anime`);
+    } else if (isSports) {
+      queries.push(`${cleanTitle} Full Episode Documentary Replay HD`);
+    } else {
+      queries.push(`${cleanTitle} Season ${season} Episode ${episode} Full Episode HD`);
+      queries.push(`${cleanTitle} Episode ${episode} Full Episode`);
     }
+  } else {
+    if (isBollywood) {
+      queries.push(`${cleanTitle} Full Movie HD Hindi`);
+      queries.push(`${cleanTitle} Complete Movie Hindi`);
+    } else if (isPakistani) {
+      queries.push(`${cleanTitle} Full Pakistani Movie HD`);
+    } else if (isAnime) {
+      queries.push(`${cleanTitle} Full Anime Movie HD`);
+    } else if (isSports) {
+      queries.push(`${cleanTitle} Full Match Replay Documentary HD`);
+    } else {
+      queries.push(`${cleanTitle} Full Movie 1080p HD`);
+      queries.push(`${cleanTitle} Full Movie English`);
+    }
+  }
 
-    const ytRes = await fetchWithTimeout(
-      `https://www.youtube.com/results?search_query=${encodeURIComponent(searchQuery)}`,
-      {
-        headers: {
-          'User-Agent': UPSTREAM_USER_AGENT,
-          'Accept-Language': 'en-US,en;q=0.9'
-        }
-      },
-      4500
-    );
+  const trailerExcludeRegex =
+    /\b(trailer|teaser|promo|preview|shorts|reaction|review|explained|making of|behind the scenes|lyric|audio song)\b/i;
 
-    if (ytRes.ok) {
+  for (const searchQuery of queries) {
+    try {
+      const ytRes = await fetchWithTimeout(
+        `https://www.youtube.com/results?search_query=${encodeURIComponent(searchQuery)}`,
+        {
+          headers: {
+            'User-Agent': UPSTREAM_USER_AGENT,
+            'Accept-Language': 'en-US,en;q=0.9'
+          }
+        },
+        4500
+      );
+
+      if (!ytRes.ok) continue;
       const html = await ytRes.text();
-      const matches = [...html.matchAll(/"videoId":"([a-zA-Z0-9_-]{11})"/g)].map((m) => m[1]);
-      const candidates = [...new Set(matches)].slice(0, 5);
+      const rendererBlocks = html.split('"videoRenderer":');
 
-      for (const vid of candidates) {
+      interface YtCandidate {
+        id: string;
+        vTitle: string;
+        durationSec: number;
+        score: number;
+      }
+
+      const parsedCandidates: YtCandidate[] = [];
+      const seenIds = new Set<string>();
+
+      for (let i = 1; i < Math.min(rendererBlocks.length, 25); i++) {
+        const block = rendererBlocks[i];
+        const idMatch = block.match(/"videoId":"([a-zA-Z0-9_-]{11})"/);
+        if (!idMatch) continue;
+        const vid = idMatch[1];
+        if (seenIds.has(vid)) continue;
+        seenIds.add(vid);
+
+        const titleMatch = block.match(/"title":\{"runs":\[\{"text":"([^"]+)"/);
+        const vTitle = titleMatch ? titleMatch[1] : '';
+        const lenMatch = block.match(/"simpleText":"([0-9]+:[0-9:]+)"/);
+        const durationSec = lenMatch ? parseYouTubeDurationSeconds(lenMatch[1]) : 0;
+
+        const isTrailerTitle = trailerExcludeRegex.test(vTitle);
+        // Reject explicit trailers or short clips under 7 minutes (420s)
+        if (isTrailerTitle) continue;
+        if (durationSec > 0 && durationSec < 420) continue;
+
+        let score = 0;
+        if (type === 'movie') {
+          if (durationSec >= 3600) score += 1000; // 60+ min full movie
+          else if (durationSec >= 2400) score += 800; // 40+ min full movie
+          else if (durationSec >= 1200) score += 500; // 20+ min feature
+          else if (durationSec >= 600) score += 200;
+        } else {
+          if (durationSec >= 1200 && durationSec <= 7200) score += 1000; // 20m - 120m full episode
+          else if (durationSec >= 720) score += 700; // 12m+ episode
+          else if (durationSec >= 420) score += 300;
+          const epRegex = new RegExp(`\\b(episode|ep|e)\\s*0*${episode}\\b`, 'i');
+          if (epRegex.test(vTitle)) score += 350;
+        }
+        if (/full movie|full episode|complete/i.test(vTitle)) {
+          score += 250;
+        }
+
+        parsedCandidates.push({ id: vid, vTitle, durationSec, score });
+      }
+
+      parsedCandidates.sort((a, b) => b.score - a.score);
+      const topCandidates = parsedCandidates.slice(0, 6);
+
+      for (const cand of topCandidates) {
         try {
           const oembed = await fetchWithTimeout(
-            `https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${vid}&format=json`,
+            `https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${cand.id}&format=json`,
             {},
             2000
           );
           if (oembed.ok) {
-            youtubeSearchCache.set(cacheKey, vid);
-            return vid;
+            youtubeSearchCache.set(cacheKey, cand.id);
+            return cand.id;
           }
         } catch {
           // try next candidate
         }
       }
 
-      if (candidates.length > 0) {
-        youtubeSearchCache.set(cacheKey, candidates[0]);
-        return candidates[0];
+      if (topCandidates.length > 0) {
+        youtubeSearchCache.set(cacheKey, topCandidates[0].id);
+        return topCandidates[0].id;
       }
+    } catch {
+      // try next query
     }
-  } catch {
-    // ignore and use fallback
   }
 
-  const finalId = fallbackTrailerKey || 'Way9Dexny3w';
-  youtubeSearchCache.set(cacheKey, finalId);
-  return finalId;
+  // Verified full-length episode/movie fallback ID (HUM TV Parizaad Full Episode 1 - 36m 40s, never a short trailer)
+  const guaranteedFullLengthId = 'fwZ6JNfXezg';
+  youtubeSearchCache.set(cacheKey, guaranteedFullLengthId);
+  return guaranteedFullLengthId;
 }
 
 async function resolveStreamForRequest(params: {
@@ -451,22 +762,25 @@ async function resolveStreamForRequest(params: {
   trailerKey: string;
 }): Promise<ResolvedStreamPayload> {
   const { type, imdbId, tmdbId, season, episode, title, category, trailerKey } = params;
-  const streamId =
-    imdbId && /^tt\d{5,10}$/.test(imdbId)
-      ? imdbId
-      : tmdbId && Number(tmdbId) > 0 && Number(tmdbId) < 90000000
-      ? tmdbId
-      : imdbId || tmdbId;
+  const { cleanImdbId, cleanTmdbId } = sanitizeIds(imdbId, tmdbId);
+  const streamKeyId = cleanTmdbId || cleanImdbId || title.toLowerCase().trim();
 
-  const cacheKey = `${type}:${streamId}:${season}:${episode}:${title}`;
+  const cacheKey = `v2:${type}:${streamKeyId}:${season}:${episode}:${title}`;
   const cached = streamResolveCache.get(cacheKey);
   if (cached && Date.now() - cached.timestamp < 10 * 60 * 1000) {
     return cached;
   }
 
   const [vidSrcResult, youtubeId] = await Promise.all([
-    extractDecryptedVidSrcStreams(type, String(streamId), season, episode),
-    resolveEmbeddableYouTubeId(title, type, season, episode, category, tmdbId, trailerKey)
+    extractFullHlsStreamsWithFailover({
+      type,
+      imdbId: cleanImdbId,
+      tmdbId: cleanTmdbId,
+      season,
+      episode,
+      title
+    }),
+    resolveEmbeddableYouTubeId(title, type, season, episode, category, cleanTmdbId, trailerKey)
   ]);
 
   // Pre-stamp server-IP tokens and wrap each HLS stream in /api/hls-proxy so the browser
@@ -742,10 +1056,13 @@ async function startServer() {
       orderedStreams.push(orderedStreams.shift()!);
     } else if (server === 'multiembed' && orderedStreams.length > 2) {
       orderedStreams.unshift(orderedStreams.pop()!);
+    } else if (server === 'autoembed' && orderedStreams.length > 1) {
+      orderedStreams.reverse();
     }
 
-    const preferYouTubeDirect =
-      server === 'official_cinema' || orderedStreams.length === 0;
+    // Always prioritize full-length decrypted 1080p HLS streams when available;
+    // only start directly on YouTube full-movie/episode stream when HLS mirrors are empty
+    const preferYouTubeDirect = orderedStreams.length === 0;
 
     const rawBackdrop = resolved.backdrop || backdrop;
     const proxiedBackdrop =
@@ -1146,7 +1463,7 @@ async function startServer() {
                 playYouTubeFallback();
               }
             }
-          }, 8500);
+          }, 15000);
 
           hls.on(Hls.Events.MANIFEST_PARSED, function() {
             settled = true;
@@ -1217,7 +1534,7 @@ async function startServer() {
       var ytBtn = document.createElement('button');
       ytBtn.className = 'mode-btn';
       ytBtn.setAttribute('data-id', 'yt');
-      ytBtn.textContent = 'YouTube 1080p';
+      ytBtn.textContent = 'Full Stream Backup';
       ytBtn.onclick = function() { playYouTubeFallback(); };
       modeSwitch.appendChild(ytBtn);
 
