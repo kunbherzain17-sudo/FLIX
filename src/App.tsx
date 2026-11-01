@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useTrendingMedia } from './hooks/useTrendingMedia';
 import { Navbar, NavTab } from './components/Navbar';
 import { HeroBanner } from './components/HeroBanner';
@@ -11,11 +11,64 @@ import { MediaRow } from './components/MediaRow';
 import { MediaCard } from './components/MediaCard';
 import { VideoPlayerModal } from './components/VideoPlayerModal';
 import { DetailModal } from './components/DetailModal';
+import { TrailerModal } from './components/TrailerModal';
 import { Toast, ToastMessage } from './components/Toast';
 import { MediaItem } from './types/media';
 import { Search, Heart, Flame, Trophy, Film, Sparkles } from 'lucide-react';
 
 const ALPHABET = ['ALL', '#', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z'];
+
+function getMediaKey(item: MediaItem): string {
+  return `${item.media_type}:${item.id}`;
+}
+
+function readMediaHistory(storageKey: string): MediaItem[] {
+  try {
+    const stored = JSON.parse(localStorage.getItem(storageKey) || '[]');
+    if (!Array.isArray(stored)) return [];
+    return stored.filter(
+      (item): item is MediaItem =>
+        item !== null &&
+        typeof item === 'object' &&
+        (typeof item.id === 'number' || typeof item.id === 'string') &&
+        typeof item.title === 'string' &&
+        typeof item.tmdbId === 'number' &&
+        (item.media_type === 'movie' || item.media_type === 'tv') &&
+        typeof item.poster_path === 'string' &&
+        typeof item.backdrop_path === 'string' &&
+        Array.isArray(item.genres)
+    ).slice(0, 50);
+  } catch {
+    return [];
+  }
+}
+
+function makeHistorySnapshot(item: MediaItem): MediaItem {
+  return {
+    id: item.id,
+    tmdbId: item.tmdbId,
+    imdbId: item.imdbId,
+    title: item.title,
+    overview: item.overview,
+    backdrop_path: item.backdrop_path,
+    poster_path: item.poster_path,
+    media_type: item.media_type,
+    release_date: item.release_date,
+    first_air_date: item.first_air_date,
+    vote_average: item.vote_average,
+    vote_count: item.vote_count,
+    genres: item.genres,
+    runtime: item.runtime,
+    age_rating: item.age_rating,
+    match_score: item.match_score,
+    badge: item.badge,
+    category: item.category,
+    trailer_key: item.trailer_key,
+    catalogStatus: item.catalogStatus,
+    catalogStatusDate: item.catalogStatusDate,
+    catalogNote: item.catalogNote
+  };
+}
 
 export default function App() {
   const {
@@ -39,10 +92,78 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('home');
   const [selectedMediaForPlay, setSelectedMediaForPlay] = useState<MediaItem | null>(null);
   const [selectedMediaForDetail, setSelectedMediaForDetail] = useState<MediaItem | null>(null);
+  const [selectedTrailer, setSelectedTrailer] = useState<{ media: MediaItem; key: string } | null>(null);
+  const [watchHistory, setWatchHistory] = useState<MediaItem[]>(() => readMediaHistory('flix_watch_history'));
+  const [trailerHistory, setTrailerHistory] = useState<MediaItem[]>(() => readMediaHistory('flix_trailer_history'));
   const [selectedGenreFilter, setSelectedGenreFilter] = useState<string>('All');
   const [selectedLetterFilter, setSelectedLetterFilter] = useState<string>('ALL');
   const [searchTypeFilter, setSearchTypeFilter] = useState<'all' | 'movie' | 'tv' | 'anime' | 'kdrama' | 'bollywood' | 'pakistani'>('all');
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('flix_watch_history', JSON.stringify(watchHistory));
+    } catch {
+      addToast({ title: 'History could not be saved', description: 'Browser storage is unavailable.', type: 'warning' });
+    }
+  }, [watchHistory]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('flix_trailer_history', JSON.stringify(trailerHistory));
+    } catch {
+      addToast({ title: 'Trailer history could not be saved', description: 'Browser storage is unavailable.', type: 'warning' });
+    }
+  }, [trailerHistory]);
+
+  const handlePlayMedia = (item: MediaItem) => {
+    const key = getMediaKey(item);
+    const snapshot = makeHistorySnapshot(item);
+    setWatchHistory((previous) =>
+      [snapshot, ...previous.filter((entry) => getMediaKey(entry) !== key)].slice(0, 50)
+    );
+    setSelectedMediaForPlay(item);
+  };
+
+  const handleWatchTrailer = async (item: MediaItem) => {
+    try {
+      const response = await fetch(
+        `/api/trailer?type=${encodeURIComponent(item.media_type)}&id=${encodeURIComponent(String(item.tmdbId))}`
+      );
+      if (!response.ok) {
+        const message = response.status === 404
+          ? 'No official trailer is available for this title.'
+          : 'Trailer information is temporarily unavailable.';
+        throw new Error(message);
+      }
+      const data: unknown = await response.json();
+      if (
+        !data ||
+        typeof data !== 'object' ||
+        !('key' in data) ||
+        typeof data.key !== 'string' ||
+        !/^[\w-]{11}$/.test(data.key)
+      ) {
+        throw new Error('The trailer response was invalid.');
+      }
+      setSelectedMediaForDetail(null);
+      setSelectedTrailer({ media: item, key: data.key });
+    } catch (error) {
+      addToast({
+        title: 'Trailer unavailable',
+        description: error instanceof Error ? error.message : 'Please try again later.',
+        type: 'warning'
+      });
+    }
+  };
+
+  const handleTrailerViewed = (item: MediaItem) => {
+    const key = getMediaKey(item);
+    const snapshot = makeHistorySnapshot(item);
+    setTrailerHistory((previous) =>
+      [snapshot, ...previous.filter((entry) => getMediaKey(entry) !== key)].slice(0, 50)
+    );
+  };
 
   const addToast = (msg: { title: string; description?: string; type?: 'info' | 'success' | 'warning' }) => {
     const newToast: ToastMessage = {
@@ -77,16 +198,33 @@ export default function App() {
     });
   };
 
+  const viewItems = allItems;
+  const visibleCategories = categories;
+  const historyItems = useMemo(() => {
+    const itemsByKey = new Map(viewItems.map((item) => [getMediaKey(item), item]));
+    return watchHistory
+      .map((item) => itemsByKey.get(getMediaKey(item)) || item);
+  }, [viewItems, watchHistory]);
+  const trailerItems = useMemo(() => {
+    const itemsByKey = new Map(viewItems.map((item) => [getMediaKey(item), item]));
+    return trailerHistory
+      .map((item) => itemsByKey.get(getMediaKey(item)) || item);
+  }, [viewItems, trailerHistory]);
+  const myListItems = useMemo(
+    () => viewItems.filter((item) => isInWatchlist(item.id) || isInWatchlist(item.tmdbId)),
+    [viewItems, isInWatchlist]
+  );
+
   // Genre options for filtering
   const allGenres = useMemo(() => {
     const set = new Set<string>();
-    allItems.forEach((item) => item.genres.forEach((g) => set.add(g)));
+    viewItems.forEach((item) => item.genres.forEach((g) => set.add(g)));
     return ['All', ...Array.from(set).sort()];
-  }, [allItems]);
+  }, [viewItems]);
 
   // Filtered items based on activeTab, letter filter, and genre filter
   const tabFilteredItems = useMemo(() => {
-    let result = allItems;
+    let result = viewItems;
 
     if (activeTab === 'tv') {
       result = result.filter((item) => item.media_type === 'tv' && item.category !== 'anime');
@@ -125,45 +263,45 @@ export default function App() {
     }
 
     return result;
-  }, [allItems, activeTab, selectedGenreFilter, selectedLetterFilter, isInWatchlist]);
+  }, [viewItems, activeTab, selectedGenreFilter, selectedLetterFilter, isInWatchlist]);
 
   // Tab specific hero item
   const currentTabHero = useMemo(() => {
     if (activeTab === 'bollywood') {
-      return allItems.find((i) => i.category === 'bollywood' && i.backdrop_path) || heroItem;
+      return viewItems.find((i) => i.category === 'bollywood' && i.backdrop_path) || heroItem;
     }
     if (activeTab === 'sports') {
-      return allItems.find((i) => i.category === 'sports' && i.backdrop_path) || heroItem;
+      return viewItems.find((i) => i.category === 'sports' && i.backdrop_path) || heroItem;
     }
     if (activeTab === 'anime') {
-      return allItems.find((i) => i.category === 'anime' && i.backdrop_path) || heroItem;
+      return viewItems.find((i) => i.category === 'anime' && i.backdrop_path) || heroItem;
     }
     if (activeTab === 'kdrama') {
-      return allItems.find((i) => i.category === 'kdrama' && i.backdrop_path) || heroItem;
+      return viewItems.find((i) => i.category === 'kdrama' && i.backdrop_path) || heroItem;
     }
     if (activeTab === 'pakistani') {
-      return allItems.find((i) => i.category === 'pakistani' && i.backdrop_path) || heroItem;
+      return viewItems.find((i) => i.category === 'pakistani' && i.backdrop_path) || heroItem;
     }
     if (activeTab === 'tv') {
-      return allItems.find((i) => i.media_type === 'tv' && i.backdrop_path) || heroItem;
+      return viewItems.find((i) => i.media_type === 'tv' && i.backdrop_path) || heroItem;
     }
     if (activeTab === 'movies') {
-      return allItems.find((i) => i.media_type === 'movie' && i.backdrop_path) || heroItem;
+      return viewItems.find((i) => i.media_type === 'movie' && i.backdrop_path) || heroItem;
     }
     return heroItem;
-  }, [activeTab, allItems, heroItem]);
+  }, [activeTab, viewItems, heroItem]);
 
   // Recommendations for modal
   const modalSimilarItems = useMemo(() => {
     if (!selectedMediaForDetail) return [];
-    return allItems
+    return viewItems
       .filter(
         (i) =>
           i.id !== selectedMediaForDetail.id &&
           i.genres.some((g) => selectedMediaForDetail.genres.includes(g))
       )
       .slice(0, 6);
-  }, [selectedMediaForDetail, allItems]);
+  }, [selectedMediaForDetail, viewItems]);
 
   // Filtered search results
   const filteredSearchResults = useMemo(() => {
@@ -179,36 +317,39 @@ export default function App() {
         i.genres.some((g) => g.toLowerCase().includes('drama') || g.toLowerCase().includes('k-drama'))
       );
     if (searchTypeFilter === 'bollywood')
-      return searchResults.filter(
+      return             searchResults.filter(
         (i) => i.genres.some((g) => g.toLowerCase().includes('bollywood')) || i.category === 'bollywood'
       );
     if (searchTypeFilter === 'pakistani')
-      return searchResults.filter(
+      return             searchResults.filter(
         (i) => i.genres.some((g) => g.toLowerCase().includes('pakistani')) || i.category === 'pakistani'
       );
     return searchResults;
   }, [searchResults, searchTypeFilter]);
 
+  const handleSelectTab = (tab: NavTab) => {
+    setActiveTab(tab);
+    setSelectedGenreFilter('All');
+    setSelectedLetterFilter('ALL');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   return (
-    <div className="min-h-screen w-full overflow-x-hidden bg-[#141414] text-[#e5e5e5] font-sans selection:bg-[#E50914] selection:text-white flex flex-col">
+    <div className="min-h-screen w-full overflow-x-hidden bg-[#0a0a0a] text-[#f5f5f5] font-sans selection:bg-[#d93444] selection:text-[#0a0a0a] flex flex-col">
       {/* Unified Dark Navigation Bar */}
       <Navbar
         activeTab={activeTab}
-        onSelectTab={(tab) => {
-          setActiveTab(tab);
-          setSelectedGenreFilter('All');
-          setSelectedLetterFilter('ALL');
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
+        onSelectTab={handleSelectTab}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         watchlistCount={watchlist.length}
-        onPlayMedia={setSelectedMediaForPlay}
-        recentItems={allItems}
+        onPlayMedia={handlePlayMedia}
+        onShowDetails={setSelectedMediaForDetail}
+        recentItems={viewItems}
       />
 
       {/* Main Streaming View */}
-      <main className="flex-1 pb-16">
+      <main className="flix-content flex-1 pb-16">
         {/* If Active Search Query: Show Live Multi-Search Grid */}
         {searchQuery.trim() ? (
           <div className="pt-28 sm:pt-32 xl:pt-24 max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
@@ -216,11 +357,11 @@ export default function App() {
               <div className="flex items-center justify-between gap-4">
                 <div className="min-w-0">
                   <h1 className="text-xl sm:text-2xl font-bold text-white flex items-center gap-2 truncate">
-                    <Search className="w-5 h-5 text-[#E50914] shrink-0" />
+                    <Search className="w-5 h-5 text-[#f04452] shrink-0" />
                     <span className="truncate">Search Results for "{searchQuery}"</span>
                   </h1>
                   <p className="text-xs text-neutral-400 mt-1">
-                    {searchResults.length} titles found across global streaming index · 1080p Full HD
+                    {searchResults.length} {searchResults.length === 1 ? 'title' : 'titles'}
                   </p>
                 </div>
 
@@ -262,13 +403,13 @@ export default function App() {
             </div>
 
             {filteredSearchResults.length > 0 ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-5 sm:gap-6 pt-6">
+              <div className="flix-grid grid gap-3 sm:gap-5 lg:gap-6 pt-6">
                 {filteredSearchResults.map((item) => (
                   <div key={item.id} className="w-full min-w-0">
                     <MediaCard
                       media={item}
                       layout="grid"
-                      onPlay={setSelectedMediaForPlay}
+                      onPlay={handlePlayMedia}
                       onMoreInfo={setSelectedMediaForDetail}
                       isWatchlisted={isInWatchlist(item.id)}
                       onToggleWatchlist={handleWatchlistToggle}
@@ -292,12 +433,72 @@ export default function App() {
               </div>
             )}
           </div>
+        ) : activeTab === 'myflix' ? (
+          <div className="pt-28 sm:pt-32 xl:pt-24 max-w-[1440px] mx-auto pb-16">
+            <div className="px-4 sm:px-6 lg:px-8 pb-6">
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#ff6670]">Your profile</p>
+              <h1 className="text-3xl sm:text-4xl font-extrabold text-white mt-1">My FLIX</h1>
+              <p className="text-sm text-neutral-400 mt-2">
+                Your viewing activity and saved titles stay on this device.
+              </p>
+            </div>
+            {[
+              {
+                title: 'Continue Watching',
+                subtitle: 'Titles you started · playback position is not available from current sources',
+                items: historyItems.slice(0, 12)
+              },
+              {
+                title: 'My List',
+                subtitle: 'Saved for later',
+                items: myListItems
+              },
+              {
+                title: 'Trailers You’ve Watched',
+                subtitle: 'Official trailers opened from FLIX',
+                items: trailerItems
+              },
+              {
+                title: 'Watch It Again',
+                subtitle: 'Recently played titles',
+                items: historyItems
+              }
+            ].map((section) => (
+              <section key={section.title} className="mb-6">
+                {section.items.length > 0 ? (
+                  <MediaRow
+                    title={section.title}
+                    subtitle={section.subtitle}
+                    items={section.items}
+                    onPlay={handlePlayMedia}
+                    onMoreInfo={setSelectedMediaForDetail}
+                    isInWatchlist={isInWatchlist}
+                    onToggleWatchlist={handleWatchlistToggle}
+                    isLiked={isLiked}
+                    onToggleLike={handleLikeToggle}
+                  />
+                ) : (
+                  <div className="px-4 sm:px-6 lg:px-8">
+                    <h2 className="text-base sm:text-lg font-bold text-white">{section.title}</h2>
+                    <p className="text-xs text-neutral-500 mt-1">{section.subtitle}</p>
+                    <p className="text-sm text-neutral-400 mt-4 rounded-lg border border-white/10 bg-neutral-900/50 px-4 py-5">
+                      {section.title === 'My List'
+                        ? 'Add a title to My List and it will appear here.'
+                        : section.title === 'Trailers You’ve Watched'
+                          ? 'Watch an official trailer from a title’s details to see it here.'
+                          : 'Play a title and it will appear here.'}
+                    </p>
+                  </div>
+                )}
+              </section>
+            ))}
+          </div>
         ) : activeTab === 'mylist' ? (
           /* My Watchlist Tab View */
           <div className="pt-28 sm:pt-32 xl:pt-24 max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
             <div className="pb-6 border-b border-neutral-800">
               <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight flex items-center gap-3">
-                <Heart className="w-6 h-6 text-[#E50914] fill-current" />
+                <Heart className="w-6 h-6 text-[#f04452] fill-current" />
                 <span>My List</span>
               </h1>
               <p className="text-xs sm:text-sm text-neutral-400 mt-1">
@@ -306,13 +507,13 @@ export default function App() {
             </div>
 
             {tabFilteredItems.length > 0 ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-5 sm:gap-6 pt-6">
+              <div className="flix-grid grid gap-3 sm:gap-5 lg:gap-6 pt-6">
                 {tabFilteredItems.map((item) => (
                   <div key={item.id} className="w-full min-w-0">
                     <MediaCard
                       media={item}
                       layout="grid"
-                      onPlay={setSelectedMediaForPlay}
+                      onPlay={handlePlayMedia}
                       onMoreInfo={setSelectedMediaForDetail}
                       isWatchlisted={isInWatchlist(item.id)}
                       onToggleWatchlist={handleWatchlistToggle}
@@ -333,7 +534,7 @@ export default function App() {
                 </p>
                 <button
                   onClick={() => setActiveTab('home')}
-                  className="px-6 py-2.5 bg-[#E50914] hover:bg-red-700 text-white font-semibold text-xs rounded transition-colors shadow-lg cursor-pointer"
+                  className="px-6 py-2.5 bg-[#d93444] hover:bg-[#b92736] text-white font-semibold text-xs rounded transition-colors shadow-lg cursor-pointer"
                 >
                   Browse Popular Titles
                 </button>
@@ -345,11 +546,11 @@ export default function App() {
           <div className="pt-28 sm:pt-32 xl:pt-24 max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
             <div className="pb-4 border-b border-neutral-800 space-y-3">
               <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight flex items-center gap-2">
-                <Film className="w-6 h-6 text-[#E50914]" />
+                <Film className="w-6 h-6 text-[#f04452]" />
                 <span>A to Z Complete Catalog Explorer</span>
               </h1>
               <p className="text-xs sm:text-sm text-neutral-400">
-                Browse our 40,000+ title streaming library in alphabetical order ({tabFilteredItems.length} titles shown)
+                Browse titles alphabetically ({tabFilteredItems.length} shown)
               </p>
 
               {/* Alphabet Letter Filter */}
@@ -362,7 +563,7 @@ export default function App() {
                     data-testid={`atoz-letter-${char}`}
                     className={`w-7 h-7 rounded flex items-center justify-center font-bold transition-colors cursor-pointer shrink-0 ${
                       selectedLetterFilter === char
-                        ? 'bg-[#E50914] text-white shadow-md'
+                        ? 'bg-[#d93444] text-white shadow-md'
                         : 'bg-neutral-900 text-neutral-400 hover:text-white hover:bg-neutral-800'
                     }`}
                   >
@@ -373,13 +574,13 @@ export default function App() {
             </div>
 
             {/* Grid of titles */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-5 sm:gap-6 pt-6">
+            <div className="flix-grid grid gap-3 sm:gap-5 lg:gap-6 pt-6">
               {tabFilteredItems.map((item) => (
                 <div key={item.id} className="w-full min-w-0">
                   <MediaCard
                     media={item}
                     layout="grid"
-                    onPlay={setSelectedMediaForPlay}
+                    onPlay={handlePlayMedia}
                     onMoreInfo={setSelectedMediaForDetail}
                     isWatchlisted={isInWatchlist(item.id)}
                     onToggleWatchlist={handleWatchlistToggle}
@@ -396,7 +597,7 @@ export default function App() {
             {/* Cinematic Hero Banner */}
             <HeroBanner
               media={currentTabHero}
-              onPlay={setSelectedMediaForPlay}
+              onPlay={handlePlayMedia}
               onMoreInfo={setSelectedMediaForDetail}
               onNext={nextHero}
               onPrev={prevHero}
@@ -439,7 +640,7 @@ export default function App() {
                       onClick={() => setSelectedGenreFilter(genre)}
                       className={`text-xs px-3 py-1.5 rounded-md whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
                         selectedGenreFilter === genre
-                          ? 'bg-[#E50914] text-white font-bold'
+                          ? 'bg-[#d93444] text-white font-bold'
                           : 'bg-neutral-800/80 text-neutral-400 hover:text-white hover:bg-neutral-700'
                       }`}
                     >
@@ -453,30 +654,70 @@ export default function App() {
             {/* Category Rows / Filtered Grid */}
             <div className="relative mt-2 sm:-mt-4 lg:-mt-8 z-20 space-y-2 sm:space-y-4">
               {activeTab === 'home' ? (
-                categories.map((category) => (
-                  <MediaRow
-                    key={category.id}
-                    title={category.title}
-                    subtitle={category.subtitle}
-                    items={category.items}
-                    isTop10={category.isTop10}
-                    onPlay={setSelectedMediaForPlay}
-                    onMoreInfo={setSelectedMediaForDetail}
-                    isInWatchlist={isInWatchlist}
-                    onToggleWatchlist={handleWatchlistToggle}
-                    isLiked={isLiked}
-                    onToggleLike={handleLikeToggle}
-                  />
-                ))
+                <>
+                  {historyItems.length > 0 && (
+                    <MediaRow
+                      title="Continue Watching"
+                      subtitle="Pick up a title you started"
+                      items={historyItems.slice(0, 12)}
+                      onPlay={handlePlayMedia}
+                      onMoreInfo={setSelectedMediaForDetail}
+                      isInWatchlist={isInWatchlist}
+                      onToggleWatchlist={handleWatchlistToggle}
+                      isLiked={isLiked}
+                      onToggleLike={handleLikeToggle}
+                    />
+                  )}
+                  {myListItems.length > 0 && (
+                    <MediaRow
+                      title="My List"
+                      subtitle="Saved for later"
+                      items={myListItems}
+                      onPlay={handlePlayMedia}
+                      onMoreInfo={setSelectedMediaForDetail}
+                      isInWatchlist={isInWatchlist}
+                      onToggleWatchlist={handleWatchlistToggle}
+                      isLiked={isLiked}
+                      onToggleLike={handleLikeToggle}
+                    />
+                  )}
+                  {trailerItems.length > 0 && (
+                    <MediaRow
+                      title="Trailers You’ve Watched"
+                      items={trailerItems}
+                      onPlay={handlePlayMedia}
+                      onMoreInfo={setSelectedMediaForDetail}
+                      isInWatchlist={isInWatchlist}
+                      onToggleWatchlist={handleWatchlistToggle}
+                      isLiked={isLiked}
+                      onToggleLike={handleLikeToggle}
+                    />
+                  )}
+                  {visibleCategories.filter((category) => category.id !== 'my_list').map((category) => (
+                    <MediaRow
+                      key={category.id}
+                      title={category.title}
+                      subtitle={category.subtitle}
+                      items={category.items}
+                      isTop10={category.isTop10}
+                      onPlay={handlePlayMedia}
+                      onMoreInfo={setSelectedMediaForDetail}
+                      isInWatchlist={isInWatchlist}
+                      onToggleWatchlist={handleWatchlistToggle}
+                      isLiked={isLiked}
+                      onToggleLike={handleLikeToggle}
+                    />
+                  ))}
+                </>
               ) : (
                 <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-5 sm:gap-6">
+                  <div className="flix-grid grid gap-3 sm:gap-5 lg:gap-6">
                     {tabFilteredItems.map((item) => (
                       <div key={item.id} className="w-full min-w-0">
                         <MediaCard
                           media={item}
                           layout="grid"
-                          onPlay={setSelectedMediaForPlay}
+                          onPlay={handlePlayMedia}
                           onMoreInfo={setSelectedMediaForDetail}
                           isWatchlisted={isInWatchlist(item.id)}
                           onToggleWatchlist={handleWatchlistToggle}
@@ -496,11 +737,11 @@ export default function App() {
                   disabled={isFetching}
                   className="px-6 py-2.5 rounded-md bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-xs font-semibold text-neutral-200 hover:text-white transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
                 >
-                  <Sparkles className="w-3.5 h-3.5 text-[#E50914]" />
+                  <Sparkles className="w-3.5 h-3.5 text-[#f04452]" />
                   <span>
                     {isFetching
-                      ? `Ingesting Global Streams (${allItems.length.toLocaleString()} Cached)...`
-                      : `Load More from 40,000+ Global Index (${allItems.length.toLocaleString()} Loaded)`}
+                      ? `Updating catalog · ${allItems.length.toLocaleString()} titles ready...`
+                      : `Load more titles (${allItems.length.toLocaleString()} loaded)`}
                   </span>
                 </button>
               </div>
@@ -523,7 +764,8 @@ export default function App() {
         <DetailModal
           media={selectedMediaForDetail}
           onClose={() => setSelectedMediaForDetail(null)}
-          onPlay={setSelectedMediaForPlay}
+          onPlay={handlePlayMedia}
+          onWatchTrailer={handleWatchTrailer}
           isWatchlisted={isInWatchlist(selectedMediaForDetail.id)}
           onToggleWatchlist={handleWatchlistToggle}
           isLiked={isLiked(selectedMediaForDetail.id)}
@@ -534,14 +776,23 @@ export default function App() {
         />
       )}
 
+      {selectedTrailer && (
+        <TrailerModal
+          media={selectedTrailer.media}
+          trailerKey={selectedTrailer.key}
+          onClose={() => setSelectedTrailer(null)}
+          onViewed={handleTrailerViewed}
+        />
+      )}
+
       {/* Toast Notification Container */}
       <Toast toasts={toasts} onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))} />
 
-      {/* Authentic Netflix Dark Footer */}
-      <footer className="mt-auto border-t border-neutral-800/60 bg-[#101010] py-12 sm:py-14 text-xs text-neutral-500">
+      {/* FLIX footer */}
+      <footer className="mt-auto border-t border-white/10 bg-[#070c14] py-12 sm:py-14 text-xs text-neutral-500">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
           <div className="flex items-center gap-2">
-            <span className="font-netflix text-2xl text-[#E50914] font-black">NETFLIX</span>
+            <span className="flix-wordmark text-xl"><span className="flix-symbol">F</span><span>FLIX</span></span>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-[12px] text-neutral-400 py-2">
@@ -568,7 +819,7 @@ export default function App() {
           </div>
 
           <p className="text-[11px] text-neutral-500">
-            © 1997-2026 Netflix, Inc. · 1080p HD Streaming Platform
+            © 2026 FLIX · Your next favorite is waiting.
           </p>
         </div>
       </footer>

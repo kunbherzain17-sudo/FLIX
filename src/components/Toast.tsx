@@ -25,7 +25,7 @@ export const Toast: React.FC<ToastProps> = ({ toasts, onDismiss }) => {
         >
           {toast.type === 'success' && <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0 mt-0.5" />}
           {toast.type === 'warning' && <AlertCircle className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />}
-          {(!toast.type || toast.type === 'info') && <Info className="w-5 h-5 text-[#E50914] shrink-0 mt-0.5" />}
+          {(!toast.type || toast.type === 'info') && <Info className="w-5 h-5 text-[#f04452] shrink-0 mt-0.5" />}
 
           <div className="flex-1 text-sm">
             <p className="font-semibold text-white tracking-wide">{toast.title}</p>

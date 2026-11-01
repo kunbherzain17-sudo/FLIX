@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { X, Play, Plus, Check, ThumbsUp, Share2, Layers } from 'lucide-react';
+import { X, Play, Plus, Check, ThumbsUp, Share2, Layers, Clapperboard } from 'lucide-react';
 import { MediaItem, Season } from '../types/media';
-import { playNetflixTaDumSound } from '../utils/netflixMath';
 import {
   fetchAllSeasonsForMedia,
   fetchSeasonEpisodesOnDemand,
@@ -15,6 +14,7 @@ interface DetailModalProps {
   media: MediaItem | null;
   onClose: () => void;
   onPlay: (item: MediaItem) => void;
+  onWatchTrailer: (item: MediaItem) => void;
   isWatchlisted: boolean;
   onToggleWatchlist: (id: number | string) => void;
   isLiked: boolean;
@@ -28,6 +28,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
   media,
   onClose,
   onPlay,
+  onWatchTrailer,
   isWatchlisted,
   onToggleWatchlist,
   isLiked,
@@ -126,7 +127,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
       aria-modal="true"
     >
       <div
-        className="relative bg-[#181818] border border-white/10 rounded-xl max-w-4xl w-full overflow-hidden shadow-2xl my-auto text-left"
+        className="relative bg-[#171717] border border-white/10 rounded-2xl max-w-4xl w-full overflow-hidden shadow-2xl my-auto text-left"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Close Button */}
@@ -141,7 +142,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
         {/* Hero Banner in Modal */}
         <div className="relative aspect-video sm:aspect-[21/9] w-full overflow-hidden bg-neutral-900">
           <img
-            src={backdropSrc}
+            src={backdropSrc || getOptimizedImageUrl(media.backdrop_path || media.poster_path, 'w1280')}
             alt={media.title}
             onError={() => {
               const posterFallback = media.poster_path
@@ -162,8 +163,8 @@ export const DetailModal: React.FC<DetailModalProps> = ({
             className="w-full h-full object-cover hd-thumbnail filter brightness-95 contrast-[1.03]"
           />
 
-          <div className="absolute inset-0 bg-gradient-to-t from-[#181818] via-[#181818]/50 to-transparent" />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#181818]/90 via-transparent to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#171717] via-[#171717]/50 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#171717]/90 via-transparent to-transparent" />
 
           {/* Actions in Hero */}
           <div className="absolute bottom-6 left-6 right-6 flex flex-col justify-end">
@@ -174,14 +175,21 @@ export const DetailModal: React.FC<DetailModalProps> = ({
             <div className="flex items-center gap-3">
               <button
                 onClick={() => {
-                  playNetflixTaDumSound();
                   onClose();
                   onPlay({ ...media, seasons: seasons.length > 0 ? seasons : media.seasons });
                 }}
                 className="flex items-center gap-2 px-6 py-2.5 bg-white hover:bg-neutral-200 text-black font-bold text-sm rounded-md transition-all shadow-lg hover:scale-105 active:scale-95 cursor-pointer whitespace-nowrap"
               >
                 <Play className="w-4 h-4 fill-current ml-0.5" />
-                Play 1080p HD
+                Play
+              </button>
+
+              <button
+                onClick={() => onWatchTrailer(media)}
+                className="flex items-center gap-2 px-4 py-2.5 bg-neutral-900/80 hover:bg-neutral-800 border border-neutral-600 text-white font-semibold text-sm rounded-md transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Clapperboard className="w-4 h-4" />
+                Trailer
               </button>
 
               <button
@@ -195,7 +203,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
               <button
                 onClick={() => onToggleLike(media.id)}
                 className={`w-10 h-10 rounded-full bg-neutral-900/80 hover:bg-neutral-800 border border-neutral-600 flex items-center justify-center transition-transform hover:scale-110 cursor-pointer ${
-                  isLiked ? 'text-[#E50914] border-red-500' : 'text-white'
+                  isLiked ? 'text-[#f04452] border-[#f04452]' : 'text-white'
                 }`}
                 aria-label={isLiked ? 'Liked' : 'Like'}
               >
@@ -219,10 +227,12 @@ export const DetailModal: React.FC<DetailModalProps> = ({
             {/* Left 2 Cols: Info */}
             <div className="md:col-span-2 space-y-4">
               <div className="flex flex-wrap items-center gap-2.5 text-xs sm:text-sm font-semibold text-neutral-300 tabular-nums">
-                <span className="text-emerald-400 font-bold">{media.match_score}% Match</span>
-                <span aria-hidden="true">·</span>
-                <span>{media.release_date?.slice(0, 4) || media.first_air_date?.slice(0, 4)}</span>
-                <span aria-hidden="true">·</span>
+                {(media.release_date || media.first_air_date) && (
+                  <>
+                    <span>{media.release_date?.slice(0, 4) || media.first_air_date?.slice(0, 4)}</span>
+                    <span aria-hidden="true">·</span>
+                  </>
+                )}
                 <span className="text-neutral-200">{media.age_rating}</span>
                 <span aria-hidden="true">·</span>
                 <span>
@@ -230,8 +240,6 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                     ? `${seasons.length} Season${seasons.length > 1 ? 's' : ''}`
                     : media.runtime}
                 </span>
-                <span aria-hidden="true">·</span>
-                <span className="text-emerald-400 font-bold">1080p HD AUTO</span>
               </div>
 
               <p className="text-sm text-neutral-200 leading-relaxed">
@@ -269,7 +277,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
             <div className="pt-4 border-t border-neutral-800">
               <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                 <div className="flex items-center gap-2">
-                  <Layers className="w-4 h-4 text-[#E50914]" />
+                  <Layers className="w-4 h-4 text-[#f04452]" />
                   <h3 className="text-base font-bold text-white">
                     Episodes · {activeSeason ? activeSeason.name : 'Season 1'}
                   </h3>
@@ -284,7 +292,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                   <select
                     value={selectedSeasonNum}
                     onChange={(e) => handleSeasonSelect(Number(e.target.value))}
-                    className="bg-neutral-900 border border-neutral-700 text-white text-xs font-semibold rounded-md px-3 py-1.5 focus:outline-none focus:ring-1 focus:ring-[#E50914] cursor-pointer"
+                    className="bg-neutral-900 border border-neutral-700 text-white text-xs font-semibold rounded-md px-3 py-1.5 focus:outline-none focus:ring-1 focus:ring-[#f04452] cursor-pointer"
                   >
                     {seasons.map((s) => (
                       <option key={s.season_number} value={s.season_number}>
@@ -309,7 +317,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                     className="p-3 bg-neutral-900/60 hover:bg-neutral-800/80 rounded-lg flex items-center justify-between gap-4 cursor-pointer transition-colors border border-neutral-800/60 group"
                   >
                     <div className="flex items-center gap-3.5 min-w-0">
-                      <span className="text-sm font-bold text-neutral-400 group-hover:text-[#E50914] w-6 text-center shrink-0">
+                      <span className="text-sm font-bold text-neutral-400 group-hover:text-[#f04452] w-6 text-center shrink-0">
                         {ep.episode_number}
                       </span>
                       <div className="relative w-28 sm:w-32 aspect-video rounded overflow-hidden bg-neutral-950 shrink-0 border border-neutral-800">
@@ -340,7 +348,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                         </div>
                       </div>
                       <div className="min-w-0">
-                        <p className="text-xs sm:text-sm font-bold text-white group-hover:text-[#E50914] truncate transition-colors">
+                        <p className="text-xs sm:text-sm font-bold text-white group-hover:text-[#f04452] truncate transition-colors">
                           {ep.title}
                         </p>
                         <p className="text-[11px] text-neutral-400 line-clamp-2 mt-0.5">{ep.overview}</p>

@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Play, Plus, Check, ThumbsUp, ChevronDown } from 'lucide-react';
 import { MediaItem } from '../types/media';
-import { playNetflixTaDumSound } from '../utils/netflixMath';
 import {
   resolveLiveArtworkForMedia,
   getOptimizedImageUrl,
@@ -97,7 +96,6 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
 
   const handlePlay = (e?: React.MouseEvent) => {
     e?.stopPropagation?.();
-    playNetflixTaDumSound();
     onPlay(media);
   };
 
@@ -112,13 +110,13 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
         onClick={() => handlePlay()}
       >
         <div className="flex items-end justify-end relative">
-          {/* Giant Netflix Top 10 Number */}
+          {/* Ranking number */}
           <div className="text-7xl sm:text-8xl md:text-9xl font-black top-10-num leading-none -mr-3 sm:-mr-4 z-10 select-none transition-transform group-hover:scale-105 duration-200 shrink-0">
             {rank}
           </div>
 
           {/* Poster Card */}
-          <div className="relative aspect-[2/3] w-28 sm:w-32 md:w-36 rounded-lg overflow-hidden bg-neutral-900 border border-white/10 group-hover:border-white/30 shadow-xl group-hover:shadow-2xl transition-all duration-200 shrink-0">
+          <div className="media-card-frame relative aspect-[2/3] w-28 sm:w-32 md:w-36 rounded-xl overflow-hidden border shadow-xl transition-all duration-200 shrink-0">
             {!isImageLoaded && <div className="absolute inset-0 cinema-shimmer pointer-events-none" />}
             <img
               src={posterSrc}
@@ -158,7 +156,7 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
   const containerWidthClass =
     layout === 'grid'
       ? 'w-full min-w-0'
-      : 'flex-none w-[220px] sm:w-[252px] md:w-[276px] lg:w-[292px] min-w-0';
+      : 'flex-none w-[76vw] max-w-[280px] sm:w-[252px] md:w-[276px] lg:w-[292px] min-w-0';
 
   return (
     <div
@@ -167,7 +165,7 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
       {/* Primary 16:9 Thumbnail Box */}
       <div
         onClick={() => handlePlay()}
-        className="relative aspect-video w-full rounded-lg overflow-hidden bg-neutral-900 border border-white/10 group-hover:border-white/30 shadow-md group-hover:shadow-[0_12px_28px_rgba(0,0,0,0.85)] transition-all duration-200"
+        className="media-card-frame relative aspect-video w-full rounded-xl overflow-hidden border shadow-md group-hover:-translate-y-1"
       >
         {!isImageLoaded && <div className="absolute inset-0 cinema-shimmer pointer-events-none" />}
         <img
@@ -183,21 +181,22 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
         {/* Subtle bottom gradient for legibility */}
         <div className="absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/80 via-black/30 to-transparent pointer-events-none z-10" />
 
-        {/* Quiet Netflix N + Category Kicker in top-left */}
-        <div className="absolute top-2 left-2 z-20 flex items-center gap-1.5 bg-black/70 backdrop-blur-md px-2 py-0.5 rounded text-[10px] font-bold tracking-wider text-white max-w-[68%] truncate">
-          <span className="text-[#E50914] font-netflix text-xs leading-none shrink-0">N</span>
+        {/* Category label */}
+        <div className="absolute top-2 left-2 z-20 flex items-center gap-1.5 bg-[#08111c]/75 border border-white/10 backdrop-blur-md px-2.5 py-1 rounded-lg text-[9px] font-bold tracking-[0.12em] text-white max-w-[68%] truncate uppercase">
+          <span className="w-1.5 h-1.5 rounded-full bg-[#d93444] shrink-0" />
           <span className="truncate">
-            {media.badge || (media.media_type === 'movie' ? 'FILM' : 'SERIES')}
+            {media.catalogStatus === 'coming-soon'
+              ? 'COMING SOON'
+              : media.catalogStatus === 'new-episode'
+                ? 'NEW EPISODE'
+                : media.media_type === 'movie'
+                  ? 'FILM'
+                  : 'SERIES'}
           </span>
         </div>
 
-        {/* 1080p HD indicator in top-right */}
-        <div className="absolute top-2 right-2 z-20 bg-black/70 backdrop-blur-md text-[9px] font-bold text-emerald-400 px-1.5 py-0.5 rounded tracking-wider shrink-0">
-          1080p HD
-        </div>
-
         {/* Hover Action Overlay Tray */}
-        <div className="absolute inset-0 z-20 bg-gradient-to-t from-[#141414] via-[#141414]/65 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-150 flex flex-col justify-end p-3">
+        <div className="absolute inset-0 z-20 bg-gradient-to-t from-[#0a0a0a] via-[#0a0a0a]/70 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-150 flex flex-col justify-end p-3">
           <div className="flex items-center justify-between mb-2">
             <div className="flex items-center gap-1.5">
               {/* Play Button */}
@@ -232,7 +231,7 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
                   onToggleLike(media.id);
                 }}
                 className={`w-8 h-8 rounded-full bg-neutral-900/90 hover:bg-neutral-800 border flex items-center justify-center transition-transform hover:scale-110 cursor-pointer ${
-                  isLiked ? 'text-[#E50914] border-[#E50914]' : 'text-white border-white/25'
+                  isLiked ? 'text-[#f04452] border-[#f04452]' : 'text-white border-white/25'
                 }`}
                 aria-label={isLiked ? 'Liked' : 'Like'}
               >
@@ -255,8 +254,6 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
 
           {/* Clean unboxed metadata row */}
           <div className="flex items-center gap-1.5 text-[11px] font-medium text-neutral-300 tabular-nums min-w-0">
-            <span className="text-emerald-400 font-bold shrink-0">{media.match_score}% Match</span>
-            <span aria-hidden="true" className="shrink-0">·</span>
             <span className="text-neutral-200 shrink-0">{media.age_rating}</span>
             <span aria-hidden="true" className="shrink-0">·</span>
             <span className="truncate min-w-0">{media.runtime}</span>
@@ -274,11 +271,15 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
         <p className="text-xs sm:text-[13px] font-semibold text-neutral-200 group-hover:text-white truncate min-w-0 flex-1 transition-colors">
           {media.title}
         </p>
-        {yearLabel && (
+        {media.catalogNote ? (
+          <span className="text-[10px] font-medium text-neutral-400 shrink-0 max-w-[55%] truncate">
+            {media.catalogNote}
+          </span>
+        ) : yearLabel ? (
           <span className="text-[11px] font-medium text-neutral-400 shrink-0 tabular-nums">
             {yearLabel}
           </span>
-        )}
+        ) : null}
       </div>
     </div>
   );

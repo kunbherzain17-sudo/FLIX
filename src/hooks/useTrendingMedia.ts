@@ -457,6 +457,9 @@ function mergeMediaItems(existing: MediaItem, incoming: MediaItem): MediaItem {
     vote_average: Math.max(existing.vote_average, incoming.vote_average),
     vote_count: Math.max(existing.vote_count, incoming.vote_count),
     match_score: Math.max(existing.match_score, incoming.match_score),
+    catalogStatus: incoming.catalogStatus || existing.catalogStatus,
+    catalogStatusDate: incoming.catalogStatusDate || existing.catalogStatusDate,
+    catalogNote: incoming.catalogNote || existing.catalogNote,
     seasons: existing.seasons || incoming.seasons,
     cast: existing.cast || incoming.cast,
     director: existing.director || incoming.director
@@ -606,7 +609,7 @@ function parseTmdbResults(json: any, opts: TmdbParseOptions): MediaItem[] {
       overview:
         typeof raw.overview === 'string' && raw.overview.trim().length > 0
           ? raw.overview.trim()
-          : `${title} streams in 4K Ultra HD with multi-server failover and Dolby Atmos audio.`,
+          : 'No synopsis available.',
       backdrop_path: backdrop_path || poster_path,
       poster_path: poster_path || backdrop_path,
       media_type,
@@ -620,6 +623,13 @@ function parseTmdbResults(json: any, opts: TmdbParseOptions): MediaItem[] {
       age_rating: raw.adult ? '18+' : '16+',
       match_score: matchScore,
       badge: opts.badge,
+      catalogStatus:
+        raw.catalog_status === 'coming-soon' || raw.catalog_status === 'new-episode'
+          ? raw.catalog_status
+          : undefined,
+      catalogStatusDate:
+        typeof raw.catalog_date === 'string' ? raw.catalog_date : undefined,
+      catalogNote: typeof raw.catalog_note === 'string' ? raw.catalog_note : undefined,
       trailer_key: 'Way9Dexny3w'
     });
   }
@@ -704,7 +714,7 @@ function parseStremioMetas(json: any, opts: StremioParseOptions): MediaItem[] {
       overview:
         typeof raw.description === 'string' && raw.description.trim().length > 0
           ? raw.description.trim()
-          : `${title} (${yearStr.slice(0, 4)}) — Available in Full HD & 4K with multi-server streaming.`,
+          : 'No synopsis available.',
       backdrop_path: backdrop_path || poster_path,
       poster_path: poster_path || backdrop_path,
       media_type: opts.forcedMediaType,
@@ -834,6 +844,26 @@ function buildBatchSources(batchNumber: number, userFavoriteGenres: string[]): C
   const sources: CatalogTaskSource[] = [];
   const p1 = (batchNumber - 1) * 2 + 1;
   const p2 = p1 + 1;
+
+  if (batchNumber === 1) {
+    sources.push({
+      id: 'catalog:release-updates',
+      provider: 'tmdb',
+      tier: 0,
+      execute: async () => {
+        const updates = await fetchWithTimeout('/api/catalog/updates');
+        const comingSoon = parseTmdbResults(
+          { results: updates.comingSoon },
+          { badge: 'Coming Soon', userFavoriteGenres }
+        );
+        const newEpisodes = parseTmdbResults(
+          { results: updates.newEpisodes },
+          { forcedMediaType: 'tv', badge: 'New Episode', userFavoriteGenres }
+        );
+        return [...comingSoon, ...newEpisodes];
+      }
+    });
+  }
 
   // 1. TMDB Worldwide Trending & Blockbusters
   for (const page of [p1, p2]) {
@@ -1154,7 +1184,7 @@ function buildBatchSources(batchNumber: number, userFavoriteGenres: string[]): C
               tmdbId,
               imdbId,
               title: String(entry.title).trim(),
-              overview: `${entry.title} — Direct 1080p/4K stream verified on VidSrc v3.0 CDN Pool.`,
+              overview: 'No synopsis available.',
               backdrop_path: getVerifiedImageUrl(entry.backdrop, 'backdrop', tmdbId),
               poster_path: getVerifiedImageUrl(entry.poster, 'poster', tmdbId),
               media_type: mediaType,
@@ -1162,11 +1192,11 @@ function buildBatchSources(batchNumber: number, userFavoriteGenres: string[]): C
               release_date: '2024-01-01',
               vote_average: 7.9,
               vote_count: 850,
-              genres: [mediaType === 'movie' ? 'Feature Film' : 'TV Series', '1080p Verified'],
+              genres: [mediaType === 'movie' ? 'Feature Film' : 'TV Series'],
               runtime: mediaType === 'movie' ? '2h 05m' : 'Multi-Season',
               age_rating: '16+',
               match_score: 96,
-              badge: entry.quality || '1080p HD',
+              badge: entry.quality,
               trailer_key: 'Way9Dexny3w'
             };
           });
@@ -1227,7 +1257,7 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
 
   const [items, setItems] = useState<MediaItem[]>(() => storeRef.current!.values());
   const [status, setStatus] = useState<LoadStatus>('idle');
-  const [batchPage, setBatchPage] = useState<number>(1);
+  const [batchPage, setBatchPage] = useState<number>(0);
   const [completedSources, setCompletedSources] = useState<number>(0);
   const [totalSources, setTotalSources] = useState<number>(0);
   const [errors, setErrors] = useState<SourceError[]>([]);
@@ -1316,13 +1346,19 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
   // Multi-source concurrent batch ingestion
   useEffect(() => {
     let cancelled = false;
-    const force = reloadToken > 0 && batchPage === 1;
-    const sources = buildBatchSources(batchPage, userFavoriteGenres);
+    const sourceBatch = Math.max(1, batchPage);
+    const allSources = buildBatchSources(sourceBatch, userFavoriteGenres);
+    const sources = batchPage === 0
+      ? allSources.filter((source) => source.tier === 0)
+      : batchPage === 1
+        ? allSources.filter((source) => source.tier > 0)
+        : allSources;
+    const force = reloadToken > 0 && batchPage === 0;
 
     isFetchingRef.current = true;
-    setStatus((prev) => (prev === 'idle' ? 'loading' : 'partial'));
-    setTotalSources((prev) => (batchPage === 1 ? sources.length : prev + sources.length));
-    if (batchPage === 1) {
+    setStatus((prev) => (prev === 'idle' || batchPage === 0 ? 'loading' : 'partial'));
+    setTotalSources((prev) => (batchPage === 0 ? sources.length : prev + sources.length));
+    if (batchPage === 0) {
       setCompletedSources(0);
     }
 
@@ -1384,25 +1420,12 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
     };
   }, [batchPage, reloadToken]);
 
-  // Infinite scroll pagination trigger: automatically ingests deeper catalog pages as user scrolls near bottom
+  // Keep deeper catalog loading explicit so a tall or restored scroll position
+  // cannot trigger an unbounded chain of background requests.
   const loadMore = useCallback(() => {
     if (isFetchingRef.current) return;
     setBatchPage((prev) => Math.min(prev + 1, 250));
   }, []);
-
-  useEffect(() => {
-    const handleScroll = () => {
-      if (isFetchingRef.current) return;
-      const scrollPosition = window.innerHeight + window.scrollY;
-      const threshold = document.documentElement.offsetHeight - 900;
-      if (scrollPosition >= threshold) {
-        loadMore();
-      }
-    };
-
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, [loadMore]);
 
   // Real-time universal multi-provider search (TMDB + Cinemeta Live Search + Local Index)
   useEffect(() => {
@@ -1535,87 +1558,125 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
 
     const topMovies = items.filter((item) => item.media_type === 'movie');
     const awardWinning = items.filter((item) => item.match_score >= 97);
+    const currentDate = new Date().toISOString().slice(0, 10);
+    const recentEpisodeCutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
+      .toISOString()
+      .slice(0, 10);
+    const comingSoonItems = items.filter(
+      (item) =>
+        item.catalogStatus === 'coming-soon' &&
+        item.catalogStatusDate &&
+        item.catalogStatusDate >= currentDate
+    );
+    const newEpisodeItems = items.filter(
+      (item) =>
+        item.catalogStatus === 'new-episode' &&
+        item.catalogStatusDate &&
+        item.catalogStatusDate >= recentEpisodeCutoff &&
+        item.catalogStatusDate <= currentDate
+    );
 
     const sections: CategorySection[] = [
       {
         id: 'trending',
-        title: '🔥 Worldwide Trending & Global Blockbusters',
-        subtitle: 'TrendingNow · Most streamed movies and series globally today',
+        title: 'Trending',
         items: items.slice(0, 40)
       },
       {
+        id: 'coming_soon',
+        title: 'Coming Soon',
+        subtitle: 'Upcoming releases',
+        items: comingSoonItems.slice(0, 40)
+      },
+      {
+        id: 'new_episodes',
+        title: 'New Episodes',
+        subtitle: 'Recently aired',
+        items: newEpisodeItems.slice(0, 40)
+      },
+      {
         id: 'top_10',
-        title: 'Top 10 in Your Country Today',
-        subtitle: 'Ranked daily by stream volume & Bayesian compatibility index',
+        title: 'Top 10',
         isTop10: true,
         items: top10
       },
       {
         id: 'bollywood',
-        title: '🇮🇳 Bollywood & Regional Hindi Hits',
-        subtitle: "India's biggest theatrical spectacles, action sagas, and blockbusters",
+        title: 'Bollywood & Hindi',
         items: bollywoodItems.slice(0, 60)
       },
       {
         id: 'action_thrillers',
-        title: '💥 High-Octane Action & Sci-Fi',
-        subtitle: 'Relentless momentum, cyberpunk realities, and mind-bending cinema',
+        title: 'Action & Sci-Fi',
         items: actionSciFiItems.slice(0, 60)
       },
       {
         id: 'asian_drama',
-        title: '🇰🇷 Korean Dramas & Asian Thrillers',
-        subtitle: 'Captivating romantic sagas, high-stakes survival thrillers, and Seoul hits',
+        title: 'Korean Dramas',
         items: kdramaItems.slice(0, 60)
       },
       {
         id: 'anime',
-        title: '⚡ Anime Series & Movie Box Sets',
-        subtitle: 'Critically acclaimed Japanese animation, shonen battles, and simulcasts',
+        title: 'Anime',
         items: animeItems.slice(0, 60)
       },
       {
         id: 'sports',
-        title: '🏆 Sports Documentaries & Live Events',
-        subtitle: 'Adrenaline-fueled championship sagas, F1 racing, and inside stories',
+        title: 'Sports',
         items: sportsItems.slice(0, 60)
       },
       {
         id: 'popular_tv',
-        title: '📺 Multi-Season TV Dramas & Web Series',
-        subtitle: 'Binge-worthy television arcs, prestige dramas, and global series',
+        title: 'TV Series',
         items: tvSeriesItems.slice(0, 60)
       },
       {
         id: 'pakistani_dramas',
-        title: '🇵🇰 Pakistani Drama Serials',
-        subtitle: 'Blockbuster Urdu television serials, literary classics, and family sagas',
+        title: 'Pakistani Dramas',
         items: pakistaniItems.slice(0, 40)
       },
       {
         id: 'top_movies',
-        title: 'Acclaimed Hollywood & Global Feature Films',
-        subtitle: 'Critically revered cinema in 4K Ultra HD',
+        title: 'Movies',
         items: topMovies.slice(0, 60)
       },
       {
         id: 'award_winning',
-        title: 'Critically Acclaimed Masterpieces (97%+ Match)',
-        subtitle: 'Highest Bayesian-rated titles across IMDb and TMDB',
+        title: 'More to Explore',
         items: awardWinning.slice(0, 50)
       }
-    ].filter((sec) => sec.items.length > 0);
+    ];
+
+    const discoveryRowConfigs: Array<{ id: string; title: string; genres: string[] }> = [
+      { id: 'family_favorites', title: 'Family Favorites', genres: ['Family', 'Children'] },
+      { id: 'animation', title: 'Animation & Anime', genres: ['Animation', 'Anime'] },
+      { id: 'comedy', title: 'Comedy', genres: ['Comedy'] },
+      { id: 'crime_mystery', title: 'Crime & Mystery', genres: ['Crime', 'Mystery'] },
+      { id: 'fantasy', title: 'Fantasy Worlds', genres: ['Fantasy', 'Sci-Fi & Fantasy'] },
+      { id: 'romance', title: 'Romance', genres: ['Romance'] },
+      { id: 'horror', title: 'Horror & Suspense', genres: ['Horror', 'Thriller'] },
+      { id: 'documentaries', title: 'Documentaries', genres: ['Documentary'] },
+      { id: 'adventure', title: 'Adventure', genres: ['Adventure', 'Action & Adventure'] }
+    ];
+    const discoveryRows: CategorySection[] = discoveryRowConfigs.map(({ id, title, genres }) => ({
+      id,
+      title,
+      items: items
+        .filter((item) => item.genres.some((genre) => genres.includes(genre)))
+        .slice(0, 40)
+    }));
+
+    sections.push(...discoveryRows);
 
     if (listItems.length > 0) {
       sections.unshift({
         id: 'my_list',
         title: 'My List',
-        subtitle: 'Saved for your personal watchlist',
         items: listItems
       });
     }
 
-    return sections;
+    return sections.filter((section) => section.items.length > 0);
   }, [items, watchlist]);
 
   // Fast Local + Multi-Provider Live Search
@@ -1644,7 +1705,7 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
   }, [items, searchQuery, liveSearchedItems]);
 
   const refetch = useCallback(() => {
-    setBatchPage(1);
+    setBatchPage(0);
     setReloadToken((n) => n + 1);
   }, []);
 

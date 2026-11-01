@@ -28,9 +28,12 @@ export const MediaRow: React.FC<MediaRowProps> = ({
   isLiked,
   onToggleLike
 }) => {
+  const sectionRef = useRef<HTMLElement>(null);
   const rowRef = useRef<HTMLDivElement>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
-  const [canScrollRight, setCanScrollRight] = useState(true);
+  const [canScrollRight, setCanScrollRight] = useState(false);
+  const [isNearViewport, setIsNearViewport] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(12);
 
   const checkScroll = () => {
     if (rowRef.current) {
@@ -41,10 +44,31 @@ export const MediaRow: React.FC<MediaRowProps> = ({
   };
 
   useEffect(() => {
+    const section = sectionRef.current;
+    if (!section) return;
+    if (!('IntersectionObserver' in window)) {
+      setIsNearViewport(true);
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry?.isIntersecting) return;
+        setIsNearViewport(true);
+        observer.disconnect();
+      },
+      { rootMargin: '350px 0px' }
+    );
+    observer.observe(section);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!isNearViewport) return;
     checkScroll();
     window.addEventListener('resize', checkScroll);
     return () => window.removeEventListener('resize', checkScroll);
-  }, [items]);
+  }, [isNearViewport, items.length, visibleCount]);
 
   const handleScroll = (direction: 'left' | 'right') => {
     if (rowRef.current) {
@@ -56,13 +80,16 @@ export const MediaRow: React.FC<MediaRowProps> = ({
   };
 
   if (!items || items.length === 0) return null;
+  const displayedItems = isNearViewport
+    ? items.slice(0, isTop10 ? items.length : visibleCount)
+    : [];
 
   return (
-    <section className="relative py-3 sm:py-5 group/row">
+    <section ref={sectionRef} className="flix-media-row relative py-3 sm:py-5 group/row">
       {/* Row Header */}
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 mb-2.5 flex items-baseline justify-between gap-4">
         <div className="flex items-baseline gap-3 min-w-0">
-          <h2 className="text-base sm:text-lg lg:text-xl font-bold text-white tracking-tight truncate group-hover/row:text-neutral-100 transition-colors">
+          <h2 className="text-base sm:text-lg lg:text-xl font-bold text-white tracking-tight truncate group-hover/row:text-[#ff6670] transition-colors">
             {title}
           </h2>
           {subtitle && (
@@ -73,7 +100,7 @@ export const MediaRow: React.FC<MediaRowProps> = ({
         </div>
         <button
           onClick={() => handleScroll('right')}
-          className="text-xs font-semibold text-[#E50914] hover:text-red-400 transition-colors flex items-center gap-1 focus:outline-none shrink-0 cursor-pointer"
+          className="text-xs font-semibold text-[#f04452] hover:text-[#ff6670] transition-colors flex items-center gap-1 focus:outline-none shrink-0 cursor-pointer"
         >
           <span>Explore All</span>
           <ChevronRight className="w-3.5 h-3.5" />
@@ -86,10 +113,10 @@ export const MediaRow: React.FC<MediaRowProps> = ({
         {canScrollLeft && (
           <button
             onClick={() => handleScroll('left')}
-            className="absolute left-0 top-0 bottom-8 z-30 w-10 sm:w-14 bg-gradient-to-r from-[#141414] via-[#141414]/80 to-transparent flex items-center justify-center text-white opacity-0 group-hover/row:opacity-100 transition-opacity duration-200 hover:text-red-500 focus:outline-none cursor-pointer"
+            className="absolute left-0 top-0 bottom-8 z-30 w-10 sm:w-14 bg-gradient-to-r from-[#0a0a0a] via-[#0a0a0a]/80 to-transparent flex items-center justify-center text-white opacity-0 group-hover/row:opacity-100 transition-opacity duration-200 hover:text-[#f04452] focus:outline-none cursor-pointer"
             aria-label="Scroll left"
           >
-            <div className="w-9 h-9 rounded-full bg-black/80 border border-white/15 flex items-center justify-center hover:bg-black transition-colors">
+            <div className="w-9 h-9 rounded-full bg-[#171717]/90 border border-white/15 flex items-center justify-center hover:bg-[#1b2c3d] transition-colors">
               <ChevronLeft className="w-5 h-5" />
             </div>
           </button>
@@ -98,10 +125,20 @@ export const MediaRow: React.FC<MediaRowProps> = ({
         {/* Horizontal Items Track with Generous Card Gap */}
         <div
           ref={rowRef}
-          onScroll={checkScroll}
+          onScroll={() => {
+            checkScroll();
+            const row = rowRef.current;
+            if (
+              row &&
+              row.scrollLeft + row.clientWidth >= row.scrollWidth - 250 &&
+              visibleCount < items.length
+            ) {
+              setVisibleCount((count) => Math.min(items.length, count + 12));
+            }
+          }}
           className="flex items-start gap-4 sm:gap-5 lg:gap-6 overflow-x-auto no-scrollbar scroll-smooth px-4 sm:px-6 lg:px-8 py-1"
         >
-          {items.map((item, index) => (
+          {displayedItems.map((item, index) => (
             <MediaCard
               key={`${item.id}-${index}`}
               media={item}
@@ -121,10 +158,10 @@ export const MediaRow: React.FC<MediaRowProps> = ({
         {canScrollRight && (
           <button
             onClick={() => handleScroll('right')}
-            className="absolute right-0 top-0 bottom-8 z-30 w-10 sm:w-14 bg-gradient-to-l from-[#141414] via-[#141414]/80 to-transparent flex items-center justify-center text-white opacity-0 group-hover/row:opacity-100 transition-opacity duration-200 hover:text-red-500 focus:outline-none cursor-pointer"
+            className="absolute right-0 top-0 bottom-8 z-30 w-10 sm:w-14 bg-gradient-to-l from-[#0a0a0a] via-[#0a0a0a]/80 to-transparent flex items-center justify-center text-white opacity-0 group-hover/row:opacity-100 transition-opacity duration-200 hover:text-[#f04452] focus:outline-none cursor-pointer"
             aria-label="Scroll right"
           >
-            <div className="w-9 h-9 rounded-full bg-black/80 border border-white/15 flex items-center justify-center hover:bg-black transition-colors">
+            <div className="w-9 h-9 rounded-full bg-[#171717]/90 border border-white/15 flex items-center justify-center hover:bg-[#1b2c3d] transition-colors">
               <ChevronRight className="w-5 h-5" />
             </div>
           </button>

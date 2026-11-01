@@ -11,9 +11,7 @@ import {
   SkipForward, 
   Subtitles, 
   Check,
-  ShieldCheck,
   AlertCircle,
-  Sparkles,
   Server
 } from 'lucide-react';
 import { MediaItem, Episode } from '../types/media';
@@ -311,22 +309,12 @@ export const NativePlayer: React.FC<NativePlayerProps> = ({
           onClick={handleUserStartPlay}
           className="absolute inset-0 z-30 bg-black/60 backdrop-blur-[2px] flex flex-col items-center justify-center cursor-pointer transition-all"
         >
-          <div className="w-20 h-20 rounded-full bg-[#E50914] hover:bg-red-700 text-white flex items-center justify-center shadow-[0_0_30px_rgba(229,9,20,0.6)] transform hover:scale-110 transition-transform">
+          <div className="w-20 h-20 rounded-full bg-[#d93444] hover:bg-[#b92736] text-white flex items-center justify-center shadow-[0_0_30px_rgba(240, 68, 82,0.34)] transform hover:scale-110 transition-transform">
             <Play className="w-10 h-10 fill-current ml-1" />
           </div>
           <p className="text-white font-extrabold text-base sm:text-lg mt-4 tracking-tight drop-shadow">
-            Click to Stream {media.title} (100% Free & Ad-Free)
+            Play {media.title}
           </p>
-          <div className="flex items-center gap-2 mt-2 text-xs text-neutral-300">
-            <span className="flex items-center gap-1 text-emerald-400 font-semibold">
-              <ShieldCheck className="w-4 h-4" />
-              Popups Blocked
-            </span>
-            <span>·</span>
-            <span>Zero Ads</span>
-            <span>·</span>
-            <span>1080p Ultra HD</span>
-          </div>
         </div>
       )}
 
@@ -358,19 +346,6 @@ export const NativePlayer: React.FC<NativePlayerProps> = ({
         </div>
       )}
 
-      {/* Simulated CC Subtitles when active */}
-      {selectedSubtitles !== 'Off' && isPlaying && (
-        <div className="absolute bottom-20 inset-x-0 flex justify-center pointer-events-none px-6 text-center z-20">
-          <span className="bg-black/85 text-yellow-300 text-xs sm:text-sm font-semibold px-3 py-1 rounded shadow-lg border border-white/10">
-            {currentTime < 15
-              ? `[Atmospheric Score] — Streaming: ${media.title}`
-              : currentTime < 35
-              ? `[Dialogue] "Every decision we make echoes across the universe."`
-              : `[Original Audio • 5.1 Dolby Surround Sound Active]`}
-          </span>
-        </div>
-      )}
-
       {/* Top Overlay Badge */}
       <div
         className={`absolute top-0 inset-x-0 p-4 bg-gradient-to-b from-black/80 via-black/40 to-transparent flex items-center justify-between transition-opacity duration-300 z-30 ${
@@ -378,20 +353,13 @@ export const NativePlayer: React.FC<NativePlayerProps> = ({
         }`}
       >
         <div className="flex items-center gap-2">
-          <span className="font-netflix text-[#E50914] text-xl font-bold">NETFLIX</span>
+          <span className="flix-wordmark text-sm tracking-[0.1em]">
+            <span className="flix-symbol h-6 w-6 rounded-md text-[0.65rem]">F</span>
+            <span>FLIX</span>
+          </span>
           <span className="text-xs text-neutral-400 font-bold">·</span>
           <span className="text-xs text-white font-semibold truncate max-w-xs sm:max-w-md">
             {media.title} {episode ? `— S1:E${episode.episode_number} "${episode.title}"` : ''}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <span className="flex items-center gap-1.5 text-[11px] bg-emerald-950/80 border border-emerald-500/40 text-emerald-300 font-semibold px-2 py-0.5 rounded shadow">
-            <ShieldCheck className="w-3.5 h-3.5" />
-            100% Ad-Free Core
-          </span>
-          <span className="text-[10px] bg-neutral-800 text-neutral-300 px-2 py-0.5 rounded font-bold">
-            1080p FHD
           </span>
         </div>
       </div>
@@ -417,13 +385,13 @@ export const NativePlayer: React.FC<NativePlayerProps> = ({
 
           {/* Current progress */}
           <div
-            className="absolute left-0 top-0 bottom-0 bg-[#E50914] rounded-full"
+            className="absolute left-0 top-0 bottom-0 bg-[#d93444] rounded-full"
             style={{ width: `${progressPercent}%` }}
           />
 
           {/* Progress Scrubber Knob */}
           <div
-            className="absolute w-4 h-4 rounded-full bg-[#E50914] border-2 border-white shadow -ml-2 opacity-0 group-hover/progress:opacity-100 transition-opacity"
+            className="absolute w-4 h-4 rounded-full bg-[#d93444] border-2 border-white shadow -ml-2 opacity-0 group-hover/progress:opacity-100 transition-opacity"
             style={{ left: `${progressPercent}%` }}
           />
 
@@ -444,7 +412,7 @@ export const NativePlayer: React.FC<NativePlayerProps> = ({
           <div className="flex items-center gap-3 sm:gap-4">
             <button
               onClick={togglePlay}
-              className="text-white hover:text-red-500 transition-colors p-1"
+              className="text-white hover:text-[#f04452] transition-colors p-1"
               aria-label={isPlaying ? 'Pause' : 'Play'}
             >
               {isPlaying ? <Pause className="w-5 h-5 fill-current" /> : <Play className="w-5 h-5 fill-current ml-0.5" />}
@@ -493,7 +461,7 @@ export const NativePlayer: React.FC<NativePlayerProps> = ({
                 step="0.05"
                 value={isMuted ? 0 : volume}
                 onChange={(e) => handleVolumeChange(parseFloat(e.target.value))}
-                className="w-14 sm:w-20 accent-[#E50914] h-1.5 cursor-pointer opacity-70 group-hover/volume:opacity-100 transition-opacity"
+                className="w-14 sm:w-20 accent-[#f04452] h-1.5 cursor-pointer opacity-70 group-hover/volume:opacity-100 transition-opacity"
               />
             </div>
 
@@ -536,7 +504,7 @@ export const NativePlayer: React.FC<NativePlayerProps> = ({
                       className="w-full text-left px-3 py-1.5 hover:bg-neutral-800 flex items-center justify-between text-neutral-200"
                     >
                       <span>Mirror {idx + 1} (High-Speed)</span>
-                      {currentSourceIndex === idx && <Check className="w-3.5 h-3.5 text-[#E50914]" />}
+                      {currentSourceIndex === idx && <Check className="w-3.5 h-3.5 text-[#f04452]" />}
                     </button>
                   ))}
                 </div>
@@ -551,7 +519,7 @@ export const NativePlayer: React.FC<NativePlayerProps> = ({
                   setShowSpeedMenu(false);
                   setShowSourceMenu(false);
                 }}
-                className={`p-1 transition-colors ${selectedSubtitles !== 'Off' ? 'text-[#E50914]' : 'text-neutral-300 hover:text-white'}`}
+                className={`p-1 transition-colors ${selectedSubtitles !== 'Off' ? 'text-[#f04452]' : 'text-neutral-300 hover:text-white'}`}
                 title="Audio & Subtitles"
               >
                 <Subtitles className="w-4 h-4" />
@@ -570,7 +538,7 @@ export const NativePlayer: React.FC<NativePlayerProps> = ({
                       className="w-full text-left px-3 py-1.5 hover:bg-neutral-800 flex items-center justify-between text-neutral-200"
                     >
                       <span>{sub}</span>
-                      {selectedSubtitles === sub && <Check className="w-3.5 h-3.5 text-[#E50914]" />}
+                      {selectedSubtitles === sub && <Check className="w-3.5 h-3.5 text-[#f04452]" />}
                     </button>
                   ))}
                 </div>
@@ -585,7 +553,7 @@ export const NativePlayer: React.FC<NativePlayerProps> = ({
                   setShowSubtitlesMenu(false);
                   setShowSourceMenu(false);
                 }}
-                className={`p-1 transition-colors text-xs font-bold ${playbackSpeed !== 1 ? 'text-[#E50914]' : 'text-neutral-300 hover:text-white'}`}
+                className={`p-1 transition-colors text-xs font-bold ${playbackSpeed !== 1 ? 'text-[#f04452]' : 'text-neutral-300 hover:text-white'}`}
                 title="Playback Speed"
               >
                 {playbackSpeed}x
@@ -605,7 +573,7 @@ export const NativePlayer: React.FC<NativePlayerProps> = ({
                       className="w-full text-left px-3 py-1.5 hover:bg-neutral-800 flex items-center justify-between text-neutral-200"
                     >
                       <span>{spd}x</span>
-                      {playbackSpeed === spd && <Check className="w-3.5 h-3.5 text-[#E50914]" />}
+                      {playbackSpeed === spd && <Check className="w-3.5 h-3.5 text-[#f04452]" />}
                     </button>
                   ))}
                 </div>

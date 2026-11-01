@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Play, Info, Volume2, VolumeX, ChevronRight, ChevronLeft, Plus, Check } from 'lucide-react';
 import { MediaItem } from '../types/media';
-import { playNetflixTaDumSound } from '../utils/netflixMath';
 import {
   getOptimizedImageUrl,
   VERIFIED_CINEMA_BACKDROPS
@@ -38,21 +37,20 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
 
   const handlePlayClick = () => {
     if (media) {
-      playNetflixTaDumSound();
       onPlay(media);
     }
   };
 
   if (!media) {
     return (
-      <div className="relative min-h-[420px] sm:min-h-[540px] h-[68vh] sm:h-[80vh] w-full bg-[#141414] cinema-shimmer flex items-center justify-center">
-        <div className="w-12 h-12 border-4 border-[#E50914] border-t-transparent rounded-full animate-spin" />
+      <div className="relative min-h-[420px] sm:min-h-[540px] h-[68vh] sm:h-[80vh] w-full bg-[#0a0a0a] cinema-shimmer flex items-center justify-center">
+        <div className="w-12 h-12 border-4 border-[#f04452] border-t-transparent rounded-full animate-spin" />
       </div>
     );
   }
 
   return (
-    <div className="relative min-h-[440px] sm:min-h-[540px] lg:min-h-[620px] h-[70vh] sm:h-[82vh] max-h-[860px] w-full overflow-hidden select-none bg-[#141414]">
+    <div className="flix-hero relative min-h-[440px] sm:min-h-[540px] lg:min-h-[620px] h-[70vh] sm:h-[82vh] max-h-[860px] w-full overflow-hidden select-none bg-[#0a0a0a]">
       {/* Background Backdrop Image */}
       <div className="absolute inset-0 z-0">
         {!imageLoaded && <div className="absolute inset-0 cinema-shimmer pointer-events-none" />}
@@ -77,45 +75,33 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
         />
 
         {/* Cinematic Vignette Overlays */}
-        <div className="absolute inset-0 bg-gradient-to-r from-[#141414] via-[#141414]/70 to-transparent w-full md:w-4/5 z-10 pointer-events-none" />
-        <div className="absolute inset-x-0 bottom-0 h-44 sm:h-64 bg-gradient-to-t from-[#141414] via-[#141414]/85 to-transparent z-10 pointer-events-none" />
-        <div className="absolute inset-x-0 top-0 h-28 sm:h-36 bg-gradient-to-b from-[#141414]/90 to-transparent z-10 pointer-events-none" />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#0a0a0a] via-[#0a0a0a]/75 to-transparent w-full md:w-4/5 z-10 pointer-events-none" />
+        <div className="absolute inset-x-0 bottom-0 h-44 sm:h-64 bg-gradient-to-t from-[#0a0a0a] via-[#0a0a0a]/85 to-transparent z-10 pointer-events-none" />
+        <div className="absolute inset-x-0 top-0 h-28 sm:h-36 bg-gradient-to-b from-[#0a0a0a]/90 to-transparent z-10 pointer-events-none" />
       </div>
 
       {/* Hero Content Container — Safe Top & Bottom Padding for Portrait & Rotate/Landscape Mode */}
-      <div className="relative z-20 max-w-[1440px] mx-auto h-full px-4 sm:px-6 lg:px-8 flex flex-col justify-end pt-28 sm:pt-32 pb-10 sm:pb-16 lg:pb-20">
-        <div className="max-w-2xl space-y-2.5 sm:space-y-4">
-          {/* Netflix Film / Series Kicker */}
+      <div className="flix-hero-content relative z-20 max-w-[1600px] mx-auto h-full px-4 sm:px-6 lg:px-10 flex flex-col justify-end pt-28 sm:pt-32 pb-10 sm:pb-16 lg:pb-20">
+        <div className="flix-hero-copy max-w-2xl space-y-2.5 sm:space-y-4">
+          {/* Featured title type */}
           <div className="flex items-center gap-2 text-[11px] sm:text-xs font-semibold tracking-wider text-neutral-300">
-            <span className="font-netflix text-[#E50914] text-base sm:text-lg tracking-widest font-black flex items-center gap-1.5">
-              <span className="w-4 h-4 bg-[#E50914] text-white flex items-center justify-center text-[10px] font-bold rounded-xs shadow-sm">
-                N
+            <span className="flex items-center gap-1.5 text-[#f04452] text-[10px] sm:text-[11px] tracking-[0.2em] font-extrabold uppercase">
+              <span className="flix-kicker-mark">
+                F
               </span>
-              {media.media_type === 'movie' ? 'FILM' : 'SERIES'}
+              Featured {media.media_type === 'movie' ? 'film' : 'series'}
             </span>
-            {media.badge && (
-              <>
-                <span aria-hidden="true" className="text-neutral-500">·</span>
-                <span className="text-neutral-200">{media.badge}</span>
-              </>
-            )}
-            <span aria-hidden="true" className="text-neutral-500">·</span>
-            <span className="text-emerald-400">1080p Full HD Auto</span>
           </div>
 
           {/* Responsive Hero Title */}
-          <h1 className="text-2xl sm:text-4xl md:text-5xl lg:text-6xl font-extrabold text-white tracking-tight drop-shadow-[0_4px_20px_rgba(0,0,0,0.85)] leading-[1.08] line-clamp-2">
+          <h1 className="flix-hero-title flix-display text-3xl sm:text-5xl md:text-6xl lg:text-7xl font-extrabold text-white drop-shadow-[0_4px_24px_rgba(0,0,0,0.85)] leading-[1.04] line-clamp-2">
             {media.title}
           </h1>
 
           {/* Clean Metadata Row */}
           <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm font-medium text-neutral-300 tabular-nums">
-            <span className="text-emerald-400 font-bold">
-              {media.match_score}% Match
-            </span>
-            <span aria-hidden="true" className="text-neutral-500">·</span>
             <span className="text-neutral-200">
-              {media.release_date?.slice(0, 4) || media.first_air_date?.slice(0, 4) || '2024'}
+              {media.release_date?.slice(0, 4) || media.first_air_date?.slice(0, 4)}
             </span>
             <span aria-hidden="true" className="text-neutral-500">·</span>
             <span className="text-neutral-200 font-semibold">
@@ -123,33 +109,29 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
             </span>
             <span aria-hidden="true" className="text-neutral-500">·</span>
             <span className="text-neutral-300">{media.runtime}</span>
-            <span aria-hidden="true" className="text-neutral-500 hidden sm:inline">·</span>
-            <span className="text-neutral-200 font-semibold hidden sm:inline">
-              1080p HD / 4K Adaptive
-            </span>
           </div>
 
           {/* Synopsis */}
-          <p className="text-xs sm:text-sm md:text-base text-neutral-300 line-clamp-2 sm:line-clamp-3 leading-relaxed drop-shadow max-w-xl font-normal">
+          <p className="flix-hero-description text-xs sm:text-sm md:text-base text-neutral-300 line-clamp-2 sm:line-clamp-3 leading-relaxed drop-shadow max-w-xl font-normal">
             {media.overview}
           </p>
 
           {/* Interactive Action Elements + Right Controls Row */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-1 sm:pt-2">
+          <div className="flix-hero-actions flex flex-wrap items-center justify-between gap-3 pt-1 sm:pt-2">
             <div className="flex items-center gap-2.5 sm:gap-3">
               <button
                 onClick={handlePlayClick}
                 data-testid="hero-play-button"
-                className="flex items-center justify-center gap-2 px-5 sm:px-7 py-2.5 sm:py-3 bg-white hover:bg-neutral-200 text-black font-bold text-xs sm:text-sm md:text-base rounded-md transition-all duration-150 shadow-xl hover:scale-[1.03] active:scale-95 group focus:outline-none focus:ring-2 focus:ring-white cursor-pointer whitespace-nowrap shrink-0"
+                className="flex items-center justify-center gap-2 px-5 sm:px-7 py-2.5 sm:py-3 bg-[#d93444] hover:bg-[#ff6670] text-[#0a0a0a] font-bold text-xs sm:text-sm md:text-base rounded-xl transition-all duration-150 shadow-[0_10px_30px_rgba(240, 68, 82,0.22)] hover:scale-[1.03] active:scale-95 group focus:outline-none focus:ring-2 focus:ring-[#f04452] cursor-pointer whitespace-nowrap shrink-0"
                 aria-label={`Play ${media.title}`}
               >
                 <Play className="w-4 h-4 sm:w-5 sm:h-5 fill-current text-black group-hover:scale-110 transition-transform" />
-                <span>Play 1080p HD</span>
+                <span>Play</span>
               </button>
 
               <button
                 onClick={() => onMoreInfo(media)}
-                className="flex items-center justify-center gap-2 px-4 sm:px-6 py-2.5 sm:py-3 bg-neutral-700/75 hover:bg-neutral-600/90 text-white font-semibold text-xs sm:text-sm md:text-base rounded-md transition-all duration-150 backdrop-blur-md hover:scale-[1.03] active:scale-95 focus:outline-none cursor-pointer whitespace-nowrap shrink-0"
+                className="flex items-center justify-center gap-2 px-4 sm:px-6 py-2.5 sm:py-3 bg-white/12 hover:bg-white/20 border border-white/15 text-white font-semibold text-xs sm:text-sm md:text-base rounded-xl transition-all duration-150 backdrop-blur-md hover:scale-[1.03] active:scale-95 focus:outline-none cursor-pointer whitespace-nowrap shrink-0"
                 aria-label={`More information about ${media.title}`}
               >
                 <Info className="w-4 h-4 sm:w-5 sm:h-5" />

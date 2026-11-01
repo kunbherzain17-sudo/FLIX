@@ -35,6 +35,9 @@ export interface MediaItem {
   category?: 'movie' | 'tv' | 'anime' | 'kdrama' | 'bollywood' | 'sports' | 'pakistani';
   seasons?: Season[];
   trailer_key?: string;
+  catalogStatus?: 'coming-soon' | 'new-episode';
+  catalogStatusDate?: string;
+  catalogNote?: string;
   video_url?: string;
   cast?: string[];
   director?: string;

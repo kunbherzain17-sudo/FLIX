@@ -150,7 +150,7 @@ export function buildFallbackSeasons(media: MediaItem): Season[] {
         episode_number: e,
         title: `Episode ${e}`,
         duration: media.category === 'anime' ? '24m' : '48m',
-        overview: `${media.title} — Season ${s}, Episode ${e}. Stream in Full HD 1080p / 4K with multi-server selection.`,
+        overview: 'No episode synopsis available.',
         thumbnail: media.backdrop_path || VERIFIED_CINEMA_BACKDROPS[e % VERIFIED_CINEMA_BACKDROPS.length]
       });
     }

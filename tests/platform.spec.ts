@@ -1,16 +1,16 @@
 import { test, expect } from '@playwright/test';
 
-test.describe('Netflix Clone Streaming Platform', () => {
+test.describe('FLIX streaming platform', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/');
   });
 
-  test('should load the homepage with Netflix branding and hero banner', async ({ page }) => {
+  test('should load the homepage with FLIX branding and hero banner', async ({ page }) => {
     // Check page title
-    await expect(page).toHaveTitle(/Netflix Clone Enterprise Streaming/);
+    await expect(page).toHaveTitle(/FLIX — Find your next favorite/);
 
-    // Check Netflix red brand mark
-    const brand = page.locator('text=NETFLIX').first();
+    // Check the FLIX brand mark
+    const brand = page.locator('text=FLIX').first();
     await expect(brand).toBeVisible();
 
     // Check navigation links
@@ -20,13 +20,131 @@ test.describe('Netflix Clone Streaming Platform', () => {
     await expect(page.locator('button:has-text("Bollywood")').first()).toBeVisible();
     await expect(page.locator('button:has-text("Sports")').first()).toBeVisible();
     await expect(page.locator('button:has-text("Anime")').first()).toBeVisible();
-    await expect(page.locator('button:has-text("Asian & K-Drama")').first()).toBeVisible();
-    await expect(page.locator('button:has-text("A to Z")').first()).toBeVisible();
+    await expect(page.locator('button:has-text("Asian Drama")').first()).toBeVisible();
+    await expect(page.locator('button:has-text("A-Z")').first()).toBeVisible();
     await expect(page.locator('button:has-text("My List")').first()).toBeVisible();
 
     // Check Hero Banner Play button
     const heroPlayBtn = page.getByRole('button', { name: /^Play/ }).first();
     await expect(heroPlayBtn).toBeVisible();
+
+    const mediaCards = page.locator('.media-card-frame');
+    await expect.poll(() => mediaCards.count()).toBeGreaterThan(0);
+    expect(await mediaCards.count()).toBeLessThan(200);
+  });
+
+  test('should save a profile name and show My FLIX activity sections', async ({ page }) => {
+    await page.getByRole('button', { name: 'Account profile' }).click();
+    await page.getByLabel('Profile name').fill('Zayn FLIX');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByRole('status')).toContainText('saved');
+    await expect
+      .poll(() => page.evaluate(() => localStorage.getItem('flix_profile_name')))
+      .toBe('Zayn FLIX');
+    await page.reload();
+    await page.getByRole('button', { name: 'Account profile' }).click();
+    await expect(page.getByLabel('Profile name')).toHaveValue('Zayn FLIX');
+    await page
+      .locator('header')
+      .getByRole('button', { name: 'My FLIX', exact: true })
+      .last()
+      .click();
+    await expect(page.getByRole('heading', { name: 'My FLIX' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Continue Watching' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Trailers You’ve Watched' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Watch It Again' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Games', exact: true })).toHaveCount(0);
+    await expect(page.locator('header button:has-text("Kids")')).toHaveCount(0);
+  });
+
+  test('should open official trailers and add opened trailers to My FLIX history', async ({ page }) => {
+    await page.route('**/api/trailer?**', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ key: 'xU47nhruN-Q' })
+      })
+    );
+    await page.route('https://www.youtube-nocookie.com/**', (route) =>
+      route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><html></html>' })
+    );
+
+    await page.getByRole('button', { name: 'More details' }).first().click();
+    const detailDialog = page.getByRole('dialog').last();
+    const title = await detailDialog.locator('h2').first().textContent();
+    await detailDialog.getByRole('button', { name: 'Trailer' }).click();
+    await expect(page.getByTestId('trailer-modal')).toBeVisible();
+    await page.getByRole('button', { name: 'Close trailer' }).click();
+
+    await page.getByRole('button', { name: 'My FLIX', exact: true }).click();
+    if (title) {
+      await expect(page.getByText(title, { exact: true }).first()).toBeVisible();
+    }
+  });
+
+  test('should show upcoming releases and recently aired episodes from catalog updates', async ({ page }) => {
+    const releaseDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
+      .toISOString()
+      .slice(0, 10);
+    const episodeDate = new Date(Date.now() - 24 * 60 * 60 * 1000)
+      .toISOString()
+      .slice(0, 10);
+
+    await page.route('**/api/catalog/updates', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          syncedAt: Date.now(),
+          comingSoon: [
+            {
+              id: 880001,
+              title: 'Catalog Update Upcoming Film',
+              overview: 'An upcoming film.',
+              release_date: releaseDate,
+              poster_path: '/upcoming-film.jpg',
+              backdrop_path: '/upcoming-film-backdrop.jpg',
+              vote_average: 7.5,
+              vote_count: 100,
+              genre_ids: [18],
+              adult: false,
+              media_type: 'movie',
+              catalog_status: 'coming-soon',
+              catalog_date: releaseDate
+            }
+          ],
+          newEpisodes: [
+            {
+              id: 880002,
+              name: 'Catalog Update Returning Series',
+              overview: 'A series with a newly aired episode.',
+              first_air_date: '2022-01-01',
+              poster_path: '/new-episode.jpg',
+              backdrop_path: '/new-episode-backdrop.jpg',
+              vote_average: 7.5,
+              vote_count: 100,
+              genre_ids: [18],
+              adult: false,
+              media_type: 'tv',
+              catalog_status: 'new-episode',
+              catalog_date: episodeDate,
+              catalog_note: 'S2 E4 · New Episode'
+            }
+          ]
+        })
+      })
+    );
+    await page.reload();
+
+    const comingSoonHeading = page.getByRole('heading', { name: 'Coming Soon' });
+    await expect(comingSoonHeading).toBeVisible({ timeout: 15000 });
+    await comingSoonHeading.scrollIntoViewIfNeeded();
+    await expect(page.getByText('Catalog Update Upcoming Film').first()).toBeVisible();
+    const newEpisodesHeading = page.getByRole('heading', { name: 'New Episodes' });
+    await newEpisodesHeading.scrollIntoViewIfNeeded();
+    await expect(newEpisodesHeading).toBeVisible();
+    await expect(page.getByText('Catalog Update Returning Series').first()).toBeVisible();
+    await expect(page.getByText('S2 E4 · New Episode').first()).toBeVisible();
   });
 
   test('should navigate between Bollywood, Sports, Anime, K-Drama, and Movies hubs', async ({ page }) => {
@@ -45,19 +163,19 @@ test.describe('Netflix Clone Streaming Platform', () => {
     await expect(page.getByRole('heading', { name: 'Anime Catalog' })).toBeVisible();
     await expect(page.locator('text=Attack on Titan').or(page.locator('text=Demon Slayer')).first()).toBeVisible();
 
-    // Navigate to Asian & K-Drama tab
-    await page.locator('button:has-text("Asian & K-Drama")').first().click();
+    // Navigate to Asian Drama tab
+    await page.locator('button:has-text("Asian Drama")').first().click();
     await expect(page.getByRole('heading', { name: 'Asian & K-Drama' })).toBeVisible();
     await expect(page.locator('text=Squid Game').or(page.locator('text=Crash Landing on You')).first()).toBeVisible();
 
     // Navigate back to Home
     await page.locator('button:has-text("Home")').first().click();
-    await expect(page.locator('text=Trending Now').first()).toBeVisible();
+    await expect(page.locator('text=Trending').first()).toBeVisible();
   });
 
   test('should explore catalog A to Z with letter filter pills', async ({ page }) => {
     // Open A to Z tab
-    await page.locator('button:has-text("A to Z")').first().click();
+    await page.locator('button:has-text("A-Z")').first().click();
     await expect(page.getByRole('heading', { name: 'A to Z Complete Catalog Explorer' })).toBeVisible();
 
     // Check letter filter buttons exist
@@ -74,7 +192,7 @@ test.describe('Netflix Clone Streaming Platform', () => {
     await expect(page.locator('text=Stranger Things').or(page.locator('text=Squid Game')).or(page.locator('text=Spider-Man')).first()).toBeVisible();
   });
 
-  test('should search titles and stars across 10,000+ catalog in real time', async ({ page }) => {
+  test('should search titles and stars in the catalog', async ({ page }) => {
     // Open search
     const searchButton = page.locator('button[aria-label="Search titles"]').first();
     await searchButton.click();
@@ -93,10 +211,18 @@ test.describe('Netflix Clone Streaming Platform', () => {
 
     // Clear search
     await page.locator('button:has-text("Clear Search")').click();
-    await expect(page.locator('text=Trending Now').first()).toBeVisible();
+    await expect(page.locator('text=Trending').first()).toBeVisible();
   });
 
-  test('should test all video player buttons, servers, speed options, and Zero-Ad Shield', async ({ page }) => {
+  test('should test player controls, source selection, and playback speed', async ({ page }) => {
+    await page.route('**/api/embed*', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'text/html',
+        body: '<!doctype html><html><body></body></html>'
+      })
+    );
+
     // Click play on hero banner
     const playButton = page.getByRole('button', { name: /^Play/ }).first();
     await playButton.click();
@@ -105,14 +231,12 @@ test.describe('Netflix Clone Streaming Platform', () => {
     const modal = page.locator('div[role="dialog"]');
     await expect(modal).toBeVisible();
 
-    // Check Zero-Ad Shield badge is active
-    await expect(page.locator('text=Zero-Ad Shield').first()).toBeVisible();
+    // Verify the selected stream source without making quality or ad-free claims.
+    const sourceOne = modal.getByRole('button', { name: 'VidSrc', exact: true });
+    await expect(sourceOne).toHaveAttribute('aria-pressed', 'true');
 
-    // Check default server is VidSrc Ultra
-    await expect(page.locator('text=VidSrc Ultra').first()).toBeVisible();
-
-    // Check Direct Player button exists
-    await expect(page.locator('button:has-text("Direct Player")')).toBeVisible();
+    // Check the external-player action exists.
+    await expect(modal.getByRole('button', { name: 'Open in Full Browser Window' })).toBeVisible();
 
     // Test Playback Speed options button & dropdown
     const speedBtn = page.locator('[data-testid="playback-speed-button"]');
@@ -125,17 +249,20 @@ test.describe('Netflix Clone Streaming Platform', () => {
     await expect(speedBtn).toContainText('1.5x');
 
     // Test server switching buttons
-    // 1. VidSrc Fast CDN
-    await page.locator('button:has-text("VidSrc Fast CDN")').first().click();
-    await expect(page.locator('text=Stream Engine: VIDSRC CC')).toBeVisible();
+    // 1. VidSrc v2
+    const sourceTwo = modal.getByRole('button', { name: 'VidSrc v2', exact: true });
+    await sourceTwo.click();
+    await expect(sourceTwo).toHaveAttribute('aria-pressed', 'true');
 
     // 2. Multi-Stream
-    await page.locator('button:has-text("Multi-Stream")').first().click();
-    await expect(page.locator('text=Stream Engine: MULTIEMBED')).toBeVisible();
+    const multiEmbed = modal.getByRole('button', { name: 'MultiEmbed', exact: true });
+    await multiEmbed.click();
+    await expect(multiEmbed).toHaveAttribute('aria-pressed', 'true');
 
-    // 3. 4K Cinema Stream
-    await page.locator('button:has-text("4K Cinema Stream")').first().click();
-    await expect(page.locator('text=Stream Engine: OFFICIAL CINEMA')).toBeVisible();
+    // 3. YouTube source
+    const youtubeSource = modal.getByRole('button', { name: 'YouTube', exact: true });
+    await youtubeSource.click();
+    await expect(youtubeSource).toHaveAttribute('aria-pressed', 'true');
 
     // Open hotkeys modal
     await page.locator('button[aria-label="Keyboard Shortcuts"]').click();
@@ -154,6 +281,14 @@ test.describe('Netflix Clone Streaming Platform', () => {
     const closeBtn = page.locator('button[aria-label="Close player"]');
     await closeBtn.click();
     await expect(modal).not.toBeVisible();
+    await expect
+      .poll(() =>
+        page.evaluate(() => JSON.parse(localStorage.getItem('flix_watch_history') || '[]').length)
+      )
+      .toBeGreaterThan(0);
+    await page.getByRole('button', { name: 'My FLIX', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Continue Watching' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Watch It Again' })).toBeVisible();
   });
 
   test('should open Detail Modal with more information and recommendations', async ({ page }) => {
@@ -164,7 +299,7 @@ test.describe('Netflix Clone Streaming Platform', () => {
     // Verify detail dialog appears
     const detailDialog = page.locator('div[role="dialog"]');
     await expect(detailDialog).toBeVisible();
-    await expect(detailDialog.locator('text=Match').first()).toBeVisible();
+    await expect(detailDialog.getByRole('heading').first()).toBeVisible();
     await expect(detailDialog.locator('text=Genres:').first()).toBeVisible();
 
     // Close modal via Escape
@@ -195,13 +330,13 @@ test.describe('Netflix Clone Streaming Platform', () => {
     await expect(primaryNav.locator('button:has-text("Home")')).toHaveCount(1);
     await expect(primaryNav.locator('button:has-text("TV Shows")')).toHaveCount(1);
     await expect(primaryNav.locator('button:has-text("Movies")')).toHaveCount(1);
-    await expect(primaryNav.locator('button:has-text("Bollywood & Hindi")')).toHaveCount(1);
+    await expect(primaryNav.locator('button:has-text("Bollywood")')).toHaveCount(1);
     await expect(primaryNav.locator('button:has-text("Sports")')).toHaveCount(1);
     await expect(primaryNav.locator('button:has-text("Anime")')).toHaveCount(1);
-    await expect(primaryNav.locator('button:has-text("Asian & K-Drama")')).toHaveCount(1);
-    await expect(primaryNav.locator('button:has-text("Pakistani Dramas")')).toHaveCount(1);
-    await expect(primaryNav.locator('button:has-text("A to Z Explorer")')).toHaveCount(1);
-    await expect(primaryNav.locator('button:has-text("New & Popular")')).toHaveCount(1);
+    await expect(primaryNav.locator('button:has-text("Asian Drama")')).toHaveCount(1);
+    await expect(primaryNav.locator('button:has-text("Pakistani")')).toHaveCount(1);
+    await expect(primaryNav.locator('button:has-text("A-Z")')).toHaveCount(1);
+    await expect(primaryNav.locator('button:has-text("Popular")')).toHaveCount(1);
     await expect(primaryNav.locator('button:has-text("My List")')).toHaveCount(1);
 
     // Navigate to Anime grid and verify adjacent cards never overlap horizontally
@@ -211,22 +346,36 @@ test.describe('Netflix Clone Streaming Platform', () => {
     // Test across Desktop (1280x800), Tablet (768x1024), Mobile Portrait (375x667), and Rotate/Landscape Mode (844x390)
     for (const viewport of [
       { width: 1280, height: 800 },
+      { width: 1440, height: 900 },
+      { width: 1024, height: 768 },
       { width: 768, height: 1024 },
+      { width: 390, height: 844 },
       { width: 375, height: 667 },
-      { width: 844, height: 390 }
+      { width: 844, height: 390 },
+      { width: 932, height: 430 }
     ]) {
       await page.setViewportSize(viewport);
       await expect(primaryNav).toBeVisible();
+      const pageWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+      expect(pageWidth).toBeLessThanOrEqual(viewport.width);
     }
   });
 
-  test('should switch Audio Tracks and Subtitles with live synchronized captions and WebVTT support', async ({ page, request }) => {
-    // Verify /api/subtitles.vtt returns valid WebVTT captions in multiple languages
+  test('should update audio and subtitle preferences without fabricating captions', async ({ page, request }) => {
+    // Keep the subtitle endpoint valid without inventing dialogue.
     const vttRes = await request.get('/api/subtitles.vtt?lang=hi&title=Dune&type=movie');
     expect(vttRes.ok()).toBeTruthy();
     const vttText = await vttRes.text();
-    expect(vttText).toContain('WEBVTT');
-    expect(vttText).toContain('[हिन्दी CC]');
+    expect(vttText.trim()).toBe('WEBVTT');
+    expect(vttText).not.toContain('Every choice we make');
+
+    await page.route('**/api/embed*', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'text/html',
+        body: '<!doctype html><html><body></body></html>'
+      })
+    );
 
     // Open Video Player Modal
     const playButton = page.getByRole('button', { name: /^Play/ }).first();
@@ -235,10 +384,9 @@ test.describe('Netflix Clone Streaming Platform', () => {
     const modal = page.getByTestId('video-player-modal');
     await expect(modal).toBeVisible();
 
-    // Verify default English [CC] live subtitle caption is visible
-    const liveCaption = page.getByTestId('live-subtitle-caption');
-    await expect(liveCaption).toBeVisible();
-    await expect(liveCaption).toContainText('[CC]');
+    const audioSubtitleStatus = page.getByTestId('audio-subs-status');
+    await expect(audioSubtitleStatus).toContainText('English · Off');
+    await expect(page.getByTestId('live-subtitle-caption')).toHaveCount(0);
 
     // Open Audio & Subtitles Modal
     const audioSubsBtn = page.getByTestId('audio-subs-button');
@@ -251,18 +399,81 @@ test.describe('Netflix Clone Streaming Platform', () => {
     await page.getByTestId('audio-option-Hindi [5.1]').click();
     await page.getByTestId('subtitle-option-Hindi').click();
 
-    // Verify status pill and live caption update immediately to Hindi
-    await expect(page.getByTestId('status-audio-subs-pill')).toContainText('Audio: Hindi [5.1]');
-    await expect(page.getByTestId('status-audio-subs-pill')).toContainText('Subs: Hindi');
-    await expect(liveCaption).toContainText(/[\u0900-\u097F]/);
+    // Preferences update in the controls; no placeholder dialogue is shown as captions.
+    await expect(audioSubtitleStatus).toContainText('Hindi · Hindi');
+    await expect(page.getByTestId('live-subtitle-caption')).toHaveCount(0);
 
-    // Switch Subtitles to Off and verify live caption hides immediately
+    // Switch subtitles off and verify the preference updates.
     await page.getByTestId('subtitle-option-Off').click();
-    await expect(liveCaption).toHaveCount(0);
+    await expect(audioSubtitleStatus).toContainText('Hindi · Off');
 
     // Close Audio & Subtitles modal
     await page.getByTestId('close-audio-subs-modal').click();
     await expect(audioSubsModal).toHaveCount(0);
   });
-});
 
+  test('should show catalog updates in the notification menu and open upcoming title details', async ({ page }) => {
+    const releaseDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
+      .toISOString()
+      .slice(0, 10);
+    const episodeDate = new Date(Date.now() - 24 * 60 * 60 * 1000)
+      .toISOString()
+      .slice(0, 10);
+
+    await page.route('**/api/catalog/updates', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          syncedAt: Date.now(),
+          comingSoon: [
+            {
+              id: 880011,
+              title: 'FLIX Upcoming Notification Test',
+              overview: 'An upcoming film.',
+              release_date: releaseDate,
+              poster_path: '/upcoming-film.jpg',
+              backdrop_path: '/upcoming-film-backdrop.jpg',
+              vote_average: 7.5,
+              vote_count: 100,
+              genre_ids: [18],
+              adult: false,
+              media_type: 'movie',
+              catalog_status: 'coming-soon',
+              catalog_date: releaseDate
+            }
+          ],
+          newEpisodes: [
+            {
+              id: 880012,
+              name: 'FLIX Episode Notification Test',
+              overview: 'A new episode.',
+              first_air_date: '2022-01-01',
+              poster_path: '/new-episode.jpg',
+              backdrop_path: '/new-episode-backdrop.jpg',
+              vote_average: 7.5,
+              vote_count: 100,
+              genre_ids: [18],
+              adult: false,
+              media_type: 'tv',
+              catalog_status: 'new-episode',
+              catalog_date: episodeDate,
+              catalog_note: 'S2 E4 · New Episode'
+            }
+          ]
+        })
+      })
+    );
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Coming Soon' })).toBeVisible({
+      timeout: 15000
+    });
+
+    await page.getByRole('button', { name: 'View notifications' }).click();
+    await expect(page.getByText('FLIX Updates')).toBeVisible();
+    await expect(page.getByTestId('notification-new-episode-880012')).toContainText('S2 E4');
+    await page.getByTestId('notification-coming-soon-880011').click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'FLIX Upcoming Notification Test' })).toBeVisible();
+  });
+});
