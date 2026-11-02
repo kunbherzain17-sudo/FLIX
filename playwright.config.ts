@@ -1,4 +1,11 @@
+import fs from 'fs';
 import { defineConfig, devices } from '@playwright/test';
+
+const candidateShells = [
+  '/ms-playwright/chromium_headless_shell-1247/chrome-headless-shell-linux64/chrome-headless-shell',
+  '/ms-playwright/chrome-headless-shell-linux64/chrome-headless-shell'
+];
+const localHeadlessShell = candidateShells.find((p) => fs.existsSync(p));
 
 export default defineConfig({
   testDir: './tests',
@@ -11,6 +18,9 @@ export default defineConfig({
     baseURL: 'http://localhost:3000',
     trace: 'on-first-retry',
     headless: true,
+    launchOptions: localHeadlessShell
+      ? { executablePath: localHeadlessShell }
+      : undefined,
   },
   projects: [
     {
@@ -18,4 +28,10 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'] },
     },
   ],
+  webServer: {
+    command: 'npm run dev',
+    url: 'http://localhost:3000',
+    reuseExistingServer: true,
+    timeout: 30000,
+  },
 });

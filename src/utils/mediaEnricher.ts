@@ -179,6 +179,7 @@ export async function fetchAllSeasonsForMedia(media: MediaItem): Promise<Season[
     Boolean(media.imdbId && /^tt\d{5,10}$/.test(media.imdbId)) &&
     media.imdbId !== `tt${media.tmdbId}`;
 
+  let cinemetaSeasons: Season[] = [];
   if (isDistinctImdb) {
     try {
       const data = await fetchJsonWithTimeout(
@@ -202,38 +203,45 @@ export async function fetchAllSeasonsForMedia(media: MediaItem): Promise<Season[
           });
         }
 
-        const parsedSeasons: Season[] = Array.from(bySeason.entries())
+        cinemetaSeasons = Array.from(bySeason.entries())
           .sort((a, b) => a[0] - b[0])
           .map(([season_number, eps]) => ({
             season_number,
             name: `Season ${season_number}`,
             episodes: eps.sort((a, b) => a.episode_number - b.episode_number)
           }));
-
-        if (parsedSeasons.length > 0) {
-          seasonCache.set(cacheKey, parsedSeasons);
-          return parsedSeasons;
-        }
       }
     } catch {
-      // Proceed to TMDB fallback
+      // Proceed to TMDB enrichment
     }
   }
 
   // If we don't have a real TMDB ID yet, resolve it by IMDb ID or title search
   if (!resolvedTmdbId) {
-    try {
-      const cleanTitle = media.title.replace(/\s*\(.*?\)\s*/g, '').trim();
-      const sRes = await fetchTmdb(`/search/tv?query=${encodeURIComponent(cleanTitle)}&page=1`);
-      if (sRes?.results?.[0]?.id) {
-        resolvedTmdbId = Number(sRes.results[0].id);
+    if (isDistinctImdb) {
+      try {
+        const fRes = await fetchTmdb(`/find/${encodeURIComponent(media.imdbId)}?external_source=imdb_id`);
+        if (fRes?.tv_results?.[0]?.id) {
+          resolvedTmdbId = Number(fRes.tv_results[0].id);
+        }
+      } catch {
+        // Ignore
       }
-    } catch {
-      // Ignore
+    }
+    if (!resolvedTmdbId) {
+      try {
+        const cleanTitle = media.title.replace(/\s*\(.*?\)\s*/g, '').trim();
+        const sRes = await fetchTmdb(`/search/tv?query=${encodeURIComponent(cleanTitle)}&page=1`);
+        if (sRes?.results?.[0]?.id) {
+          resolvedTmdbId = Number(sRes.results[0].id);
+        }
+      } catch {
+        // Ignore
+      }
     }
   }
 
-  // 2. Try TMDB TV Series details + Season episodes
+  // 2. Try TMDB TV Series details + Season episodes and merge with Cinemeta so no latest season is ever missed
   if (resolvedTmdbId > 0) {
     try {
       const tvDetails = await fetchTmdb(`/tv/${resolvedTmdbId}`);
@@ -248,7 +256,7 @@ export async function fetchAllSeasonsForMedia(media: MediaItem): Promise<Season[
               const sNum = Number(s.season_number);
               const epCount = Math.max(1, Number(s.episode_count) || 10);
 
-              if (idx < 3) {
+              if (idx < 6) {
                 try {
                   const sData = await fetchTmdb(`/tv/${resolvedTmdbId}/season/${sNum}`);
                   if (sData && Array.isArray(sData.episodes) && sData.episodes.length > 0) {
@@ -269,8 +277,13 @@ export async function fetchAllSeasonsForMedia(media: MediaItem): Promise<Season[
                     };
                   }
                 } catch {
-                  // Fallback to episode count list
+                  // Fallback to Cinemeta or episode count list
                 }
+              }
+
+              const cinemetaMatch = cinemetaSeasons.find((cs) => cs.season_number === sNum);
+              if (cinemetaMatch && cinemetaMatch.episodes.length > 0) {
+                return cinemetaMatch;
               }
 
               const fallbackEps: Episode[] = Array.from({ length: epCount }, (_, i) => ({
@@ -289,13 +302,26 @@ export async function fetchAllSeasonsForMedia(media: MediaItem): Promise<Season[
             })
           );
 
-          seasonCache.set(cacheKey, seasonsOut);
-          return seasonsOut;
+          // Merge any extra seasons from Cinemeta if present
+          const seasonMap = new Map<number, Season>();
+          for (const cs of cinemetaSeasons) seasonMap.set(cs.season_number, cs);
+          for (const ts of seasonsOut) seasonMap.set(ts.season_number, ts);
+          const combined = Array.from(seasonMap.values()).sort(
+            (a, b) => a.season_number - b.season_number
+          );
+
+          seasonCache.set(cacheKey, combined);
+          return combined;
         }
       }
     } catch {
-      // Fallback to generated seasons
+      // Fallback to cinemetaSeasons or generated seasons
     }
+  }
+
+  if (cinemetaSeasons.length > 0) {
+    seasonCache.set(cacheKey, cinemetaSeasons);
+    return cinemetaSeasons;
   }
 
   // 3. If media already has seasons with > 2 episodes, or merge with fallback

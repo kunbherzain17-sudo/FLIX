@@ -153,18 +153,21 @@ test.describe('FLIX streaming platform', () => {
     await expect(page.getByRole('heading', { name: 'Bollywood & Hindi Cinema' })).toBeVisible();
     await expect(page.locator('text=RRR').or(page.locator('text=Jawan')).first()).toBeVisible();
 
-    // Navigate to Sports tab
-    await page.locator('button:has-text("Sports")').first().click();
+    // Navigate to Sports tab (inside More menu)
+    await page.locator('nav[aria-label="Primary Navigation"] button:has-text("More")').click();
+    await page.locator('nav[aria-label="Primary Navigation"] button:has-text("Sports")').click();
     await expect(page.getByRole('heading', { name: 'Sports & Championship Documentaries' })).toBeVisible();
     await expect(page.locator('text=Formula 1').or(page.locator('text=The Last Dance')).first()).toBeVisible();
 
-    // Navigate to Anime tab
-    await page.locator('button:has-text("Anime")').first().click();
+    // Navigate to Anime tab (inside More menu)
+    await page.locator('nav[aria-label="Primary Navigation"] button:has-text("More")').click();
+    await page.locator('nav[aria-label="Primary Navigation"] button:has-text("Anime")').click();
     await expect(page.getByRole('heading', { name: 'Anime Catalog' })).toBeVisible();
     await expect(page.locator('text=Attack on Titan').or(page.locator('text=Demon Slayer')).first()).toBeVisible();
 
-    // Navigate to Asian Drama tab
-    await page.locator('button:has-text("Asian Drama")').first().click();
+    // Navigate to Asian Drama tab (inside More menu)
+    await page.locator('nav[aria-label="Primary Navigation"] button:has-text("More")').click();
+    await page.locator('nav[aria-label="Primary Navigation"] button:has-text("Asian Drama")').click();
     await expect(page.getByRole('heading', { name: 'Asian & K-Drama' })).toBeVisible();
     await expect(page.locator('text=Squid Game').or(page.locator('text=Crash Landing on You')).first()).toBeVisible();
 
@@ -174,8 +177,9 @@ test.describe('FLIX streaming platform', () => {
   });
 
   test('should explore catalog A to Z with letter filter pills', async ({ page }) => {
-    // Open A to Z tab
-    await page.locator('button:has-text("A-Z")').first().click();
+    // Open A to Z tab via More menu
+    await page.locator('nav[aria-label="Primary Navigation"] button:has-text("More")').click();
+    await page.locator('nav[aria-label="Primary Navigation"] button:has-text("A-Z")').click();
     await expect(page.getByRole('heading', { name: 'A to Z Complete Catalog Explorer' })).toBeVisible();
 
     // Check letter filter buttons exist
@@ -339,7 +343,8 @@ test.describe('FLIX streaming platform', () => {
     await expect(primaryNav.locator('button:has-text("Popular")')).toHaveCount(1);
     await expect(primaryNav.locator('button:has-text("My List")')).toHaveCount(1);
 
-    // Navigate to Anime grid and verify adjacent cards never overlap horizontally
+    // Navigate to Anime grid via More dropdown and verify adjacent cards never overlap horizontally
+    await primaryNav.locator('button:has-text("More")').click();
     await primaryNav.locator('button:has-text("Anime")').click();
     await expect(page.getByRole('heading', { name: 'Anime Catalog' })).toBeVisible();
 

@@ -16,7 +16,7 @@
  * - Dynamic infinite scrolling pagination (`loadMore` + window scroll listener) without UI blocking.
  */
 
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef, startTransition } from 'react';
 import { MediaItem, CategorySection } from '../types/media';
 import { MOCK_MEDIA_CATALOG } from '../data/mockCatalog';
 import {
@@ -101,7 +101,7 @@ const FETCH_TIMEOUT_MS = 6500;
 const FETCH_RETRIES = 1;
 const FLUSH_INTERVAL_MS = 240;
 const DEFAULT_TTL_MS = 20 * 60 * 1000;
-const STORAGE_KEY = 'flix_enterprise_catalog_v9_dedup';
+const STORAGE_KEY = 'flix_enterprise_catalog_v12_clean';
 const STORAGE_MAX_AGE_MS = 30 * 60 * 1000;
 const STORAGE_MAX_ITEMS = 400;
 
@@ -386,10 +386,6 @@ function normalizeTitle(s: string): string {
 }
 
 function extractNumericHash(idStr: string): number {
-  const digits = idStr.replace(/\D+/g, '');
-  if (digits.length > 0 && digits.length <= 8) {
-    return Number.parseInt(digits, 10);
-  }
   let hash = 90000000;
   for (let i = 0; i < idStr.length; i++) {
     hash = ((hash << 5) - hash + idStr.charCodeAt(i)) | 0;
@@ -457,7 +453,10 @@ function mergeMediaItems(existing: MediaItem, incoming: MediaItem): MediaItem {
     vote_average: Math.max(existing.vote_average, incoming.vote_average),
     vote_count: Math.max(existing.vote_count, incoming.vote_count),
     match_score: Math.max(existing.match_score, incoming.match_score),
-    catalogStatus: incoming.catalogStatus || existing.catalogStatus,
+    catalogStatus:
+      incoming.catalogStatus === 'new-episode' || existing.catalogStatus === 'new-episode'
+        ? 'new-episode'
+        : existing.catalogStatus || undefined,
     catalogStatusDate: incoming.catalogStatusDate || existing.catalogStatusDate,
     catalogNote: incoming.catalogNote || existing.catalogNote,
     seasons: existing.seasons || incoming.seasons,
@@ -601,6 +600,11 @@ function parseTmdbResults(json: any, opts: TmdbParseOptions): MediaItem[] {
     const poster_path = getVerifiedImageUrl(raw.poster_path || raw.backdrop_path, 'poster', tmdbId);
     if (!backdrop_path && !poster_path) continue;
 
+    const releaseStr = String(raw.release_date || raw.first_air_date || '2024-01-01');
+    const isFutureUnreleased =
+      !raw.catalog_status && releaseStr >= '2025-04-01' && (Number(raw.vote_count) || 0) < 50;
+    if (isFutureUnreleased) continue;
+
     out.push({
       id: tmdbId,
       tmdbId,
@@ -614,7 +618,7 @@ function parseTmdbResults(json: any, opts: TmdbParseOptions): MediaItem[] {
       poster_path: poster_path || backdrop_path,
       media_type,
       category,
-      release_date: raw.release_date || raw.first_air_date || '2024-01-01',
+      release_date: releaseStr,
       first_air_date: raw.first_air_date || raw.release_date,
       vote_average: bayesianVote,
       vote_count: voteCnt,
@@ -865,6 +869,8 @@ function buildBatchSources(batchNumber: number, userFavoriteGenres: string[]): C
     });
   }
 
+  const todayStr = new Date().toISOString().slice(0, 10);
+
   // 1. TMDB Worldwide Trending & Blockbusters
   for (const page of [p1, p2]) {
     sources.push({
@@ -874,7 +880,7 @@ function buildBatchSources(batchNumber: number, userFavoriteGenres: string[]): C
       execute: async () => {
         const json = await fetchTmdbWithKeyFailover(`/trending/all/week?page=${page}`);
         return parseTmdbResults(json, {
-          badge: page === 1 ? 'Trending Now' : undefined,
+          badge: page === 1 ? 'Trending FLIX' : undefined,
           userFavoriteGenres
         });
       }
@@ -886,7 +892,7 @@ function buildBatchSources(batchNumber: number, userFavoriteGenres: string[]): C
       tier: page === 1 ? 0 : 1,
       execute: async () => {
         const json = await fetchTmdbWithKeyFailover(
-          `/discover/movie?sort_by=popularity.desc&vote_count.gte=50&page=${page}`
+          `/discover/movie?sort_by=popularity.desc&primary_release_date.lte=${todayStr}&vote_count.gte=50&page=${page}`
         );
         return parseTmdbResults(json, {
           forcedMediaType: 'movie',
@@ -901,7 +907,7 @@ function buildBatchSources(batchNumber: number, userFavoriteGenres: string[]): C
       tier: page === 1 ? 0 : 1,
       execute: async () => {
         const json = await fetchTmdbWithKeyFailover(
-          `/discover/tv?sort_by=popularity.desc&vote_count.gte=50&page=${page}`
+          `/discover/tv?sort_by=popularity.desc&first_air_date.lte=${todayStr}&vote_count.gte=50&page=${page}`
         );
         return parseTmdbResults(json, {
           forcedMediaType: 'tv',
@@ -919,7 +925,7 @@ function buildBatchSources(batchNumber: number, userFavoriteGenres: string[]): C
       tier: page === 1 ? 0 : 1,
       execute: async () => {
         const json = await fetchTmdbWithKeyFailover(
-          `/discover/movie?with_original_language=hi&sort_by=popularity.desc&page=${page}`
+          `/discover/movie?with_original_language=hi&primary_release_date.lte=${todayStr}&vote_count.gte=15&sort_by=popularity.desc&page=${page}`
         );
         return parseTmdbResults(json, {
           forcedMediaType: 'movie',
@@ -937,7 +943,7 @@ function buildBatchSources(batchNumber: number, userFavoriteGenres: string[]): C
       tier: 1,
       execute: async () => {
         const json = await fetchTmdbWithKeyFailover(
-          `/discover/tv?with_original_language=hi&sort_by=popularity.desc&page=${page}`
+          `/discover/tv?with_original_language=hi&first_air_date.lte=${todayStr}&vote_count.gte=5&sort_by=popularity.desc&page=${page}`
         );
         return parseTmdbResults(json, {
           forcedMediaType: 'tv',
@@ -958,7 +964,7 @@ function buildBatchSources(batchNumber: number, userFavoriteGenres: string[]): C
       tier: page === 1 ? 0 : 1,
       execute: async () => {
         const json = await fetchTmdbWithKeyFailover(
-          `/discover/tv?with_original_language=ko&sort_by=popularity.desc&page=${page}`
+          `/discover/tv?with_original_language=ko&first_air_date.lte=${todayStr}&vote_count.gte=10&sort_by=popularity.desc&page=${page}`
         );
         return parseTmdbResults(json, {
           forcedMediaType: 'tv',
@@ -976,7 +982,7 @@ function buildBatchSources(batchNumber: number, userFavoriteGenres: string[]): C
       tier: 1,
       execute: async () => {
         const json = await fetchTmdbWithKeyFailover(
-          `/discover/movie?with_original_language=ko&sort_by=popularity.desc&page=${page}`
+          `/discover/movie?with_original_language=ko&primary_release_date.lte=${todayStr}&vote_count.gte=15&sort_by=popularity.desc&page=${page}`
         );
         return parseTmdbResults(json, {
           forcedMediaType: 'movie',
@@ -997,7 +1003,7 @@ function buildBatchSources(batchNumber: number, userFavoriteGenres: string[]): C
       tier: page === 1 ? 0 : 1,
       execute: async () => {
         const json = await fetchTmdbWithKeyFailover(
-          `/discover/tv?with_genres=16&with_original_language=ja&sort_by=popularity.desc&page=${page}`
+          `/discover/tv?with_genres=16&with_original_language=ja&first_air_date.lte=${todayStr}&vote_count.gte=10&sort_by=popularity.desc&page=${page}`
         );
         return parseTmdbResults(json, {
           forcedMediaType: 'tv',
@@ -1015,7 +1021,7 @@ function buildBatchSources(batchNumber: number, userFavoriteGenres: string[]): C
       tier: 1,
       execute: async () => {
         const json = await fetchTmdbWithKeyFailover(
-          `/discover/movie?with_genres=16&with_original_language=ja&sort_by=popularity.desc&page=${page}`
+          `/discover/movie?with_genres=16&with_original_language=ja&primary_release_date.lte=${todayStr}&vote_count.gte=15&sort_by=popularity.desc&page=${page}`
         );
         return parseTmdbResults(json, {
           forcedMediaType: 'movie',
@@ -1035,7 +1041,7 @@ function buildBatchSources(batchNumber: number, userFavoriteGenres: string[]): C
     tier: batchNumber === 1 ? 0 : 1,
     execute: async () => {
       const json = await fetchTmdbWithKeyFailover(
-        `/discover/tv?with_original_language=ur&sort_by=popularity.desc&page=${batchNumber}`
+        `/discover/tv?with_original_language=ur&first_air_date.lte=${todayStr}&vote_count.gte=2&sort_by=popularity.desc&page=${batchNumber}`
       );
       return parseTmdbResults(json, {
         forcedMediaType: 'tv',
@@ -1054,7 +1060,7 @@ function buildBatchSources(batchNumber: number, userFavoriteGenres: string[]): C
     tier: batchNumber === 1 ? 0 : 1,
     execute: async () => {
       const json = await fetchTmdbWithKeyFailover(
-        `/discover/movie?with_genres=99&sort_by=popularity.desc&page=${batchNumber}`
+        `/discover/movie?with_genres=99&primary_release_date.lte=${todayStr}&vote_count.gte=15&sort_by=popularity.desc&page=${batchNumber}`
       );
       return parseTmdbResults(json, {
         forcedMediaType: 'movie',
@@ -1159,51 +1165,6 @@ function buildBatchSources(batchNumber: number, userFavoriteGenres: string[]): C
     }
   }
 
-  // 9. VidSrc v3.0 Latest Movies & TV Series Indexer (/vapi/movie/new/{page} & /vapi/tv/new/{page})
-  for (const mediaType of ['movie', 'tv'] as const) {
-    sources.push({
-      id: `vidsrc:vapi:${mediaType}:${batchNumber}`,
-      provider: 'cinemeta',
-      tier: 2,
-      execute: async () => {
-        const json = await fetchWithTimeout(
-          `https://vidsrc.mov/vapi/${mediaType}/new/${batchNumber}`,
-          4500
-        );
-        const list = Array.isArray(json?.result) ? json.result : [];
-        return list
-          .filter((entry: any) => entry && (entry.imdb_id || entry.tmdb_id) && entry.title)
-          .map((entry: any): MediaItem => {
-            const tmdbId = Number(entry.tmdb_id) || extractNumericHash(String(entry.imdb_id || entry.title));
-            const imdbId =
-              typeof entry.imdb_id === 'string' && /^tt\d{6,10}$/.test(entry.imdb_id)
-                ? entry.imdb_id
-                : '';
-            return {
-              id: imdbId || tmdbId,
-              tmdbId,
-              imdbId,
-              title: String(entry.title).trim(),
-              overview: 'No synopsis available.',
-              backdrop_path: getVerifiedImageUrl(entry.backdrop, 'backdrop', tmdbId),
-              poster_path: getVerifiedImageUrl(entry.poster, 'poster', tmdbId),
-              media_type: mediaType,
-              category: mediaType,
-              release_date: '2024-01-01',
-              vote_average: 7.9,
-              vote_count: 850,
-              genres: [mediaType === 'movie' ? 'Feature Film' : 'TV Series'],
-              runtime: mediaType === 'movie' ? '2h 05m' : 'Multi-Season',
-              age_rating: '16+',
-              match_score: 96,
-              badge: entry.quality,
-              trailer_key: 'Way9Dexny3w'
-            };
-          });
-      }
-    });
-  }
-
   return sources.sort((a, b) => a.tier - b.tier);
 }
 
@@ -1303,6 +1264,9 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
     }
   }, [likedItems]);
 
+  const watchlistSet = useMemo(() => new Set(watchlist), [watchlist]);
+  const likedSet = useMemo(() => new Set(likedItems), [likedItems]);
+
   const toggleWatchlist = useCallback((id: number | string) => {
     setWatchlist((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
@@ -1310,8 +1274,8 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
   }, []);
 
   const isInWatchlist = useCallback(
-    (id: number | string) => watchlist.includes(id),
-    [watchlist]
+    (id: number | string) => watchlistSet.has(id),
+    [watchlistSet]
   );
 
   const toggleLike = useCallback((id: number | string) => {
@@ -1321,8 +1285,8 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
   }, []);
 
   const isLiked = useCallback(
-    (id: number | string) => likedItems.includes(id),
-    [likedItems]
+    (id: number | string) => likedSet.has(id),
+    [likedSet]
   );
 
   // Derive user's favorite genres from Watchlist & Likes
@@ -1343,7 +1307,7 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
       .map((entry) => entry[0]);
   }, [items, watchlist, likedItems]);
 
-  // Multi-source concurrent batch ingestion
+  // Multi-source concurrent batch ingestion — zero intermediate re-renders during scroll
   useEffect(() => {
     let cancelled = false;
     const sourceBatch = Math.max(1, batchPage);
@@ -1356,21 +1320,31 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
     const force = reloadToken > 0 && batchPage === 0;
 
     isFetchingRef.current = true;
-    setStatus((prev) => (prev === 'idle' || batchPage === 0 ? 'loading' : 'partial'));
-    setTotalSources((prev) => (batchPage === 0 ? sources.length : prev + sources.length));
     if (batchPage === 0) {
-      setCompletedSources(0);
+      setStatus('loading');
     }
 
     let flushTimer: ReturnType<typeof setTimeout> | undefined;
+    let lastCount = storeRef.current?.size || 0;
+    const batchErrors: SourceError[] = [];
+    let finishedCount = 0;
+
     const scheduleFlush = () => {
-      if (flushTimer !== undefined || cancelled) return;
+      // Only flush mid-flight on Tier 0 initial load so background batches never interrupt scrolling
+      if (batchPage > 0 || flushTimer !== undefined || cancelled) return;
       flushTimer = setTimeout(() => {
         flushTimer = undefined;
         if (!cancelled && storeRef.current) {
-          setItems(storeRef.current.values());
+          const nextSize = storeRef.current.size;
+          if (nextSize !== lastCount) {
+            lastCount = nextSize;
+            const snapshot = storeRef.current.values();
+            startTransition(() => {
+              setItems(snapshot);
+            });
+          }
         }
-      }, FLUSH_INTERVAL_MS);
+      }, 320);
     };
 
     const tasks = sources.map((source) => async (): Promise<void> => {
@@ -1378,40 +1352,61 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
       try {
         const fetched = await loadCatalogSource(source, force, DEFAULT_TTL_MS);
         if (!cancelled && storeRef.current && fetched.length > 0) {
+          const prevSize = storeRef.current.size;
           storeRef.current.ingest(fetched);
-          scheduleFlush();
+          if (batchPage === 0 && storeRef.current.size > prevSize) {
+            scheduleFlush();
+          }
         }
       } catch (err) {
         if (!cancelled) {
-          setErrors((prev) => [
-            ...prev.slice(-19),
-            {
-              sourceId: source.id,
-              provider: source.provider,
-              message: err instanceof Error ? err.message : String(err)
-            }
-          ]);
+          batchErrors.push({
+            sourceId: source.id,
+            provider: source.provider,
+            message: err instanceof Error ? err.message : String(err)
+          });
         }
       } finally {
-        if (!cancelled) {
-          setCompletedSources((c) => c + 1);
-        }
+        finishedCount += 1;
       }
     });
 
-    void runBoundedPool(tasks, 8).then(() => {
+    const concurrency = batchPage === 0 ? 4 : 3;
+    void runBoundedPool(tasks, concurrency).then(() => {
       if (cancelled) return;
       if (flushTimer !== undefined) {
         clearTimeout(flushTimer);
         flushTimer = undefined;
       }
-      if (storeRef.current) {
-        const allCurrent = storeRef.current.values();
-        setItems(allCurrent);
-        writeSessionCache(allCurrent);
-      }
       isFetchingRef.current = false;
-      setStatus('ready');
+
+      const commitBatch = () => {
+        if (cancelled) return;
+        startTransition(() => {
+          if (storeRef.current) {
+            const allCurrent = storeRef.current.values();
+            setItems(allCurrent);
+            writeSessionCache(allCurrent);
+          }
+          setTotalSources((prev) => (batchPage === 0 ? sources.length : prev + sources.length));
+          setCompletedSources((prev) => (batchPage === 0 ? finishedCount : prev + finishedCount));
+          if (batchErrors.length > 0) {
+            setErrors((prev) => [...prev, ...batchErrors].slice(-20));
+          }
+          setStatus('ready');
+        });
+      };
+
+      commitBatch();
+
+      // Automatically ingest Tier 1 & 2 catalog sources once initial Tier 0 settles
+      if (batchPage === 0) {
+        setTimeout(() => {
+          if (!cancelled) {
+            setBatchPage((prev) => (prev === 0 ? 1 : prev));
+          }
+        }, 900);
+      }
     });
 
     return () => {
@@ -1420,11 +1415,13 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
     };
   }, [batchPage, reloadToken]);
 
-  // Keep deeper catalog loading explicit so a tall or restored scroll position
-  // cannot trigger an unbounded chain of background requests.
+  // Smooth infinite catalog ingestion when requested or scrolled near bottom
+  const lastLoadMoreRef = useRef<number>(0);
   const loadMore = useCallback(() => {
-    if (isFetchingRef.current) return;
-    setBatchPage((prev) => Math.min(prev + 1, 250));
+    const now = Date.now();
+    if (isFetchingRef.current || now - lastLoadMoreRef.current < 900) return;
+    lastLoadMoreRef.current = now;
+    setBatchPage((prev) => Math.min(Math.max(1, prev) + 1, 250));
   }, []);
 
   // Real-time universal multi-provider search (TMDB + Cinemeta Live Search + Local Index)
@@ -1476,10 +1473,12 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
   }, [searchQuery, userFavoriteGenres]);
 
   // Featured Hero Banner Candidates
+  // Featured Hero Banner Candidates (exclude unreleased Coming Soon titles)
   const heroCandidates = useMemo(() => {
     return items
       .filter(
         (item) =>
+          item.catalogStatus !== 'coming-soon' &&
           item.backdrop_path &&
           !item.backdrop_path.includes('images.unsplash.com') &&
           item.match_score >= 95
@@ -1506,32 +1505,41 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
 
   // Rich Categorization Matrix (MovieBox / Enterprise Netflix Scale)
   const categories: CategorySection[] = useMemo(() => {
+    const currentDate = new Date().toISOString().slice(0, 10);
+    const recentEpisodeCutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
+      .toISOString()
+      .slice(0, 10);
+
+    // Keep unreleased Coming Soon titles strictly inside the Coming Soon row
+    const playableItems = items.filter((item) => item.catalogStatus !== 'coming-soon');
+
+    const watchlistSet = new Set(watchlist);
     const listItems = items.filter(
-      (item) => watchlist.includes(item.id) || watchlist.includes(item.tmdbId)
+      (item) => watchlistSet.has(item.id) || watchlistSet.has(item.tmdbId)
     );
 
-    const top10 = [...items]
+    const top10 = [...playableItems]
       .sort((a, b) => b.vote_average * b.match_score - a.vote_average * a.match_score)
       .slice(0, 10);
 
-    const bollywoodItems = items.filter(
+    const bollywoodItems = playableItems.filter(
       (item) =>
         item.category === 'bollywood' ||
         item.genres.includes('Bollywood') ||
         item.title.includes('RRR')
     );
 
-    const actionSciFiItems = items.filter((item) =>
+    const actionSciFiItems = playableItems.filter((item) =>
       item.genres.some((g) =>
         ['Action', 'Sci-Fi', 'Thriller', 'Adventure', 'Sci-Fi & Fantasy', 'Action & Adventure'].includes(g)
       )
     );
 
-    const kdramaItems = items.filter(
+    const kdramaItems = playableItems.filter(
       (item) => item.category === 'kdrama' || item.genres.includes('K-Drama')
     );
 
-    const animeItems = items.filter(
+    const animeItems = playableItems.filter(
       (item) =>
         item.category === 'anime' ||
         item.genres.includes('Anime') ||
@@ -1539,29 +1547,26 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
         item.genres.includes('Animation')
     );
 
-    const sportsItems = items.filter(
+    const sportsItems = playableItems.filter(
       (item) =>
         item.category === 'sports' ||
         item.genres.includes('Sports') ||
         item.genres.includes('Sport')
     );
 
-    const tvSeriesItems = items.filter(
+    const tvSeriesItems = playableItems.filter(
       (item) => item.media_type === 'tv' && item.category !== 'anime'
     );
 
-    const pakistaniItems = items.filter(
+    const pakistaniItems = playableItems.filter(
       (item) =>
         item.category === 'pakistani' ||
         item.genres.some((g) => g.toLowerCase().includes('pakistani'))
     );
 
-    const topMovies = items.filter((item) => item.media_type === 'movie');
-    const awardWinning = items.filter((item) => item.match_score >= 97);
-    const currentDate = new Date().toISOString().slice(0, 10);
-    const recentEpisodeCutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
-      .toISOString()
-      .slice(0, 10);
+    const topMovies = playableItems.filter((item) => item.media_type === 'movie');
+    const awardWinning = playableItems.filter((item) => item.match_score >= 97);
+
     const comingSoonItems = items.filter(
       (item) =>
         item.catalogStatus === 'coming-soon' &&
@@ -1579,94 +1584,120 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
     const sections: CategorySection[] = [
       {
         id: 'trending',
-        title: 'Trending',
-        items: items.slice(0, 40)
-      },
-      {
-        id: 'coming_soon',
-        title: 'Coming Soon',
-        subtitle: 'Upcoming releases',
-        items: comingSoonItems.slice(0, 40)
-      },
-      {
-        id: 'new_episodes',
-        title: 'New Episodes',
-        subtitle: 'Recently aired',
-        items: newEpisodeItems.slice(0, 40)
+        title: 'Trending Now',
+        items: playableItems.slice(0, 60)
       },
       {
         id: 'top_10',
-        title: 'Top 10',
+        title: 'Top 10 on FLIX Today',
         isTop10: true,
         items: top10
       },
       {
         id: 'bollywood',
-        title: 'Bollywood & Hindi',
-        items: bollywoodItems.slice(0, 60)
+        title: 'Bollywood Blockbusters & Hindi Series',
+        items: bollywoodItems.slice(0, 80)
+      },
+      {
+        id: 'new_episodes',
+        title: 'New Episodes',
+        subtitle: 'Recently Added',
+        items: newEpisodeItems.slice(0, 40)
+      },
+      {
+        id: 'coming_soon',
+        title: 'Coming Soon',
+        subtitle: 'Worth the Wait',
+        items: comingSoonItems.slice(0, 40)
       },
       {
         id: 'action_thrillers',
-        title: 'Action & Sci-Fi',
-        items: actionSciFiItems.slice(0, 60)
+        title: 'Action & Sci-Fi Thrillers',
+        items: actionSciFiItems.slice(0, 80)
       },
       {
         id: 'asian_drama',
-        title: 'Korean Dramas',
-        items: kdramaItems.slice(0, 60)
+        title: 'K-Dramas & Asian Series',
+        items: kdramaItems.slice(0, 80)
       },
       {
         id: 'anime',
-        title: 'Anime',
-        items: animeItems.slice(0, 60)
+        title: 'Anime Series & Feature Films',
+        items: animeItems.slice(0, 80)
       },
       {
         id: 'sports',
-        title: 'Sports',
-        items: sportsItems.slice(0, 60)
+        title: 'Sports Stories & Championship Documentaries',
+        items: sportsItems.slice(0, 80)
       },
       {
         id: 'popular_tv',
-        title: 'TV Series',
-        items: tvSeriesItems.slice(0, 60)
+        title: 'Binge-Worthy TV Shows',
+        items: tvSeriesItems.slice(0, 80)
       },
       {
         id: 'pakistani_dramas',
-        title: 'Pakistani Dramas',
-        items: pakistaniItems.slice(0, 40)
+        title: 'Critically Acclaimed Pakistani Dramas',
+        items: pakistaniItems.slice(0, 60)
       },
       {
         id: 'top_movies',
-        title: 'Movies',
-        items: topMovies.slice(0, 60)
+        title: 'Popular Movies on FLIX',
+        items: topMovies.slice(0, 80)
       },
       {
         id: 'award_winning',
-        title: 'More to Explore',
-        items: awardWinning.slice(0, 50)
+        title: 'Only on FLIX · Critics’ Picks',
+        items: awardWinning.slice(0, 80)
       }
     ];
 
     const discoveryRowConfigs: Array<{ id: string; title: string; genres: string[] }> = [
-      { id: 'family_favorites', title: 'Family Favorites', genres: ['Family', 'Children'] },
-      { id: 'animation', title: 'Animation & Anime', genres: ['Animation', 'Anime'] },
-      { id: 'comedy', title: 'Comedy', genres: ['Comedy'] },
-      { id: 'crime_mystery', title: 'Crime & Mystery', genres: ['Crime', 'Mystery'] },
-      { id: 'fantasy', title: 'Fantasy Worlds', genres: ['Fantasy', 'Sci-Fi & Fantasy'] },
-      { id: 'romance', title: 'Romance', genres: ['Romance'] },
-      { id: 'horror', title: 'Horror & Suspense', genres: ['Horror', 'Thriller'] },
-      { id: 'documentaries', title: 'Documentaries', genres: ['Documentary'] },
-      { id: 'adventure', title: 'Adventure', genres: ['Adventure', 'Action & Adventure'] }
+      { id: 'family_favorites', title: 'Children & Family Movies', genres: ['Family', 'Children'] },
+      { id: 'animation', title: 'Japanese Anime & Animation', genres: ['Animation', 'Anime'] },
+      { id: 'comedy', title: 'Hit Comedies', genres: ['Comedy'] },
+      { id: 'crime_mystery', title: 'Crime TV & Mystery Thrillers', genres: ['Crime', 'Mystery'] },
+      { id: 'fantasy', title: 'Sci-Fi & Fantasy Worlds', genres: ['Fantasy', 'Sci-Fi & Fantasy'] },
+      { id: 'romance', title: 'Romantic Favorites', genres: ['Romance'] },
+      { id: 'horror', title: 'Horror & Supernatural Suspense', genres: ['Horror', 'Thriller'] },
+      { id: 'documentaries', title: 'Award-Winning Documentaries', genres: ['Documentary'] },
+      { id: 'adventure', title: 'Action & Adventure Blockbusters', genres: ['Adventure', 'Action & Adventure'] },
+      { id: 'history_war', title: 'Historical Epics & Biopics', genres: ['History', 'War', 'Biography'] }
     ];
     const discoveryRows: CategorySection[] = discoveryRowConfigs.map(({ id, title, genres }) => ({
       id,
       title,
       items: items
         .filter((item) => item.genres.some((genre) => genres.includes(genre)))
-        .slice(0, 40)
+        .slice(0, 60)
     }));
 
     sections.push(...discoveryRows);
+
+    // Dynamically generate additional deep catalog shelves when more batches are ingested
+    if (items.length > 160) {
+      const chunkSize = 48;
+      const maxDeepRows = 12;
+      let rowIdx = 1;
+      for (let offset = 120; offset < items.length && rowIdx <= maxDeepRows; offset += chunkSize) {
+        const slice = items.slice(offset, offset + chunkSize);
+        if (slice.length >= 8) {
+          sections.push({
+            id: `catalog_discover_${rowIdx}`,
+            title:
+              rowIdx === 1
+                ? 'New on FLIX · Global Premieres'
+                : rowIdx === 2
+                  ? 'Suspenseful TV Shows & Late-Night Cinema'
+                  : rowIdx === 3
+                    ? 'International Favorites & Cult Classics'
+                    : `Popular on FLIX · Collection ${rowIdx}`,
+            items: slice
+          });
+          rowIdx += 1;
+        }
+      }
+    }
 
     if (listItems.length > 0) {
       sections.unshift({

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { useTrendingMedia } from './hooks/useTrendingMedia';
 import { Navbar, NavTab } from './components/Navbar';
 import { HeroBanner } from './components/HeroBanner';
@@ -99,6 +99,22 @@ export default function App() {
   const [selectedLetterFilter, setSelectedLetterFilter] = useState<string>('ALL');
   const [searchTypeFilter, setSearchTypeFilter] = useState<'all' | 'movie' | 'tv' | 'anime' | 'kdrama' | 'bollywood' | 'pakistani'>('all');
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const [visibleHomeRowsCount, setVisibleHomeRowsCount] = useState<number>(8);
+  const [visibleGridCount, setVisibleGridCount] = useState<number>(40);
+  const bottomSentinelRef = useRef<HTMLDivElement | null>(null);
+  const allItemsRef = useRef<MediaItem[]>(allItems);
+  allItemsRef.current = allItems;
+
+  const addToast = useCallback((msg: { title: string; description?: string; type?: 'info' | 'success' | 'warning' }) => {
+    const newToast: ToastMessage = {
+      id: `${Date.now()}-${Math.random()}`,
+      ...msg
+    };
+    setToasts((prev) => [...prev.slice(-3), newToast]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== newToast.id));
+    }, 4000);
+  }, []);
 
   useEffect(() => {
     try {
@@ -106,7 +122,7 @@ export default function App() {
     } catch {
       addToast({ title: 'History could not be saved', description: 'Browser storage is unavailable.', type: 'warning' });
     }
-  }, [watchHistory]);
+  }, [watchHistory, addToast]);
 
   useEffect(() => {
     try {
@@ -114,18 +130,18 @@ export default function App() {
     } catch {
       addToast({ title: 'Trailer history could not be saved', description: 'Browser storage is unavailable.', type: 'warning' });
     }
-  }, [trailerHistory]);
+  }, [trailerHistory, addToast]);
 
-  const handlePlayMedia = (item: MediaItem) => {
+  const handlePlayMedia = useCallback((item: MediaItem) => {
     const key = getMediaKey(item);
     const snapshot = makeHistorySnapshot(item);
     setWatchHistory((previous) =>
       [snapshot, ...previous.filter((entry) => getMediaKey(entry) !== key)].slice(0, 50)
     );
     setSelectedMediaForPlay(item);
-  };
+  }, []);
 
-  const handleWatchTrailer = async (item: MediaItem) => {
+  const handleWatchTrailer = useCallback(async (item: MediaItem) => {
     try {
       const response = await fetch(
         `/api/trailer?type=${encodeURIComponent(item.media_type)}&id=${encodeURIComponent(String(item.tmdbId))}`
@@ -155,48 +171,35 @@ export default function App() {
         type: 'warning'
       });
     }
-  };
+  }, [addToast]);
 
-  const handleTrailerViewed = (item: MediaItem) => {
+  const handleTrailerViewed = useCallback((item: MediaItem) => {
     const key = getMediaKey(item);
     const snapshot = makeHistorySnapshot(item);
     setTrailerHistory((previous) =>
       [snapshot, ...previous.filter((entry) => getMediaKey(entry) !== key)].slice(0, 50)
     );
-  };
+  }, []);
 
-  const addToast = (msg: { title: string; description?: string; type?: 'info' | 'success' | 'warning' }) => {
-    const newToast: ToastMessage = {
-      id: `${Date.now()}-${Math.random()}`,
-      ...msg
-    };
-    setToasts((prev) => [...prev.slice(-3), newToast]);
-    setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== newToast.id));
-    }, 4000);
-  };
-
-  const handleWatchlistToggle = (id: number | string) => {
-    const isAdding = !isInWatchlist(id);
+  const handleWatchlistToggle = useCallback((id: number | string) => {
     toggleWatchlist(id);
-    const item = allItems.find((i) => i.id === id || i.tmdbId === id);
+    const item = allItemsRef.current.find((i) => i.id === id || i.tmdbId === id);
     addToast({
-      title: isAdding ? 'Added to My List' : 'Removed from My List',
+      title: 'My List Updated',
       description: item ? item.title : undefined,
-      type: isAdding ? 'success' : 'info'
+      type: 'success'
     });
-  };
+  }, [toggleWatchlist, addToast]);
 
-  const handleLikeToggle = (id: number | string) => {
-    const isCurrentlyLiked = isLiked(id);
+  const handleLikeToggle = useCallback((id: number | string) => {
     toggleLike(id);
-    const item = allItems.find((i) => i.id === id || i.tmdbId === id);
+    const item = allItemsRef.current.find((i) => i.id === id || i.tmdbId === id);
     addToast({
-      title: isCurrentlyLiked ? 'Removed Rating' : 'Marked as Favorite',
+      title: 'Rating Updated',
       description: item ? item.title : undefined,
       type: 'info'
     });
-  };
+  }, [toggleLike, addToast]);
 
   const viewItems = allItems;
   const visibleCategories = categories;
@@ -224,7 +227,7 @@ export default function App() {
 
   // Filtered items based on activeTab, letter filter, and genre filter
   const tabFilteredItems = useMemo(() => {
-    let result = viewItems;
+    let result = viewItems.filter((item) => activeTab === 'mylist' || item.catalogStatus !== 'coming-soon');
 
     if (activeTab === 'tv') {
       result = result.filter((item) => item.media_type === 'tv' && item.category !== 'anime');
@@ -317,25 +320,97 @@ export default function App() {
         i.genres.some((g) => g.toLowerCase().includes('drama') || g.toLowerCase().includes('k-drama'))
       );
     if (searchTypeFilter === 'bollywood')
-      return             searchResults.filter(
+      return searchResults.filter(
         (i) => i.genres.some((g) => g.toLowerCase().includes('bollywood')) || i.category === 'bollywood'
       );
     if (searchTypeFilter === 'pakistani')
-      return             searchResults.filter(
+      return searchResults.filter(
         (i) => i.genres.some((g) => g.toLowerCase().includes('pakistani')) || i.category === 'pakistani'
       );
     return searchResults;
   }, [searchResults, searchTypeFilter]);
 
-  const handleSelectTab = (tab: NavTab) => {
+  const homeCategories = useMemo(
+    () => visibleCategories.filter((category) => category.id !== 'my_list'),
+    [visibleCategories]
+  );
+
+  const catalogUpdateItems = useMemo(
+    () =>
+      viewItems.filter(
+        (item) => item.catalogStatus === 'new-episode' || item.catalogStatus === 'coming-soon'
+      ),
+    [viewItems]
+  );
+
+  // Lock background page scroll when any modal is active
+  useEffect(() => {
+    const isModalOpen = Boolean(
+      selectedMediaForPlay || selectedMediaForDetail || selectedTrailer
+    );
+    if (isModalOpen) {
+      document.body.style.overflow = 'hidden';
+    } else {
+      document.body.style.overflow = '';
+    }
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [selectedMediaForPlay, selectedMediaForDetail, selectedTrailer]);
+
+  // Reset progressive grid count when switching tabs or filters
+  useEffect(() => {
+    setVisibleGridCount(40);
+  }, [activeTab, selectedGenreFilter, selectedLetterFilter, searchQuery, searchTypeFilter]);
+
+  // Automatic bottom sentinel IntersectionObserver for seamless infinite scroll
+  useEffect(() => {
+    const sentinel = bottomSentinelRef.current;
+    if (!sentinel || typeof IntersectionObserver === 'undefined') return;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry?.isIntersecting) return;
+
+        if (activeTab === 'home') {
+          if (visibleHomeRowsCount < homeCategories.length) {
+            setVisibleHomeRowsCount((prev) => Math.min(homeCategories.length, prev + 4));
+          } else {
+            loadMore();
+            setVisibleHomeRowsCount((prev) => prev + 4);
+          }
+        } else {
+          if (visibleGridCount < tabFilteredItems.length) {
+            setVisibleGridCount((prev) => Math.min(tabFilteredItems.length, prev + 40));
+          } else {
+            loadMore();
+            setVisibleGridCount((prev) => prev + 40);
+          }
+        }
+      },
+      { rootMargin: '900px 0px' }
+    );
+
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [
+    activeTab,
+    visibleHomeRowsCount,
+    homeCategories.length,
+    visibleGridCount,
+    tabFilteredItems.length,
+    loadMore
+  ]);
+
+  const handleSelectTab = useCallback((tab: NavTab) => {
     setActiveTab(tab);
     setSelectedGenreFilter('All');
     setSelectedLetterFilter('ALL');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+    window.scrollTo(0, 0);
+  }, []);
 
   return (
-    <div className="min-h-screen w-full overflow-x-hidden bg-[#0a0a0a] text-[#f5f5f5] font-sans selection:bg-[#d93444] selection:text-[#0a0a0a] flex flex-col">
+    <div className="min-h-screen w-full overflow-x-hidden bg-[#141414] text-white font-sans selection:bg-[#E50914] selection:text-white flex flex-col">
       {/* Unified Dark Navigation Bar */}
       <Navbar
         activeTab={activeTab}
@@ -345,22 +420,22 @@ export default function App() {
         watchlistCount={watchlist.length}
         onPlayMedia={handlePlayMedia}
         onShowDetails={setSelectedMediaForDetail}
-        recentItems={viewItems}
+        recentItems={catalogUpdateItems}
       />
 
       {/* Main Streaming View */}
       <main className="flix-content flex-1 pb-16">
         {/* If Active Search Query: Show Live Multi-Search Grid */}
         {searchQuery.trim() ? (
-          <div className="pt-28 sm:pt-32 xl:pt-24 max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="pb-6 border-b border-neutral-800 space-y-4">
+          <div className="pt-28 sm:pt-32 xl:pt-24 max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-12">
+            <div className="pb-6 border-b border-white/10 space-y-4">
               <div className="flex items-center justify-between gap-4">
                 <div className="min-w-0">
                   <h1 className="text-xl sm:text-2xl font-bold text-white flex items-center gap-2 truncate">
-                    <Search className="w-5 h-5 text-[#f04452] shrink-0" />
+                    <Search className="w-5 h-5 text-[#E50914] shrink-0" />
                     <span className="truncate">Search Results for "{searchQuery}"</span>
                   </h1>
-                  <p className="text-xs text-neutral-400 mt-1">
+                  <p className="text-xs text-[#808080] mt-1">
                     {searchResults.length} {searchResults.length === 1 ? 'title' : 'titles'}
                   </p>
                 </div>
@@ -370,7 +445,7 @@ export default function App() {
                     setSearchQuery('');
                     setSearchTypeFilter('all');
                   }}
-                  className="text-xs text-neutral-300 hover:text-white underline cursor-pointer shrink-0"
+                  className="text-xs text-[#b3b3b3] hover:text-white underline cursor-pointer shrink-0"
                 >
                   Clear Search
                 </button>
@@ -390,10 +465,10 @@ export default function App() {
                   <button
                     key={pill.id}
                     onClick={() => setSearchTypeFilter(pill.id as any)}
-                    className={`px-3.5 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
+                    className={`px-3.5 py-1.5 rounded-[4px] text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
                       searchTypeFilter === pill.id
                         ? 'bg-white text-black font-bold shadow'
-                        : 'bg-neutral-900 border border-neutral-800 text-neutral-400 hover:text-white hover:bg-neutral-800'
+                        : 'bg-[#2f2f2f] text-[#b3b3b3] hover:text-white hover:bg-[#3f3f3f]'
                     }`}
                   >
                     {pill.label}
@@ -403,8 +478,8 @@ export default function App() {
             </div>
 
             {filteredSearchResults.length > 0 ? (
-              <div className="flix-grid grid gap-3 sm:gap-5 lg:gap-6 pt-6">
-                {filteredSearchResults.map((item) => (
+              <div className="flix-grid grid gap-3 sm:gap-4 lg:gap-5 pt-6">
+                {filteredSearchResults.slice(0, visibleGridCount).map((item) => (
                   <div key={item.id} className="w-full min-w-0">
                     <MediaCard
                       media={item}
@@ -421,12 +496,12 @@ export default function App() {
               </div>
             ) : (
               <div className="py-20 text-center space-y-4">
-                <p className="text-neutral-400 text-sm">
+                <p className="text-[#808080] text-sm">
                   No matching titles found in "{searchTypeFilter}" for "{searchQuery}".
                 </p>
                 <button
                   onClick={() => setSearchTypeFilter('all')}
-                  className="px-4 py-2 bg-neutral-800 hover:bg-neutral-700 text-white text-xs rounded-md cursor-pointer"
+                  className="px-4 py-2 bg-[#2f2f2f] hover:bg-[#3f3f3f] text-white text-xs rounded-[4px] cursor-pointer"
                 >
                   Show All Results
                 </button>
@@ -434,18 +509,21 @@ export default function App() {
             )}
           </div>
         ) : activeTab === 'myflix' ? (
-          <div className="pt-28 sm:pt-32 xl:pt-24 max-w-[1440px] mx-auto pb-16">
-            <div className="px-4 sm:px-6 lg:px-8 pb-6">
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#ff6670]">Your profile</p>
-              <h1 className="text-3xl sm:text-4xl font-extrabold text-white mt-1">My FLIX</h1>
-              <p className="text-sm text-neutral-400 mt-2">
+          <div className="pt-28 sm:pt-32 xl:pt-24 max-w-[1600px] mx-auto pb-16">
+            <div className="px-4 sm:px-6 lg:px-12 pb-6">
+              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.24em] text-[#e5e5e5]">
+                <span className="flix-kicker-mark">F</span>
+                <span>Account & Activity</span>
+              </div>
+              <h1 className="flix-display text-3xl sm:text-5xl font-normal uppercase text-white mt-2">My FLIX</h1>
+              <p className="text-sm text-[#b3b3b3] mt-1">
                 Your viewing activity and saved titles stay on this device.
               </p>
             </div>
             {[
               {
                 title: 'Continue Watching',
-                subtitle: 'Titles you started · playback position is not available from current sources',
+                subtitle: 'Titles you started',
                 items: historyItems.slice(0, 12)
               },
               {
@@ -463,13 +541,14 @@ export default function App() {
                 subtitle: 'Recently played titles',
                 items: historyItems
               }
-            ].map((section) => (
+            ].map((section, idx) => (
               <section key={section.title} className="mb-6">
                 {section.items.length > 0 ? (
                   <MediaRow
                     title={section.title}
                     subtitle={section.subtitle}
                     items={section.items}
+                    eager={idx < 2}
                     onPlay={handlePlayMedia}
                     onMoreInfo={setSelectedMediaForDetail}
                     isInWatchlist={isInWatchlist}
@@ -478,10 +557,10 @@ export default function App() {
                     onToggleLike={handleLikeToggle}
                   />
                 ) : (
-                  <div className="px-4 sm:px-6 lg:px-8">
-                    <h2 className="text-base sm:text-lg font-bold text-white">{section.title}</h2>
-                    <p className="text-xs text-neutral-500 mt-1">{section.subtitle}</p>
-                    <p className="text-sm text-neutral-400 mt-4 rounded-lg border border-white/10 bg-neutral-900/50 px-4 py-5">
+                  <div className="px-4 sm:px-6 lg:px-12">
+                    <h2 className="text-base sm:text-lg font-bold text-[#e5e5e5]">{section.title}</h2>
+                    <p className="text-xs text-[#808080] mt-0.5">{section.subtitle}</p>
+                    <p className="text-sm text-[#b3b3b3] mt-3 rounded-[4px] border border-white/10 bg-[#181818] px-4 py-5">
                       {section.title === 'My List'
                         ? 'Add a title to My List and it will appear here.'
                         : section.title === 'Trailers You’ve Watched'
@@ -495,20 +574,20 @@ export default function App() {
           </div>
         ) : activeTab === 'mylist' ? (
           /* My Watchlist Tab View */
-          <div className="pt-28 sm:pt-32 xl:pt-24 max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="pb-6 border-b border-neutral-800">
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight flex items-center gap-3">
-                <Heart className="w-6 h-6 text-[#f04452] fill-current" />
+          <div className="pt-28 sm:pt-32 xl:pt-24 max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-12">
+            <div className="pb-6 border-b border-white/10">
+              <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight flex items-center gap-3">
+                <Heart className="w-6 h-6 text-[#E50914] fill-current" />
                 <span>My List</span>
               </h1>
-              <p className="text-xs sm:text-sm text-neutral-400 mt-1">
+              <p className="text-xs sm:text-sm text-[#b3b3b3] mt-1">
                 Your saved movies and series ({tabFilteredItems.length} titles)
               </p>
             </div>
 
             {tabFilteredItems.length > 0 ? (
-              <div className="flix-grid grid gap-3 sm:gap-5 lg:gap-6 pt-6">
-                {tabFilteredItems.map((item) => (
+              <div className="flix-grid grid gap-3 sm:gap-4 lg:gap-5 pt-6">
+                {tabFilteredItems.slice(0, visibleGridCount).map((item) => (
                   <div key={item.id} className="w-full min-w-0">
                     <MediaCard
                       media={item}
@@ -525,16 +604,16 @@ export default function App() {
               </div>
             ) : (
               <div className="py-24 text-center max-w-md mx-auto space-y-4">
-                <div className="w-16 h-16 rounded-full bg-neutral-900 border border-neutral-800 flex items-center justify-center mx-auto text-neutral-500">
+                <div className="w-16 h-16 rounded-full bg-[#181818] border border-white/10 flex items-center justify-center mx-auto text-[#808080]">
                   <Heart className="w-8 h-8" />
                 </div>
                 <h3 className="text-lg font-bold text-white">Your list is currently empty</h3>
-                <p className="text-xs text-neutral-400">
+                <p className="text-xs text-[#b3b3b3]">
                   Add movies, series, anime, Bollywood, and dramas to your list to easily watch them later.
                 </p>
                 <button
                   onClick={() => setActiveTab('home')}
-                  className="px-6 py-2.5 bg-[#d93444] hover:bg-[#b92736] text-white font-semibold text-xs rounded transition-colors shadow-lg cursor-pointer"
+                  className="px-6 py-2.5 bg-[#E50914] hover:bg-[#b81d24] text-white font-bold text-xs rounded-[4px] transition-colors shadow-lg cursor-pointer"
                 >
                   Browse Popular Titles
                 </button>
@@ -543,28 +622,28 @@ export default function App() {
           </div>
         ) : activeTab === 'atoz' ? (
           /* A to Z Complete Catalog Explorer */
-          <div className="pt-28 sm:pt-32 xl:pt-24 max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="pb-4 border-b border-neutral-800 space-y-3">
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight flex items-center gap-2">
-                <Film className="w-6 h-6 text-[#f04452]" />
+          <div className="pt-28 sm:pt-32 xl:pt-24 max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-12">
+            <div className="pb-4 border-b border-white/10 space-y-3">
+              <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight flex items-center gap-2">
+                <Film className="w-6 h-6 text-[#E50914]" />
                 <span>A to Z Complete Catalog Explorer</span>
               </h1>
-              <p className="text-xs sm:text-sm text-neutral-400">
+              <p className="text-xs sm:text-sm text-[#b3b3b3]">
                 Browse titles alphabetically ({tabFilteredItems.length} shown)
               </p>
 
               {/* Alphabet Letter Filter */}
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-2 font-mono text-xs">
-                <span className="text-neutral-400 text-xs font-sans mr-1 shrink-0">Letter:</span>
+                <span className="text-[#808080] text-xs font-sans mr-1 shrink-0">Letter:</span>
                 {ALPHABET.map((char) => (
                   <button
                     key={char}
                     onClick={() => setSelectedLetterFilter(char)}
                     data-testid={`atoz-letter-${char}`}
-                    className={`w-7 h-7 rounded flex items-center justify-center font-bold transition-colors cursor-pointer shrink-0 ${
+                    className={`w-7 h-7 rounded-[4px] flex items-center justify-center font-bold transition-colors cursor-pointer shrink-0 ${
                       selectedLetterFilter === char
-                        ? 'bg-[#d93444] text-white shadow-md'
-                        : 'bg-neutral-900 text-neutral-400 hover:text-white hover:bg-neutral-800'
+                        ? 'bg-[#E50914] text-white shadow-md'
+                        : 'bg-[#222222] text-[#b3b3b3] hover:text-white hover:bg-[#333333]'
                     }`}
                   >
                     {char}
@@ -574,8 +653,8 @@ export default function App() {
             </div>
 
             {/* Grid of titles */}
-            <div className="flix-grid grid gap-3 sm:gap-5 lg:gap-6 pt-6">
-              {tabFilteredItems.map((item) => (
+            <div className="flix-grid grid gap-3 sm:gap-4 lg:gap-5 pt-6">
+              {tabFilteredItems.slice(0, visibleGridCount).map((item) => (
                 <div key={item.id} className="w-full min-w-0">
                   <MediaCard
                     media={item}
@@ -589,6 +668,28 @@ export default function App() {
                   />
                 </div>
               ))}
+            </div>
+
+            <div ref={bottomSentinelRef} className="pt-8 flex flex-col items-center justify-center gap-2">
+              {(visibleGridCount < tabFilteredItems.length || isFetching) && (
+                <button
+                  onClick={() => {
+                    if (visibleGridCount < tabFilteredItems.length) {
+                      setVisibleGridCount((prev) => prev + 40);
+                    } else {
+                      loadMore();
+                    }
+                  }}
+                  className="px-6 py-2.5 rounded-[4px] bg-[#222222] hover:bg-[#333333] border border-white/15 text-xs font-semibold text-[#e5e5e5] hover:text-white transition-all flex items-center gap-2 cursor-pointer"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-[#E50914]" />
+                  <span>
+                    {isFetching
+                      ? `Updating catalog · ${allItems.length.toLocaleString()} titles ready...`
+                      : `Load more titles (${Math.min(visibleGridCount, tabFilteredItems.length)} of ${tabFilteredItems.length.toLocaleString()})`}
+                  </span>
+                </button>
+              )}
             </div>
           </div>
         ) : (
@@ -607,7 +708,7 @@ export default function App() {
 
             {/* Sub-header Filter Strip for Category Views */}
             {activeTab !== 'home' && (
-              <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-2 flex flex-wrap items-center justify-between gap-4">
+              <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-12 pt-5 pb-2 flex flex-wrap items-center justify-between gap-3 sm:gap-4">
                 <div className="flex items-center gap-3">
                   <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight flex items-center gap-2">
                     {activeTab === 'tv' && 'TV Shows'}
@@ -621,7 +722,7 @@ export default function App() {
                     )}
                     {activeTab === 'anime' && (
                       <>
-                        <Flame className="w-5 h-5 text-red-400" />
+                        <Flame className="w-5 h-5 text-[#E50914]" />
                         <span>Anime Catalog</span>
                       </>
                     )}
@@ -633,15 +734,15 @@ export default function App() {
 
                 {/* Genre Selector */}
                 <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
-                  <span className="text-xs text-neutral-400 shrink-0">Genre:</span>
+                  <span className="text-xs text-[#808080] shrink-0">Genres:</span>
                   {allGenres.slice(0, 8).map((genre) => (
                     <button
                       key={genre}
                       onClick={() => setSelectedGenreFilter(genre)}
-                      className={`text-xs px-3 py-1.5 rounded-md whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
+                      className={`text-xs px-3 py-1.5 rounded-[4px] whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
                         selectedGenreFilter === genre
-                          ? 'bg-[#d93444] text-white font-bold'
-                          : 'bg-neutral-800/80 text-neutral-400 hover:text-white hover:bg-neutral-700'
+                          ? 'bg-[#E50914] text-white font-bold'
+                          : 'bg-black/80 border border-white/25 text-[#e5e5e5] hover:bg-white/10'
                       }`}
                     >
                       {genre}
@@ -652,14 +753,15 @@ export default function App() {
             )}
 
             {/* Category Rows / Filtered Grid */}
-            <div className="relative mt-2 sm:-mt-4 lg:-mt-8 z-20 space-y-2 sm:space-y-4">
+            <div className="relative mt-1 sm:-mt-4 lg:-mt-8 z-20 space-y-1 sm:space-y-2.5">
               {activeTab === 'home' ? (
                 <>
                   {historyItems.length > 0 && (
                     <MediaRow
-                      title="Continue Watching"
-                      subtitle="Pick up a title you started"
+                      title="Continue Watching for You"
+                      subtitle="Pick up where you left off"
                       items={historyItems.slice(0, 12)}
+                      eager
                       onPlay={handlePlayMedia}
                       onMoreInfo={setSelectedMediaForDetail}
                       isInWatchlist={isInWatchlist}
@@ -673,6 +775,7 @@ export default function App() {
                       title="My List"
                       subtitle="Saved for later"
                       items={myListItems}
+                      eager
                       onPlay={handlePlayMedia}
                       onMoreInfo={setSelectedMediaForDetail}
                       isInWatchlist={isInWatchlist}
@@ -693,13 +796,14 @@ export default function App() {
                       onToggleLike={handleLikeToggle}
                     />
                   )}
-                  {visibleCategories.filter((category) => category.id !== 'my_list').map((category) => (
+                  {homeCategories.slice(0, visibleHomeRowsCount).map((category, idx) => (
                     <MediaRow
                       key={category.id}
                       title={category.title}
                       subtitle={category.subtitle}
                       items={category.items}
                       isTop10={category.isTop10}
+                      eager={idx < 2}
                       onPlay={handlePlayMedia}
                       onMoreInfo={setSelectedMediaForDetail}
                       isInWatchlist={isInWatchlist}
@@ -710,9 +814,9 @@ export default function App() {
                   ))}
                 </>
               ) : (
-                <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-4">
-                  <div className="flix-grid grid gap-3 sm:gap-5 lg:gap-6">
-                    {tabFilteredItems.map((item) => (
+                <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-12 pt-4">
+                  <div className="flix-grid grid gap-3 sm:gap-4 lg:gap-5">
+                    {tabFilteredItems.slice(0, visibleGridCount).map((item) => (
                       <div key={item.id} className="w-full min-w-0">
                         <MediaCard
                           media={item}
@@ -731,13 +835,29 @@ export default function App() {
               )}
 
               {/* Infinite Multi-Feed Ingestion / Load More Trigger */}
-              <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-8 flex flex-col items-center justify-center gap-2">
+              <div
+                ref={bottomSentinelRef}
+                className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-12 pt-8 flex flex-col items-center justify-center gap-2"
+              >
                 <button
-                  onClick={loadMore}
-                  disabled={isFetching}
-                  className="px-6 py-2.5 rounded-md bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-xs font-semibold text-neutral-200 hover:text-white transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                  onClick={() => {
+                    if (activeTab === 'home' && visibleHomeRowsCount < homeCategories.length) {
+                      setVisibleHomeRowsCount((prev) => Math.min(homeCategories.length, prev + 6));
+                    } else if (activeTab !== 'home' && visibleGridCount < tabFilteredItems.length) {
+                      setVisibleGridCount((prev) => Math.min(tabFilteredItems.length, prev + 40));
+                    } else {
+                      loadMore();
+                      if (activeTab === 'home') {
+                        setVisibleHomeRowsCount((prev) => prev + 6);
+                      } else {
+                        setVisibleGridCount((prev) => prev + 40);
+                      }
+                    }
+                  }}
+                  disabled={isFetching && visibleHomeRowsCount >= homeCategories.length && visibleGridCount >= tabFilteredItems.length}
+                  className="px-6 py-2.5 rounded-[4px] bg-[#222222] hover:bg-[#333333] border border-white/15 text-xs font-semibold text-[#e5e5e5] hover:text-white transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
                 >
-                  <Sparkles className="w-3.5 h-3.5 text-[#f04452]" />
+                  <Sparkles className="w-3.5 h-3.5 text-[#E50914]" />
                   <span>
                     {isFetching
                       ? `Updating catalog · ${allItems.length.toLocaleString()} titles ready...`
@@ -788,14 +908,14 @@ export default function App() {
       {/* Toast Notification Container */}
       <Toast toasts={toasts} onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))} />
 
-      {/* FLIX footer */}
-      <footer className="mt-auto border-t border-white/10 bg-[#070c14] py-12 sm:py-14 text-xs text-neutral-500">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+      {/* Authentic #141414 FLIX Footer */}
+      <footer className="mt-auto border-t border-white/10 bg-[#141414] py-12 sm:py-16 text-[13px] text-[#808080]">
+        <div className="max-w-[1000px] mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
           <div className="flex items-center gap-2">
-            <span className="flix-wordmark text-xl"><span className="flix-symbol">F</span><span>FLIX</span></span>
+            <span className="flix-wordmark text-2xl">FLIX</span>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-[12px] text-neutral-400 py-2">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-[13px] text-[#808080] py-2">
             <div className="space-y-3">
               <p className="hover:underline cursor-pointer">Audio Description</p>
               <p className="hover:underline cursor-pointer">Investor Relations</p>
@@ -818,8 +938,17 @@ export default function App() {
             </div>
           </div>
 
-          <p className="text-[11px] text-neutral-500">
-            © 2026 FLIX · Your next favorite is waiting.
+          <div>
+            <button
+              type="button"
+              className="border border-[#808080] hover:text-white hover:border-white px-2.5 py-1.5 text-[12px] text-[#808080] transition-colors cursor-pointer"
+            >
+              Service Code
+            </button>
+          </div>
+
+          <p className="text-[11px] text-[#808080]">
+            © 2026 FLIX, Inc.
           </p>
         </div>
       </footer>

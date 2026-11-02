@@ -34,6 +34,8 @@ export interface MediaItem {
   badge?: string;
   category?: 'movie' | 'tv' | 'anime' | 'kdrama' | 'bollywood' | 'sports' | 'pakistani';
   seasons?: Season[];
+  initialSeason?: number;
+  initialEpisode?: number;
   trailer_key?: string;
   catalogStatus?: 'coming-soon' | 'new-episode';
   catalogStatusDate?: string;

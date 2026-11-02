@@ -1,6 +1,6 @@
 {
-  "name": "Netflix Clone Enterprise Streaming",
-  "description": "Enterprise-grade open source Netflix streaming web application with trending TMDB catalogs, multi-server video player, and real-time media controls.",
+  "name": "FLIX TV Streaming",
+  "description": "Enterprise-grade open source FLIX TV streaming web application with trending TMDB catalogs, multi-server video player, and real-time media controls.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

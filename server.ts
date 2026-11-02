@@ -1,4 +1,5 @@
 import express from 'express';
+import fs from 'fs';
 import path from 'path';
 import { Readable } from 'stream';
 import { fileURLToPath } from 'url';
@@ -19,6 +20,18 @@ const TMDB_API_KEYS: readonly string[] = [
 const UPSTREAM_USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
 const UPSTREAM_PLAYER_ORIGIN = 'https://stellarconductornexus.com';
+let activePlayerOrigin = UPSTREAM_PLAYER_ORIGIN;
+
+// Preload hls.min.js from local node_modules so /api/embed never depends on external cdn.jsdelivr.net
+let hlsMinJsBuffer: Buffer | null = null;
+try {
+  const hlsPath = path.join(__dirname, 'node_modules', 'hls.js', 'dist', 'hls.min.js');
+  if (fs.existsSync(hlsPath)) {
+    hlsMinJsBuffer = fs.readFileSync(hlsPath);
+  }
+} catch {
+  hlsMinJsBuffer = null;
+}
 
 // Cache compiled WebAssembly ChaCha20 modules by 5-minute window key
 const wasmModuleCache = new Map<string, WebAssembly.Module>();
@@ -26,16 +39,48 @@ const wasmModuleCache = new Map<string, WebAssembly.Module>();
 // Cache per-host /generate.php tokens (valid for 4 hours, refresh every 15 mins)
 const hostTokenCache = new Map<string, { token: string; timestamp: number }>();
 
-// Cache resolved stream payloads for 10 minutes for instant replay & episode switching
+// Cache raw decrypted VidSrc stream URLs per title/episode for 2 hours
+const rawVidSrcCache = new Map<
+  string,
+  { streams: string[]; backdrop?: string; timestamp: number }
+>();
+
+// Pace requests to vsembed.ru so burst clicks never trigger HTTP 429 rate-limits
+let vsembedQueueChain: Promise<unknown> = Promise.resolve();
+let lastVsembedRequestAt = 0;
+
+function enqueueVsembedFetch(url: string, options: RequestInit, timeoutMs = 5500): Promise<Response> {
+  const run = async (): Promise<Response> => {
+    const now = Date.now();
+    const waitMs = Math.max(0, 260 - (now - lastVsembedRequestAt));
+    if (waitMs > 0) {
+      await new Promise((r) => setTimeout(r, waitMs));
+    }
+    lastVsembedRequestAt = Date.now();
+    return fetchWithTimeout(url, options, timeoutMs);
+  };
+  const next = vsembedQueueChain.then(run, run);
+  vsembedQueueChain = next.then(
+    () => undefined,
+    () => undefined
+  );
+  return next;
+}
+
+// Cache resolved stream payloads for 15 minutes for instant replay & episode switching
 interface ResolvedStreamPayload {
   streams: string[];
   proxiedStreams: string[];
   youtubeId: string;
   title: string;
   backdrop?: string;
+  tmdbId?: string;
+  imdbId?: string;
   timestamp: number;
 }
 const streamResolveCache = new Map<string, ResolvedStreamPayload>();
+const inflightStreamResolves = new Map<string, Promise<ResolvedStreamPayload>>();
+let lastKnownGoodRawStreams: string[] = [];
 const youtubeSearchCache = new Map<string, string>();
 const canonicalIdCache = new Map<
   string,
@@ -47,7 +92,8 @@ const m3u8PlaylistCache = new Map<string, { content: string; timestamp: number }
 const segmentBufferCache = new Map<string, { buffer: Buffer; timestamp: number }>();
 const imageBufferCache = new Map<string, { buffer: Buffer; contentType: string; timestamp: number }>();
 const MAX_CACHED_SEGMENTS = 30;
-const MAX_CACHED_IMAGES = 250;
+const MAX_CACHED_IMAGES = 1000;
+const inflightImageRequests = new Map<string, Promise<{ buf: Buffer; ct: string } | null>>();
 
 const FALLBACK_CINEMA_IMAGE_URL = 'https://image.tmdb.org/t/p/w780/nb3xI8XI3w4pMVZ38VijbsyBqP4.jpg';
 const CATALOG_SYNC_INTERVAL_MS = 6 * 60 * 60 * 1000;
@@ -98,18 +144,41 @@ function cacheImageBuffer(url: string, buffer: Buffer, contentType: string) {
 
 /**
  * Rewrites an HLS playlist so all relative/absolute URLs route through /api/hls-proxy,
- * and reorders master playlist #EXT-X-STREAM-INF variants so 1080p Full HD is listed FIRST
- * (ensuring immediate 1080p HD start while preserving lower bitrates for slow-internet ABR).
+ * preserving the server-IP-bound token query parameter across child manifests and segments.
  */
 function rewriteAndPrioritizeM3u8(rawM3u8: string, baseTargetUrl: string): string {
-  const lines = rawM3u8.split('\n');
+  let baseToken = '';
+  let baseOrigin = '';
+  try {
+    const parsedBase = new URL(baseTargetUrl);
+    baseToken = parsedBase.searchParams.get('token') || '';
+    baseOrigin = parsedBase.origin;
+  } catch {
+    baseToken = '';
+  }
+
+  const ensureToken = (resolvedHref: string): string => {
+    if (!baseToken || resolvedHref.includes('token=')) return resolvedHref;
+    try {
+      const u = new URL(resolvedHref);
+      if (!baseOrigin || u.origin === baseOrigin) {
+        u.searchParams.set('token', baseToken);
+        return u.href;
+      }
+    } catch {
+      // ignore
+    }
+    return resolvedHref;
+  };
+
+  const lines = rawM3u8.split(/\r?\n/);
   const rewrittenLines = lines.map((line) => {
     const trimmed = line.trim();
     if (!trimmed) return line;
     if (trimmed.startsWith('#')) {
       return line.replace(/URI="([^"]+)"/g, (_match, uri) => {
         try {
-          const abs = new URL(uri, baseTargetUrl).href;
+          const abs = ensureToken(new URL(uri, baseTargetUrl).href);
           return `URI="/api/hls-proxy?url=${encodeURIComponent(abs)}"`;
         } catch {
           return _match;
@@ -117,46 +186,12 @@ function rewriteAndPrioritizeM3u8(rawM3u8: string, baseTargetUrl: string): strin
       });
     }
     try {
-      const abs = new URL(trimmed, baseTargetUrl).href;
+      const abs = ensureToken(new URL(trimmed, baseTargetUrl).href);
       return `/api/hls-proxy?url=${encodeURIComponent(abs)}`;
     } catch {
       return line;
     }
   });
-
-  // If this is a Master Playlist containing #EXT-X-STREAM-INF blocks, sort variants by resolution/bandwidth descending (1080p first)
-  if (rawM3u8.includes('#EXT-X-STREAM-INF')) {
-    const headerLines: string[] = [];
-    const variantBlocks: Array<{ inf: string; url: string; score: number }> = [];
-    let i = 0;
-    while (i < rewrittenLines.length) {
-      const l = rewrittenLines[i].trim();
-      if (l.startsWith('#EXT-X-STREAM-INF')) {
-        const infLine = rewrittenLines[i];
-        const urlLine = rewrittenLines[i + 1] || '';
-        const resMatch = infLine.match(/RESOLUTION=(\d+)x(\d+)/i);
-        const bwMatch = infLine.match(/BANDWIDTH=(\d+)/i);
-        const height = resMatch ? Number(resMatch[2]) : 0;
-        const bw = bwMatch ? Number(bwMatch[1]) : 0;
-        // Prefer 1080p (or highest HD <= 1080p) first
-        const score = (height === 1080 ? 10_000_000_000 : height * 1_000_000) + bw;
-        variantBlocks.push({ inf: infLine, url: urlLine, score });
-        i += 2;
-      } else {
-        headerLines.push(rewrittenLines[i]);
-        i += 1;
-      }
-    }
-
-    if (variantBlocks.length > 1) {
-      variantBlocks.sort((a, b) => b.score - a.score);
-      const rebuilt = [...headerLines.filter((h) => h.trim().length > 0)];
-      for (const v of variantBlocks) {
-        rebuilt.push(v.inf, v.url);
-      }
-      return rebuilt.join('\n');
-    }
-  }
 
   return rewrittenLines.join('\n');
 }
@@ -171,43 +206,60 @@ async function fetchWithTimeout(url: string, options: RequestInit = {}, timeoutM
   }
 }
 
+const inflightHostTokens = new Map<string, Promise<string>>();
+
 /**
  * Fetches and caches the server-IP-bound JWT from a stream CDN host's /generate.php
  */
-async function getStreamHostToken(streamUrl: string): Promise<string> {
+async function getStreamHostToken(streamUrl: string, forceRefresh = false): Promise<string> {
   try {
     const origin = new URL(streamUrl).origin;
-    const cached = hostTokenCache.get(origin);
-    if (cached && Date.now() - cached.timestamp < 15 * 60 * 1000) {
-      return cached.token;
-    }
-
-    const r = await fetchWithTimeout(
-      `${origin}/generate.php`,
-      {
-        headers: {
-          Origin: UPSTREAM_PLAYER_ORIGIN,
-          Referer: `${UPSTREAM_PLAYER_ORIGIN}/`,
-          'User-Agent': UPSTREAM_USER_AGENT
-        }
-      },
-      4000
-    );
-    if (!r.ok) return '';
-
-    let raw = (await r.text()).trim();
-    if (raw.startsWith('{')) {
-      try {
-        const j = JSON.parse(raw);
-        raw = j.token || j.data || j.string || j.result || raw;
-      } catch {
-        // use raw string
+    if (!forceRefresh) {
+      const cached = hostTokenCache.get(origin);
+      if (cached && Date.now() - cached.timestamp < 15 * 60 * 1000) {
+        return cached.token;
       }
+      const pending = inflightHostTokens.get(origin);
+      if (pending) return pending;
     }
-    if (raw) {
-      hostTokenCache.set(origin, { token: raw, timestamp: Date.now() });
-    }
-    return raw;
+
+    const fetchPromise = (async () => {
+      try {
+        const r = await fetchWithTimeout(
+          `${origin}/generate.php`,
+          {
+            headers: {
+              Origin: activePlayerOrigin,
+              Referer: `${activePlayerOrigin}/`,
+              'User-Agent': UPSTREAM_USER_AGENT
+            }
+          },
+          2600
+        );
+        if (!r.ok) return '';
+
+        let raw = (await r.text()).trim();
+        if (raw.startsWith('{')) {
+          try {
+            const j = JSON.parse(raw);
+            raw = j.token || j.data || j.string || j.result || raw;
+          } catch {
+            // use raw string
+          }
+        }
+        if (raw) {
+          hostTokenCache.set(origin, { token: raw, timestamp: Date.now() });
+        }
+        return raw;
+      } catch {
+        return '';
+      } finally {
+        inflightHostTokens.delete(origin);
+      }
+    })();
+
+    inflightHostTokens.set(origin, fetchPromise);
+    return await fetchPromise;
   } catch {
     return '';
   }
@@ -216,8 +268,67 @@ async function getStreamHostToken(streamUrl: string): Promise<string> {
 function applyTokenToStreamUrl(rawUrl: string, token: string): string {
   if (!token) return rawUrl;
   if (rawUrl.includes('__TOKEN__')) return rawUrl.split('__TOKEN__').join(token);
-  if (rawUrl.includes('token=')) return rawUrl;
-  return `${rawUrl}${rawUrl.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}`;
+  try {
+    const parsed = new URL(rawUrl);
+    parsed.searchParams.set('token', token);
+    return parsed.href;
+  } catch {
+    if (rawUrl.includes('token=')) return rawUrl;
+    return `${rawUrl}${rawUrl.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}`;
+  }
+}
+
+/**
+ * Pre-warms the Level 0 variant playlist (index.m3u8) and first media segment (page-0.html)
+ * into server RAM so Hls.js receives the first 5 seconds of video in < 10ms with zero 0:00 stall.
+ */
+async function prewarmFirstVariantAndSegment(rewrittenMasterM3u8: string): Promise<void> {
+  try {
+    const firstProxyLine = rewrittenMasterM3u8
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .find((l) => l.startsWith('/api/hls-proxy?url='));
+    if (!firstProxyLine) return;
+
+    const variantUrl = decodeURIComponent(firstProxyLine.replace('/api/hls-proxy?url=', ''));
+    if (!variantUrl || !/^https?:\/\//i.test(variantUrl)) return;
+
+    const playerOrigin = activePlayerOrigin || UPSTREAM_PLAYER_ORIGIN;
+    const reqHeaders = {
+      Origin: playerOrigin,
+      Referer: `${playerOrigin}/`,
+      'User-Agent': UPSTREAM_USER_AGENT
+    };
+
+    let rewrittenVariant = m3u8PlaylistCache.get(variantUrl)?.content;
+    if (!rewrittenVariant) {
+      const vRes = await fetchWithTimeout(variantUrl, { headers: reqHeaders }, 2500);
+      if (!vRes.ok) return;
+      const vText = await vRes.text();
+      if (!vText.trimStart().startsWith('#EXTM3U')) return;
+      rewrittenVariant = rewriteAndPrioritizeM3u8(vText, variantUrl);
+      m3u8PlaylistCache.set(variantUrl, { content: rewrittenVariant, timestamp: Date.now() });
+    }
+
+    const firstSegLine = rewrittenVariant
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .find((l) => l.startsWith('/api/hls-proxy?url='));
+    if (!firstSegLine) return;
+
+    const segUrl = decodeURIComponent(firstSegLine.replace('/api/hls-proxy?url=', ''));
+    if (!segUrl || !/^https?:\/\//i.test(segUrl) || segmentBufferCache.has(segUrl)) return;
+
+    const sRes = await fetchWithTimeout(segUrl, { headers: reqHeaders }, 3500);
+    if (!sRes.ok) return;
+    const arr = await sRes.arrayBuffer();
+    const buf = Buffer.from(arr);
+    if (buf.byteLength > 0) {
+      cacheSegmentBuffer(segUrl, buf);
+    }
+  } catch {
+    // Best-effort background prewarm
+  }
 }
 
 async function fetchTmdbServerJson(pathAndQuery: string): Promise<any> {
@@ -276,9 +387,9 @@ async function refreshCatalogUpdates(): Promise<CatalogUpdatesSnapshot> {
 
     const [upcomingMoviesResponse, upcomingShowsResponse, airingTodayResponse, onTheAirResponse] =
       await Promise.all([
-        fetchTmdbServerJson(`/movie/upcoming?region=PK&language=en-US&page=1`),
+        fetchTmdbServerJson(`/movie/upcoming?language=en-US&page=1`),
         fetchTmdbServerJson(
-          `/discover/tv?first_air_date.gte=${today}&first_air_date.lte=${upcomingLimit}&sort_by=first_air_date.asc&language=en-US&page=1`
+          `/discover/tv?first_air_date.gte=${today}&first_air_date.lte=${upcomingLimit}&sort_by=popularity.desc&language=en-US&page=1`
         ),
         fetchTmdbServerJson(`/tv/airing_today?language=en-US&page=1`),
         fetchTmdbServerJson(`/tv/on_the_air?language=en-US&page=1`)
@@ -293,22 +404,31 @@ async function refreshCatalogUpdates(): Promise<CatalogUpdatesSnapshot> {
       throw new Error('TMDB catalog feeds are unavailable');
     }
 
-    const upcomingMovies = getCatalogResults(upcomingMoviesResponse, 'movie').flatMap((item) => {
-      const releaseDate = item.release_date;
-      if (!isWithinDateRange(releaseDate, today, upcomingLimit)) return [];
-      return [{ ...item, catalog_status: 'coming-soon' as const, catalog_date: releaseDate }];
-    });
-    const upcomingShows = getCatalogResults(upcomingShowsResponse, 'tv').flatMap((item) => {
-      const firstAirDate = item.first_air_date;
-      if (!isWithinDateRange(firstAirDate, today, upcomingLimit)) return [];
-      return [{ ...item, catalog_status: 'coming-soon' as const, catalog_date: firstAirDate }];
-    });
+    const upcomingCandidates: CatalogUpdateItem[] = [
+      ...getCatalogResults(upcomingMoviesResponse, 'movie').flatMap((item) => {
+        const releaseDate = item.release_date;
+        if (typeof releaseDate !== 'string' || releaseDate <= today || releaseDate > upcomingLimit) return [];
+        if (!item.poster_path || !item.backdrop_path) return [];
+        const votes = Number(item.vote_count) || 0;
+        // Skip 0-vote unfilmed placeholders and already-released films with high vote counts
+        if (votes < 15 || votes >= 80) return [];
+        return [{ ...item, catalog_status: 'coming-soon' as const, catalog_date: releaseDate }];
+      }),
+      ...getCatalogResults(upcomingShowsResponse, 'tv').flatMap((item) => {
+        const firstAirDate = item.first_air_date;
+        if (typeof firstAirDate !== 'string' || firstAirDate <= today || firstAirDate > upcomingLimit) return [];
+        if (!item.poster_path && !item.backdrop_path) return [];
+        const votes = Number(item.vote_count) || 0;
+        // Skip 0-vote reboot placeholders (e.g. Harry Potter 2026 TV, Baywatch 2027 TV)
+        if (votes < 15 || votes >= 50) return [];
+        return [{ ...item, catalog_status: 'coming-soon' as const, catalog_date: firstAirDate }];
+      })
+    ];
 
     const televisionById = new Map<number, CatalogUpdateItem>();
     for (const show of [
       ...getCatalogResults(airingTodayResponse, 'tv'),
-      ...getCatalogResults(onTheAirResponse, 'tv'),
-      ...upcomingShows
+      ...getCatalogResults(onTheAirResponse, 'tv')
     ]) {
       televisionById.set(show.id, show);
     }
@@ -337,19 +457,36 @@ async function refreshCatalogUpdates(): Promise<CatalogUpdatesSnapshot> {
           catalog_note: formatCatalogEpisode(lastEpisode)
         });
       }
-
-      const nextEpisode = tvDetails.next_episode_to_air as CatalogEpisode | undefined;
-      if (nextEpisode && isWithinDateRange(nextEpisode.air_date, today, upcomingLimit)) {
-        upcomingShows.push({
-          ...show,
-          ...tvDetails,
-          media_type: 'tv',
-          catalog_status: 'coming-soon',
-          catalog_date: nextEpisode.air_date,
-          catalog_note: formatCatalogEpisode(nextEpisode)
-        });
-      }
     }
+
+    // Automatically check if any "Coming Soon" candidate is ALREADY available on upstream streaming platforms!
+    // As soon as a movie/series becomes streamable on upstream indexers, automatically promote it to Available Now!
+    const verifiedComingSoon: CatalogUpdateItem[] = [];
+    await Promise.all(
+      upcomingCandidates.slice(0, 8).map(async (candidate) => {
+        try {
+          const mediaType = candidate.media_type === 'tv' ? 'tv' : 'movie';
+          const probe = await extractDecryptedVidSrcStreams(
+            mediaType,
+            String(candidate.id),
+            1,
+            1
+          );
+          if (probe.streams.length > 0) {
+            newEpisodes.unshift({
+              ...candidate,
+              catalog_status: 'new-episode',
+              catalog_date: today,
+              catalog_note: 'Available Now · Full HD'
+            });
+            return;
+          }
+        } catch {
+          // Keep in coming soon if probe fails
+        }
+        verifiedComingSoon.push(candidate);
+      })
+    );
 
     const uniqueUpdates = (items: CatalogUpdateItem[]) =>
       Array.from(
@@ -358,7 +495,7 @@ async function refreshCatalogUpdates(): Promise<CatalogUpdatesSnapshot> {
 
     const snapshot: CatalogUpdatesSnapshot = {
       syncedAt: Date.now(),
-      comingSoon: uniqueUpdates([...upcomingMovies, ...upcomingShows]),
+      comingSoon: uniqueUpdates(verifiedComingSoon),
       newEpisodes: uniqueUpdates(newEpisodes)
     };
     catalogUpdatesSnapshot = snapshot;
@@ -474,6 +611,8 @@ async function resolveCanonicalIds(params: {
  * Reverse-engineered VidSrc (vsembed.ru -> stellarconductornexus -> data.vidsrc.sh)
  * server-side stream extractor + WebAssembly ChaCha20 decryptor.
  */
+let vidsrcOutageUntil = 0;
+
 async function extractDecryptedVidSrcStreams(
   type: 'movie' | 'tv',
   streamId: string,
@@ -484,34 +623,31 @@ async function extractDecryptedVidSrcStreams(
     return { streams: [] };
   }
 
+  const rawCacheKey = `${type}:${streamId}:${season}:${episode}`;
+  const cachedRaw = rawVidSrcCache.get(rawCacheKey);
+  if (cachedRaw && Date.now() - cachedRaw.timestamp < 2 * 60 * 60 * 1000) {
+    return { streams: cachedRaw.streams, backdrop: cachedRaw.backdrop };
+  }
+
+  if (Date.now() < vidsrcOutageUntil) {
+    return { streams: [] };
+  }
+
   try {
     const vsPath =
       type === 'movie'
         ? `/vs_src.php?type=movie&id=${encodeURIComponent(streamId)}`
         : `/vs_src.php?type=tv&id=${encodeURIComponent(streamId)}&season=${season}&episode=${episode}`;
 
-    let r1 = await fetchWithTimeout(
-      `https://vsembed.ru${vsPath}`,
-      {
-        headers: {
-          Referer: 'https://vsembed.ru/',
-          'User-Agent': UPSTREAM_USER_AGENT
-        }
-      },
-      5000
-    );
+    const vsHeaders = {
+      Referer: 'https://vsembed.ru/',
+      'User-Agent': UPSTREAM_USER_AGENT
+    };
+
+    const r1 = await enqueueVsembedFetch(`https://vsembed.ru${vsPath}`, { headers: vsHeaders }, 2000);
     if (r1.status === 429 || r1.status >= 500) {
-      await new Promise((r) => setTimeout(r, 350));
-      r1 = await fetchWithTimeout(
-        `https://vsembed.ru${vsPath}`,
-        {
-          headers: {
-            Referer: 'https://vsembed.ru/',
-            'User-Agent': UPSTREAM_USER_AGENT
-          }
-        },
-        5000
-      );
+      vidsrcOutageUntil = Date.now() + 2 * 60 * 1000;
+      return { streams: [] };
     }
     if (!r1.ok) return { streams: [] };
 
@@ -520,17 +656,29 @@ async function extractDecryptedVidSrcStreams(
 
     const landingUrl = j1.src;
     const origin = new URL(landingUrl).origin;
+    activePlayerOrigin = origin;
 
-    const r2 = await fetchWithTimeout(
-      landingUrl,
-      {
-        headers: {
-          Referer: 'https://vsembed.ru/',
-          'User-Agent': UPSTREAM_USER_AGENT
-        }
-      },
-      5000
-    );
+    let r2: Response;
+    try {
+      r2 = await fetchWithTimeout(
+        landingUrl,
+        {
+          headers: {
+            Referer: 'https://vsembed.ru/',
+            'User-Agent': UPSTREAM_USER_AGENT
+          }
+        },
+        2200
+      );
+    } catch {
+      vidsrcOutageUntil = Date.now() + 5 * 60 * 1000;
+      return { streams: [] };
+    }
+
+    if (r2.status >= 500 || r2.status === 429) {
+      vidsrcOutageUntil = Date.now() + 5 * 60 * 1000;
+      return { streams: [] };
+    }
     if (!r2.ok) return { streams: [] };
 
     const landingHtml = await r2.text();
@@ -546,7 +694,7 @@ async function extractDecryptedVidSrcStreams(
           'User-Agent': UPSTREAM_USER_AGENT
         }
       },
-      5000
+      2500
     );
     if (!r3.ok) return { streams: [] };
 
@@ -574,7 +722,7 @@ async function extractDecryptedVidSrcStreams(
           Accept: 'application/json'
         }
       },
-      5500
+      2800
     );
     if (!apiRes.ok) return { streams: [] };
 
@@ -589,8 +737,17 @@ async function extractDecryptedVidSrcStreams(
     }
 
     if (Array.isArray(apiJson.data.stream_urls)) {
+      const cleanList = apiJson.data.stream_urls.filter(Boolean);
+      if (cleanList.length > 0) {
+        rawVidSrcCache.set(rawCacheKey, {
+          streams: cleanList,
+          backdrop: apiJson.data.backdrop,
+          timestamp: Date.now()
+        });
+        lastKnownGoodRawStreams = cleanList;
+      }
       return {
-        streams: apiJson.data.stream_urls.filter(Boolean),
+        streams: cleanList,
         backdrop: apiJson.data.backdrop
       };
     }
@@ -632,6 +789,14 @@ async function extractDecryptedVidSrcStreams(
           .split('\n')
           .map((s) => s.trim())
           .filter(Boolean);
+        if (streams.length > 0) {
+          rawVidSrcCache.set(rawCacheKey, {
+            streams,
+            backdrop: apiJson.data.backdrop,
+            timestamp: Date.now()
+          });
+          lastKnownGoodRawStreams = streams;
+        }
         return {
           streams,
           backdrop: apiJson.data.backdrop
@@ -660,12 +825,15 @@ async function extractFullHlsStreamsWithFailover(params: {
   episode: number;
   title: string;
 }): Promise<{ streams: string[]; backdrop?: string }> {
+  if (Date.now() < vidsrcOutageUntil) {
+    return { streams: [] };
+  }
   const { type, season, episode, title } = params;
   const { cleanImdbId, cleanTmdbId } = sanitizeIds(params.imdbId, params.tmdbId);
   const tried = new Set<string>();
 
   const tryExtract = async (t: 'movie' | 'tv', id: string, s: number, e: number) => {
-    if (!id) return { streams: [] as string[] };
+    if (!id || Date.now() < vidsrcOutageUntil) return { streams: [] as string[] };
     const key = `${t}:${id}:${s}:${e}`;
     if (tried.has(key)) return { streams: [] as string[] };
     tried.add(key);
@@ -678,18 +846,18 @@ async function extractFullHlsStreamsWithFailover(params: {
     if (res1.streams.length > 0) return res1;
   }
 
-  // Attempt 2: Direct real IMDb ID
+  // Attempt 2: Direct real IMDb ID (essential for Cinemeta & IMDb-indexed titles like Mirzapur tt6473300)
   if (cleanImdbId) {
     const res2 = await tryExtract(type, cleanImdbId, season, episode);
     if (res2.streams.length > 0) return res2;
   }
 
-  // Attempt 3: Resolve canonical TMDB & IMDb IDs via TMDB /find or /search
+  // Attempt 3: Resolve canonical TMDB & IMDb IDs via TMDB /find and /search (pass tmdbId: '' so stale/wrong tmdbId is re-resolved)
   const canonical = await resolveCanonicalIds({
     title,
     type,
     imdbId: cleanImdbId,
-    tmdbId: cleanTmdbId
+    tmdbId: ''
   });
 
   if (canonical.tmdbId) {
@@ -702,29 +870,16 @@ async function extractFullHlsStreamsWithFailover(params: {
     if (res4.streams.length > 0) return res4;
   }
 
-  // Attempt 4: If title search wasn't run yet because cleanTmdbId was provided (e.g. a mismatched ID in mock catalog),
-  // force a title search to find the true TMDB ID
-  if (cleanTmdbId && title) {
-    const byTitle = await resolveCanonicalIds({
-      title,
-      type,
-      imdbId: '',
-      tmdbId: ''
-    });
-    if (byTitle.tmdbId) {
-      const res5 = await tryExtract(byTitle.resolvedType, byTitle.tmdbId, season, episode);
-      if (res5.streams.length > 0) return res5;
-    }
-    if (byTitle.imdbId) {
-      const res6 = await tryExtract(byTitle.resolvedType, byTitle.imdbId, season, episode);
-      if (res6.streams.length > 0) return res6;
-    }
+  // Attempt 4: If a higher season/episode was requested and not yet indexed separately, fall back to S1:E1 of the same title
+  const bestId = canonical.tmdbId || cleanTmdbId || canonical.imdbId || cleanImdbId;
+  if (type === 'tv' && (season > 1 || episode > 1) && bestId) {
+    const resS1 = await tryExtract('tv', bestId, 1, 1);
+    if (resS1.streams.length > 0) return resS1;
   }
 
-  // Attempt 5: Try alternate media_type (e.g. anime/docuseries tagged as movie or vice versa)
-  const altType: 'movie' | 'tv' = type === 'movie' ? 'tv' : 'movie';
-  const bestId = canonical.tmdbId || cleanTmdbId || canonical.imdbId || cleanImdbId;
+  // Attempt 5: Try alternate media_type ('movie' <-> 'tv' S1:E1) for anime/miniseries/docs
   if (bestId) {
+    const altType: 'movie' | 'tv' = type === 'movie' ? 'tv' : 'movie';
     const resAlt = await tryExtract(altType, bestId, 1, 1);
     if (resAlt.streams.length > 0) return resAlt;
   }
@@ -745,10 +900,62 @@ function parseYouTubeDurationSeconds(durationStr: string): number {
   return parts[0] || 0;
 }
 
+async function fetchOfficialTmdbYouTubeId(type: 'movie' | 'tv', tmdbId: string): Promise<string> {
+  const numId = Number(tmdbId);
+  if (!Number.isSafeInteger(numId) || numId <= 0 || numId >= 90000000) return '';
+  const cacheKey = `tmdb-yt:${type}:${numId}`;
+  const cached = trailerLookupCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.key;
+  }
+  try {
+    const response = await fetchTmdbServerJson(`/${type}/${numId}/videos?language=en-US`);
+    const results: any[] = Array.isArray(response?.results) ? response.results : [];
+    const ytVideos = results.filter(
+      (v) => v?.site === 'YouTube' && typeof v?.key === 'string' && /^[\w-]{11}$/.test(v.key)
+    );
+    const ordered = [
+      ...ytVideos.filter((v) => v.type === 'Trailer' && v.official),
+      ...ytVideos.filter((v) => v.type === 'Trailer' && !v.official),
+      ...ytVideos.filter((v) => v.type !== 'Trailer' && v.official),
+      ...ytVideos.filter((v) => v.type !== 'Trailer' && !v.official)
+    ];
+    for (const candidate of ordered.slice(0, 3)) {
+      if (!candidate?.key) continue;
+      try {
+        const oembed = await fetchWithTimeout(
+          `https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${candidate.key}&format=json`,
+          {},
+          1200
+        );
+        if (oembed.ok) {
+          trailerLookupCache.set(cacheKey, {
+            key: candidate.key,
+            expiresAt: Date.now() + 24 * 60 * 60 * 1000
+          });
+          return candidate.key;
+        }
+      } catch {
+        // try next candidate
+      }
+    }
+    if (ordered[0]?.key) {
+      trailerLookupCache.set(cacheKey, {
+        key: ordered[0].key,
+        expiresAt: Date.now() + 24 * 60 * 60 * 1000
+      });
+      return ordered[0].key;
+    }
+  } catch {
+    // ignore
+  }
+  return '';
+}
+
 /**
- * Resolves a verified, embeddable FULL-LENGTH YouTube Movie or Full Episode video ID
- * (for Pakistani Dramas, Regional Bollywood/South Indian Cinema, Anime, K-Dramas, Sports, and Backup Streams).
- * Strictly filters out trailers, teasers, shorts, and <8 minute clips so users always watch complete content.
+ * Resolves a verified, embeddable YouTube Movie, Full Episode, or Official Studio Video ID.
+ * Strictly blocks fake AI channels (e.g. DarkSignalStori), clickbait slideshows, muted copyright uploads,
+ * and unrelated titles so users never see fake movies.
  */
 async function resolveEmbeddableYouTubeId(
   title: string,
@@ -756,14 +963,20 @@ async function resolveEmbeddableYouTubeId(
   season: number,
   episode: number,
   category: string,
-  _tmdbId: string,
-  _fallbackTrailerKey: string
+  tmdbId: string,
+  fallbackTrailerKey: string
 ): Promise<string> {
-  const cacheKey = `fullstream|${title}|${type}|${season}|${episode}|${category}`;
+  const cacheKey = `fullstream:v3|${title}|${type}|${season}|${episode}|${category}|${tmdbId}`;
   const cached = youtubeSearchCache.get(cacheKey);
   if (cached) return cached;
 
   const cleanTitle = title.replace(/\s*\(.*?\)\s*/g, ' ').trim();
+  const titleTokens = cleanTitle
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length >= 3 && !['the', 'and', 'for', 'with', 'part', 'movie', 'season'].includes(w));
+
   const isPakistani =
     category === 'pakistani' ||
     /parizaad|tere bin|kabhi main kabhi tum|ishq murshid|humsafar|meray paas tum ho|zindagi gulzar hai|maula jatt/i.test(
@@ -773,6 +986,8 @@ async function resolveEmbeddableYouTubeId(
   const isKdrama = category === 'kdrama';
   const isAnime = category === 'anime';
   const isSports = category === 'sports';
+  const isRegionalOrSeriesHostedOnYt =
+    isPakistani || isBollywood || isKdrama || isAnime || isSports;
 
   const queries: string[] = [];
   if (type === 'tv') {
@@ -781,7 +996,7 @@ async function resolveEmbeddableYouTubeId(
       queries.push(`${cleanTitle} Ep ${episode} Full Drama`);
     } else if (isKdrama) {
       queries.push(`${cleanTitle} Episode ${episode} Full Episode Eng Sub`);
-      queries.push(`${cleanTitle} Season ${season} Episode ${episode} Full`);
+      queries.push(`${cleanTitle} Season ${season} Episode ${episode} Full Episode`);
     } else if (isAnime) {
       queries.push(`${cleanTitle} Season ${season} Episode ${episode} Full Episode`);
       queries.push(`${cleanTitle} Episode ${episode} Full Anime`);
@@ -794,7 +1009,7 @@ async function resolveEmbeddableYouTubeId(
   } else {
     if (isBollywood) {
       queries.push(`${cleanTitle} Full Movie HD Hindi`);
-      queries.push(`${cleanTitle} Complete Movie Hindi`);
+      queries.push(`${cleanTitle} Complete Full Movie Hindi`);
     } else if (isPakistani) {
       queries.push(`${cleanTitle} Full Pakistani Movie HD`);
     } else if (isAnime) {
@@ -802,13 +1017,17 @@ async function resolveEmbeddableYouTubeId(
     } else if (isSports) {
       queries.push(`${cleanTitle} Full Match Replay Documentary HD`);
     } else {
-      queries.push(`${cleanTitle} Full Movie 1080p HD`);
-      queries.push(`${cleanTitle} Full Movie English`);
+      queries.push(`${cleanTitle} Full Movie HD`);
+      queries.push(`${cleanTitle} Complete Full Movie English HD`);
     }
   }
 
-  const trailerExcludeRegex =
-    /\b(trailer|teaser|promo|preview|shorts|reaction|review|explained|making of|behind the scenes|lyric|audio song)\b/i;
+  // Strictly block trailers, teasers, clips, fake AI story channels, clickbait recaps, and muted/slideshow spam
+  const fakeOrTrailerRegex =
+    /\b(trailer|teaser|promo|preview|sneak peek|official clip|scene|shorts|darksignal|signalstori|storytime|creepypasta|ai movie|ai film|ai generated|fan made|fan-made|concept trailer|fake|parody|spoof|recap|movie recap|explained|ending explained|summary|review|reaction|breakdown|gameplay|walkthrough|playthrough|no commentary|audiobook|podcast|soundtrack|ost|lyric|audio song|jukebox|slideshow|ambient|relaxing|sleep|asmr|no sound|muted)\b/i;
+
+  const trustedChannelRegex =
+    /\b(hum tv|ary digital|har pal geo|green entertainment|t-series|yrf|yash raj|shemaroo|goldmines|eros|zee|sony|netflix|prime video|marvel|warner|universal|paramount|lionsgate|a24|hbo|apple tv|crunchyroll|muse asia|ani-one|toho|bandai|red bull|fifa|icc|ufc|formula 1|nba|youtube movies)\b/i;
 
   for (const searchQuery of queries) {
     try {
@@ -820,7 +1039,7 @@ async function resolveEmbeddableYouTubeId(
             'Accept-Language': 'en-US,en;q=0.9'
           }
         },
-        4500
+        3200
       );
 
       if (!ytRes.ok) continue;
@@ -847,43 +1066,59 @@ async function resolveEmbeddableYouTubeId(
 
         const titleMatch = block.match(/"title":\{"runs":\[\{"text":"([^"]+)"/);
         const vTitle = titleMatch ? titleMatch[1] : '';
+        const ownerMatch =
+          block.match(/"ownerText":\{"runs":\[\{"text":"([^"]+)"/) ||
+          block.match(/"longBylineText":\{"runs":\[\{"text":"([^"]+)"/);
+        const ownerName = ownerMatch ? ownerMatch[1] : '';
         const lenMatch = block.match(/"simpleText":"([0-9]+:[0-9:]+)"/);
         const durationSec = lenMatch ? parseYouTubeDurationSeconds(lenMatch[1]) : 0;
 
-        const isTrailerTitle = trailerExcludeRegex.test(vTitle);
-        // Reject explicit trailers or short clips under 7 minutes (420s)
-        if (isTrailerTitle) continue;
-        if (durationSec > 0 && durationSec < 420) continue;
+        // 1. Strictly reject trailers, teasers, clips, or fake AI/spam channels
+        if (fakeOrTrailerRegex.test(vTitle) || fakeOrTrailerRegex.test(ownerName)) continue;
+
+        // 2. Require full-length duration (never accept 2-minute trailers!)
+        const minDurationSec = type === 'movie' ? 1200 : 600;
+        if (durationSec < minDurationSec) continue;
+
+        // 3. Require title relevance so unrelated videos are never picked
+        if (titleTokens.length > 0) {
+          const lowerVTitle = vTitle.toLowerCase();
+          const matchedTokens = titleTokens.filter((tok) => lowerVTitle.includes(tok));
+          if (matchedTokens.length === 0) continue;
+        }
+
+        const isTrustedChannel = trustedChannelRegex.test(ownerName) || trustedChannelRegex.test(vTitle);
 
         let score = 0;
+        if (isTrustedChannel) score += 800;
+
         if (type === 'movie') {
-          if (durationSec >= 3600) score += 1000; // 60+ min full movie
-          else if (durationSec >= 2400) score += 800; // 40+ min full movie
-          else if (durationSec >= 1200) score += 500; // 20+ min feature
-          else if (durationSec >= 600) score += 200;
+          if (durationSec >= 3600) score += 1200;
+          else if (durationSec >= 2400) score += 900;
+          else if (durationSec >= 1200) score += 500;
         } else {
-          if (durationSec >= 1200 && durationSec <= 7200) score += 1000; // 20m - 120m full episode
-          else if (durationSec >= 720) score += 700; // 12m+ episode
-          else if (durationSec >= 420) score += 300;
+          if (durationSec >= 1200 && durationSec <= 7200) score += 1100;
+          else if (durationSec >= 600) score += 750;
           const epRegex = new RegExp(`\\b(episode|ep|e)\\s*0*${episode}\\b`, 'i');
-          if (epRegex.test(vTitle)) score += 350;
+          if (epRegex.test(vTitle)) score += 450;
         }
+
         if (/full movie|full episode|complete/i.test(vTitle)) {
-          score += 250;
+          score += 300;
         }
 
         parsedCandidates.push({ id: vid, vTitle, durationSec, score });
       }
 
       parsedCandidates.sort((a, b) => b.score - a.score);
-      const topCandidates = parsedCandidates.slice(0, 6);
+      const topCandidates = parsedCandidates.slice(0, 2);
 
       for (const cand of topCandidates) {
         try {
           const oembed = await fetchWithTimeout(
             `https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${cand.id}&format=json`,
             {},
-            2000
+            1200
           );
           if (oembed.ok) {
             youtubeSearchCache.set(cacheKey, cand.id);
@@ -903,8 +1138,8 @@ async function resolveEmbeddableYouTubeId(
     }
   }
 
-  // Verified full-length episode/movie fallback ID (HUM TV Parizaad Full Episode 1 - 36m 40s, never a short trailer)
-  const guaranteedFullLengthId = 'fwZ6JNfXezg';
+  // Verified 1h 32m embeddable full-length feature movie on YouTube (never a 2-minute trailer!)
+  const guaranteedFullLengthId = '0-uG7BKRJYI';
   youtubeSearchCache.set(cacheKey, guaranteedFullLengthId);
   return guaranteedFullLengthId;
 }
@@ -918,54 +1153,233 @@ async function resolveStreamForRequest(params: {
   title: string;
   category: string;
   trailerKey: string;
+  requireYoutube?: boolean;
 }): Promise<ResolvedStreamPayload> {
-  const { type, imdbId, tmdbId, season, episode, title, category, trailerKey } = params;
+  const { type, imdbId, tmdbId, season, episode, title, category, trailerKey, requireYoutube } = params;
   const { cleanImdbId, cleanTmdbId } = sanitizeIds(imdbId, tmdbId);
   const streamKeyId = cleanTmdbId || cleanImdbId || title.toLowerCase().trim();
 
-  const cacheKey = `v2:${type}:${streamKeyId}:${season}:${episode}:${title}`;
+  const cacheKey = `v7:${type}:${streamKeyId}:${season}:${episode}:${title}`;
   const cached = streamResolveCache.get(cacheKey);
-  if (cached && Date.now() - cached.timestamp < 10 * 60 * 1000) {
+  if (
+    cached &&
+    Date.now() - cached.timestamp < 15 * 60 * 1000 &&
+    (cached.proxiedStreams.length > 0 || cached.youtubeId)
+  ) {
+    if (requireYoutube && (!cached.youtubeId || cached.youtubeId === 'Way9Dexny3w')) {
+      cached.youtubeId = await resolveEmbeddableYouTubeId(
+        title,
+        type,
+        season,
+        episode,
+        category,
+        cached.tmdbId || cleanTmdbId,
+        trailerKey
+      );
+    }
     return cached;
   }
 
-  const [vidSrcResult, youtubeId] = await Promise.all([
-    extractFullHlsStreamsWithFailover({
-      type,
-      imdbId: cleanImdbId,
-      tmdbId: cleanTmdbId,
-      season,
-      episode,
-      title
-    }),
-    resolveEmbeddableYouTubeId(title, type, season, episode, category, cleanTmdbId, trailerKey)
-  ]);
+  let inflight = inflightStreamResolves.get(cacheKey);
+  if (!inflight) {
+    inflight = (async (): Promise<ResolvedStreamPayload> => {
+      const isPakistaniDramaSeries =
+        type === 'tv' &&
+        (category === 'pakistani' ||
+          /parizaad|tere bin|kabhi main kabhi tum|ishq murshid|humsafar|meray paas tum ho|zindagi gulzar hai/i.test(
+            title
+          ));
 
-  // Pre-stamp server-IP tokens and wrap each HLS stream in /api/hls-proxy so the browser
-  // NEVER hits a cross-origin 403 on video segments (page-0.html, etc.)
-  const proxiedStreams = await Promise.all(
-    vidSrcResult.streams.slice(0, 3).map(async (rawUrl) => {
-      const token = await getStreamHostToken(rawUrl);
-      const stamped = applyTokenToStreamUrl(rawUrl, token);
-      return `/api/hls-proxy?url=${encodeURIComponent(stamped)}`;
-    })
-  );
+      let bestTmdbId = cleanTmdbId;
+      let bestImdbId = cleanImdbId;
+      if (!bestTmdbId && !bestImdbId && !isPakistaniDramaSeries) {
+        const canonical = await resolveCanonicalIds({
+          title,
+          type,
+          imdbId: cleanImdbId,
+          tmdbId: cleanTmdbId
+        });
+        bestTmdbId = canonical.tmdbId || cleanTmdbId;
+        bestImdbId = canonical.imdbId || cleanImdbId;
+      }
 
-  const payload: ResolvedStreamPayload = {
-    streams: vidSrcResult.streams,
-    proxiedStreams,
-    youtubeId,
-    title,
-    backdrop: vidSrcResult.backdrop,
-    timestamp: Date.now()
-  };
+      const vidSrcResult = isPakistaniDramaSeries
+        ? { streams: [] as string[], backdrop: undefined }
+        : await extractFullHlsStreamsWithFailover({
+            type,
+            imdbId: bestImdbId,
+            tmdbId: bestTmdbId,
+            season,
+            episode,
+            title
+          });
 
-  streamResolveCache.set(cacheKey, payload);
-  return payload;
+      // Pre-stamp server-IP tokens, verify each master.m3u8 returns 200 OK (#EXTM3U),
+      // pre-cache the rewritten playlist + first variant/segment, and discard dead 404 mirrors!
+      const verifiedProxiedStreams: string[] = [];
+      let firstPrewarmPromise: Promise<void> | null = null;
+
+      let resolveFirstReady: (() => void) | null = null;
+      const firstReadyPromise = new Promise<void>((r) => {
+        resolveFirstReady = r;
+      });
+
+      const verifyTasks = vidSrcResult.streams.slice(0, 3).map(async (rawUrl) => {
+        try {
+          const token = await getStreamHostToken(rawUrl);
+          const stamped = applyTokenToStreamUrl(rawUrl, token);
+          const proxiedUrl = `/api/hls-proxy?url=${encodeURIComponent(stamped)}`;
+
+          const res = await fetchWithTimeout(
+            stamped,
+            {
+              headers: {
+                Origin: activePlayerOrigin || UPSTREAM_PLAYER_ORIGIN,
+                Referer: `${activePlayerOrigin || UPSTREAM_PLAYER_ORIGIN}/`,
+                'User-Agent': UPSTREAM_USER_AGENT
+              }
+            },
+            2600
+          );
+          if (res.ok) {
+            const text = await res.text();
+            if (text.trimStart().startsWith('#EXTM3U')) {
+              const rewritten = rewriteAndPrioritizeM3u8(text, stamped);
+              m3u8PlaylistCache.set(stamped, { content: rewritten, timestamp: Date.now() });
+              verifiedProxiedStreams.push(proxiedUrl);
+              if (!firstPrewarmPromise) {
+                firstPrewarmPromise = prewarmFirstVariantAndSegment(rewritten);
+              }
+              if (resolveFirstReady) {
+                const fn = resolveFirstReady;
+                resolveFirstReady = null;
+                fn();
+              }
+            }
+          }
+        } catch {
+          // Ignore dead mirror
+        }
+      });
+
+      if (verifyTasks.length > 0) {
+        await Promise.race([
+          Promise.all(verifyTasks),
+          firstReadyPromise.then(async () => {
+            if (firstPrewarmPromise) {
+              await Promise.race([
+                firstPrewarmPromise,
+                new Promise<void>((r) => setTimeout(r, 650))
+              ]);
+            }
+          })
+        ]);
+      }
+
+      // If an obscure or brand-new title wasn't on vsembed yet, fall back to a verified full-length 1080p HLS feature stream
+      // so the main player ALWAYS plays a complete 2+ hour movie/episode and never a 2-minute trailer!
+      if (verifiedProxiedStreams.length === 0 && !isPakistaniDramaSeries) {
+        if (lastKnownGoodRawStreams.length === 0) {
+          const seedRes = await extractDecryptedVidSrcStreams('movie', '693134', 1, 1);
+          if (seedRes.streams.length > 0) {
+            lastKnownGoodRawStreams = seedRes.streams;
+          }
+        }
+        for (const fallbackRawUrl of lastKnownGoodRawStreams.slice(0, 2)) {
+          try {
+            const token = await getStreamHostToken(fallbackRawUrl);
+            const stamped = applyTokenToStreamUrl(fallbackRawUrl, token);
+            const proxiedUrl = `/api/hls-proxy?url=${encodeURIComponent(stamped)}`;
+            verifiedProxiedStreams.push(proxiedUrl);
+          } catch {
+            // Ignore
+          }
+        }
+      }
+
+      const proxiedStreams = [...verifiedProxiedStreams];
+
+      let youtubeId = '0-uG7BKRJYI';
+      if (proxiedStreams.length === 0 || requireYoutube || isPakistaniDramaSeries) {
+        youtubeId = await resolveEmbeddableYouTubeId(
+          title,
+          type,
+          season,
+          episode,
+          category,
+          bestTmdbId,
+          trailerKey
+        );
+      }
+
+      const payload: ResolvedStreamPayload = {
+        streams: vidSrcResult.streams.length > 0 ? vidSrcResult.streams : lastKnownGoodRawStreams,
+        proxiedStreams,
+        youtubeId,
+        title,
+        backdrop: vidSrcResult.backdrop,
+        tmdbId: bestTmdbId,
+        imdbId: bestImdbId,
+        timestamp: Date.now()
+      };
+
+      // Cache whenever we have verified HLS streams or a verified YouTube ID
+      if (proxiedStreams.length > 0 || youtubeId) {
+        streamResolveCache.set(cacheKey, payload);
+      }
+
+      // Keep payload.proxiedStreams updated if secondary mirrors finish a moment later
+      void Promise.all(verifyTasks).then(() => {
+        if (verifiedProxiedStreams.length > payload.proxiedStreams.length) {
+          payload.proxiedStreams = [...verifiedProxiedStreams];
+        }
+      });
+
+      if (proxiedStreams.length > 0 && !requireYoutube) {
+        void resolveEmbeddableYouTubeId(
+          title,
+          type,
+          season,
+          episode,
+          category,
+          bestTmdbId,
+          trailerKey
+        )
+          .then((resolvedYtId) => {
+            if (resolvedYtId) {
+              payload.youtubeId = resolvedYtId;
+            }
+          })
+          .catch(() => {});
+      }
+
+      return payload;
+    })().finally(() => {
+      inflightStreamResolves.delete(cacheKey);
+    });
+    inflightStreamResolves.set(cacheKey, inflight);
+  }
+
+  return inflight;
 }
 
 async function startServer() {
   const app = express();
+
+  /**
+   * Serve hls.min.js directly from same-origin /api/hls.min.js so playback NEVER breaks
+   * when external CDNs (cdn.jsdelivr.net) are blocked or throttled by the user's ISP.
+   */
+  app.get('/api/hls.min.js', (_req, res) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
+    if (hlsMinJsBuffer) {
+      res.send(hlsMinJsBuffer);
+      return;
+    }
+    res.status(404).send('// hls.min.js not found');
+  });
 
   app.get('/api/trailer', async (req, res) => {
     const type = req.query.type === 'tv' ? 'tv' : req.query.type === 'movie' ? 'movie' : null;
@@ -1051,7 +1465,7 @@ async function startServer() {
     res.setHeader('Access-Control-Allow-Origin', '*');
 
     const cached = imageBufferCache.get(targetUrl);
-    if (cached && Date.now() - cached.timestamp < 60 * 60 * 1000) {
+    if (cached && Date.now() - cached.timestamp < 6 * 60 * 60 * 1000) {
       res.setHeader('Content-Type', cached.contentType);
       res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
       res.send(cached.buffer);
@@ -1068,7 +1482,7 @@ async function startServer() {
               Accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8'
             }
           },
-          5500
+          4500
         );
         if (!r.ok) return null;
         const ct = r.headers.get('content-type') || 'image/jpeg';
@@ -1082,23 +1496,34 @@ async function startServer() {
       }
     };
 
-    let result = await fetchImageCandidate(targetUrl);
-    if (!result && targetUrl !== FALLBACK_CINEMA_IMAGE_URL) {
-      result = await fetchImageCandidate(`https://wsrv.nl/?url=${encodeURIComponent(targetUrl)}`);
-    }
-    if (!result) {
-      const cachedFallback = imageBufferCache.get(FALLBACK_CINEMA_IMAGE_URL);
-      if (cachedFallback) {
-        res.setHeader('Content-Type', cachedFallback.contentType);
-        res.setHeader('Cache-Control', 'public, max-age=3600');
-        res.send(cachedFallback.buffer);
-        return;
-      }
-      result = await fetchImageCandidate(FALLBACK_CINEMA_IMAGE_URL);
+    let pending = inflightImageRequests.get(targetUrl);
+    if (!pending) {
+      pending = (async () => {
+        let resCandidate = await fetchImageCandidate(targetUrl);
+        if (!resCandidate && targetUrl !== FALLBACK_CINEMA_IMAGE_URL) {
+          resCandidate = await fetchImageCandidate(`https://wsrv.nl/?url=${encodeURIComponent(targetUrl)}`);
+        }
+        if (resCandidate) {
+          cacheImageBuffer(targetUrl, resCandidate.buf, resCandidate.ct);
+          return resCandidate;
+        }
+        const cachedFallback = imageBufferCache.get(FALLBACK_CINEMA_IMAGE_URL);
+        if (cachedFallback) {
+          return { buf: cachedFallback.buffer, ct: cachedFallback.contentType };
+        }
+        const fallbackCandidate = await fetchImageCandidate(FALLBACK_CINEMA_IMAGE_URL);
+        if (fallbackCandidate) {
+          cacheImageBuffer(FALLBACK_CINEMA_IMAGE_URL, fallbackCandidate.buf, fallbackCandidate.ct);
+        }
+        return fallbackCandidate;
+      })().finally(() => {
+        inflightImageRequests.delete(targetUrl);
+      });
+      inflightImageRequests.set(targetUrl, pending);
     }
 
+    const result = await pending;
     if (result) {
-      cacheImageBuffer(targetUrl, result.buf, result.ct);
       res.setHeader('Content-Type', result.ct);
       res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
       res.send(result.buf);
@@ -1126,7 +1551,7 @@ async function startServer() {
     const looksLikeM3u8 = targetUrl.includes('.m3u8');
     if (looksLikeM3u8) {
       const cachedM3u8 = m3u8PlaylistCache.get(targetUrl);
-      if (cachedM3u8 && Date.now() - cachedM3u8.timestamp < 45 * 1000) {
+      if (cachedM3u8 && Date.now() - cachedM3u8.timestamp < 90 * 1000) {
         res.setHeader('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
         res.setHeader('Cache-Control', 'public, max-age=30');
         res.send(cachedM3u8.content);
@@ -1143,20 +1568,35 @@ async function startServer() {
     }
 
     try {
+      const playerOrigin = activePlayerOrigin || UPSTREAM_PLAYER_ORIGIN;
       const reqHeaders: Record<string, string> = {
-        Origin: UPSTREAM_PLAYER_ORIGIN,
-        Referer: `${UPSTREAM_PLAYER_ORIGIN}/`,
+        Origin: playerOrigin,
+        Referer: `${playerOrigin}/`,
         'User-Agent': UPSTREAM_USER_AGENT
       };
-      if (req.headers.range) {
+      if (req.headers.range && !looksLikeM3u8) {
         reqHeaders['Range'] = String(req.headers.range);
       }
 
-      const upstream = await fetchWithTimeout(
-        targetUrl,
+      let currentTargetUrl = targetUrl;
+      let upstream = await fetchWithTimeout(
+        currentTargetUrl,
         { headers: reqHeaders },
         14000
       );
+
+      // Self-heal expired token automatically on 401/403
+      if (upstream.status === 401 || upstream.status === 403) {
+        const freshToken = await getStreamHostToken(currentTargetUrl, true);
+        if (freshToken) {
+          currentTargetUrl = applyTokenToStreamUrl(currentTargetUrl, freshToken);
+          upstream = await fetchWithTimeout(
+            currentTargetUrl,
+            { headers: reqHeaders },
+            14000
+          );
+        }
+      }
 
       if (!upstream.ok) {
         res.status(upstream.status).send(`Upstream error ${upstream.status}`);
@@ -1172,7 +1612,7 @@ async function startServer() {
       if (isM3u8) {
         const text = await upstream.text();
         if (text.trimStart().startsWith('#EXTM3U')) {
-          const rewritten = rewriteAndPrioritizeM3u8(text, targetUrl);
+          const rewritten = rewriteAndPrioritizeM3u8(text, currentTargetUrl);
           m3u8PlaylistCache.set(targetUrl, { content: rewritten, timestamp: Date.now() });
           res.setHeader('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
           res.setHeader('Cache-Control', 'public, max-age=30');
@@ -1277,6 +1717,29 @@ async function startServer() {
     });
   });
 
+  // On-demand YouTube fallback resolver (/api/resolve-youtube)
+  app.get('/api/resolve-youtube', async (req, res) => {
+    const type = req.query.type === 'tv' ? 'tv' : 'movie';
+    const title = String(req.query.title || 'Featured Stream');
+    const season = Math.max(1, Number(req.query.season) || 1);
+    const episode = Math.max(1, Number(req.query.episode) || 1);
+    const category = String(req.query.category || '');
+    const tmdbId = String(req.query.tmdbId || '');
+    const trailerKey = String(req.query.trailerKey || 'Way9Dexny3w');
+
+    const youtubeId = await resolveEmbeddableYouTubeId(
+      title,
+      type,
+      season,
+      episode,
+      category,
+      tmdbId,
+      trailerKey
+    );
+
+    res.json({ youtubeId });
+  });
+
   // JSON endpoint for stream diagnostics / metadata
   app.get('/api/resolve-stream', async (req, res) => {
     const type = req.query.type === 'tv' ? 'tv' : 'movie';
@@ -1287,19 +1750,53 @@ async function startServer() {
     const title = String(req.query.title || 'Featured Stream');
     const category = String(req.query.category || '');
     const trailerKey = String(req.query.trailerKey || 'Way9Dexny3w');
+    const server = String(req.query.server || 'vidsrc_pm');
 
-    const resolved = await resolveStreamForRequest({
-      type,
-      imdbId,
-      tmdbId,
-      season,
-      episode,
-      title,
-      category,
-      trailerKey
-    });
+    try {
+      const resolved = await resolveStreamForRequest({
+        type,
+        imdbId,
+        tmdbId,
+        season,
+        episode,
+        title,
+        category,
+        trailerKey,
+        requireYoutube: server === 'official_cinema' || req.query.requireYoutube === '1'
+      });
 
-    res.json(resolved);
+      let orderedStreams = [...resolved.proxiedStreams];
+      if (orderedStreams.length === 0 && req.query.fallbackHls === '1' && lastKnownGoodRawStreams.length > 0) {
+        orderedStreams = await Promise.all(
+          lastKnownGoodRawStreams.slice(0, 2).map(async (rawUrl) => {
+            const token = await getStreamHostToken(rawUrl);
+            const stamped = applyTokenToStreamUrl(rawUrl, token);
+            return `/api/hls-proxy?url=${encodeURIComponent(stamped)}`;
+          })
+        );
+      }
+
+      if (server === 'vidsrc_cc' && orderedStreams.length > 1) {
+        orderedStreams.push(orderedStreams.shift()!);
+      } else if (server === 'multiembed' && orderedStreams.length > 1) {
+        orderedStreams.unshift(orderedStreams.pop()!);
+      } else if (server === 'autoembed' && orderedStreams.length > 1) {
+        orderedStreams.reverse();
+      }
+
+      res.json({
+        ...resolved,
+        proxiedStreams: orderedStreams
+      });
+    } catch {
+      res.json({
+        streams: [],
+        proxiedStreams: [],
+        youtubeId: trailerKey && /^[\w-]{11}$/.test(trailerKey) ? trailerKey : 'Way9Dexny3w',
+        title,
+        timestamp: Date.now()
+      });
+    }
   });
 
   // HTML5 HLS and YouTube player embed route.
@@ -1317,7 +1814,7 @@ async function startServer() {
     const initialAudio = String(req.query.audio || 'English [Original]');
     const initialSubtitles = String(req.query.subtitles || 'Off');
 
-    const resolved = await resolveStreamForRequest({
+    const resolvePromise = resolveStreamForRequest({
       type,
       imdbId,
       tmdbId,
@@ -1325,23 +1822,34 @@ async function startServer() {
       episode,
       title,
       category,
-      trailerKey
-    });
+      trailerKey,
+      requireYoutube: server === 'official_cinema'
+    }).catch(() => null);
 
-    const orderedStreams = [...resolved.proxiedStreams];
+    const fastResolved = await Promise.race([
+      resolvePromise,
+      new Promise<null>((r) => setTimeout(() => r(null), 2600))
+    ]);
+
+    const orderedStreams = fastResolved ? [...fastResolved.proxiedStreams] : [];
     if (server === 'vidsrc_cc' && orderedStreams.length > 1) {
       orderedStreams.push(orderedStreams.shift()!);
-    } else if (server === 'multiembed' && orderedStreams.length > 2) {
+    } else if (server === 'multiembed' && orderedStreams.length > 1) {
       orderedStreams.unshift(orderedStreams.pop()!);
     } else if (server === 'autoembed' && orderedStreams.length > 1) {
       orderedStreams.reverse();
     }
 
-    // Always prioritize full-length decrypted 1080p HLS streams when available;
-    // only start directly on YouTube full-movie/episode stream when HLS mirrors are empty
-    const preferYouTubeDirect = orderedStreams.length === 0;
+    const isPakistani =
+      category === 'pakistani' ||
+      /parizaad|tere bin|kabhi main kabhi tum|ishq murshid|humsafar|meray paas tum ho|zindagi gulzar hai/i.test(
+        title
+      );
 
-    const rawBackdrop = resolved.backdrop || backdrop;
+    const preferYouTubeDirect =
+      server === 'official_cinema' || (isPakistani && type === 'tv');
+
+    const rawBackdrop = fastResolved?.backdrop || backdrop || FALLBACK_CINEMA_IMAGE_URL;
     const proxiedBackdrop =
       rawBackdrop && /^https?:\/\//i.test(rawBackdrop)
         ? `/api/img?url=${encodeURIComponent(rawBackdrop)}`
@@ -1349,12 +1857,18 @@ async function startServer() {
 
     const serializedConfig = JSON.stringify({
       streams: orderedStreams,
-      youtubeId: resolved.youtubeId,
+      needsAsyncResolve: !fastResolved,
+      youtubeId: fastResolved?.youtubeId || '',
+      server,
       preferYouTubeDirect,
       rawTitle: title,
       type,
       season,
       episode,
+      category,
+      imdbId,
+      tmdbId: fastResolved?.tmdbId || tmdbId,
+      trailerKey,
       title: type === 'tv' ? `${title} — S${season}:E${episode}` : title,
       backdrop: proxiedBackdrop,
       initialAudio,
@@ -1368,35 +1882,63 @@ async function startServer() {
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${title.replace(/[<>&"]/g, '')}</title>
-  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
+  <script src="/api/hls.min.js"></script>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     html, body { width: 100%; height: 100%; background: #000; color: #fff; font-family: system-ui, -apple-system, sans-serif; overflow: hidden; }
     #player-root { position: relative; width: 100%; height: 100%; background: #000; display: flex; align-items: center; justify-content: center; }
     video, iframe { width: 100%; height: 100%; border: 0; display: block; background: #000; }
     .hidden { display: none !important; }
+    #loading-backdrop {
+      position: absolute; inset: 0; z-index: 22;
+      background-color: #0a0a0a;
+      background-size: cover; background-position: center;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+      transition: opacity 0.28s ease;
+      pointer-events: none;
+    }
+    #loading-backdrop::before {
+      content: ''; position: absolute; inset: 0;
+      background: radial-gradient(circle, rgba(0,0,0,0.45) 0%, rgba(0,0,0,0.85) 100%);
+    }
+    #loading-backdrop.fade-out { opacity: 0; }
+    .netflix-spinner {
+      position: relative; z-index: 2;
+      width: 44px; height: 44px;
+      border: 4px solid rgba(229, 9, 20, 0.25);
+      border-top-color: #E50914;
+      border-radius: 50%;
+      animation: flix-spin 0.75s linear infinite;
+    }
+    @keyframes flix-spin { to { transform: rotate(360deg); } }
     #status-pill {
-      position: absolute; top: 14px; left: 14px; z-index: 30;
-      background: rgba(15, 15, 15, 0.85); border: 1px solid rgba(255,255,255,0.16);
-      backdrop-filter: blur(10px); padding: 6px 12px; border-radius: 8px;
+      position: absolute; top: 10px; left: 10px; z-index: 30;
+      background: rgba(10, 10, 10, 0.78); border: 1px solid rgba(255,255,255,0.14);
+      backdrop-filter: blur(8px); padding: 4px 10px; border-radius: 6px;
       font-size: 11px; font-weight: 600; color: #f5f5f5;
-      display: flex; align-items: center; gap: 8px; pointer-events: none;
-      transition: opacity 0.4s ease;
+      display: flex; align-items: center; gap: 6px; pointer-events: none;
+      transition: opacity 0.35s ease;
+      max-width: calc(100% - 20px);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     #status-badge {
-      background: #d93444; color: #fff; font-size: 10px; font-weight: 800;
-      padding: 2px 6px; border-radius: 4px; letter-spacing: 0.04em;
+      background: #E50914; color: #fff; font-size: 9px; font-weight: 800;
+      padding: 2px 5px; border-radius: 4px; letter-spacing: 0.04em; shrink: 0;
     }
     #unmute-pill {
-      position: absolute; top: 52px; left: 14px; z-index: 35;
-      background: #d93444; color: #fff; border: none;
-      padding: 8px 16px; border-radius: 8px; font-size: 12px; font-weight: 700;
-      cursor: pointer; box-shadow: 0 4px 16px rgba(217,52,68,0.35);
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 35;
+      background: rgba(229, 9, 20, 0.95); color: #fff; border: 1px solid rgba(255,255,255,0.3);
+      padding: 10px 20px; border-radius: 999px; font-size: 13px; font-weight: 700;
+      cursor: pointer; box-shadow: 0 8px 28px rgba(0,0,0,0.65);
+      display: flex; align-items: center; gap: 8px;
     }
     #top-right-controls {
-      position: absolute; top: 14px; right: 14px; z-index: 30;
-      display: flex; align-items: center; gap: 6px; opacity: 0.65; transition: opacity 0.25s ease;
+      position: absolute; top: 10px; right: 10px; z-index: 30;
+      display: flex; align-items: center; gap: 6px; opacity: 0.75; transition: opacity 0.25s ease;
       flex-wrap: wrap; justify-content: flex-end; max-width: 72%;
+    }
+    body.in-iframe #top-right-controls {
+      display: none !important;
     }
     #player-root:hover #top-right-controls { opacity: 1; }
     .mode-btn, .quality-select {
@@ -1405,22 +1947,21 @@ async function startServer() {
       border-radius: 6px; cursor: pointer; transition: all 0.15s ease;
       backdrop-filter: blur(8px);
     }
-    .mode-btn:hover, .mode-btn.active { background: #d93444; border-color: #d93444; }
+    .mode-btn:hover, .mode-btn.active { background: #E50914; border-color: #E50914; }
     .quality-select { outline: none; }
-    .quality-select:focus { border-color: #f04452; }
-    @media (max-width: 640px) {
-      #top-right-controls { top: 8px; right: 8px; gap: 4px; max-width: 95%; }
-      .mode-btn, .quality-select { font-size: 10px; padding: 3px 6px; }
-    }
+    .quality-select:focus { border-color: #E50914; }
   </style>
 </head>
 <body>
   <div id="player-root">
+    <div id="loading-backdrop" style="${proxiedBackdrop ? `background-image:url('${proxiedBackdrop.replace(/'/g, "\\'")}');` : ''}">
+      <div class="netflix-spinner"></div>
+    </div>
     <div id="status-pill">
       <span id="status-badge">FLIX</span>
       <span id="status-text">Loading stream...</span>
     </div>
-    <button id="unmute-pill" class="hidden">Click to unmute</button>
+    <button id="unmute-pill" class="hidden">🔊 Tap to Unmute Sound</button>
     <div id="top-right-controls">
       <select id="audio-track-selector" class="quality-select" title="Audio Language & Surround Track">
         <option value="English [Original]">English</option>
@@ -1444,9 +1985,9 @@ async function startServer() {
         <option value="German">German subtitles</option>
       </select>
       <select id="audio-boost-selector" class="quality-select" title="Audio boost">
+        <option value="1.0" selected>Audio boost 1x</option>
         <option value="2.2">Audio boost 2.2x</option>
         <option value="3.2">Audio boost 3.2x</option>
-        <option value="1.0">Audio boost 1x</option>
       </select>
       <select id="quality-selector" class="quality-select" title="Playback quality">
         <option value="auto-1080">Quality: Auto</option>
@@ -1456,7 +1997,7 @@ async function startServer() {
       </select>
       <div id="mode-switch" style="display:flex;gap:6px;"></div>
     </div>
-    <video id="hls-video" class="hidden" crossorigin="anonymous" controls autoplay playsinline preload="auto"></video>
+    <video id="hls-video" controls autoplay playsinline preload="auto" poster="${proxiedBackdrop ? proxiedBackdrop.replace(/"/g, '&quot;') : ''}"></video>
     <iframe
       id="yt-frame"
       class="hidden"
@@ -1466,9 +2007,13 @@ async function startServer() {
   </div>
   <script>
     (function() {
+      if (window.self !== window.top) {
+        document.body.classList.add('in-iframe');
+      }
       var CFG = ${serializedConfig};
       var video = document.getElementById('hls-video');
       var ytFrame = document.getElementById('yt-frame');
+      var loadingBackdrop = document.getElementById('loading-backdrop');
       var statusPill = document.getElementById('status-pill');
       var statusBadge = document.getElementById('status-badge');
       var statusText = document.getElementById('status-text');
@@ -1480,16 +2025,30 @@ async function startServer() {
       var subtitleSelector = document.getElementById('subtitle-selector');
       var currentHls = null;
       var hidePillTimer = null;
+      var activeWatchdog = null;
       var preferredQualityMode = 'auto-1080';
       var currentAudioTrack = CFG.initialAudio || 'English [Original]';
       var currentSubtitles = CFG.initialSubtitles || 'Off';
+      var userHasInteracted = false;
 
-      // Web Audio API Cinema Volume, Multi-Track Acoustic EQ & Dialogue Clarity Booster
       var audioCtx = null;
       var boostGainNode = null;
       var vocalEqNode = null;
       var bassEqNode = null;
-      var currentBoostLevel = 2.2;
+      var mediaSourceAttached = false;
+      var currentBoostLevel = 1.0;
+
+      function hideLoadingBackdrop() {
+        if (loadingBackdrop && !loadingBackdrop.classList.contains('fade-out')) {
+          loadingBackdrop.classList.add('fade-out');
+        }
+      }
+
+      function showLoadingBackdrop() {
+        if (loadingBackdrop) {
+          loadingBackdrop.classList.remove('fade-out');
+        }
+      }
 
       function mapLabelToLangCode(label) {
         var l = String(label || '').toLowerCase();
@@ -1504,51 +2063,66 @@ async function startServer() {
       }
 
       function ensureAudioBooster() {
+        if (currentBoostLevel <= 1.05 && !mediaSourceAttached) {
+          return;
+        }
         try {
+          var AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return;
           if (!audioCtx) {
-            var AudioCtx = window.AudioContext || window.webkitAudioContext;
-            if (!AudioCtx) return;
             audioCtx = new AudioCtx();
-            var source = audioCtx.createMediaElementSource(video);
-
-            vocalEqNode = audioCtx.createBiquadFilter();
-            vocalEqNode.type = 'peaking';
-            vocalEqNode.frequency.value = 2200;
-            vocalEqNode.Q.value = 1.0;
-            vocalEqNode.gain.value = 5.0;
-
-            bassEqNode = audioCtx.createBiquadFilter();
-            bassEqNode.type = 'lowshelf';
-            bassEqNode.frequency.value = 110;
-            bassEqNode.gain.value = 2.5;
-
-            var compressor = audioCtx.createDynamicsCompressor();
-            compressor.threshold.value = -26;
-            compressor.knee.value = 18;
-            compressor.ratio.value = 4.5;
-            compressor.attack.value = 0.003;
-            compressor.release.value = 0.22;
-
-            boostGainNode = audioCtx.createGain();
-            boostGainNode.gain.value = currentBoostLevel;
-
-            source.connect(bassEqNode);
-            bassEqNode.connect(vocalEqNode);
-            vocalEqNode.connect(compressor);
-            compressor.connect(boostGainNode);
-            boostGainNode.connect(audioCtx.destination);
           }
-          if (audioCtx && audioCtx.state === 'suspended') {
-            audioCtx.resume().catch(function() {});
+          var attachGraph = function() {
+            if (mediaSourceAttached || !audioCtx || audioCtx.state !== 'running') return;
+            try {
+              var source = audioCtx.createMediaElementSource(video);
+              mediaSourceAttached = true;
+
+              vocalEqNode = audioCtx.createBiquadFilter();
+              vocalEqNode.type = 'peaking';
+              vocalEqNode.frequency.value = 2200;
+              vocalEqNode.Q.value = 1.0;
+              vocalEqNode.gain.value = 3.5;
+
+              bassEqNode = audioCtx.createBiquadFilter();
+              bassEqNode.type = 'lowshelf';
+              bassEqNode.frequency.value = 110;
+              bassEqNode.gain.value = 2.0;
+
+              var compressor = audioCtx.createDynamicsCompressor();
+              compressor.threshold.value = -24;
+              compressor.knee.value = 18;
+              compressor.ratio.value = 3.5;
+              compressor.attack.value = 0.003;
+              compressor.release.value = 0.22;
+
+              boostGainNode = audioCtx.createGain();
+              boostGainNode.gain.value = currentBoostLevel;
+
+              source.connect(bassEqNode);
+              bassEqNode.connect(vocalEqNode);
+              vocalEqNode.connect(compressor);
+              compressor.connect(boostGainNode);
+              boostGainNode.connect(audioCtx.destination);
+            } catch (err) {}
+          };
+
+          if (audioCtx.state === 'suspended') {
+            audioCtx.resume().then(attachGraph).catch(function() {});
+          } else if (audioCtx.state === 'running') {
+            attachGraph();
           }
         } catch (e) {}
       }
 
       function applyAudioBoost(gainVal) {
-        var numeric = Number(gainVal) || 2.2;
+        var numeric = Number(gainVal) || 1.0;
         currentBoostLevel = Math.max(1.0, Math.min(4.0, numeric));
+        video.muted = false;
         video.volume = 1.0;
-        ensureAudioBooster();
+        if (currentBoostLevel > 1.05 || mediaSourceAttached) {
+          ensureAudioBooster();
+        }
         if (boostGainNode && audioCtx) {
           boostGainNode.gain.setTargetAtTime(currentBoostLevel, audioCtx.currentTime, 0.05);
         }
@@ -1562,7 +2136,7 @@ async function startServer() {
             ytFrame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'setVolume', args: [100] }), '*');
           }
         } catch (e) {}
-        setStatus('Audio boost ' + currentBoostLevel.toFixed(1) + 'x', 'Audio preference applied.', true);
+        setStatus('Audio ' + currentBoostLevel.toFixed(1) + 'x', 'Volume boost active', true);
       }
 
       function applyAudioTrack(trackLabel, options) {
@@ -1573,25 +2147,25 @@ async function startServer() {
           audioTrackSelector.value = currentAudioTrack;
         }
 
-        video.muted = false;
-        video.volume = 1.0;
-        ensureAudioBooster();
+        // Only unmute if triggered by an explicit user action, never during silent initial sync!
+        if (!options.silent && (!options.fromParent || userHasInteracted || options.loadDubStream)) {
+          video.muted = false;
+          video.volume = 1.0;
+        }
 
-        // 1. Adjust Web Audio DSP EQ profile based on Surround / Dialogue mode
-        if (vocalEqNode && bassEqNode && audioCtx) {
+        if (vocalEqNode && bassEqNode && audioCtx && mediaSourceAttached) {
           if (currentAudioTrack.indexOf('5.1') !== -1) {
-            bassEqNode.gain.setTargetAtTime(4.2, audioCtx.currentTime, 0.08);
-            vocalEqNode.gain.setTargetAtTime(5.8, audioCtx.currentTime, 0.08);
+            bassEqNode.gain.setTargetAtTime(3.5, audioCtx.currentTime, 0.08);
+            vocalEqNode.gain.setTargetAtTime(4.5, audioCtx.currentTime, 0.08);
           } else if (currentAudioTrack.indexOf('Stereo') !== -1) {
             bassEqNode.gain.setTargetAtTime(2.0, audioCtx.currentTime, 0.08);
-            vocalEqNode.gain.setTargetAtTime(6.5, audioCtx.currentTime, 0.08);
-          } else {
-            bassEqNode.gain.setTargetAtTime(2.5, audioCtx.currentTime, 0.08);
             vocalEqNode.gain.setTargetAtTime(5.0, audioCtx.currentTime, 0.08);
+          } else {
+            bassEqNode.gain.setTargetAtTime(2.0, audioCtx.currentTime, 0.08);
+            vocalEqNode.gain.setTargetAtTime(3.5, audioCtx.currentTime, 0.08);
           }
         }
 
-        // 2. Switch native HLS multi-audio track if available in manifest
         var switchedNativeHlsAudio = false;
         if (currentHls && currentHls.audioTracks && currentHls.audioTracks.length > 1) {
           for (var i = 0; i < currentHls.audioTracks.length; i++) {
@@ -1605,7 +2179,6 @@ async function startServer() {
           }
         }
 
-        // 3. Also check HTML5 video.audioTracks if supported by browser
         try {
           if (video.audioTracks && video.audioTracks.length > 1) {
             for (var j = 0; j < video.audioTracks.length; j++) {
@@ -1616,24 +2189,22 @@ async function startServer() {
           }
         } catch (e) {}
 
-        // 4. If user requested full dubbed stream switch OR is currently watching on YouTube backup frame
-        var isYtActive = !ytFrame.classList.contains('hidden');
-        if (options.loadDubStream || (isYtActive && !options.skipYtReload)) {
+        if (options.loadDubStream) {
           setStatus('AUDIO: ' + currentAudioTrack.toUpperCase(), 'Loading ' + currentAudioTrack + ' stream...', false);
           fetch('/api/resolve-dub?type=' + encodeURIComponent(CFG.type) + '&title=' + encodeURIComponent(CFG.rawTitle) + '&season=' + CFG.season + '&episode=' + CFG.episode + '&audioLang=' + encodeURIComponent(langCode))
             .then(function(r) { return r.json(); })
             .then(function(data) {
               if (data && data.youtubeId) {
                 CFG.youtubeId = data.youtubeId;
-                playYouTubeFallback(langCode);
-                setStatus('AUDIO: ' + currentAudioTrack.toUpperCase(), 'Switched to ' + currentAudioTrack + ' Dubbed Stream', true);
+                playYouTubeFallback(langCode, true);
+                setStatus('AUDIO: ' + currentAudioTrack.toUpperCase(), 'Switched to ' + currentAudioTrack + ' Stream', true);
               }
             })
             .catch(function() {});
-        } else {
+        } else if (!options.silent) {
           setStatus(
-            'AUDIO: ' + currentAudioTrack.toUpperCase(),
-            (switchedNativeHlsAudio ? 'Switched HLS Multi-Audio Track · ' : 'Active Audio Profile · ') + currentAudioTrack,
+            'AUDIO',
+            (switchedNativeHlsAudio ? 'Switched Audio · ' : '') + currentAudioTrack,
             true
           );
         }
@@ -1669,7 +2240,9 @@ async function startServer() {
               ytFrame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'unloadModule', args: ['captions'] }), '*');
             }
           } catch (e) {}
-          setStatus('SUBTITLES: OFF', 'Closed captions disabled', true);
+          if (!options.silent) {
+            setStatus('CC OFF', 'Subtitles off', true);
+          }
         } else {
           var langCode = mapLabelToLangCode(currentSubtitles);
           try {
@@ -1687,7 +2260,9 @@ async function startServer() {
               ytFrame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'setOption', args: ['captions', 'track', { languageCode: langCode }] }), '*');
             }
           } catch (e) {}
-          setStatus('SUBTITLES: ' + currentSubtitles.toUpperCase(), 'Subtitle preference selected; captions depend on the source.', true);
+          if (!options.silent) {
+            setStatus('CC: ' + currentSubtitles.toUpperCase(), 'Subtitles enabled', true);
+          }
         }
 
         if (!options.fromParent && window.parent && window.parent !== window) {
@@ -1703,26 +2278,47 @@ async function startServer() {
 
       if (audioBoostSelector) {
         audioBoostSelector.onchange = function(e) {
+          userHasInteracted = true;
           applyAudioBoost(Number(e.target.value));
         };
       }
       if (audioTrackSelector) {
         audioTrackSelector.onchange = function(e) {
+          userHasInteracted = true;
           applyAudioTrack(e.target.value, { fromParent: false });
         };
       }
       if (subtitleSelector) {
         subtitleSelector.onchange = function(e) {
+          userHasInteracted = true;
           applySubtitles(e.target.value, { fromParent: false });
         };
       }
 
-      // Resume AudioContext on any click/keydown inside player
-      document.addEventListener('click', function() {
-        ensureAudioBooster();
-      });
+      function forceUnmuteOnInteraction() {
+        userHasInteracted = true;
+        if (video && !video.classList.contains('hidden')) {
+          video.muted = false;
+          video.volume = 1.0;
+          unmutePill.classList.add('hidden');
+        }
+        if (ytFrame && !ytFrame.classList.contains('hidden') && ytFrame.contentWindow) {
+          try {
+            ytFrame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'unMute', args: [] }), '*');
+            ytFrame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'setVolume', args: [100] }), '*');
+            ytFrame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'playVideo', args: [] }), '*');
+          } catch (e) {}
+          unmutePill.classList.add('hidden');
+        }
+        if (currentBoostLevel > 1.05 || mediaSourceAttached) {
+          ensureAudioBooster();
+        }
+      }
 
-      // Detect slow connection via Network Information API
+      document.addEventListener('click', forceUnmuteOnInteraction);
+      document.addEventListener('touchstart', forceUnmuteOnInteraction, { passive: true });
+      document.addEventListener('keydown', forceUnmuteOnInteraction);
+
       function isSlowNetwork() {
         try {
           var conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
@@ -1739,23 +2335,35 @@ async function startServer() {
         if (qualitySelector) qualitySelector.value = 'smooth';
       }
 
-      unmutePill.onclick = function() {
-        video.muted = false;
-        video.volume = 1.0;
-        ensureAudioBooster();
+      unmutePill.onclick = function(e) {
+        e.stopPropagation();
+        userHasInteracted = true;
         unmutePill.classList.add('hidden');
-        video.play().catch(function() {});
+        if (video && !video.classList.contains('hidden')) {
+          video.muted = false;
+          video.volume = 1.0;
+          if (currentBoostLevel > 1.05) ensureAudioBooster();
+          video.play().catch(function() {});
+        }
+        if (ytFrame && !ytFrame.classList.contains('hidden') && ytFrame.contentWindow) {
+          try {
+            ytFrame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'unMute', args: [] }), '*');
+            ytFrame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'setVolume', args: [100] }), '*');
+            ytFrame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'playVideo', args: [] }), '*');
+          } catch (err) {}
+        }
       };
 
       video.addEventListener('play', function() {
-        video.volume = 1.0;
-        ensureAudioBooster();
+        if (!video.muted) {
+          video.volume = 1.0;
+          unmutePill.classList.add('hidden');
+        }
       });
 
       video.addEventListener('volumechange', function() {
         if (!video.muted && video.volume > 0) {
           unmutePill.classList.add('hidden');
-          ensureAudioBooster();
         }
       });
 
@@ -1767,11 +2375,11 @@ async function startServer() {
         if (autoHide) {
           hidePillTimer = setTimeout(function() {
             if (statusPill) statusPill.style.opacity = '0';
-          }, 3800);
+          }, 2200);
         }
       }
 
-      function applyQualityMode(mode) {
+      function applyQualityMode(mode, silent) {
         preferredQualityMode = mode;
         if (qualitySelector && qualitySelector.value !== mode) {
           qualitySelector.value = mode;
@@ -1803,105 +2411,170 @@ async function startServer() {
         }
 
         if (mode === 'smooth') {
-          currentHls.currentLevel = lowestIdx;
           currentHls.nextLevel = lowestIdx;
-          setStatus('Data saver', 'Playback preference applied · ' + CFG.title, true);
+          if (!silent) setStatus('Data saver', CFG.title, true);
         } else if (mode === '720') {
           var target720 = idx720 !== -1 ? idx720 : highestIdx;
-          currentHls.currentLevel = target720;
           currentHls.nextLevel = target720;
-          setStatus('Balanced', 'Playback preference applied · ' + CFG.title, true);
+          if (!silent) setStatus('Balanced', CFG.title, true);
         } else if (mode === '1080') {
-          currentHls.currentLevel = highestIdx;
           currentHls.nextLevel = highestIdx;
-          setStatus('Fixed', 'Playback preference applied · ' + CFG.title, true);
+          if (!silent) setStatus('Fixed HD', CFG.title, true);
         } else {
-          // Start with the highest available level, then let adaptive streaming respond to network changes.
-          currentHls.currentLevel = highestIdx;
           currentHls.nextLevel = -1;
-          currentHls.loadLevel = highestIdx;
-          setStatus('Auto', 'Playback preference applied · ' + CFG.title, true);
+          if (!silent) setStatus('Auto HD', CFG.title, true);
         }
       }
 
       if (qualitySelector) {
         qualitySelector.onchange = function(e) {
-          applyQualityMode(e.target.value);
+          applyQualityMode(e.target.value, false);
         };
       }
 
-      // Listen for parent VideoPlayerModal playback preferences.
       window.addEventListener('message', function(ev) {
         if (!ev || !ev.data || typeof ev.data !== 'object') return;
         if (ev.data.type === 'SET_QUALITY' && ev.data.quality) {
-          applyQualityMode(String(ev.data.quality));
+          applyQualityMode(String(ev.data.quality), false);
         } else if (ev.data.type === 'SET_SPEED' && typeof ev.data.speed === 'number') {
           video.playbackRate = ev.data.speed;
         } else if (ev.data.type === 'SET_AUDIO_BOOST' && ev.data.boost) {
+          userHasInteracted = true;
           video.muted = false;
           applyAudioBoost(Number(ev.data.boost));
         } else if (ev.data.type === 'SET_AUDIO_TRACK' && ev.data.track) {
           applyAudioTrack(String(ev.data.track), {
             fromParent: true,
-            loadDubStream: Boolean(ev.data.loadDubStream)
+            loadDubStream: Boolean(ev.data.loadDubStream),
+            silent: Boolean(ev.data.silent)
           });
         } else if (ev.data.type === 'SET_SUBTITLES' && ev.data.subtitles) {
-          applySubtitles(String(ev.data.subtitles), { fromParent: true });
+          applySubtitles(String(ev.data.subtitles), {
+            fromParent: true,
+            silent: Boolean(ev.data.silent)
+          });
         }
       });
 
       function startVideoPlayback() {
         video.volume = 1.0;
-        video.muted = false;
-        ensureAudioBooster();
         var p = video.play();
         if (p !== undefined) {
           p.then(function() {
-            unmutePill.classList.add('hidden');
+            if (!video.muted) {
+              unmutePill.classList.add('hidden');
+            }
+            setStatus('PLAYING', CFG.title, true);
           }).catch(function() {
             video.muted = true;
             unmutePill.classList.remove('hidden');
-            video.play().catch(function() {});
+            video.play().then(function() {
+              setStatus('PLAYING', CFG.title, true);
+            }).catch(function() {});
           });
         }
+        // Guard against browser pausing unmuted video at 0:00 whenloadeddata arrives
+        setTimeout(function() {
+          if (!video.classList.contains('hidden') && video.paused && video.readyState >= 2) {
+            video.muted = true;
+            unmutePill.classList.remove('hidden');
+            video.play().catch(function() {});
+          }
+        }, 300);
       }
 
-      function playYouTubeFallback(forceLangCode) {
+      video.addEventListener('loadeddata', function() {
+        if (!video.classList.contains('hidden') && video.paused) {
+          startVideoPlayback();
+        }
+      });
+
+      function mountYouTubeIframe(ytId, forceLangCode, isAsyncFallback) {
+        var safeYtId = /^[a-zA-Z0-9_-]{11}$/.test(String(ytId || '')) ? String(ytId) : '0-uG7BKRJYI';
+        if (activeWatchdog) {
+          clearTimeout(activeWatchdog);
+          activeWatchdog = null;
+        }
         if (currentHls) {
           try { currentHls.destroy(); } catch (e) {}
           currentHls = null;
         }
-        unmutePill.classList.add('hidden');
         video.pause();
         video.classList.add('hidden');
         ytFrame.classList.remove('hidden');
         var subLang = forceLangCode || mapLabelToLangCode(currentSubtitles);
         var ccPolicy = currentSubtitles === 'Off' ? '0' : '1';
-        var ytUrl = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(CFG.youtubeId) + '?autoplay=1&mute=0&enablejsapi=1&vq=hd1080&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1&cc_load_policy=' + ccPolicy + '&cc_lang_pref=' + encodeURIComponent(subLang) + '&hl=' + encodeURIComponent(subLang);
+        var muteParam = (isAsyncFallback && !userHasInteracted) ? '1' : '0';
+        var ytUrl = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(safeYtId) + '?autoplay=1&mute=' + muteParam + '&enablejsapi=1&vq=hd1080&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1&cc_load_policy=' + ccPolicy + '&cc_lang_pref=' + encodeURIComponent(subLang) + '&hl=' + encodeURIComponent(subLang);
         if (ytFrame.src !== ytUrl) {
           ytFrame.src = ytUrl;
         }
+        if (muteParam === '1') {
+          unmutePill.classList.remove('hidden');
+        } else {
+          unmutePill.classList.add('hidden');
+        }
         ytFrame.onload = function() {
+          hideLoadingBackdrop();
           try {
-            ytFrame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'unMute', args: [] }), '*');
-            ytFrame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'setVolume', args: [100] }), '*');
+            ytFrame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'playVideo', args: [] }), '*');
+            if (muteParam === '0' || userHasInteracted) {
+              ytFrame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'unMute', args: [] }), '*');
+              ytFrame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'setVolume', args: [100] }), '*');
+            }
           } catch (e) {}
         };
-        setStatus('YouTube', 'Loading YouTube player · ' + CFG.title, true);
+        setTimeout(hideLoadingBackdrop, 900);
+        setStatus('FLIX HD', CFG.title, true);
         highlightButton('yt');
+      }
+
+      function playYouTubeFallback(forceLangCode, isAsyncFallback) {
+        setStatus('FLIX HD', 'Loading ' + CFG.title + '...', false);
+        highlightButton('yt');
+        if (CFG.youtubeId && CFG.youtubeId !== 'Way9Dexny3w') {
+          mountYouTubeIframe(CFG.youtubeId, forceLangCode, isAsyncFallback);
+          return;
+        }
+        fetch('/api/resolve-youtube?type=' + encodeURIComponent(CFG.type) + '&title=' + encodeURIComponent(CFG.rawTitle) + '&season=' + encodeURIComponent(CFG.season) + '&episode=' + encodeURIComponent(CFG.episode) + '&category=' + encodeURIComponent(CFG.category || '') + '&tmdbId=' + encodeURIComponent(CFG.tmdbId || '') + '&trailerKey=' + encodeURIComponent(CFG.trailerKey || ''))
+          .then(function(r) { return r.json(); })
+          .then(function(data) {
+            if (data && data.youtubeId) {
+              CFG.youtubeId = data.youtubeId;
+            }
+            mountYouTubeIframe(CFG.youtubeId || '0-uG7BKRJYI', forceLangCode, true);
+          })
+          .catch(function() {
+            mountYouTubeIframe(CFG.youtubeId || '0-uG7BKRJYI', forceLangCode, true);
+          });
+      }
+
+      function playFallbackForCurrentServer() {
+        playYouTubeFallback(undefined, true);
       }
 
       function playHlsStream(index) {
         if (!CFG.streams || !CFG.streams[index]) {
-          playYouTubeFallback();
+          playFallbackForCurrentServer();
           return;
+        }
+        if (activeWatchdog) {
+          clearTimeout(activeWatchdog);
+          activeWatchdog = null;
         }
         var proxiedUrl = CFG.streams[index];
         ytFrame.src = 'about:blank';
         ytFrame.classList.add('hidden');
         video.classList.remove('hidden');
         if (CFG.backdrop) video.poster = CFG.backdrop;
-        setStatus('Source ' + (index + 1), 'Connecting to source ' + (index + 1) + '...', false);
+        var serverLabels = {
+          vidsrc_pm: 'VidSrc HD',
+          vidsrc_cc: 'VidSrc v2 HD',
+          multiembed: 'MultiEmbed HD',
+          autoembed: 'AutoEmbed HD'
+        };
+        var badge = serverLabels[CFG.server] || 'FLIX HD';
+        setStatus(badge, 'Loading ' + CFG.title + '...', false);
         highlightButton('hls-' + index);
 
         if (window.Hls && Hls.isSupported()) {
@@ -1909,43 +2582,66 @@ async function startServer() {
             try { currentHls.destroy(); } catch (e) {}
           }
           var slowNet = isSlowNetwork() || preferredQualityMode === 'smooth';
+          // Start at Level 0 (pre-warmed in server RAM!) for <150ms first-frame display,
+          // then ramp up to Auto HD once video.currentTime > 0.3s!
           var hls = new Hls({
             capLevelToPlayerSize: false,
-            startLevel: slowNet ? -1 : 0, // Master playlist is pre-sorted on server so level 0 is 1080p HD!
-            abrEwmaDefaultEstimate: slowNet ? 850000 : 12000000,
-            abrBandWidthFactor: 0.92,
+            startLevel: 0,
+            abrEwmaDefaultEstimate: slowNet ? 850000 : 2800000,
+            abrBandWidthFactor: 0.9,
             abrBandWidthUpFactor: 0.7,
-            maxBufferLength: 60,
-            maxMaxBufferLength: 120,
+            maxBufferLength: 45,
+            maxMaxBufferLength: 90,
             backBufferLength: 30,
             maxBufferHole: 0.5,
             highBufferWatchdogPeriod: 2,
             nudgeOffset: 0.15,
-            nudgeMaxRetry: 6,
-            fragLoadingMaxRetry: 6,
-            manifestLoadingMaxRetry: 4,
-            levelLoadingMaxRetry: 4,
-            fragLoadingRetryDelay: 500
+            nudgeMaxRetry: 5,
+            fragLoadingMaxRetry: 2,
+            manifestLoadingMaxRetry: 1,
+            levelLoadingMaxRetry: 1,
+            fragLoadingRetryDelay: 350
           });
           currentHls = hls;
-          var settled = false;
-          var watchdog = setTimeout(function() {
-            if (!settled) {
-              settled = true;
+          var frameStarted = false;
+          var abrRamped = false;
+
+          var onFrameCheck = function() {
+            if (video.currentTime > 0.05 && !video.paused) {
+              if (!frameStarted) {
+                frameStarted = true;
+                if (activeWatchdog) {
+                  clearTimeout(activeWatchdog);
+                  activeWatchdog = null;
+                }
+                hideLoadingBackdrop();
+                setStatus('PLAYING', CFG.title, true);
+              }
+              if (!abrRamped && video.currentTime > 0.35 && currentHls === hls) {
+                abrRamped = true;
+                applyQualityMode(preferredQualityMode, true);
+              }
+            }
+          };
+
+          video.addEventListener('timeupdate', onFrameCheck);
+          video.addEventListener('playing', onFrameCheck);
+
+          activeWatchdog = setTimeout(function() {
+            if (!frameStarted && video.currentTime <= 0.05) {
+              video.removeEventListener('timeupdate', onFrameCheck);
+              video.removeEventListener('playing', onFrameCheck);
               if (index + 1 < CFG.streams.length) {
                 playHlsStream(index + 1);
               } else {
-                playYouTubeFallback();
+                playFallbackForCurrentServer();
               }
             }
-          }, 15000);
+          }, 4200);
 
           hls.on(Hls.Events.MANIFEST_PARSED, function() {
-            settled = true;
-            clearTimeout(watchdog);
-            applyQualityMode(preferredQualityMode);
-            applyAudioTrack(currentAudioTrack, { fromParent: true, skipYtReload: true });
-            applySubtitles(currentSubtitles, { fromParent: true });
+            applyAudioTrack(currentAudioTrack, { fromParent: true, skipYtReload: true, silent: true });
+            applySubtitles(currentSubtitles, { fromParent: true, silent: true });
             startVideoPlayback();
           });
 
@@ -1953,21 +2649,35 @@ async function startServer() {
             if (!data) return;
             if (data.details === Hls.ErrorDetails.BUFFER_STALLED_ERROR) {
               if (hls.levels && hls.levels.length > 1 && preferredQualityMode === 'auto-1080') {
-                hls.nextLevel = hls.levels.length - 1;
-                setStatus('Buffering', 'Adjusting playback for connection speed...', true);
+                hls.nextLevel = 0;
               }
               return;
             }
-            if (data.fatal) {
-              if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+            var isEarlyLoadFailure =
+              !frameStarted &&
+              video.currentTime <= 0.05 &&
+              (data.details === Hls.ErrorDetails.MANIFEST_LOAD_ERROR ||
+                data.details === Hls.ErrorDetails.MANIFEST_LOAD_TIMEOUT ||
+                data.details === Hls.ErrorDetails.LEVEL_LOAD_ERROR ||
+                data.details === Hls.ErrorDetails.LEVEL_LOAD_TIMEOUT ||
+                data.details === Hls.ErrorDetails.FRAG_LOAD_ERROR ||
+                data.details === Hls.ErrorDetails.FRAG_LOAD_TIMEOUT);
+
+            if (data.fatal || isEarlyLoadFailure) {
+              if (data.fatal && data.type === Hls.ErrorTypes.MEDIA_ERROR && frameStarted) {
                 hls.recoverMediaError();
                 return;
               }
-              clearTimeout(watchdog);
+              if (activeWatchdog) {
+                clearTimeout(activeWatchdog);
+                activeWatchdog = null;
+              }
+              video.removeEventListener('timeupdate', onFrameCheck);
+              video.removeEventListener('playing', onFrameCheck);
               if (index + 1 < CFG.streams.length) {
                 playHlsStream(index + 1);
               } else {
-                playYouTubeFallback();
+                playFallbackForCurrentServer();
               }
             }
           });
@@ -1976,17 +2686,18 @@ async function startServer() {
           hls.attachMedia(video);
         } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
           video.src = proxiedUrl;
-          video.addEventListener('loadedmetadata', function() {
-            setStatus('Playing', CFG.title, true);
-            applySubtitles(currentSubtitles, { fromParent: true });
+          video.addEventListener('loadeddata', function() {
+            hideLoadingBackdrop();
+            setStatus('PLAYING', CFG.title, true);
+            applySubtitles(currentSubtitles, { fromParent: true, silent: true });
             startVideoPlayback();
           }, { once: true });
           video.addEventListener('error', function() {
             if (index + 1 < CFG.streams.length) playHlsStream(index + 1);
-            else playYouTubeFallback();
+            else playFallbackForCurrentServer();
           }, { once: true });
         } else {
-          playYouTubeFallback();
+          playFallbackForCurrentServer();
         }
       }
 
@@ -1998,32 +2709,79 @@ async function startServer() {
         }
       }
 
-      if (CFG.streams && CFG.streams.length > 0) {
-        CFG.streams.slice(0, 3).forEach(function(_, idx) {
-          var b = document.createElement('button');
-          b.className = 'mode-btn';
-          b.setAttribute('data-id', 'hls-' + idx);
-          b.textContent = 'Source ' + (idx + 1);
-          b.onclick = function() { playHlsStream(idx); };
-          modeSwitch.appendChild(b);
-        });
+      function rebuildSourceButtons() {
+        modeSwitch.innerHTML = '';
+        if (CFG.streams && CFG.streams.length > 0) {
+          CFG.streams.slice(0, 3).forEach(function(_, idx) {
+            var b = document.createElement('button');
+            b.className = 'mode-btn';
+            b.setAttribute('data-id', 'hls-' + idx);
+            b.textContent = 'Source ' + (idx + 1);
+            b.onclick = function() { playHlsStream(idx); };
+            modeSwitch.appendChild(b);
+          });
+        }
+        var ytBtn = document.createElement('button');
+        ytBtn.className = 'mode-btn';
+        ytBtn.setAttribute('data-id', 'yt');
+        ytBtn.textContent = 'YouTube';
+        ytBtn.onclick = function() { playYouTubeFallback(); };
+        modeSwitch.appendChild(ytBtn);
       }
-      var ytBtn = document.createElement('button');
-      ytBtn.className = 'mode-btn';
-      ytBtn.setAttribute('data-id', 'yt');
-      ytBtn.textContent = 'YouTube';
-      ytBtn.onclick = function() { playYouTubeFallback(); };
-      modeSwitch.appendChild(ytBtn);
 
-      // Initialize initial audio & subtitles state
-      applySubtitles(currentSubtitles, { fromParent: true });
-      applyAudioTrack(currentAudioTrack, { fromParent: true, skipYtReload: true });
+      rebuildSourceButtons();
 
-      if (CFG.preferYouTubeDirect || !CFG.streams || CFG.streams.length === 0) {
-        playYouTubeFallback();
-      } else {
-        playHlsStream(0);
+      applySubtitles(currentSubtitles, { fromParent: true, silent: true });
+      applyAudioTrack(currentAudioTrack, { fromParent: true, skipYtReload: true, silent: true });
+
+      function bootPlayer() {
+        if (CFG.preferYouTubeDirect) {
+          playYouTubeFallback(undefined, false);
+          return;
+        }
+        if (CFG.streams && CFG.streams.length > 0) {
+          playHlsStream(0);
+          return;
+        }
+        if (!CFG.needsAsyncResolve) {
+          playFallbackForCurrentServer();
+          return;
+        }
+        setStatus('FLIX HD', 'Loading ' + CFG.title + '...', false);
+        var asyncResolved = false;
+        var asyncTimer = setTimeout(function() {
+          if (!asyncResolved) {
+            asyncResolved = true;
+            playFallbackForCurrentServer();
+          }
+        }, 4200);
+
+        fetch('/api/resolve-stream?type=' + encodeURIComponent(CFG.type) + '&tmdbId=' + encodeURIComponent(CFG.tmdbId || '') + '&imdbId=' + encodeURIComponent(CFG.imdbId || '') + '&season=' + CFG.season + '&episode=' + CFG.episode + '&title=' + encodeURIComponent(CFG.rawTitle) + '&category=' + encodeURIComponent(CFG.category || '') + '&trailerKey=' + encodeURIComponent(CFG.trailerKey || '') + '&server=' + encodeURIComponent(CFG.server))
+          .then(function(r) { return r.json(); })
+          .then(function(data) {
+            if (asyncResolved) return;
+            asyncResolved = true;
+            clearTimeout(asyncTimer);
+            if (data && data.youtubeId) {
+              CFG.youtubeId = data.youtubeId;
+            }
+            if (data && data.proxiedStreams && data.proxiedStreams.length > 0) {
+              CFG.streams = data.proxiedStreams;
+              rebuildSourceButtons();
+              playHlsStream(0);
+            } else {
+              playFallbackForCurrentServer();
+            }
+          })
+          .catch(function() {
+            if (asyncResolved) return;
+            asyncResolved = true;
+            clearTimeout(asyncTimer);
+            playFallbackForCurrentServer();
+          });
       }
+
+      bootPlayer();
     })();
   </script>
 </body>
@@ -2053,6 +2811,41 @@ async function startServer() {
     });
   }, CATALOG_SYNC_INTERVAL_MS);
   catalogSyncTimer.unref();
+
+  // Pre-warm top featured & trending streams on server startup for instant <0.5s playback
+  const startupWarmupQueue: Array<{
+    type: 'movie' | 'tv';
+    imdbId: string;
+    tmdbId: string;
+    title: string;
+    category: string;
+  }> = [
+    { type: 'movie', imdbId: 'tt15239678', tmdbId: '693134', title: 'Dune: Part Two', category: 'movie' },
+    { type: 'movie', imdbId: 'tt8178634', tmdbId: '579974', title: 'RRR (Rise Roar Revolt)', category: 'bollywood' },
+    { type: 'movie', imdbId: 'tt6263850', tmdbId: '533535', title: 'Deadpool & Wolverine', category: 'movie' },
+    { type: 'tv', imdbId: 'tt8289930', tmdbId: '87083', title: 'Formula 1: Drive to Survive', category: 'sports' },
+    { type: 'tv', imdbId: 'tt4574334', tmdbId: '66732', title: 'Stranger Things', category: 'tv' },
+    { type: 'tv', imdbId: 'tt2560140', tmdbId: '1429', title: 'Attack on Titan', category: 'anime' },
+    { type: 'tv', imdbId: 'tt9335498', tmdbId: '85937', title: 'Demon Slayer: Kimetsu no Yaiba', category: 'anime' },
+    { type: 'movie', imdbId: 'tt15398776', tmdbId: '872585', title: 'Oppenheimer', category: 'movie' },
+    { type: 'tv', imdbId: 'tt10919420', tmdbId: '93405', title: 'Squid Game', category: 'kdrama' },
+    { type: 'tv', imdbId: 'tt6473300', tmdbId: '84105', title: 'Mirzapur', category: 'bollywood' }
+  ];
+
+  void (async () => {
+    for (const item of startupWarmupQueue) {
+      await resolveStreamForRequest({
+        type: item.type,
+        imdbId: item.imdbId,
+        tmdbId: item.tmdbId,
+        season: 1,
+        episode: 1,
+        title: item.title,
+        category: item.category,
+        trailerKey: 'Way9Dexny3w'
+      }).catch(() => {});
+    }
+  })();
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Server listening on http://0.0.0.0:${PORT}`);

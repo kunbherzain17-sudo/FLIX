@@ -1,4 +1,4 @@
-import React, { useRef, useState, useEffect } from 'react';
+import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { MediaItem } from '../types/media';
 import { MediaCard } from './MediaCard';
@@ -8,6 +8,7 @@ interface MediaRowProps {
   subtitle?: string;
   items: MediaItem[];
   isTop10?: boolean;
+  eager?: boolean;
   onPlay: (item: MediaItem) => void;
   onMoreInfo: (item: MediaItem) => void;
   isInWatchlist: (id: number | string) => boolean;
@@ -16,11 +17,11 @@ interface MediaRowProps {
   onToggleLike: (id: number | string) => void;
 }
 
-export const MediaRow: React.FC<MediaRowProps> = ({
+const MediaRowComponent: React.FC<MediaRowProps> = ({
   title,
-  subtitle,
   items,
   isTop10 = false,
+  eager = false,
   onPlay,
   onMoreInfo,
   isInWatchlist,
@@ -30,20 +31,27 @@ export const MediaRow: React.FC<MediaRowProps> = ({
 }) => {
   const sectionRef = useRef<HTMLElement>(null);
   const rowRef = useRef<HTMLDivElement>(null);
+  const rafRef = useRef<number | null>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
-  const [canScrollRight, setCanScrollRight] = useState(false);
-  const [isNearViewport, setIsNearViewport] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(true);
+  const [isNearViewport, setIsNearViewport] = useState(eager);
   const [visibleCount, setVisibleCount] = useState(12);
 
-  const checkScroll = () => {
+  const checkScroll = useCallback(() => {
     if (rowRef.current) {
       const { scrollLeft, scrollWidth, clientWidth } = rowRef.current;
-      setCanScrollLeft(scrollLeft > 10);
-      setCanScrollRight(scrollLeft < scrollWidth - clientWidth - 10);
+      const nextLeft = scrollLeft > 10;
+      const nextRight = scrollLeft < scrollWidth - clientWidth - 10;
+      setCanScrollLeft((prev) => (prev !== nextLeft ? nextLeft : prev));
+      setCanScrollRight((prev) => (prev !== nextRight ? nextRight : prev));
     }
-  };
+  }, []);
 
   useEffect(() => {
+    if (eager) {
+      setIsNearViewport(true);
+      return;
+    }
     const section = sectionRef.current;
     if (!section) return;
     if (!('IntersectionObserver' in window)) {
@@ -57,25 +65,28 @@ export const MediaRow: React.FC<MediaRowProps> = ({
         setIsNearViewport(true);
         observer.disconnect();
       },
-      { rootMargin: '350px 0px' }
+      { rootMargin: '900px 0px' }
     );
     observer.observe(section);
     return () => observer.disconnect();
-  }, []);
+  }, [eager]);
 
   useEffect(() => {
     if (!isNearViewport) return;
     checkScroll();
-    window.addEventListener('resize', checkScroll);
+    window.addEventListener('resize', checkScroll, { passive: true });
     return () => window.removeEventListener('resize', checkScroll);
-  }, [isNearViewport, items.length, visibleCount]);
+  }, [isNearViewport, items.length, visibleCount, checkScroll]);
 
   const handleScroll = (direction: 'left' | 'right') => {
     if (rowRef.current) {
+      if (!isTop10 && direction === 'right' && visibleCount < items.length) {
+        setVisibleCount((count) => Math.min(items.length, count + 12));
+      }
       const { clientWidth } = rowRef.current;
-      const scrollDistance = direction === 'left' ? -clientWidth * 0.75 : clientWidth * 0.75;
+      const scrollDistance = direction === 'left' ? -clientWidth * 0.82 : clientWidth * 0.82;
       rowRef.current.scrollBy({ left: scrollDistance, behavior: 'smooth' });
-      setTimeout(checkScroll, 350);
+      setTimeout(checkScroll, 320);
     }
   };
 
@@ -85,88 +96,111 @@ export const MediaRow: React.FC<MediaRowProps> = ({
     : [];
 
   return (
-    <section ref={sectionRef} className="flix-media-row relative py-3 sm:py-5 group/row">
-      {/* Row Header */}
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 mb-2.5 flex items-baseline justify-between gap-4">
-        <div className="flex items-baseline gap-3 min-w-0">
-          <h2 className="text-base sm:text-lg lg:text-xl font-bold text-white tracking-tight truncate group-hover/row:text-[#ff6670] transition-colors">
-            {title}
-          </h2>
-          {subtitle && (
-            <span className="hidden md:inline-block text-xs text-neutral-400 font-normal truncate">
-              {subtitle}
-            </span>
-          )}
-        </div>
-        <button
-          onClick={() => handleScroll('right')}
-          className="text-xs font-semibold text-[#f04452] hover:text-[#ff6670] transition-colors flex items-center gap-1 focus:outline-none shrink-0 cursor-pointer"
-        >
-          <span>Explore All</span>
-          <ChevronRight className="w-3.5 h-3.5" />
-        </button>
+    <section ref={sectionRef} className="flix-media-row relative py-2 sm:py-3 group/row">
+      {/* Clean 1:1 Netflix Row Header */}
+      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-12 mb-1.5 sm:mb-2 flex items-baseline justify-between gap-4">
+        <h2 className="text-[15px] sm:text-lg lg:text-[20px] font-bold text-[#e5e5e5] group-hover/row:text-white tracking-[-0.01em] truncate transition-colors">
+          {title}
+        </h2>
       </div>
 
       {/* Row Carousel Container */}
-      <div className="relative max-w-[1440px] mx-auto">
-        {/* Left Scroll Button */}
+      <div className="relative max-w-[1600px] mx-auto">
+        {/* Left Scroll Paddle */}
         {canScrollLeft && (
           <button
             onClick={() => handleScroll('left')}
-            className="absolute left-0 top-0 bottom-8 z-30 w-10 sm:w-14 bg-gradient-to-r from-[#0a0a0a] via-[#0a0a0a]/80 to-transparent flex items-center justify-center text-white opacity-0 group-hover/row:opacity-100 transition-opacity duration-200 hover:text-[#f04452] focus:outline-none cursor-pointer"
+            className="hidden sm:flex absolute left-0 top-1 bottom-1 z-30 w-10 sm:w-12 bg-[#141414]/65 hover:bg-[#141414]/90 items-center justify-center text-white opacity-0 group-hover/row:opacity-100 transition-all duration-200 focus:outline-none cursor-pointer rounded-r-[4px]"
             aria-label="Scroll left"
           >
-            <div className="w-9 h-9 rounded-full bg-[#171717]/90 border border-white/15 flex items-center justify-center hover:bg-[#1b2c3d] transition-colors">
-              <ChevronLeft className="w-5 h-5" />
-            </div>
+            <ChevronLeft className="w-7 h-7 hover:scale-125 transition-transform" />
           </button>
         )}
 
-        {/* Horizontal Items Track with Generous Card Gap */}
+        {/* Horizontal Items Track */}
         <div
           ref={rowRef}
           onScroll={() => {
-            checkScroll();
-            const row = rowRef.current;
-            if (
-              row &&
-              row.scrollLeft + row.clientWidth >= row.scrollWidth - 250 &&
-              visibleCount < items.length
-            ) {
-              setVisibleCount((count) => Math.min(items.length, count + 12));
-            }
+            if (rafRef.current !== null) return;
+            rafRef.current = window.requestAnimationFrame(() => {
+              rafRef.current = null;
+              checkScroll();
+              const row = rowRef.current;
+              if (
+                row &&
+                row.scrollLeft + row.clientWidth >= row.scrollWidth - 450 &&
+                visibleCount < items.length
+              ) {
+                setVisibleCount((count) => Math.min(items.length, count + 12));
+              }
+            });
           }}
-          className="flex items-start gap-4 sm:gap-5 lg:gap-6 overflow-x-auto no-scrollbar scroll-smooth px-4 sm:px-6 lg:px-8 py-1"
+          className="flex items-start gap-2 sm:gap-2.5 lg:gap-3 overflow-x-auto overscroll-x-contain no-scrollbar px-4 sm:px-6 lg:px-12 py-1"
         >
-          {displayedItems.map((item, index) => (
-            <MediaCard
-              key={`${item.id}-${index}`}
-              media={item}
-              layout="row"
-              rank={isTop10 ? index + 1 : undefined}
-              onPlay={onPlay}
-              onMoreInfo={onMoreInfo}
-              isWatchlisted={isInWatchlist(item.id)}
-              onToggleWatchlist={onToggleWatchlist}
-              isLiked={isLiked(item.id)}
-              onToggleLike={onToggleLike}
-            />
-          ))}
+          {isNearViewport
+            ? displayedItems.map((item, index) => (
+                <MediaCard
+                  key={`${item.id}-${index}`}
+                  media={item}
+                  layout="row"
+                  rank={isTop10 ? index + 1 : undefined}
+                  onPlay={onPlay}
+                  onMoreInfo={onMoreInfo}
+                  isWatchlisted={isInWatchlist(item.id)}
+                  onToggleWatchlist={onToggleWatchlist}
+                  isLiked={isLiked(item.id)}
+                  onToggleLike={onToggleLike}
+                />
+              ))
+            : Array.from({ length: 6 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="flex-none w-[43vw] max-w-[185px] sm:w-[205px] sm:max-w-none md:w-[225px] lg:w-[240px] xl:w-[255px] py-0.5 sm:py-1"
+                >
+                  <div className="aspect-video w-full rounded-[4px] cinema-shimmer" />
+                </div>
+              ))}
         </div>
 
-        {/* Right Scroll Button */}
+        {/* Right Scroll Paddle */}
         {canScrollRight && (
           <button
             onClick={() => handleScroll('right')}
-            className="absolute right-0 top-0 bottom-8 z-30 w-10 sm:w-14 bg-gradient-to-l from-[#0a0a0a] via-[#0a0a0a]/80 to-transparent flex items-center justify-center text-white opacity-0 group-hover/row:opacity-100 transition-opacity duration-200 hover:text-[#f04452] focus:outline-none cursor-pointer"
+            className="hidden sm:flex absolute right-0 top-1 bottom-1 z-30 w-10 sm:w-12 bg-[#141414]/65 hover:bg-[#141414]/90 items-center justify-center text-white opacity-0 group-hover/row:opacity-100 transition-all duration-200 focus:outline-none cursor-pointer rounded-l-[4px]"
             aria-label="Scroll right"
           >
-            <div className="w-9 h-9 rounded-full bg-[#171717]/90 border border-white/15 flex items-center justify-center hover:bg-[#1b2c3d] transition-colors">
-              <ChevronRight className="w-5 h-5" />
-            </div>
+            <ChevronRight className="w-7 h-7 hover:scale-125 transition-transform" />
           </button>
         )}
       </div>
     </section>
   );
 };
+
+export const MediaRow = React.memo(MediaRowComponent, (prev, next) => {
+  if (
+    prev.title !== next.title ||
+    prev.subtitle !== next.subtitle ||
+    prev.isTop10 !== next.isTop10 ||
+    prev.eager !== next.eager ||
+    prev.isInWatchlist !== next.isInWatchlist ||
+    prev.isLiked !== next.isLiked ||
+    prev.items.length !== next.items.length
+  ) {
+    return false;
+  }
+  const checkCount = Math.min(prev.items.length, 12);
+  for (let i = 0; i < checkCount; i++) {
+    const a = prev.items[i];
+    const b = next.items[i];
+    if (
+      a.id !== b.id ||
+      a.poster_path !== b.poster_path ||
+      a.backdrop_path !== b.backdrop_path ||
+      a.catalogNote !== b.catalogNote
+    ) {
+      return false;
+    }
+  }
+  return true;
+});

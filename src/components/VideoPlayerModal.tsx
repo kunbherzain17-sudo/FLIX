@@ -49,7 +49,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   // Keep the existing default stream selection and playback preferences.
   const [currentServer, setCurrentServer] = useState<PlayerServer>('vidsrc_pm');
   const [qualityMode, setQualityMode] = useState<QualityMode>('auto-1080');
-  const [audioBoost, setAudioBoost] = useState<number>(2.2);
+  const [audioBoost, setAudioBoost] = useState<number>(1.0);
   const [selectedSeason, setSelectedSeason] = useState<number>(1);
   const [selectedEpisode, setSelectedEpisode] = useState<number>(1);
   const [isTheaterMode, setIsTheaterMode] = useState<boolean>(false);
@@ -76,15 +76,19 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
     if (media.seasons && media.seasons.length > 0) {
       setResolvedSeasons(media.seasons);
-      const firstSeason = media.seasons[0];
-      setSelectedSeason(firstSeason.season_number);
-      if (firstSeason.episodes.length > 0) {
-        setSelectedEpisode(firstSeason.episodes[0].episode_number);
+      const targetSeasonNum = media.initialSeason || media.seasons[0].season_number;
+      const targetSeason =
+        media.seasons.find((s) => s.season_number === targetSeasonNum) || media.seasons[0];
+      setSelectedSeason(targetSeason.season_number);
+      if (media.initialEpisode) {
+        setSelectedEpisode(media.initialEpisode);
+      } else if (targetSeason.episodes.length > 0) {
+        setSelectedEpisode(targetSeason.episodes[0].episode_number);
       }
     } else {
       setResolvedSeasons([]);
-      setSelectedSeason(1);
-      setSelectedEpisode(1);
+      setSelectedSeason(media.initialSeason || 1);
+      setSelectedEpisode(media.initialEpisode || 1);
     }
 
     if (media.media_type === 'tv') {
@@ -253,34 +257,13 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       /parizaad|tere bin|kabhi main kabhi tum|ishq murshid|humsafar|meray paas tum ho|zindagi gulzar hai/i.test(
         media.title
       );
-    if (isPakistani || currentServer === 'official_cinema') {
+    if ((isPakistani && !isMovie) || currentServer === 'official_cinema') {
       const q = isMovie
-        ? `${media.title} Full Movie 1080p HD`
+        ? `${media.title} Official Trailer HD`
         : `${media.title} Episode ${selectedEpisode} Full Episode 1080p HD`;
       return `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`;
     }
-    switch (currentServer) {
-      case 'vidsrc_pm':
-        return isMovie
-          ? `https://vidsrc.mov/embed/movie/${streamId}`
-          : `https://vidsrc.mov/embed/tv/${streamId}/${selectedSeason}/${selectedEpisode}`;
-      case 'vidsrc_cc':
-        return isMovie
-          ? `https://vidsrc.cc/v2/embed/movie/${streamId}`
-          : `https://vidsrc.cc/v2/embed/tv/${streamId}/${selectedSeason}/${selectedEpisode}`;
-      case 'multiembed':
-        return isMovie
-          ? `https://multiembed.mov/?video_id=${streamId}${isImdb ? '' : '&tmdb=1'}`
-          : `https://multiembed.mov/?video_id=${streamId}${isImdb ? '' : '&tmdb=1'}&s=${selectedSeason}&e=${selectedEpisode}`;
-      case 'autoembed':
-        return isMovie
-          ? `https://player.autoembed.cc/embed/movie/${streamId}`
-          : `https://player.autoembed.cc/embed/tv/${streamId}/${selectedSeason}/${selectedEpisode}`;
-      default:
-        return isMovie
-          ? `https://vidsrc.mov/embed/movie/${streamId}`
-          : `https://vidsrc.mov/embed/tv/${streamId}/${selectedSeason}/${selectedEpisode}`;
-    }
+    return getEmbedUrl();
   };
 
   const embedUrl = getEmbedUrl();
@@ -442,82 +425,71 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   return (
     <div 
       data-testid="video-player-modal"
-      className="fixed inset-0 z-50 bg-black/95 backdrop-blur-xl flex flex-col overflow-y-auto animate-fade-in"
+      className="fixed inset-0 z-50 bg-[#141414] flex flex-col overflow-y-auto animate-fade-in"
       role="dialog"
       aria-modal="true"
     >
-      {/* Top Header / Player Controls */}
-      <div className="sticky top-0 z-40 bg-[#0a0a0a]/95 border-b border-neutral-800 px-4 sm:px-6 py-3 flex items-center justify-between gap-4">
-        {/* Left: Close button and Title */}
-        <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+      {/* Clean Netflix Top Cinema Header */}
+      <div className="sticky top-0 z-40 bg-[#141414]/95 backdrop-blur-md border-b border-white/10 px-3 sm:px-6 py-2.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-4">
+        {/* Left: Back/Close button and Title */}
+        <div className="flex items-center gap-3 min-w-0 flex-1">
           <button
             onClick={onClose}
-            className="w-9 h-9 rounded-full bg-neutral-800 hover:bg-neutral-700 text-neutral-300 hover:text-white flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+            className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#2a2a2a] hover:bg-[#3a3a3a] text-white flex items-center justify-center transition-colors shrink-0 cursor-pointer"
             aria-label="Close player"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4 sm:w-5 sm:h-5" />
           </button>
 
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="flix-wordmark text-sm tracking-[0.1em]">
-                <span className="flix-symbol h-6 w-6 rounded-md text-[0.65rem]">F</span>
-                <span>FLIX</span>
-              </span>
-              <span className="text-xs text-neutral-500 font-bold">·</span>
-              <span className="text-xs font-semibold text-neutral-400 uppercase tracking-wider flex items-center gap-1">
-                {isMovie ? <Film className="w-3.5 h-3.5 text-neutral-400" /> : <Tv className="w-3.5 h-3.5 text-neutral-400" />}
-                {isMovie ? 'Movie' : 'Series'}
-              </span>
-              <span className="text-xs text-neutral-500 font-bold">·</span>
-            </div>
-            <h2 className="text-base sm:text-lg font-bold text-white truncate">
+          <div className="min-w-0 flex-1 flex items-baseline gap-2.5">
+            <span className="flix-wordmark text-lg sm:text-xl shrink-0">FLIX</span>
+            <h2 className="text-sm sm:text-base font-bold text-white truncate">
               {media.title}
               {!isMovie && (
-                <span className="text-xs sm:text-sm font-normal text-neutral-400 ml-2">
-                  S{selectedSeason}:E{selectedEpisode} {activeEpisodeData ? `- ${activeEpisodeData.title}` : ''}
+                <span className="text-xs font-normal text-[#b3b3b3] ml-2">
+                  S{selectedSeason}:E{selectedEpisode} {activeEpisodeData ? `· ${activeEpisodeData.title}` : ''}
                 </span>
               )}
             </h2>
           </div>
         </div>
 
-        {/* Right: Quick actions */}
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 max-w-full overflow-x-auto no-scrollbar">
+        {/* Right: Clean Pill Actions */}
+        <div className="flex items-center gap-1.5 shrink-0 w-full sm:w-auto justify-start sm:justify-end overflow-x-auto no-scrollbar">
           <button
             onClick={handleAudioBoostCycle}
-            className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+            className={`px-2.5 py-1 rounded-[4px] border text-[11px] sm:text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               audioBoost >= 3
-                ? 'bg-[#36171a]/90 border-[#f04452] text-white'
+                ? 'bg-[#E50914] border-[#E50914] text-white'
                 : audioBoost >= 2
-                ? 'bg-neutral-800 border-neutral-600 text-neutral-200'
-                : 'bg-neutral-900 border-neutral-700 text-neutral-300'
+                ? 'bg-[#2a2a2a] border-white/30 text-white'
+                : 'bg-[#181818] border-white/15 text-[#e5e5e5] hover:bg-[#2a2a2a]'
             }`}
             title={`Audio boost ${audioBoost.toFixed(1)}x`}
             aria-label={`Audio boost ${audioBoost.toFixed(1)}x`}
           >
-            <Volume2 className="w-4 h-4" />
-            <span className="hidden lg:inline">{audioBoost.toFixed(1)}x</span>
+            <Volume2 className="w-3.5 h-3.5" />
+            <span>{audioBoost.toFixed(1)}x</span>
           </button>
 
           {/* Playback Speed Selector */}
-          <div className="relative">
+          <div className="relative shrink-0">
             <button
               onClick={() => setShowSpeedMenu(!showSpeedMenu)}
               data-testid="playback-speed-button"
-              className="px-2.5 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-neutral-200 text-xs font-medium flex items-center gap-1.5 cursor-pointer"
+              className="px-2.5 py-1 rounded-[4px] bg-[#181818] hover:bg-[#2a2a2a] border border-white/15 text-[#e5e5e5] text-[11px] sm:text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap"
               title="Playback Speed"
             >
-              <Gauge className="w-3.5 h-3.5 text-neutral-300" />
+              <Gauge className="w-3.5 h-3.5 text-[#b3b3b3]" />
               <span>{playbackSpeed}x</span>
             </button>
 
             {showSpeedMenu && (
               <div 
                 data-testid="speed-dropdown-menu"
-                className="absolute right-0 mt-2 w-36 bg-[#1a1a1a] border border-neutral-700 rounded-lg shadow-2xl py-1.5 z-50 text-xs animate-fade-in"
+                className="fixed sm:absolute left-4 sm:left-auto sm:right-0 mt-2 w-36 bg-[#181818] border border-white/15 rounded-[4px] shadow-2xl py-1.5 z-50 text-xs animate-fade-in"
               >
-                <div className="px-3 py-1 text-[10px] uppercase font-bold text-neutral-400 border-b border-neutral-800">
+                <div className="px-3 py-1 text-[10px] uppercase font-bold text-[#808080] border-b border-white/10">
                   Playback Speed
                 </div>
                 {[0.5, 0.75, 1, 1.25, 1.5, 2].map((spd) => (
@@ -525,10 +497,10 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                     key={spd}
                     onClick={() => handleSpeedSelect(spd)}
                     data-testid={`speed-option-${spd}x`}
-                    className="w-full text-left px-3 py-1.5 hover:bg-neutral-800 flex items-center justify-between text-neutral-200 cursor-pointer"
+                    className="w-full text-left px-3 py-1.5 hover:bg-white/10 flex items-center justify-between text-[#e5e5e5] cursor-pointer"
                   >
                     <span>{spd}x {spd === 1 ? '(Normal)' : ''}</span>
-                    {playbackSpeed === spd && <Check className="w-3.5 h-3.5 text-[#f04452]" />}
+                    {playbackSpeed === spd && <Check className="w-3.5 h-3.5 text-[#E50914]" />}
                   </button>
                 ))}
               </div>
@@ -539,13 +511,13 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           {!isMovie && (
             <button
               onClick={() => setShowEpisodeDrawer(!showEpisodeDrawer)}
-              className={`px-3 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
+              className={`px-2.5 py-1 rounded-[4px] border text-[11px] sm:text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer shrink-0 ${
                 showEpisodeDrawer 
-                  ? 'bg-neutral-800 border-neutral-600 text-white' 
-                  : 'border-neutral-700 text-neutral-300 hover:text-white hover:bg-neutral-800'
+                  ? 'bg-[#2a2a2a] border-white/40 text-white' 
+                  : 'bg-[#181818] border-white/15 text-[#e5e5e5] hover:text-white hover:bg-[#2a2a2a]'
               }`}
             >
-              <Layers className="w-4 h-4 text-[#f04452]" />
+              <Layers className="w-3.5 h-3.5 text-[#E50914]" />
               <span className="hidden sm:inline">Episodes</span>
             </button>
           )}
@@ -554,17 +526,17 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           <button
             onClick={() => setShowAudioSubsModal(!showAudioSubsModal)}
             data-testid="audio-subs-button"
-            className={`px-2.5 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer ${
+            className={`px-2.5 py-1 rounded-[4px] border text-[11px] sm:text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
               showAudioSubsModal
-                ? 'bg-[#d93444] border-[#f04452] text-white'
-                : 'bg-neutral-800 hover:bg-neutral-700 border-neutral-700 text-neutral-200'
+                ? 'bg-[#E50914] border-[#E50914] text-white'
+                : 'bg-[#181818] hover:bg-[#2a2a2a] border-white/15 text-[#e5e5e5]'
             }`}
             title="Audio & Subtitles (A)"
             aria-label="Audio & Subtitles"
           >
-            <Subtitles className="w-3.5 h-3.5 text-neutral-200" />
+            <Subtitles className="w-3.5 h-3.5 text-[#e5e5e5]" />
             <span className="hidden sm:inline">Audio & Subs</span>
-            <span data-testid="audio-subs-status" className="text-[10px] font-bold text-neutral-300 px-1.5 py-0.5 rounded bg-black/50">
+            <span data-testid="audio-subs-status" className="text-[10px] font-bold text-white px-1.5 py-0.5 rounded-[2px] bg-black/60 whitespace-nowrap">
               {selectedAudio.split(' ')[0]} · {selectedSubtitles === 'Off' ? 'Off' : selectedSubtitles.split(' ')[0]}
             </span>
           </button>
@@ -572,32 +544,32 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           {/* Title information */}
           <button
             onClick={() => setShowTitleInfoModal(!showTitleInfoModal)}
-            className={`px-2.5 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer ${
+            className={`p-1.5 sm:px-2.5 sm:py-1 rounded-[4px] border text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
               showTitleInfoModal
-                ? 'bg-neutral-800 border-neutral-500 text-white'
-                : 'bg-neutral-800 hover:bg-neutral-700 border-neutral-700 text-neutral-300'
+                ? 'bg-[#2a2a2a] border-white/40 text-white'
+                : 'bg-[#181818] hover:bg-[#2a2a2a] border-white/15 text-[#e5e5e5]'
             }`}
             title="Title information (D)"
             aria-label="Title information"
           >
-            <Info className="w-3.5 h-3.5 text-neutral-300" />
+            <Info className="w-3.5 h-3.5 text-[#e5e5e5]" />
             <span className="hidden sm:inline">Title info</span>
           </button>
 
           {/* Hotkeys helper */}
           <button
             onClick={() => setShowHotkeysModal(true)}
-            className="p-2 rounded-lg bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-neutral-300 hover:text-white transition-colors cursor-pointer"
+            className="p-1.5 rounded-[4px] bg-[#181818] hover:bg-[#2a2a2a] border border-white/15 text-[#e5e5e5] hover:text-white transition-colors cursor-pointer shrink-0"
             title="Keyboard Shortcuts (?)"
             aria-label="Keyboard Shortcuts"
           >
-            <Keyboard className="w-4 h-4" />
+            <Keyboard className="w-3.5 h-3.5" />
           </button>
 
           {/* Open Direct Window */}
           <button
             onClick={openDirectStream}
-            className="px-3 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-neutral-200 hover:text-white text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="p-1.5 sm:px-2.5 sm:py-1 rounded-[4px] bg-[#181818] hover:bg-[#2a2a2a] border border-white/15 text-[#e5e5e5] hover:text-white text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
             title="Open in Full Browser Window"
             aria-label="Open in Full Browser Window"
           >
@@ -608,71 +580,28 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           {/* Theater Mode Toggle */}
           <button
             onClick={() => setIsTheaterMode(!isTheaterMode)}
-            className="hidden md:flex p-2 rounded-lg bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-neutral-300 hover:text-white transition-colors cursor-pointer"
+            className="hidden md:flex p-1.5 rounded-[4px] bg-[#181818] hover:bg-[#2a2a2a] border border-white/15 text-[#e5e5e5] hover:text-white transition-colors cursor-pointer shrink-0"
             title={isTheaterMode ? 'Exit Theater Mode' : 'Theater Mode'}
             aria-label="Theater Mode"
           >
-            {isTheaterMode ? <Minimize className="w-4 h-4" /> : <Maximize className="w-4 h-4" />}
+            {isTheaterMode ? <Minimize className="w-3.5 h-3.5" /> : <Maximize className="w-3.5 h-3.5" />}
           </button>
         </div>
       </div>
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col">
-        {/* Playback source and quality controls */}
-        <div className="max-w-6xl mx-auto w-full px-2 sm:px-6 pt-3">
-          <div className="bg-[#171717] border border-neutral-800 rounded-lg p-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs">
-            <div className="flex items-center gap-3 flex-wrap">
-              <span className="text-neutral-400 font-semibold flex items-center gap-1.5">
-                <Gauge className="w-3.5 h-3.5 text-[#f04452]" />
-                Quality:
-              </span>
-
-              {/* Playback preference */}
-              <div className="flex items-center gap-1 bg-neutral-900/90 border border-neutral-800 rounded-md p-0.5">
-                <button
-                  onClick={() => handleQualityChange('auto-1080')}
-                  className={`px-2 py-1 rounded text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                    qualityMode === 'auto-1080'
-                      ? 'bg-[#d93444] text-white'
-                      : 'text-neutral-400 hover:text-white'
-                  }`}
-                  title="Use the player's automatic quality setting"
-                >
-                  Auto
-                </button>
-                <button
-                  onClick={() => handleQualityChange('1080')}
-                  className={`px-2 py-1 rounded text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                    qualityMode === '1080'
-                      ? 'bg-[#d93444] text-white'
-                      : 'text-neutral-400 hover:text-white'
-                  }`}
-                  title="Use the player's fixed quality setting"
-                >
-                  Fixed
-                </button>
-                <button
-                  onClick={() => handleQualityChange('smooth')}
-                  className={`px-2 py-1 rounded text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                    qualityMode === 'smooth'
-                      ? 'bg-amber-600 text-white'
-                      : 'text-neutral-400 hover:text-white'
-                  }`}
-                  title="Request the player's lower-data setting"
-                >
-                  Data saver
-                </button>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        {/* Compact Single-Line Server & Quality Bar */}
+        <div className="max-w-6xl mx-auto w-full px-3 sm:px-6 pt-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs py-1">
+            {/* Server Switcher Pills */}
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full">
               <button
                 onClick={() => handleServerChange('vidsrc_pm')}
-                className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                className={`px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
                   currentServer === 'vidsrc_pm'
-                    ? 'bg-[#d93444] text-white shadow-md scale-105'
-                    : 'bg-neutral-900 text-neutral-300 hover:text-white hover:bg-neutral-800 border border-neutral-800'
+                    ? 'bg-[#E50914] text-white shadow-sm'
+                    : 'bg-[#262626] text-[#e5e5e5] hover:text-white hover:bg-[#333333]'
                 }`}
                 title="VidSrc"
                 aria-pressed={currentServer === 'vidsrc_pm'}
@@ -682,10 +611,10 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
               <button
                 onClick={() => handleServerChange('vidsrc_cc')}
-                className={`px-3 py-1.5 rounded-md text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer ${
+                className={`px-3 py-1 rounded-full text-[11px] sm:text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
                   currentServer === 'vidsrc_cc'
-                    ? 'bg-[#d93444] text-white shadow-md scale-105'
-                    : 'bg-neutral-900 text-neutral-300 hover:text-white hover:bg-neutral-800 border border-neutral-800'
+                    ? 'bg-[#E50914] text-white font-bold shadow-sm'
+                    : 'bg-[#262626] text-[#e5e5e5] hover:text-white hover:bg-[#333333]'
                 }`}
                 title="VidSrc v2"
                 aria-pressed={currentServer === 'vidsrc_cc'}
@@ -695,10 +624,10 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
               <button
                 onClick={() => handleServerChange('multiembed')}
-                className={`px-3 py-1.5 rounded-md text-xs font-medium transition-all cursor-pointer ${
+                className={`px-3 py-1 rounded-full text-[11px] sm:text-xs font-medium transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                   currentServer === 'multiembed'
-                    ? 'bg-[#d93444] text-white shadow-md scale-105'
-                    : 'bg-neutral-900 text-neutral-300 hover:text-white hover:bg-neutral-800 border border-neutral-800'
+                    ? 'bg-[#E50914] text-white font-bold shadow-sm'
+                    : 'bg-[#262626] text-[#e5e5e5] hover:text-white hover:bg-[#333333]'
                 }`}
                 title="MultiEmbed"
                 aria-pressed={currentServer === 'multiembed'}
@@ -708,10 +637,10 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
               <button
                 onClick={() => handleServerChange('autoembed')}
-                className={`px-3 py-1.5 rounded-md text-xs font-medium transition-all cursor-pointer ${
+                className={`px-3 py-1 rounded-full text-[11px] sm:text-xs font-medium transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                   currentServer === 'autoembed'
-                    ? 'bg-[#d93444] text-white shadow-md scale-105'
-                    : 'bg-neutral-900 text-neutral-300 hover:text-white hover:bg-neutral-800 border border-neutral-800'
+                    ? 'bg-[#E50914] text-white font-bold shadow-sm'
+                    : 'bg-[#262626] text-[#e5e5e5] hover:text-white hover:bg-[#333333]'
                 }`}
                 title="AutoEmbed"
                 aria-pressed={currentServer === 'autoembed'}
@@ -721,16 +650,59 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
               <button
                 onClick={() => handleServerChange('official_cinema')}
-                className={`px-3 py-1.5 rounded-md text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer ${
+                className={`px-3 py-1 rounded-full text-[11px] sm:text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
                   currentServer === 'official_cinema'
-                    ? 'bg-[#d93444] text-white shadow-md scale-105'
-                    : 'bg-neutral-900 text-neutral-300 hover:text-white hover:bg-neutral-800 border border-neutral-800'
+                    ? 'bg-[#E50914] text-white font-bold shadow-sm'
+                    : 'bg-[#262626] text-[#e5e5e5] hover:text-white hover:bg-[#333333]'
                 }`}
                 title="YouTube"
                 aria-pressed={currentServer === 'official_cinema'}
               >
                 <span>YouTube</span>
               </button>
+            </div>
+
+            {/* Quality Selector */}
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="text-[#b3b3b3] text-[11px] font-semibold hidden sm:inline">
+                Quality:
+              </span>
+
+              <div className="flex items-center gap-1 bg-[#181818] border border-white/10 rounded-full p-0.5">
+                <button
+                  onClick={() => handleQualityChange('auto-1080')}
+                  className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    qualityMode === 'auto-1080'
+                      ? 'bg-[#E50914] text-white'
+                      : 'text-[#b3b3b3] hover:text-white'
+                  }`}
+                  title="Use the player's automatic quality setting"
+                >
+                  Auto
+                </button>
+                <button
+                  onClick={() => handleQualityChange('1080')}
+                  className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    qualityMode === '1080'
+                      ? 'bg-[#E50914] text-white'
+                      : 'text-[#b3b3b3] hover:text-white'
+                  }`}
+                  title="Use the player's fixed quality setting"
+                >
+                  Fixed
+                </button>
+                <button
+                  onClick={() => handleQualityChange('smooth')}
+                  className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    qualityMode === 'smooth'
+                      ? 'bg-[#E50914] text-white'
+                      : 'text-[#b3b3b3] hover:text-white'
+                  }`}
+                  title="Request the player's lower-data setting"
+                >
+                  Data saver
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -741,19 +713,16 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           className={`w-full transition-all duration-300 ${
             isTheaterMode 
               ? 'max-w-full px-0' 
-              : 'max-w-6xl mx-auto px-2 sm:px-6 py-4'
+              : 'max-w-6xl mx-auto px-2 sm:px-6 py-2'
           }`}
         >
-          <div className="relative aspect-video w-full bg-black rounded-lg sm:rounded-xl overflow-hidden shadow-[0_10px_40px_rgba(0,0,0,0.9)] border border-neutral-800">
+          <div className="relative aspect-video w-full bg-black rounded-[4px] overflow-hidden shadow-[0_14px_44px_rgba(0,0,0,0.95)] border border-white/10">
             {/* Loading Indicator */}
             {isIframeLoading && (
-              <div className="absolute inset-0 z-10 bg-neutral-950 flex flex-col items-center justify-center gap-3">
-                <div className="w-12 h-12 border-4 border-[#f04452] border-t-transparent rounded-full animate-spin" />
-                <p className="text-xs font-semibold text-neutral-300">
+              <div className="absolute inset-0 z-10 bg-black flex flex-col items-center justify-center gap-3">
+                <div className="w-11 h-11 border-4 border-[#E50914] border-t-transparent rounded-full animate-spin" />
+                <p className="text-xs font-semibold text-[#e5e5e5]">
                   Loading {media.title}...
-                </p>
-                <p className="text-[11px] text-neutral-500">
-                  {isMovie ? 'Movie' : `Series · S${selectedSeason}:E${selectedEpisode}`}
                 </p>
               </div>
             )}
@@ -768,7 +737,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                 <div className="flex items-center gap-2">
                   <button
                     onClick={handleTriggerNextEpisode}
-                    className="px-4 py-2 bg-[#d93444] hover:bg-[#b92736] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 shadow-lg cursor-pointer"
+                    className="px-4 py-2 bg-[#E50914] hover:bg-[#b92736] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 shadow-lg cursor-pointer"
                   >
                     <FastForward className="w-4 h-4 fill-current" />
                     Play Now
@@ -801,10 +770,12 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                 if (playbackSpeed !== 1) {
                   iframeRef.current?.contentWindow?.postMessage({ type: 'SET_SPEED', speed: playbackSpeed }, '*');
                 }
-                iframeRef.current?.contentWindow?.postMessage({ type: 'SET_AUDIO_BOOST', boost: audioBoost }, '*');
-                iframeRef.current?.contentWindow?.postMessage({ type: 'SET_AUDIO_TRACK', track: selectedAudio }, '*');
+                if (audioBoost > 1.0) {
+                  iframeRef.current?.contentWindow?.postMessage({ type: 'SET_AUDIO_BOOST', boost: audioBoost }, '*');
+                }
+                iframeRef.current?.contentWindow?.postMessage({ type: 'SET_AUDIO_TRACK', track: selectedAudio, silent: true }, '*');
                 iframeRef.current?.contentWindow?.postMessage(
-                  { type: 'SET_SUBTITLES', subtitles: selectedSubtitles },
+                  { type: 'SET_SUBTITLES', subtitles: selectedSubtitles, silent: true },
                   '*'
                 );
               }}
@@ -818,7 +789,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                 onClick={() => setNextEpisodeCountdown(5)}
                 className="flex items-center gap-1.5 text-neutral-300 hover:text-white transition-colors cursor-pointer"
               >
-                <FastForward className="w-3.5 h-3.5 text-[#f04452]" />
+                <FastForward className="w-3.5 h-3.5 text-[#E50914]" />
                 <span>Next episode</span>
               </button>
             )}
@@ -848,7 +819,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                       value={selectedSeason}
                       onChange={(e) => handleSeasonPick(Number(e.target.value))}
                       data-testid="season-selector"
-                      className="bg-neutral-900 border border-neutral-700 text-white text-xs rounded-md px-3 py-1.5 focus:outline-none focus:ring-1 focus:ring-[#f04452] cursor-pointer"
+                      className="bg-neutral-900 border border-neutral-700 text-white text-xs rounded-md px-3 py-1.5 focus:outline-none focus:ring-1 focus:ring-[#E50914] cursor-pointer"
                     >
                       {effectiveSeasons.map((s) => (
                         <option key={s.season_number} value={s.season_number}>
@@ -878,7 +849,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                       }}
                       className={`p-3 rounded-lg border transition-all cursor-pointer flex items-center gap-3.5 group ${
                         isCurrent
-                          ? 'bg-neutral-800/90 border-[#f04452] shadow-md ring-1 ring-[#f04452]/50'
+                          ? 'bg-neutral-800/90 border-[#E50914] shadow-md ring-1 ring-[#E50914]/50'
                           : 'bg-neutral-900/40 border-neutral-800/80 hover:bg-neutral-800/60'
                       }`}
                     >
@@ -904,7 +875,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                         />
                         <div className="absolute inset-0 bg-black/35 flex items-center justify-center">
                           <div className={`w-7 h-7 rounded-full flex items-center justify-center ${
-                            isCurrent ? 'bg-[#d93444] text-white' : 'bg-black/75 border border-white/70 text-white'
+                            isCurrent ? 'bg-[#E50914] text-white' : 'bg-black/75 border border-white/70 text-white'
                           }`}>
                             <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
                           </div>
@@ -915,7 +886,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between gap-2">
-                          <p className={`text-xs sm:text-sm font-bold truncate ${isCurrent ? 'text-[#f04452]' : 'text-white'}`}>
+                          <p className={`text-xs sm:text-sm font-bold truncate ${isCurrent ? 'text-[#E50914]' : 'text-white'}`}>
                             {ep.title}
                           </p>
                           <span className="text-[10px] text-neutral-400 shrink-0 tabular-nums">
@@ -1007,7 +978,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           >
             <div className="flex items-center justify-between pb-3 border-b border-neutral-800">
               <h3 className="font-bold text-white text-sm flex items-center gap-2">
-                <Keyboard className="w-4 h-4 text-[#f04452]" />
+                <Keyboard className="w-4 h-4 text-[#E50914]" />
                 Keyboard Shortcuts
               </h3>
               <button 
@@ -1056,7 +1027,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           >
             <div className="flex items-center justify-between pb-3 border-b border-neutral-800">
               <h3 className="font-bold text-white text-sm font-sans flex items-center gap-2">
-                <Info className="w-4 h-4 text-[#f04452]" />
+                <Info className="w-4 h-4 text-[#E50914]" />
                 Title information
               </h3>
               <button 
@@ -1113,7 +1084,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             <div className="flex items-center justify-between pb-3 border-b border-neutral-800">
               <div>
                 <h3 className="font-bold text-white text-sm sm:text-base flex items-center gap-2">
-                  <Subtitles className="w-4 h-4 text-[#f04452]" />
+                  <Subtitles className="w-4 h-4 text-[#E50914]" />
                   Audio Tracks & Subtitles (CC)
                 </h3>
                 <p className="text-[11px] text-neutral-400 mt-0.5">
@@ -1154,12 +1125,12 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                     onClick={() => handleAudioTrackSelect(track)}
                     className={`w-full text-left px-2.5 py-2 rounded-md flex items-center justify-between transition-colors cursor-pointer ${
                       selectedAudio === track
-                        ? 'bg-[#d93444]/20 border border-[#f04452] text-white font-bold'
+                        ? 'bg-[#E50914]/20 border border-[#E50914] text-white font-bold'
                         : 'text-neutral-300 hover:text-white hover:bg-neutral-800/80 border border-transparent'
                     }`}
                   >
                     <span>{track}</span>
-                    {selectedAudio === track && <Check className="w-3.5 h-3.5 text-[#f04452]" />}
+                    {selectedAudio === track && <Check className="w-3.5 h-3.5 text-[#E50914]" />}
                   </button>
                 ))}
               </div>
@@ -1167,7 +1138,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               {/* Subtitles */}
               <div className="space-y-1.5">
                 <p className="text-[11px] font-bold uppercase tracking-wider text-neutral-400 border-b border-neutral-800 pb-1.5 flex items-center gap-1.5">
-                  <Subtitles className="w-3.5 h-3.5 text-[#f04452]" />
+                  <Subtitles className="w-3.5 h-3.5 text-[#E50914]" />
                   Subtitles / CC
                 </p>
                 {[
@@ -1187,12 +1158,12 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                     onClick={() => handleSubtitleSelect(sub)}
                     className={`w-full text-left px-2.5 py-2 rounded-md flex items-center justify-between transition-colors cursor-pointer ${
                       selectedSubtitles === sub
-                        ? 'bg-[#d93444]/20 border border-[#f04452] text-white font-bold'
+                        ? 'bg-[#E50914]/20 border border-[#E50914] text-white font-bold'
                         : 'text-neutral-300 hover:text-white hover:bg-neutral-800/80 border border-transparent'
                     }`}
                   >
                     <span>{sub}</span>
-                    {selectedSubtitles === sub && <Check className="w-3.5 h-3.5 text-[#f04452]" />}
+                    {selectedSubtitles === sub && <Check className="w-3.5 h-3.5 text-[#E50914]" />}
                   </button>
                 ))}
               </div>
@@ -1213,7 +1184,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                     handleAudioTrackSelect(selectedAudio, { loadDubStream: true });
                     setShowAudioSubsModal(false);
                   }}
-                  className="px-3 py-1.5 rounded-md bg-[#d93444] hover:bg-[#b92736] text-white font-bold text-[11px] cursor-pointer transition-colors"
+                  className="px-3 py-1.5 rounded-md bg-[#E50914] hover:bg-[#b92736] text-white font-bold text-[11px] cursor-pointer transition-colors"
                 >
                   Search audio version
                 </button>
