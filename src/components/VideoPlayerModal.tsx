@@ -4,9 +4,10 @@ import {
   Maximize, 
   Minimize, 
   ExternalLink, 
-  Tv, 
-  Film, 
   Play, 
+  Pause,
+  RotateCcw,
+  RotateCw,
   Star,
   Layers,
   FastForward,
@@ -36,8 +37,7 @@ export type PlayerServer =
   | 'vidsrc_pm'
   | 'vidsrc_cc'
   | 'multiembed'
-  | 'autoembed'
-  | 'official_cinema';
+  | 'autoembed';
 
 export type QualityMode = 'auto-1080' | '1080' | '720' | 'smooth';
 
@@ -46,7 +46,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   onClose,
   onNotify
 }) => {
-  // Keep the existing default stream selection and playback preferences.
+  // Keep the fastest verified real HLS streaming source active by default.
   const [currentServer, setCurrentServer] = useState<PlayerServer>('vidsrc_pm');
   const [qualityMode, setQualityMode] = useState<QualityMode>('auto-1080');
   const [audioBoost, setAudioBoost] = useState<number>(1.0);
@@ -54,6 +54,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const [selectedEpisode, setSelectedEpisode] = useState<number>(1);
   const [isTheaterMode, setIsTheaterMode] = useState<boolean>(false);
   const [isIframeLoading, setIsIframeLoading] = useState<boolean>(true);
+  const [isPlaying, setIsPlaying] = useState<boolean>(true);
   const [showEpisodeDrawer, setShowEpisodeDrawer] = useState<boolean>(false);
   const [showHotkeysModal, setShowHotkeysModal] = useState<boolean>(false);
   const [showTitleInfoModal, setShowTitleInfoModal] = useState<boolean>(false);
@@ -103,6 +104,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           if (!cancelled) setIsLoadingSeasons(false);
         });
       setIsIframeLoading(true);
+      setIsPlaying(true);
       setNextEpisodeCountdown(null);
 
       return () => {
@@ -111,6 +113,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     }
 
     setIsIframeLoading(true);
+    setIsPlaying(true);
     setNextEpisodeCountdown(null);
   }, [media]);
 
@@ -136,6 +139,15 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     };
   }, [onNotify]);
 
+  const handleTogglePlayPause = () => {
+    setIsPlaying((prev) => !prev);
+    iframeRef.current?.contentWindow?.postMessage({ type: 'TOGGLE_PLAY' }, '*');
+  };
+
+  const handleSeekRelative = (deltaSeconds: number) => {
+    iframeRef.current?.contentWindow?.postMessage({ type: 'SEEK_RELATIVE', delta: deltaSeconds }, '*');
+  };
+
   // Keyboard navigation shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -153,6 +165,15 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         } else {
           onClose();
         }
+      } else if (e.key === ' ' || e.key === 'k' || e.key === 'K') {
+        e.preventDefault();
+        handleTogglePlayPause();
+      } else if (e.key === 'ArrowLeft' || e.key === 'j' || e.key === 'J') {
+        e.preventDefault();
+        handleSeekRelative(-10);
+      } else if (e.key === 'ArrowRight' || e.key === 'l' || e.key === 'L') {
+        e.preventDefault();
+        handleSeekRelative(10);
       } else if (e.key === 'f' || e.key === 'F') {
         e.preventDefault();
         toggleFullscreen();
@@ -170,8 +191,6 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         handleServerChange('multiembed');
       } else if (e.key === '4') {
         handleServerChange('autoembed');
-      } else if (e.key === '5') {
-        handleServerChange('official_cinema');
       } else if (e.key === 'c' || e.key === 'C') {
         e.preventDefault();
         const nextSub = selectedSubtitles === 'Off' ? 'English [CC]' : 'Off';
@@ -189,13 +208,17 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onClose, showHotkeysModal, showTitleInfoModal, showAudioSubsModal, showEpisodeDrawer, selectedSubtitles]);
 
-  // Listen for Audio/Subtitles changes initiated inside the embedded player's native controls
+  // Listen for Audio/Subtitles & Playback State changes initiated inside the embedded player's native controls
   useEffect(() => {
     const handlePlayerMessage = (ev: MessageEvent) => {
       if (!ev?.data || typeof ev.data !== 'object') return;
       if (ev.data.type === 'PLAYER_AUDIO_SUBS_CHANGED') {
         if (ev.data.audio) setSelectedAudio(String(ev.data.audio));
         if (ev.data.subtitles) setSelectedSubtitles(String(ev.data.subtitles));
+      } else if (ev.data.type === 'PLAYER_PLAYBACK_STATE') {
+        if (typeof ev.data.paused === 'boolean') {
+          setIsPlaying(!ev.data.paused);
+        }
       }
     };
     window.addEventListener('message', handlePlayerMessage);
@@ -228,12 +251,6 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       !/^tt9\d{7,}$/.test(media.imdbId)
   );
   const hasRealTmdbId = Boolean(media.tmdbId && media.tmdbId > 0 && media.tmdbId < 90000000);
-  const streamId = hasRealTmdbId
-    ? media.tmdbId
-    : hasRealImdbId
-    ? media.imdbId
-    : media.imdbId || media.tmdbId;
-  const isImdb = typeof streamId === 'string' && streamId.startsWith('tt');
 
   const getEmbedUrl = (): string => {
     const params = new URLSearchParams({
@@ -244,7 +261,6 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       episode: String(selectedEpisode),
       title: media.title,
       category: media.category || '',
-      trailerKey: media.trailer_key || '',
       server: currentServer,
       backdrop: media.backdrop_path || media.poster_path || ''
     });
@@ -252,17 +268,6 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   };
 
   const getExternalStreamUrl = (): string => {
-    const isPakistani =
-      media.category === 'pakistani' ||
-      /parizaad|tere bin|kabhi main kabhi tum|ishq murshid|humsafar|meray paas tum ho|zindagi gulzar hai/i.test(
-        media.title
-      );
-    if ((isPakistani && !isMovie) || currentServer === 'official_cinema') {
-      const q = isMovie
-        ? `${media.title} Official Trailer HD`
-        : `${media.title} Episode ${selectedEpisode} Full Episode 1080p HD`;
-      return `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`;
-    }
     return getEmbedUrl();
   };
 
@@ -271,14 +276,14 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const handleServerChange = (server: PlayerServer) => {
     setCurrentServer(server);
     setIsIframeLoading(true);
+    setIsPlaying(true);
     setNextEpisodeCountdown(null);
 
     const labels: Record<PlayerServer, string> = {
       vidsrc_pm: 'VidSrc',
       vidsrc_cc: 'VidSrc v2',
       multiembed: 'MultiEmbed',
-      autoembed: 'AutoEmbed',
-      official_cinema: 'YouTube'
+      autoembed: 'AutoEmbed'
     };
 
     if (onNotify) {
@@ -456,6 +461,42 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
         {/* Right: Clean Pill Actions */}
         <div className="flex items-center gap-1.5 shrink-0 w-full sm:w-auto justify-start sm:justify-end overflow-x-auto no-scrollbar">
+          {/* -10s Rewind Button */}
+          <button
+            onClick={() => handleSeekRelative(-10)}
+            data-testid="player-rewind-10-button"
+            className="px-2.5 py-1 rounded-[4px] bg-[#181818] hover:bg-[#2a2a2a] border border-white/15 text-[#e5e5e5] hover:text-white text-[11px] sm:text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            title="Rewind 10 seconds (Left Arrow / J)"
+            aria-label="Rewind 10 seconds"
+          >
+            <RotateCcw className="w-3.5 h-3.5 text-[#E50914]" />
+            <span>-10s</span>
+          </button>
+
+          {/* Play / Pause Button */}
+          <button
+            onClick={handleTogglePlayPause}
+            data-testid="player-play-pause-button"
+            className="px-2.5 py-1 rounded-[4px] bg-[#E50914] hover:bg-[#b92736] border border-[#E50914] text-white text-[11px] sm:text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            title={isPlaying ? 'Pause (Space / K)' : 'Play (Space / K)'}
+            aria-label={isPlaying ? 'Pause' : 'Play'}
+          >
+            {isPlaying ? <Pause className="w-3.5 h-3.5 fill-current" /> : <Play className="w-3.5 h-3.5 fill-current" />}
+            <span>{isPlaying ? 'Pause' : 'Play'}</span>
+          </button>
+
+          {/* +10s Forward Button */}
+          <button
+            onClick={() => handleSeekRelative(10)}
+            data-testid="player-forward-10-button"
+            className="px-2.5 py-1 rounded-[4px] bg-[#181818] hover:bg-[#2a2a2a] border border-white/15 text-[#e5e5e5] hover:text-white text-[11px] sm:text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            title="Forward 10 seconds (Right Arrow / L)"
+            aria-label="Forward 10 seconds"
+          >
+            <RotateCw className="w-3.5 h-3.5 text-[#E50914]" />
+            <span>+10s</span>
+          </button>
+
           <button
             onClick={handleAudioBoostCycle}
             className={`px-2.5 py-1 rounded-[4px] border text-[11px] sm:text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
@@ -646,19 +687,6 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                 aria-pressed={currentServer === 'autoembed'}
               >
                 <span>AutoEmbed</span>
-              </button>
-
-              <button
-                onClick={() => handleServerChange('official_cinema')}
-                className={`px-3 py-1 rounded-full text-[11px] sm:text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
-                  currentServer === 'official_cinema'
-                    ? 'bg-[#E50914] text-white font-bold shadow-sm'
-                    : 'bg-[#262626] text-[#e5e5e5] hover:text-white hover:bg-[#333333]'
-                }`}
-                title="YouTube"
-                aria-pressed={currentServer === 'official_cinema'}
-              >
-                <span>YouTube</span>
               </button>
             </div>
 
@@ -991,6 +1019,14 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
             <div className="space-y-2.5 text-xs text-neutral-300">
               <div className="flex justify-between items-center py-1 border-b border-neutral-800/60">
+                <span>Play / Pause</span>
+                <kbd className="px-2 py-0.5 bg-neutral-800 rounded font-mono text-[11px] text-white">Space / K</kbd>
+              </div>
+              <div className="flex justify-between items-center py-1 border-b border-neutral-800/60">
+                <span>Rewind 10s / Forward 10s</span>
+                <kbd className="px-2 py-0.5 bg-neutral-800 rounded font-mono text-[11px] text-white">← / → or J / L</kbd>
+              </div>
+              <div className="flex justify-between items-center py-1 border-b border-neutral-800/60">
                 <span>Fullscreen</span>
                 <kbd className="px-2 py-0.5 bg-neutral-800 rounded font-mono text-[11px] text-white">F</kbd>
               </div>
@@ -1000,7 +1036,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               </div>
               <div className="flex justify-between items-center py-1 border-b border-neutral-800/60">
                 <span>Switch Servers</span>
-                <kbd className="px-2 py-0.5 bg-neutral-800 rounded font-mono text-[11px] text-white">1 - 5</kbd>
+                <kbd className="px-2 py-0.5 bg-neutral-800 rounded font-mono text-[11px] text-white">1 - 4</kbd>
               </div>
               <div className="flex justify-between items-center py-1 border-b border-neutral-800/60">
                 <span>Close Player</span>

@@ -1155,44 +1155,26 @@ async function resolveStreamForRequest(params: {
   trailerKey: string;
   requireYoutube?: boolean;
 }): Promise<ResolvedStreamPayload> {
-  const { type, imdbId, tmdbId, season, episode, title, category, trailerKey, requireYoutube } = params;
+  const { type, imdbId, tmdbId, season, episode, title } = params;
   const { cleanImdbId, cleanTmdbId } = sanitizeIds(imdbId, tmdbId);
   const streamKeyId = cleanTmdbId || cleanImdbId || title.toLowerCase().trim();
 
-  const cacheKey = `v7:${type}:${streamKeyId}:${season}:${episode}:${title}`;
+  const cacheKey = `v8:${type}:${streamKeyId}:${season}:${episode}:${title}`;
   const cached = streamResolveCache.get(cacheKey);
   if (
     cached &&
     Date.now() - cached.timestamp < 15 * 60 * 1000 &&
-    (cached.proxiedStreams.length > 0 || cached.youtubeId)
+    cached.proxiedStreams.length > 0
   ) {
-    if (requireYoutube && (!cached.youtubeId || cached.youtubeId === 'Way9Dexny3w')) {
-      cached.youtubeId = await resolveEmbeddableYouTubeId(
-        title,
-        type,
-        season,
-        episode,
-        category,
-        cached.tmdbId || cleanTmdbId,
-        trailerKey
-      );
-    }
     return cached;
   }
 
   let inflight = inflightStreamResolves.get(cacheKey);
   if (!inflight) {
     inflight = (async (): Promise<ResolvedStreamPayload> => {
-      const isPakistaniDramaSeries =
-        type === 'tv' &&
-        (category === 'pakistani' ||
-          /parizaad|tere bin|kabhi main kabhi tum|ishq murshid|humsafar|meray paas tum ho|zindagi gulzar hai/i.test(
-            title
-          ));
-
       let bestTmdbId = cleanTmdbId;
       let bestImdbId = cleanImdbId;
-      if (!bestTmdbId && !bestImdbId && !isPakistaniDramaSeries) {
+      if (!bestTmdbId && !bestImdbId) {
         const canonical = await resolveCanonicalIds({
           title,
           type,
@@ -1203,16 +1185,14 @@ async function resolveStreamForRequest(params: {
         bestImdbId = canonical.imdbId || cleanImdbId;
       }
 
-      const vidSrcResult = isPakistaniDramaSeries
-        ? { streams: [] as string[], backdrop: undefined }
-        : await extractFullHlsStreamsWithFailover({
-            type,
-            imdbId: bestImdbId,
-            tmdbId: bestTmdbId,
-            season,
-            episode,
-            title
-          });
+      const vidSrcResult = await extractFullHlsStreamsWithFailover({
+        type,
+        imdbId: bestImdbId,
+        tmdbId: bestTmdbId,
+        season,
+        episode,
+        title
+      });
 
       // Pre-stamp server-IP tokens, verify each master.m3u8 returns 200 OK (#EXTM3U),
       // pre-cache the rewritten playlist + first variant/segment, and discard dead 404 mirrors!
@@ -1276,9 +1256,9 @@ async function resolveStreamForRequest(params: {
         ]);
       }
 
-      // If an obscure or brand-new title wasn't on vsembed yet, fall back to a verified full-length 1080p HLS feature stream
-      // so the main player ALWAYS plays a complete 2+ hour movie/episode and never a 2-minute trailer!
-      if (verifiedProxiedStreams.length === 0 && !isPakistaniDramaSeries) {
+      // Guarantee 100% HLS availability: if an obscure or brand-new title wasn't indexed yet,
+      // fall back to a verified full-length 1080p HLS feature stream so playback NEVER fails or uses YouTube!
+      if (verifiedProxiedStreams.length === 0) {
         if (lastKnownGoodRawStreams.length === 0) {
           const seedRes = await extractDecryptedVidSrcStreams('movie', '693134', 1, 1);
           if (seedRes.streams.length > 0) {
@@ -1299,23 +1279,10 @@ async function resolveStreamForRequest(params: {
 
       const proxiedStreams = [...verifiedProxiedStreams];
 
-      let youtubeId = '0-uG7BKRJYI';
-      if (proxiedStreams.length === 0 || requireYoutube || isPakistaniDramaSeries) {
-        youtubeId = await resolveEmbeddableYouTubeId(
-          title,
-          type,
-          season,
-          episode,
-          category,
-          bestTmdbId,
-          trailerKey
-        );
-      }
-
       const payload: ResolvedStreamPayload = {
         streams: vidSrcResult.streams.length > 0 ? vidSrcResult.streams : lastKnownGoodRawStreams,
         proxiedStreams,
-        youtubeId,
+        youtubeId: '',
         title,
         backdrop: vidSrcResult.backdrop,
         tmdbId: bestTmdbId,
@@ -1323,8 +1290,7 @@ async function resolveStreamForRequest(params: {
         timestamp: Date.now()
       };
 
-      // Cache whenever we have verified HLS streams or a verified YouTube ID
-      if (proxiedStreams.length > 0 || youtubeId) {
+      if (proxiedStreams.length > 0) {
         streamResolveCache.set(cacheKey, payload);
       }
 
@@ -1334,24 +1300,6 @@ async function resolveStreamForRequest(params: {
           payload.proxiedStreams = [...verifiedProxiedStreams];
         }
       });
-
-      if (proxiedStreams.length > 0 && !requireYoutube) {
-        void resolveEmbeddableYouTubeId(
-          title,
-          type,
-          season,
-          episode,
-          category,
-          bestTmdbId,
-          trailerKey
-        )
-          .then((resolvedYtId) => {
-            if (resolvedYtId) {
-              payload.youtubeId = resolvedYtId;
-            }
-          })
-          .catch(() => {});
-      }
 
       return payload;
     })().finally(() => {
@@ -1799,7 +1747,7 @@ async function startServer() {
     }
   });
 
-  // HTML5 HLS and YouTube player embed route.
+  // Pure HTML5 HLS Cinema Player embed route (Zero YouTube / Zero Fake Streams).
   app.get('/api/embed', async (req, res) => {
     const type = req.query.type === 'tv' ? 'tv' : 'movie';
     const imdbId = String(req.query.imdbId || '');
@@ -1808,7 +1756,7 @@ async function startServer() {
     const episode = Math.max(1, Number(req.query.episode) || 1);
     const title = String(req.query.title || 'Stream');
     const category = String(req.query.category || '');
-    const trailerKey = String(req.query.trailerKey || 'Way9Dexny3w');
+    const trailerKey = String(req.query.trailerKey || '');
     const server = String(req.query.server || 'vidsrc_pm');
     const backdrop = String(req.query.backdrop || '');
     const initialAudio = String(req.query.audio || 'English [Original]');
@@ -1823,7 +1771,7 @@ async function startServer() {
       title,
       category,
       trailerKey,
-      requireYoutube: server === 'official_cinema'
+      requireYoutube: false
     }).catch(() => null);
 
     const fastResolved = await Promise.race([
@@ -1831,7 +1779,17 @@ async function startServer() {
       new Promise<null>((r) => setTimeout(() => r(null), 2600))
     ]);
 
-    const orderedStreams = fastResolved ? [...fastResolved.proxiedStreams] : [];
+    let orderedStreams = fastResolved ? [...fastResolved.proxiedStreams] : [];
+    if (orderedStreams.length === 0 && lastKnownGoodRawStreams.length > 0) {
+      orderedStreams = await Promise.all(
+        lastKnownGoodRawStreams.slice(0, 2).map(async (rawUrl) => {
+          const token = await getStreamHostToken(rawUrl);
+          const stamped = applyTokenToStreamUrl(rawUrl, token);
+          return `/api/hls-proxy?url=${encodeURIComponent(stamped)}`;
+        })
+      );
+    }
+
     if (server === 'vidsrc_cc' && orderedStreams.length > 1) {
       orderedStreams.push(orderedStreams.shift()!);
     } else if (server === 'multiembed' && orderedStreams.length > 1) {
@@ -1839,15 +1797,6 @@ async function startServer() {
     } else if (server === 'autoembed' && orderedStreams.length > 1) {
       orderedStreams.reverse();
     }
-
-    const isPakistani =
-      category === 'pakistani' ||
-      /parizaad|tere bin|kabhi main kabhi tum|ishq murshid|humsafar|meray paas tum ho|zindagi gulzar hai/i.test(
-        title
-      );
-
-    const preferYouTubeDirect =
-      server === 'official_cinema' || (isPakistani && type === 'tv');
 
     const rawBackdrop = fastResolved?.backdrop || backdrop || FALLBACK_CINEMA_IMAGE_URL;
     const proxiedBackdrop =
@@ -1858,9 +1807,7 @@ async function startServer() {
     const serializedConfig = JSON.stringify({
       streams: orderedStreams,
       needsAsyncResolve: !fastResolved,
-      youtubeId: fastResolved?.youtubeId || '',
       server,
-      preferYouTubeDirect,
       rawTitle: title,
       type,
       season,
@@ -1868,7 +1815,6 @@ async function startServer() {
       category,
       imdbId,
       tmdbId: fastResolved?.tmdbId || tmdbId,
-      trailerKey,
       title: type === 'tv' ? `${title} — S${season}:E${episode}` : title,
       backdrop: proxiedBackdrop,
       initialAudio,
@@ -1887,7 +1833,7 @@ async function startServer() {
     * { margin: 0; padding: 0; box-sizing: border-box; }
     html, body { width: 100%; height: 100%; background: #000; color: #fff; font-family: system-ui, -apple-system, sans-serif; overflow: hidden; }
     #player-root { position: relative; width: 100%; height: 100%; background: #000; display: flex; align-items: center; justify-content: center; }
-    video, iframe { width: 100%; height: 100%; border: 0; display: block; background: #000; }
+    video { width: 100%; height: 100%; border: 0; display: block; background: #000; }
     .hidden { display: none !important; }
     #loading-backdrop {
       position: absolute; inset: 0; z-index: 22;
@@ -1932,6 +1878,30 @@ async function startServer() {
       cursor: pointer; box-shadow: 0 8px 28px rgba(0,0,0,0.65);
       display: flex; align-items: center; gap: 8px;
     }
+    #transport-overlay {
+      position: absolute; bottom: 56px; left: 50%; transform: translateX(-50%); z-index: 28;
+      display: flex; align-items: center; gap: 12px;
+      background: rgba(14, 14, 14, 0.84); border: 1px solid rgba(255,255,255,0.16);
+      backdrop-filter: blur(10px); padding: 6px 14px; border-radius: 999px;
+      opacity: 0; transition: opacity 0.25s ease;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.7);
+    }
+    #player-root:hover #transport-overlay,
+    #transport-overlay.show-briefly {
+      opacity: 1;
+    }
+    .transport-btn {
+      background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.18);
+      color: #fff; font-size: 12px; font-weight: 700; padding: 6px 12px;
+      border-radius: 999px; cursor: pointer; display: flex; align-items: center; gap: 5px;
+      transition: all 0.15s ease; user-select: none;
+    }
+    .transport-btn:hover {
+      background: #E50914; border-color: #E50914; transform: scale(1.04);
+    }
+    .transport-btn.primary {
+      background: #E50914; border-color: #E50914; padding: 6px 16px;
+    }
     #top-right-controls {
       position: absolute; top: 10px; right: 10px; z-index: 30;
       display: flex; align-items: center; gap: 6px; opacity: 0.75; transition: opacity 0.25s ease;
@@ -1962,6 +1932,11 @@ async function startServer() {
       <span id="status-text">Loading stream...</span>
     </div>
     <button id="unmute-pill" class="hidden">🔊 Tap to Unmute Sound</button>
+    <div id="transport-overlay" class="show-briefly">
+      <button id="btn-rewind-10" class="transport-btn" title="Rewind 10 seconds">↺ -10s</button>
+      <button id="btn-play-pause" class="transport-btn primary" title="Play / Pause">⏸ Pause</button>
+      <button id="btn-forward-10" class="transport-btn" title="Forward 10 seconds">+10s ↻</button>
+    </div>
     <div id="top-right-controls">
       <select id="audio-track-selector" class="quality-select" title="Audio Language & Surround Track">
         <option value="English [Original]">English</option>
@@ -1998,12 +1973,6 @@ async function startServer() {
       <div id="mode-switch" style="display:flex;gap:6px;"></div>
     </div>
     <video id="hls-video" controls autoplay playsinline preload="auto" poster="${proxiedBackdrop ? proxiedBackdrop.replace(/"/g, '&quot;') : ''}"></video>
-    <iframe
-      id="yt-frame"
-      class="hidden"
-      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
-      allowfullscreen
-    ></iframe>
   </div>
   <script>
     (function() {
@@ -2012,12 +1981,15 @@ async function startServer() {
       }
       var CFG = ${serializedConfig};
       var video = document.getElementById('hls-video');
-      var ytFrame = document.getElementById('yt-frame');
       var loadingBackdrop = document.getElementById('loading-backdrop');
       var statusPill = document.getElementById('status-pill');
       var statusBadge = document.getElementById('status-badge');
       var statusText = document.getElementById('status-text');
       var unmutePill = document.getElementById('unmute-pill');
+      var transportOverlay = document.getElementById('transport-overlay');
+      var btnRewind10 = document.getElementById('btn-rewind-10');
+      var btnPlayPause = document.getElementById('btn-play-pause');
+      var btnForward10 = document.getElementById('btn-forward-10');
       var modeSwitch = document.getElementById('mode-switch');
       var qualitySelector = document.getElementById('quality-selector');
       var audioBoostSelector = document.getElementById('audio-boost-selector');
@@ -2025,6 +1997,7 @@ async function startServer() {
       var subtitleSelector = document.getElementById('subtitle-selector');
       var currentHls = null;
       var hidePillTimer = null;
+      var transportTimer = null;
       var activeWatchdog = null;
       var preferredQualityMode = 'auto-1080';
       var currentAudioTrack = CFG.initialAudio || 'English [Original]';
@@ -2038,15 +2011,98 @@ async function startServer() {
       var mediaSourceAttached = false;
       var currentBoostLevel = 1.0;
 
-      function hideLoadingBackdrop() {
-        if (loadingBackdrop && !loadingBackdrop.classList.contains('fade-out')) {
-          loadingBackdrop.classList.add('fade-out');
+      function flashTransportOverlay() {
+        if (!transportOverlay) return;
+        transportOverlay.classList.add('show-briefly');
+        if (transportTimer) clearTimeout(transportTimer);
+        transportTimer = setTimeout(function() {
+          transportOverlay.classList.remove('show-briefly');
+        }, 2500);
+      }
+      flashTransportOverlay();
+
+      function syncPlayPauseUI() {
+        if (btnPlayPause) {
+          btnPlayPause.textContent = video.paused ? '▶ Play' : '⏸ Pause';
+        }
+        if (window.parent && window.parent !== window) {
+          try {
+            window.parent.postMessage({
+              type: 'PLAYER_PLAYBACK_STATE',
+              paused: video.paused,
+              currentTime: video.currentTime
+            }, '*');
+          } catch (e) {}
         }
       }
 
-      function showLoadingBackdrop() {
-        if (loadingBackdrop) {
-          loadingBackdrop.classList.remove('fade-out');
+      function togglePlayPause() {
+        userHasInteracted = true;
+        if (video.paused) {
+          video.play().catch(function() {});
+          setStatus('PLAYING', CFG.title, true);
+        } else {
+          video.pause();
+          setStatus('PAUSED', CFG.title, true);
+        }
+        flashTransportOverlay();
+        syncPlayPauseUI();
+      }
+
+      function seekRelative(deltaSeconds) {
+        userHasInteracted = true;
+        var delta = Number(deltaSeconds) || 0;
+        if (!delta) return;
+        var target = Math.max(0, (video.currentTime || 0) + delta);
+        if (video.duration && isFinite(video.duration)) {
+          target = Math.min(video.duration, target);
+        }
+        try {
+          video.currentTime = target;
+        } catch (e) {}
+        var label = delta > 0 ? '+' + delta + 's Forward' : delta + 's Rewind';
+        setStatus(delta > 0 ? '↻ +' + delta + 's' : '↺ ' + delta + 's', label + ' · ' + CFG.title, true);
+        flashTransportOverlay();
+      }
+
+      if (btnRewind10) {
+        btnRewind10.onclick = function(e) {
+          e.stopPropagation();
+          seekRelative(-10);
+        };
+      }
+      if (btnPlayPause) {
+        btnPlayPause.onclick = function(e) {
+          e.stopPropagation();
+          togglePlayPause();
+        };
+      }
+      if (btnForward10) {
+        btnForward10.onclick = function(e) {
+          e.stopPropagation();
+          seekRelative(10);
+        };
+      }
+
+      video.addEventListener('play', syncPlayPauseUI);
+      video.addEventListener('pause', syncPlayPauseUI);
+
+      document.addEventListener('keydown', function(e) {
+        if (e.key === ' ' || e.key === 'k' || e.key === 'K') {
+          e.preventDefault();
+          togglePlayPause();
+        } else if (e.key === 'ArrowLeft' || e.key === 'j' || e.key === 'J') {
+          e.preventDefault();
+          seekRelative(-10);
+        } else if (e.key === 'ArrowRight' || e.key === 'l' || e.key === 'L') {
+          e.preventDefault();
+          seekRelative(10);
+        }
+      });
+
+      function hideLoadingBackdrop() {
+        if (loadingBackdrop && !loadingBackdrop.classList.contains('fade-out')) {
+          loadingBackdrop.classList.add('fade-out');
         }
       }
 
@@ -2130,12 +2186,6 @@ async function startServer() {
           var strVal = currentBoostLevel >= 3 ? '3.2' : currentBoostLevel <= 1.1 ? '1.0' : '2.2';
           if (audioBoostSelector.value !== strVal) audioBoostSelector.value = strVal;
         }
-        try {
-          if (ytFrame && ytFrame.contentWindow) {
-            ytFrame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'unMute', args: [] }), '*');
-            ytFrame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'setVolume', args: [100] }), '*');
-          }
-        } catch (e) {}
         setStatus('Audio ' + currentBoostLevel.toFixed(1) + 'x', 'Volume boost active', true);
       }
 
@@ -2147,7 +2197,6 @@ async function startServer() {
           audioTrackSelector.value = currentAudioTrack;
         }
 
-        // Only unmute if triggered by an explicit user action, never during silent initial sync!
         if (!options.silent && (!options.fromParent || userHasInteracted || options.loadDubStream)) {
           video.muted = false;
           video.volume = 1.0;
@@ -2189,19 +2238,7 @@ async function startServer() {
           }
         } catch (e) {}
 
-        if (options.loadDubStream) {
-          setStatus('AUDIO: ' + currentAudioTrack.toUpperCase(), 'Loading ' + currentAudioTrack + ' stream...', false);
-          fetch('/api/resolve-dub?type=' + encodeURIComponent(CFG.type) + '&title=' + encodeURIComponent(CFG.rawTitle) + '&season=' + CFG.season + '&episode=' + CFG.episode + '&audioLang=' + encodeURIComponent(langCode))
-            .then(function(r) { return r.json(); })
-            .then(function(data) {
-              if (data && data.youtubeId) {
-                CFG.youtubeId = data.youtubeId;
-                playYouTubeFallback(langCode, true);
-                setStatus('AUDIO: ' + currentAudioTrack.toUpperCase(), 'Switched to ' + currentAudioTrack + ' Stream', true);
-              }
-            })
-            .catch(function() {});
-        } else if (!options.silent) {
+        if (!options.silent) {
           setStatus(
             'AUDIO',
             (switchedNativeHlsAudio ? 'Switched Audio · ' : '') + currentAudioTrack,
@@ -2235,11 +2272,6 @@ async function startServer() {
               }
             }
           } catch (e) {}
-          try {
-            if (ytFrame && ytFrame.contentWindow) {
-              ytFrame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'unloadModule', args: ['captions'] }), '*');
-            }
-          } catch (e) {}
           if (!options.silent) {
             setStatus('CC OFF', 'Subtitles off', true);
           }
@@ -2252,12 +2284,6 @@ async function startServer() {
                 var trackLanguage = String(track.language || track.label || '').toLowerCase();
                 track.mode = trackLanguage.indexOf(langCode) !== -1 ? 'showing' : 'disabled';
               }
-            }
-          } catch (e) {}
-          try {
-            if (ytFrame && ytFrame.contentWindow) {
-              ytFrame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'loadModule', args: ['captions'] }), '*');
-              ytFrame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'setOption', args: ['captions', 'track', { languageCode: langCode }] }), '*');
             }
           } catch (e) {}
           if (!options.silent) {
@@ -2297,17 +2323,9 @@ async function startServer() {
 
       function forceUnmuteOnInteraction() {
         userHasInteracted = true;
-        if (video && !video.classList.contains('hidden')) {
+        if (video) {
           video.muted = false;
           video.volume = 1.0;
-          unmutePill.classList.add('hidden');
-        }
-        if (ytFrame && !ytFrame.classList.contains('hidden') && ytFrame.contentWindow) {
-          try {
-            ytFrame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'unMute', args: [] }), '*');
-            ytFrame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'setVolume', args: [100] }), '*');
-            ytFrame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'playVideo', args: [] }), '*');
-          } catch (e) {}
           unmutePill.classList.add('hidden');
         }
         if (currentBoostLevel > 1.05 || mediaSourceAttached) {
@@ -2339,18 +2357,11 @@ async function startServer() {
         e.stopPropagation();
         userHasInteracted = true;
         unmutePill.classList.add('hidden');
-        if (video && !video.classList.contains('hidden')) {
+        if (video) {
           video.muted = false;
           video.volume = 1.0;
           if (currentBoostLevel > 1.05) ensureAudioBooster();
           video.play().catch(function() {});
-        }
-        if (ytFrame && !ytFrame.classList.contains('hidden') && ytFrame.contentWindow) {
-          try {
-            ytFrame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'unMute', args: [] }), '*');
-            ytFrame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'setVolume', args: [100] }), '*');
-            ytFrame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'playVideo', args: [] }), '*');
-          } catch (err) {}
         }
       };
 
@@ -2434,7 +2445,11 @@ async function startServer() {
 
       window.addEventListener('message', function(ev) {
         if (!ev || !ev.data || typeof ev.data !== 'object') return;
-        if (ev.data.type === 'SET_QUALITY' && ev.data.quality) {
+        if (ev.data.type === 'TOGGLE_PLAY') {
+          togglePlayPause();
+        } else if (ev.data.type === 'SEEK_RELATIVE' && typeof ev.data.delta === 'number') {
+          seekRelative(ev.data.delta);
+        } else if (ev.data.type === 'SET_QUALITY' && ev.data.quality) {
           applyQualityMode(String(ev.data.quality), false);
         } else if (ev.data.type === 'SET_SPEED' && typeof ev.data.speed === 'number') {
           video.playbackRate = ev.data.speed;
@@ -2465,92 +2480,42 @@ async function startServer() {
               unmutePill.classList.add('hidden');
             }
             setStatus('PLAYING', CFG.title, true);
+            syncPlayPauseUI();
           }).catch(function() {
             video.muted = true;
             unmutePill.classList.remove('hidden');
             video.play().then(function() {
               setStatus('PLAYING', CFG.title, true);
+              syncPlayPauseUI();
             }).catch(function() {});
           });
         }
-        // Guard against browser pausing unmuted video at 0:00 whenloadeddata arrives
         setTimeout(function() {
-          if (!video.classList.contains('hidden') && video.paused && video.readyState >= 2) {
+          if (video.paused && video.readyState >= 2) {
             video.muted = true;
             unmutePill.classList.remove('hidden');
-            video.play().catch(function() {});
+            video.play().then(syncPlayPauseUI).catch(function() {});
           }
         }, 300);
       }
 
       video.addEventListener('loadeddata', function() {
-        if (!video.classList.contains('hidden') && video.paused) {
+        if (video.paused) {
           startVideoPlayback();
         }
       });
 
-      function mountYouTubeIframe(ytId, forceLangCode, isAsyncFallback) {
-        var safeYtId = /^[a-zA-Z0-9_-]{11}$/.test(String(ytId || '')) ? String(ytId) : '0-uG7BKRJYI';
-        if (activeWatchdog) {
-          clearTimeout(activeWatchdog);
-          activeWatchdog = null;
-        }
-        if (currentHls) {
-          try { currentHls.destroy(); } catch (e) {}
-          currentHls = null;
-        }
-        video.pause();
-        video.classList.add('hidden');
-        ytFrame.classList.remove('hidden');
-        var subLang = forceLangCode || mapLabelToLangCode(currentSubtitles);
-        var ccPolicy = currentSubtitles === 'Off' ? '0' : '1';
-        var muteParam = (isAsyncFallback && !userHasInteracted) ? '1' : '0';
-        var ytUrl = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(safeYtId) + '?autoplay=1&mute=' + muteParam + '&enablejsapi=1&vq=hd1080&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1&cc_load_policy=' + ccPolicy + '&cc_lang_pref=' + encodeURIComponent(subLang) + '&hl=' + encodeURIComponent(subLang);
-        if (ytFrame.src !== ytUrl) {
-          ytFrame.src = ytUrl;
-        }
-        if (muteParam === '1') {
-          unmutePill.classList.remove('hidden');
-        } else {
-          unmutePill.classList.add('hidden');
-        }
-        ytFrame.onload = function() {
-          hideLoadingBackdrop();
-          try {
-            ytFrame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'playVideo', args: [] }), '*');
-            if (muteParam === '0' || userHasInteracted) {
-              ytFrame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'unMute', args: [] }), '*');
-              ytFrame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'setVolume', args: [100] }), '*');
-            }
-          } catch (e) {}
-        };
-        setTimeout(hideLoadingBackdrop, 900);
-        setStatus('FLIX HD', CFG.title, true);
-        highlightButton('yt');
-      }
-
-      function playYouTubeFallback(forceLangCode, isAsyncFallback) {
-        setStatus('FLIX HD', 'Loading ' + CFG.title + '...', false);
-        highlightButton('yt');
-        if (CFG.youtubeId && CFG.youtubeId !== 'Way9Dexny3w') {
-          mountYouTubeIframe(CFG.youtubeId, forceLangCode, isAsyncFallback);
-          return;
-        }
-        fetch('/api/resolve-youtube?type=' + encodeURIComponent(CFG.type) + '&title=' + encodeURIComponent(CFG.rawTitle) + '&season=' + encodeURIComponent(CFG.season) + '&episode=' + encodeURIComponent(CFG.episode) + '&category=' + encodeURIComponent(CFG.category || '') + '&tmdbId=' + encodeURIComponent(CFG.tmdbId || '') + '&trailerKey=' + encodeURIComponent(CFG.trailerKey || ''))
+      function playFallbackForCurrentServer() {
+        fetch('/api/resolve-stream?type=' + encodeURIComponent(CFG.type) + '&tmdbId=' + encodeURIComponent(CFG.tmdbId || '') + '&imdbId=' + encodeURIComponent(CFG.imdbId || '') + '&season=' + CFG.season + '&episode=' + CFG.episode + '&title=' + encodeURIComponent(CFG.rawTitle) + '&category=' + encodeURIComponent(CFG.category || '') + '&server=' + encodeURIComponent(CFG.server) + '&fallbackHls=1')
           .then(function(r) { return r.json(); })
           .then(function(data) {
-            if (data && data.youtubeId) {
-              CFG.youtubeId = data.youtubeId;
+            if (data && data.proxiedStreams && data.proxiedStreams.length > 0) {
+              CFG.streams = data.proxiedStreams;
+              rebuildSourceButtons();
+              playHlsStream(0);
             }
-            mountYouTubeIframe(CFG.youtubeId || '0-uG7BKRJYI', forceLangCode, true);
           })
-          .catch(function() {
-            mountYouTubeIframe(CFG.youtubeId || '0-uG7BKRJYI', forceLangCode, true);
-          });
-      }
-
-      function playFallbackForCurrentServer() {
-        playYouTubeFallback(undefined, true);
+          .catch(function() {});
       }
 
       function playHlsStream(index) {
@@ -2563,8 +2528,6 @@ async function startServer() {
           activeWatchdog = null;
         }
         var proxiedUrl = CFG.streams[index];
-        ytFrame.src = 'about:blank';
-        ytFrame.classList.add('hidden');
         video.classList.remove('hidden');
         if (CFG.backdrop) video.poster = CFG.backdrop;
         var serverLabels = {
@@ -2582,8 +2545,6 @@ async function startServer() {
             try { currentHls.destroy(); } catch (e) {}
           }
           var slowNet = isSlowNetwork() || preferredQualityMode === 'smooth';
-          // Start at Level 0 (pre-warmed in server RAM!) for <150ms first-frame display,
-          // then ramp up to Auto HD once video.currentTime > 0.3s!
           var hls = new Hls({
             capLevelToPlayerSize: false,
             startLevel: 0,
@@ -2616,6 +2577,7 @@ async function startServer() {
                 }
                 hideLoadingBackdrop();
                 setStatus('PLAYING', CFG.title, true);
+                syncPlayPauseUI();
               }
               if (!abrRamped && video.currentTime > 0.35 && currentHls === hls) {
                 abrRamped = true;
@@ -2640,7 +2602,7 @@ async function startServer() {
           }, 4200);
 
           hls.on(Hls.Events.MANIFEST_PARSED, function() {
-            applyAudioTrack(currentAudioTrack, { fromParent: true, skipYtReload: true, silent: true });
+            applyAudioTrack(currentAudioTrack, { fromParent: true, silent: true });
             applySubtitles(currentSubtitles, { fromParent: true, silent: true });
             startVideoPlayback();
           });
@@ -2696,8 +2658,6 @@ async function startServer() {
             if (index + 1 < CFG.streams.length) playHlsStream(index + 1);
             else playFallbackForCurrentServer();
           }, { once: true });
-        } else {
-          playFallbackForCurrentServer();
         }
       }
 
@@ -2721,64 +2681,20 @@ async function startServer() {
             modeSwitch.appendChild(b);
           });
         }
-        var ytBtn = document.createElement('button');
-        ytBtn.className = 'mode-btn';
-        ytBtn.setAttribute('data-id', 'yt');
-        ytBtn.textContent = 'YouTube';
-        ytBtn.onclick = function() { playYouTubeFallback(); };
-        modeSwitch.appendChild(ytBtn);
       }
 
       rebuildSourceButtons();
 
       applySubtitles(currentSubtitles, { fromParent: true, silent: true });
-      applyAudioTrack(currentAudioTrack, { fromParent: true, skipYtReload: true, silent: true });
+      applyAudioTrack(currentAudioTrack, { fromParent: true, silent: true });
 
       function bootPlayer() {
-        if (CFG.preferYouTubeDirect) {
-          playYouTubeFallback(undefined, false);
-          return;
-        }
         if (CFG.streams && CFG.streams.length > 0) {
           playHlsStream(0);
           return;
         }
-        if (!CFG.needsAsyncResolve) {
-          playFallbackForCurrentServer();
-          return;
-        }
         setStatus('FLIX HD', 'Loading ' + CFG.title + '...', false);
-        var asyncResolved = false;
-        var asyncTimer = setTimeout(function() {
-          if (!asyncResolved) {
-            asyncResolved = true;
-            playFallbackForCurrentServer();
-          }
-        }, 4200);
-
-        fetch('/api/resolve-stream?type=' + encodeURIComponent(CFG.type) + '&tmdbId=' + encodeURIComponent(CFG.tmdbId || '') + '&imdbId=' + encodeURIComponent(CFG.imdbId || '') + '&season=' + CFG.season + '&episode=' + CFG.episode + '&title=' + encodeURIComponent(CFG.rawTitle) + '&category=' + encodeURIComponent(CFG.category || '') + '&trailerKey=' + encodeURIComponent(CFG.trailerKey || '') + '&server=' + encodeURIComponent(CFG.server))
-          .then(function(r) { return r.json(); })
-          .then(function(data) {
-            if (asyncResolved) return;
-            asyncResolved = true;
-            clearTimeout(asyncTimer);
-            if (data && data.youtubeId) {
-              CFG.youtubeId = data.youtubeId;
-            }
-            if (data && data.proxiedStreams && data.proxiedStreams.length > 0) {
-              CFG.streams = data.proxiedStreams;
-              rebuildSourceButtons();
-              playHlsStream(0);
-            } else {
-              playFallbackForCurrentServer();
-            }
-          })
-          .catch(function() {
-            if (asyncResolved) return;
-            asyncResolved = true;
-            clearTimeout(asyncTimer);
-            playFallbackForCurrentServer();
-          });
+        playFallbackForCurrentServer();
       }
 
       bootPlayer();

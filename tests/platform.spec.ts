@@ -252,7 +252,19 @@ test.describe('FLIX streaming platform', () => {
     await page.locator('[data-testid="speed-option-1.5x"]').click();
     await expect(speedBtn).toContainText('1.5x');
 
-    // Test server switching buttons
+    // Test Play/Pause, -10s Rewind, and +10s Forward buttons
+    const rewindBtn = page.locator('[data-testid="player-rewind-10-button"]');
+    const playPauseBtn = page.locator('[data-testid="player-play-pause-button"]');
+    const forwardBtn = page.locator('[data-testid="player-forward-10-button"]');
+    await expect(rewindBtn).toBeVisible();
+    await expect(playPauseBtn).toBeVisible();
+    await expect(forwardBtn).toBeVisible();
+    await forwardBtn.click();
+    await rewindBtn.click();
+
+    // Test server switching buttons (pure HLS sources, YouTube unlinked)
+    await expect(modal.getByRole('button', { name: 'YouTube', exact: true })).toHaveCount(0);
+
     // 1. VidSrc v2
     const sourceTwo = modal.getByRole('button', { name: 'VidSrc v2', exact: true });
     await sourceTwo.click();
@@ -263,10 +275,10 @@ test.describe('FLIX streaming platform', () => {
     await multiEmbed.click();
     await expect(multiEmbed).toHaveAttribute('aria-pressed', 'true');
 
-    // 3. YouTube source
-    const youtubeSource = modal.getByRole('button', { name: 'YouTube', exact: true });
-    await youtubeSource.click();
-    await expect(youtubeSource).toHaveAttribute('aria-pressed', 'true');
+    // 3. AutoEmbed source
+    const autoEmbed = modal.getByRole('button', { name: 'AutoEmbed', exact: true });
+    await autoEmbed.click();
+    await expect(autoEmbed).toHaveAttribute('aria-pressed', 'true');
 
     // Open hotkeys modal
     await page.locator('button[aria-label="Keyboard Shortcuts"]').click();
