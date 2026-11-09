@@ -106,8 +106,11 @@ export const HeroBannerComponent: React.FC<HeroBannerProps> = ({
               {media.age_rating}
             </span>
             <span className="text-[#bcbcbc]">{media.runtime}</span>
-            <span className="border border-white/40 rounded-[2px] px-1.5 py-0.2 text-[10px] leading-tight text-[#dcdcdc] font-semibold">
-              HD
+            <span className="border border-white/40 rounded-[2px] px-1.5 py-0.2 text-[10px] leading-tight text-[#dcdcdc] font-bold bg-white/10">
+              1080p Ultra HD
+            </span>
+            <span className="border border-[#46d369]/50 rounded-[2px] px-1.5 py-0.2 text-[10px] leading-tight text-[#46d369] font-bold bg-[#46d369]/15">
+              Zero Ads
             </span>
           </div>
 

@@ -16,6 +16,39 @@
     <link rel="preconnect" href="https://api.themoviedb.org" crossorigin>
     <link rel="preconnect" href="https://v3-cinemeta.strem.io" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script>
+      (function() {
+        try {
+          // FLIX Global Zero-Ad Protection: Block unwanted popups and external ad tabs
+          window.open = function(url) {
+            console.warn('[FLIX ZERO-AD SHIELD] Intercepted unauthorized window.open popup:', url);
+            return null;
+          };
+          window.alert = function() { return null; };
+          window.confirm = function() { return false; };
+          window.prompt = function() { return null; };
+
+          // Intercept clicks on ad links and popunders
+          window.addEventListener('click', function(e) {
+            var target = e.target;
+            while (target && target !== document.body) {
+              if (target.tagName === 'A') {
+                var href = target.getAttribute('href') || '';
+                var isAd = /ads|traffic|popunder|onclick|track|doubleclick|betting|casino/i.test(href) ||
+                           (target.target === '_blank' && !href.startsWith('http://localhost') && !href.startsWith('/') && !href.startsWith('https://www.youtube'));
+                if (isAd) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  console.warn('[FLIX ZERO-AD SHIELD] Intercepted ad redirect:', href);
+                  return false;
+                }
+              }
+              target = target.parentElement;
+            }
+          }, true);
+        } catch(e) {}
+      })();
+    </script>
   </head>
   <body class="bg-[#141414] text-white antialiased selection:bg-[#E50914] selection:text-white overflow-x-hidden">
     <div id="root"></div>

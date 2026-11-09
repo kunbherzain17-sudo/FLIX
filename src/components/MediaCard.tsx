@@ -279,14 +279,14 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
             {media.title}
           </p>
 
-          {/* Maturity Box + Runtime + HD */}
+          {/* Maturity Box + Runtime + 1080p HD */}
           <div className="flex items-center gap-1.5 text-[10px] font-semibold text-[#e5e5e5] tabular-nums min-w-0">
             <span className="border border-white/40 px-1 py-0.1 text-[9px] leading-tight text-[#dcdcdc] shrink-0">
               {media.age_rating}
             </span>
             <span className="truncate text-[#b3b3b3] min-w-0">{media.runtime}</span>
             <span className="border border-white/40 rounded-[2px] px-1 text-[8px] leading-tight text-[#dcdcdc] shrink-0">
-              HD
+              1080p HD
             </span>
           </div>
 

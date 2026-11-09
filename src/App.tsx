@@ -12,9 +12,11 @@ import { MediaCard } from './components/MediaCard';
 import { VideoPlayerModal } from './components/VideoPlayerModal';
 import { DetailModal } from './components/DetailModal';
 import { TrailerModal } from './components/TrailerModal';
+import { OttModal } from './components/OttModal';
+import { getOttPlatformById } from './data/ottPlatforms';
 import { Toast, ToastMessage } from './components/Toast';
 import { MediaItem } from './types/media';
-import { Search, Heart, Flame, Trophy, Film, Sparkles } from 'lucide-react';
+import { Search, Heart, Flame, Trophy, Film, Sparkles, Clapperboard } from 'lucide-react';
 
 const ALPHABET = ['ALL', '#', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z'];
 
@@ -98,6 +100,8 @@ export default function App() {
   const [selectedGenreFilter, setSelectedGenreFilter] = useState<string>('All');
   const [selectedLetterFilter, setSelectedLetterFilter] = useState<string>('ALL');
   const [searchTypeFilter, setSearchTypeFilter] = useState<'all' | 'movie' | 'tv' | 'anime' | 'kdrama' | 'bollywood' | 'pakistani'>('all');
+  const [isOttModalOpen, setIsOttModalOpen] = useState<boolean>(false);
+  const [selectedOttPlatformId, setSelectedOttPlatformId] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [visibleHomeRowsCount, setVisibleHomeRowsCount] = useState<number>(8);
   const [visibleGridCount, setVisibleGridCount] = useState<number>(40);
@@ -265,8 +269,25 @@ export default function App() {
       result = result.filter((item) => item.genres.includes(selectedGenreFilter));
     }
 
+    // OTT Platform filtering
+    if (selectedOttPlatformId) {
+      const pid = selectedOttPlatformId.toLowerCase();
+      result = result.filter((item) => {
+        if (item.ott_platform === pid || item.ott_platforms?.includes(pid)) return true;
+        if (pid === 'crunchyroll' && (item.category === 'anime' || item.genres.includes('Anime'))) return true;
+        if ((pid === 'zee5' || pid === 'sony_liv' || pid === 'jio_hotstar' || pid === 'goldmines_play' || pid === 'shemaroome') && (item.category === 'bollywood' || item.genres.includes('Bollywood') || item.category === 'pakistani')) return true;
+        if ((pid === 'curiosity_stream' || pid === 'discovery_plus' || pid === 'guidedoc' || pid === 'docsville' || pid === 'magellan_tv') && (item.category === 'sports' || item.genres.includes('Documentary'))) return true;
+        if (pid === 'netflix' || pid === 'prime_video' || pid === 'apple_tv') return item.match_score >= 94;
+        return true;
+      });
+    }
+
     return result;
-  }, [viewItems, activeTab, selectedGenreFilter, selectedLetterFilter, isInWatchlist]);
+  }, [viewItems, activeTab, selectedGenreFilter, selectedLetterFilter, isInWatchlist, selectedOttPlatformId]);
+
+  const selectedOttPlatform = useMemo(() => {
+    return getOttPlatformById(selectedOttPlatformId || undefined);
+  }, [selectedOttPlatformId]);
 
   // Tab specific hero item
   const currentTabHero = useMemo(() => {
@@ -421,7 +442,53 @@ export default function App() {
         onPlayMedia={handlePlayMedia}
         onShowDetails={setSelectedMediaForDetail}
         recentItems={catalogUpdateItems}
+        onOpenOttModal={() => setIsOttModalOpen(true)}
+        selectedOttPlatform={selectedOttPlatform?.name || null}
       />
+
+      {/* Active OTT Filter Banner */}
+      {selectedOttPlatform && (
+        <div className="pt-28 sm:pt-32 xl:pt-24 max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-12 animate-fade-in">
+          <div className="bg-[#181818] border border-white/15 rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4 shadow-2xl">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div
+                className="w-12 h-12 rounded-xl flex items-center justify-center font-black text-white text-sm shadow-md shrink-0 uppercase"
+                style={{ backgroundColor: selectedOttPlatform.bgColor }}
+              >
+                {selectedOttPlatform.logoText.slice(0, 4)}
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h2 className="text-base sm:text-lg font-bold text-white">
+                    Showing catalog for {selectedOttPlatform.name}
+                  </h2>
+                  <span className="text-[10px] bg-[#46d369]/20 border border-[#46d369]/40 text-[#46d369] font-bold px-2 py-0.5 rounded">
+                    1080p Ultra HD · Zero Ads
+                  </span>
+                </div>
+                <p className="text-xs text-neutral-400 truncate mt-0.5">
+                  {selectedOttPlatform.tagline}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                onClick={() => setIsOttModalOpen(true)}
+                className="px-3 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-xs font-semibold text-neutral-200 transition-colors cursor-pointer"
+              >
+                Switch Provider
+              </button>
+              <button
+                onClick={() => setSelectedOttPlatformId(null)}
+                className="px-3 py-1.5 rounded-lg bg-[#E50914] hover:bg-[#b81d24] text-xs font-bold text-white transition-colors cursor-pointer"
+              >
+                Clear Filter (✕)
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Main Streaming View */}
       <main className="flix-content flex-1 pb-16">
@@ -904,6 +971,26 @@ export default function App() {
           onViewed={handleTrailerViewed}
         />
       )}
+
+      {/* 45+ OTT Platforms Browser Modal matching User Screenshots 1-4 */}
+      <OttModal
+        isOpen={isOttModalOpen}
+        onClose={() => setIsOttModalOpen(false)}
+        selectedPlatformId={selectedOttPlatformId}
+        onSelectPlatform={(platformId) => {
+          setSelectedOttPlatformId(platformId);
+          if (platformId) {
+            const p = getOttPlatformById(platformId);
+            if (p) {
+              addToast({
+                title: `Selected ${p.name}`,
+                description: `Catalog filtered for ${p.name} titles (1080p Ultra HD).`,
+                type: 'success'
+              });
+            }
+          }
+        }}
+      />
 
       {/* Toast Notification Container */}
       <Toast toasts={toasts} onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))} />

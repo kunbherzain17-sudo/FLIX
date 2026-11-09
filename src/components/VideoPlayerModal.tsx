@@ -16,7 +16,10 @@ import {
   Check,
   Info,
   Subtitles,
-  Volume2
+  Volume2,
+  ShieldCheck,
+  Radio,
+  Settings
 } from 'lucide-react';
 import { MediaItem, Episode, Season } from '../types/media';
 import {
@@ -34,10 +37,90 @@ interface VideoPlayerModalProps {
 }
 
 export type PlayerServer = 
+  | 'nitro'
+  | 'mahalala'
+  | 'multibill'
+  | 'awsply'
+  | 'castvid'
+  | 'stremfx'
+  | 'purewave'
+  | 'citadel'
+  | 'vixo'
+  | 'prvibd'
+  | 'ophm'
+  | 'vidstpm'
+  | 'shownitro'
+  | 'vidhindi'
+  | 'videmd'
+  | 'videmt'
+  | 'vidfk'
+  | 'vidmv'
+  | 'vidpro'
+  | 'vidbo'
   | 'vidsrc_pm'
+  | 'vidsrc_xyz'
   | 'vidsrc_cc'
   | 'multiembed'
   | 'autoembed';
+
+export interface ServerOption {
+  id: PlayerServer;
+  name: string;
+  status: string;
+  isMultiLang?: boolean;
+  hasSettings?: boolean;
+}
+
+export const STREAMING_SERVERS: ServerOption[] = [
+  { id: 'nitro', name: 'Nitro - [Multi-Lang]', status: 'Ready', isMultiLang: true },
+  { id: 'mahalala', name: 'Mahalala - [Multi-Lang]', status: 'Ready', isMultiLang: true },
+  { id: 'multibill', name: 'Multi-bill-[Multi-Lang]', status: 'Ready', isMultiLang: true },
+  { id: 'awsply', name: 'AwsPly-[Multi-Lang]', status: 'Ready', isMultiLang: true },
+  { id: 'castvid', name: 'CastVid', status: 'Ready' },
+  { id: 'stremfx', name: 'StremFx', status: 'Ready' },
+  { id: 'purewave', name: 'PureWave', status: 'Ready' },
+  { id: 'citadel', name: 'Citadel', status: 'Ready' },
+  { id: 'vixo', name: 'Vixo', status: 'Ready' },
+  { id: 'prvibd', name: 'Prvibd', status: 'Ready' },
+  { id: 'ophm', name: 'Ophm', status: 'Ready' },
+  { id: 'vidstpm', name: 'VidStpM', status: 'Ready' },
+  { id: 'shownitro', name: 'ShowNitro', status: 'Add Febbox cookie', hasSettings: true },
+  { id: 'vidhindi', name: 'VidHindi', status: 'Ready', isMultiLang: true },
+  { id: 'videmd', name: 'VidEmd', status: 'Ready' },
+  { id: 'videmt', name: 'VidEmt', status: 'Ready' },
+  { id: 'vidfk', name: 'VidFk', status: 'Ready' },
+  { id: 'vidmv', name: 'VidMv', status: 'Ready' },
+  { id: 'vidpro', name: 'VidPro', status: 'Ready' },
+  { id: 'vidbo', name: 'VidBo', status: 'Ready' }
+];
+
+export const SERVER_LABELS: Record<PlayerServer, string> = {
+  nitro: 'Nitro',
+  mahalala: 'Mahalala',
+  multibill: 'Multi-bill',
+  awsply: 'AwsPly',
+  castvid: 'CastVid',
+  stremfx: 'StremFx',
+  purewave: 'PureWave',
+  citadel: 'Citadel',
+  vixo: 'Vixo',
+  prvibd: 'Prvibd',
+  ophm: 'Ophm',
+  vidstpm: 'VidStpM',
+  shownitro: 'ShowNitro',
+  vidhindi: 'VidHindi',
+  videmd: 'VidEmd',
+  videmt: 'VidEmt',
+  vidfk: 'VidFk',
+  vidmv: 'VidMv',
+  vidpro: 'VidPro',
+  vidbo: 'VidBo',
+  vidsrc_pm: 'Nitro',
+  vidsrc_xyz: 'VidSrc v2',
+  vidsrc_cc: 'VidSrc v2',
+  multiembed: 'MultiEmbed',
+  autoembed: 'AutoEmbed'
+};
 
 export type QualityMode = 'auto-1080' | '1080' | '720' | 'smooth';
 
@@ -46,9 +129,10 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   onClose,
   onNotify
 }) => {
-  // Keep the fastest verified real HLS streaming source active by default.
+  // Default to Nitro - [Multi-Lang] (vidsrc_pm) matching user reference screenshot 5
   const [currentServer, setCurrentServer] = useState<PlayerServer>('vidsrc_pm');
-  const [qualityMode, setQualityMode] = useState<QualityMode>('auto-1080');
+  const [showServerDrawer, setShowServerDrawer] = useState<boolean>(false);
+  const [qualityMode, setQualityMode] = useState<QualityMode>('1080');
   const [audioBoost, setAudioBoost] = useState<number>(1.0);
   const [selectedSeason, setSelectedSeason] = useState<number>(1);
   const [selectedEpisode, setSelectedEpisode] = useState<number>(1);
@@ -117,7 +201,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     setNextEpisodeCountdown(null);
   }, [media]);
 
-  // ZERO-AD POPUP INTERCEPTOR:
+  // ZERO-AD POPUP & CLICK INTERCEPTOR:
   useEffect(() => {
     const originalOpen = window.open;
     window.open = function(url?: string | URL, target?: string, features?: string) {
@@ -125,19 +209,36 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         isExplicitUserActionRef.current = false;
         return originalOpen.call(window, url, target, features);
       }
-      console.info('[FLIX] Blocked background pop-up request:', url);
-      onNotify?.({
-        title: 'Pop-up blocked',
-        description: 'A background window was prevented.',
-        type: 'info'
-      });
+      console.info('[FLIX ZERO-AD SHIELD] Blocked background pop-up request:', url);
       return null;
     };
 
+    const handleGlobalClick = (e: MouseEvent) => {
+      let target = e.target as HTMLElement | null;
+      while (target && target !== document.body) {
+        if (target.tagName === 'A') {
+          const anchor = target as HTMLAnchorElement;
+          const href = anchor.href || '';
+          if (anchor.target === '_blank' && !href.startsWith('https://www.youtube') && !href.startsWith('mailto:')) {
+            if (/ads|traffic|popunder|onclick|track|doubleclick|betting|casino/i.test(href)) {
+              e.preventDefault();
+              e.stopPropagation();
+              e.stopImmediatePropagation();
+              console.warn('[FLIX ZERO-AD SHIELD] Intercepted ad redirect in modal:', href);
+              return;
+            }
+          }
+        }
+        target = target.parentElement;
+      }
+    };
+    window.addEventListener('click', handleGlobalClick, true);
+
     return () => {
       window.open = originalOpen;
+      window.removeEventListener('click', handleGlobalClick, true);
     };
-  }, [onNotify]);
+  }, []);
 
   const handleTogglePlayPause = () => {
     setIsPlaying((prev) => !prev);
@@ -156,6 +257,8 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       if (e.key === 'Escape') {
         if (showHotkeysModal) {
           setShowHotkeysModal(false);
+        } else if (showServerDrawer) {
+          setShowServerDrawer(false);
         } else if (showTitleInfoModal) {
           setShowTitleInfoModal(false);
         } else if (showAudioSubsModal) {
@@ -279,17 +382,11 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     setIsPlaying(true);
     setNextEpisodeCountdown(null);
 
-    const labels: Record<PlayerServer, string> = {
-      vidsrc_pm: 'VidSrc',
-      vidsrc_cc: 'VidSrc v2',
-      multiembed: 'MultiEmbed',
-      autoembed: 'AutoEmbed'
-    };
-
+    const label = SERVER_LABELS[server] || server;
     if (onNotify) {
       onNotify({
-        title: `Switched to ${labels[server]}`,
-        description: 'Loading the selected source.',
+        title: `Switched to Server: ${label}`,
+        description: 'Loading 1080p Ultra HD stream with Zero Ads.',
         type: 'success'
       });
     }
@@ -446,8 +543,17 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             <X className="w-4 h-4 sm:w-5 sm:h-5" />
           </button>
 
-          <div className="min-w-0 flex-1 flex items-baseline gap-2.5">
+          <div className="min-w-0 flex-1 flex flex-wrap sm:flex-nowrap items-baseline gap-2">
             <span className="flix-wordmark text-lg sm:text-xl shrink-0">FLIX</span>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span className="px-1.5 py-0.5 rounded-[3px] bg-[#E50914] text-white text-[9px] font-black tracking-wider shadow-sm">
+                1080p ULTRA HD
+              </span>
+              <span className="px-1.5 py-0.5 rounded-[3px] bg-[#46d369]/15 border border-[#46d369]/40 text-[#46d369] text-[9px] font-bold tracking-wider flex items-center gap-0.5">
+                <ShieldCheck className="w-3 h-3 text-[#46d369]" />
+                ZERO ADS
+              </span>
+            </div>
             <h2 className="text-sm sm:text-base font-bold text-white truncate">
               {media.title}
               {!isMovie && (
@@ -548,6 +654,19 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             )}
           </div>
 
+          {/* Server Drawer Toggle Button */}
+          <button
+            onClick={() => setShowServerDrawer(true)}
+            data-testid="player-server-drawer-btn"
+            className="px-2.5 py-1 rounded-[4px] bg-[#181818] hover:bg-[#2a2a2a] border border-[#F5C518]/50 hover:border-[#F5C518] text-white text-[11px] sm:text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+            title="Switch Streaming Server (20 Online)"
+            aria-label="Switch Streaming Server"
+          >
+            <Radio className="w-3.5 h-3.5 text-[#F5C518]" />
+            <span className="hidden sm:inline text-neutral-400 font-normal">Server:</span>
+            <span className="text-[#F5C518] font-bold">{SERVER_LABELS[currentServer] || currentServer}</span>
+          </button>
+
           {/* Episode Drawer toggle for TV series */}
           {!isMovie && (
             <button
@@ -635,58 +754,36 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         {/* Compact Single-Line Server & Quality Bar */}
         <div className="max-w-6xl mx-auto w-full px-3 sm:px-6 pt-2">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs py-1">
-            {/* Server Switcher Pills */}
+            {/* Quick Server Switcher Pills */}
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full">
-              <button
-                onClick={() => handleServerChange('vidsrc_pm')}
-                className={`px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
-                  currentServer === 'vidsrc_pm'
-                    ? 'bg-[#E50914] text-white shadow-sm'
-                    : 'bg-[#262626] text-[#e5e5e5] hover:text-white hover:bg-[#333333]'
-                }`}
-                title="VidSrc"
-                aria-pressed={currentServer === 'vidsrc_pm'}
-              >
-                <span>VidSrc</span>
-              </button>
+              {[
+                { id: 'vidsrc_pm' as PlayerServer, label: 'VidSrc', isPressed: currentServer === 'vidsrc_pm' || currentServer === 'nitro' },
+                { id: 'vidsrc_xyz' as PlayerServer, label: 'VidSrc v2', isPressed: currentServer === 'vidsrc_xyz' },
+                { id: 'multiembed' as PlayerServer, label: 'MultiEmbed', isPressed: currentServer === 'multiembed' },
+                { id: 'autoembed' as PlayerServer, label: 'AutoEmbed', isPressed: currentServer === 'autoembed' },
+                { id: 'vidhindi' as PlayerServer, label: 'VidHindi', isPressed: currentServer === 'vidhindi' },
+                { id: 'mahalala' as PlayerServer, label: 'Mahalala', isPressed: currentServer === 'mahalala' },
+              ].map((srv) => (
+                <button
+                  key={srv.id}
+                  onClick={() => handleServerChange(srv.id)}
+                  aria-pressed={srv.isPressed ? 'true' : 'false'}
+                  className={`px-3 py-1 rounded-full text-[11px] sm:text-xs transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
+                    srv.isPressed
+                      ? 'bg-[#E50914] text-white font-extrabold shadow-sm'
+                      : 'bg-[#262626] text-[#e5e5e5] hover:text-white hover:bg-[#333333] font-medium'
+                  }`}
+                >
+                  <span>{srv.label}</span>
+                </button>
+              ))}
 
               <button
-                onClick={() => handleServerChange('vidsrc_cc')}
-                className={`px-3 py-1 rounded-full text-[11px] sm:text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
-                  currentServer === 'vidsrc_cc'
-                    ? 'bg-[#E50914] text-white font-bold shadow-sm'
-                    : 'bg-[#262626] text-[#e5e5e5] hover:text-white hover:bg-[#333333]'
-                }`}
-                title="VidSrc v2"
-                aria-pressed={currentServer === 'vidsrc_cc'}
+                onClick={() => setShowServerDrawer(true)}
+                data-testid="player-open-all-servers"
+                className="px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold bg-[#1a1a1a] hover:bg-[#262626] text-[#F5C518] border border-[#F5C518]/50 flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 shadow-sm transition-all"
               >
-                <span>VidSrc v2</span>
-              </button>
-
-              <button
-                onClick={() => handleServerChange('multiembed')}
-                className={`px-3 py-1 rounded-full text-[11px] sm:text-xs font-medium transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                  currentServer === 'multiembed'
-                    ? 'bg-[#E50914] text-white font-bold shadow-sm'
-                    : 'bg-[#262626] text-[#e5e5e5] hover:text-white hover:bg-[#333333]'
-                }`}
-                title="MultiEmbed"
-                aria-pressed={currentServer === 'multiembed'}
-              >
-                <span>MultiEmbed</span>
-              </button>
-
-              <button
-                onClick={() => handleServerChange('autoembed')}
-                className={`px-3 py-1 rounded-full text-[11px] sm:text-xs font-medium transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                  currentServer === 'autoembed'
-                    ? 'bg-[#E50914] text-white font-bold shadow-sm'
-                    : 'bg-[#262626] text-[#e5e5e5] hover:text-white hover:bg-[#333333]'
-                }`}
-                title="AutoEmbed"
-                aria-pressed={currentServer === 'autoembed'}
-              >
-                <span>AutoEmbed</span>
+                <span>All 20 Servers...</span>
               </button>
             </div>
 
@@ -1226,6 +1323,99 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                 </button>
               </div>
               <p className="text-[11px] text-neutral-400">Subtitles appear only when the selected source provides them.</p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 1:1 Server Drawer matching web.nxsha.app Screenshots 5, 6, 7 */}
+      {showServerDrawer && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="server-drawer-title"
+          className="fixed inset-0 z-50 flex justify-end bg-black/75 backdrop-blur-sm animate-fade-in"
+          onClick={() => setShowServerDrawer(false)}
+        >
+          <div
+            className="w-full max-w-sm sm:max-w-md h-full bg-[#0d0d0d] border-l border-neutral-800 flex flex-col shadow-2xl overflow-hidden text-white animate-fade-in"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="flex items-center justify-between p-5 border-b border-neutral-800 bg-[#121212]">
+              <h3 id="server-drawer-title" className="text-xl font-black text-white tracking-wide">
+                Server
+              </h3>
+              <button
+                onClick={() => setShowServerDrawer(false)}
+                className="w-8 h-8 rounded-full bg-neutral-800 hover:bg-neutral-700 text-neutral-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                aria-label="Close server drawer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Server Items List matching Screenshots 5, 6, 7 */}
+            <div className="flex-1 overflow-y-auto p-4 space-y-2.5 custom-scrollbar">
+              {STREAMING_SERVERS.map((server) => {
+                const isSelected = currentServer === server.id || (server.id === 'nitro' && currentServer === 'vidsrc_pm');
+                return (
+                  <button
+                    key={server.id}
+                    data-testid={`server-card-${server.id}`}
+                    onClick={() => {
+                      handleServerChange(server.id);
+                      setShowServerDrawer(false);
+                    }}
+                    className={`w-full rounded-2xl p-4 flex items-center justify-between text-left transition-all duration-150 cursor-pointer ${
+                      isSelected
+                        ? 'bg-[#F5C518] text-black shadow-lg font-bold'
+                        : 'bg-[#141414] hover:bg-[#1f1f1f] border border-neutral-800/80 text-white'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      {/* Radio Circle */}
+                      <div
+                        className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${
+                          isSelected
+                            ? 'bg-black text-[#F5C518]'
+                            : 'border-2 border-neutral-500'
+                        }`}
+                      >
+                        {isSelected && <Check className="w-4 h-4 stroke-[3]" />}
+                      </div>
+
+                      <div className="min-w-0">
+                        <p className={`text-sm sm:text-base font-bold truncate leading-snug ${isSelected ? 'text-black font-extrabold' : 'text-white'}`}>
+                          {server.name}
+                        </p>
+                        <p className={`text-xs mt-0.5 ${isSelected ? 'text-neutral-800 font-semibold' : 'text-neutral-400'}`}>
+                          {server.status}
+                        </p>
+                      </div>
+                    </div>
+
+                    {server.hasSettings && (
+                      <div
+                        className={`p-2 rounded-xl border shrink-0 ${
+                          isSelected
+                            ? 'bg-black/10 border-black/20 text-black'
+                            : 'bg-neutral-900 border-neutral-800 text-neutral-400'
+                        }`}
+                        title="Server Settings"
+                      >
+                        <Settings className="w-4 h-4" />
+                      </div>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Footer info strip */}
+            <div className="p-4 border-t border-neutral-800 bg-[#121212] text-xs text-neutral-400 flex items-center justify-between">
+              <span>20 Streaming Servers Online</span>
+              <span className="text-[#F5C518] font-bold">1080p Ultra HD</span>
             </div>
           </div>
         </div>

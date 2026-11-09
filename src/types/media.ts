@@ -44,6 +44,8 @@ export interface MediaItem {
   cast?: string[];
   director?: string;
   audio_formats?: string[];
+  ott_platform?: string;
+  ott_platforms?: string[];
 }
 
 export type CategoryKey = 

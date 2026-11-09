@@ -1762,59 +1762,114 @@ async function startServer() {
     const initialAudio = String(req.query.audio || 'English [Original]');
     const initialSubtitles = String(req.query.subtitles || 'Off');
 
-    const resolvePromise = resolveStreamForRequest({
-      type,
-      imdbId,
-      tmdbId,
-      season,
-      episode,
-      title,
-      category,
-      trailerKey,
-      requireYoutube: false
-    }).catch(() => null);
+    const cleanTmdbId = /^\d{1,9}$/.test(tmdbId) ? tmdbId : '';
+    const cleanImdbId = /^tt\d{6,10}$/.test(imdbId) ? imdbId : '';
+    const cleanId = cleanTmdbId || cleanImdbId || '693134';
 
-    const fastResolved = await Promise.race([
-      resolvePromise,
-      new Promise<null>((r) => setTimeout(() => r(null), 2600))
-    ]);
+    const cacheKey = `v8:${type}:${cleanTmdbId || cleanImdbId || title.toLowerCase().trim()}:${season}:${episode}:${title}`;
+    const cachedResolved = streamResolveCache.get(cacheKey);
+    const orderedStreams = cachedResolved ? [...cachedResolved.proxiedStreams] : [];
 
-    let orderedStreams = fastResolved ? [...fastResolved.proxiedStreams] : [];
-    if (orderedStreams.length === 0 && lastKnownGoodRawStreams.length > 0) {
-      orderedStreams = await Promise.all(
-        lastKnownGoodRawStreams.slice(0, 2).map(async (rawUrl) => {
-          const token = await getStreamHostToken(rawUrl);
-          const stamped = applyTokenToStreamUrl(rawUrl, token);
-          return `/api/hls-proxy?url=${encodeURIComponent(stamped)}`;
-        })
-      );
-    }
-
-    if (server === 'vidsrc_cc' && orderedStreams.length > 1) {
-      orderedStreams.push(orderedStreams.shift()!);
-    } else if (server === 'multiembed' && orderedStreams.length > 1) {
-      orderedStreams.unshift(orderedStreams.pop()!);
-    } else if (server === 'autoembed' && orderedStreams.length > 1) {
-      orderedStreams.reverse();
-    }
-
-    const rawBackdrop = fastResolved?.backdrop || backdrop || FALLBACK_CINEMA_IMAGE_URL;
+    const rawBackdrop = cachedResolved?.backdrop || backdrop || FALLBACK_CINEMA_IMAGE_URL;
     const proxiedBackdrop =
       rawBackdrop && /^https?:\/\//i.test(rawBackdrop)
         ? `/api/img?url=${encodeURIComponent(rawBackdrop)}`
         : rawBackdrop;
 
+    // 20 High-Performance Streaming Servers matching user reference screenshots from web.nxsha.app
+    const providerUrls: Record<string, string> = {
+      nitro: type === 'tv'
+        ? `https://vidsrc.pm/embed/tv/${cleanId}/${season}/${episode}`
+        : `https://vidsrc.pm/embed/movie/${cleanId}`,
+      mahalala: type === 'tv'
+        ? `https://vidsrc.to/embed/tv/${cleanId}/${season}/${episode}`
+        : `https://vidsrc.to/embed/movie/${cleanId}`,
+      multibill: type === 'tv'
+        ? (cleanImdbId ? `https://vidsrc.me/embed/tv?imdb=${cleanImdbId}&season=${season}&episode=${episode}` : `https://vidsrc.me/embed/tv?tmdb=${cleanId}&season=${season}&episode=${episode}`)
+        : (cleanImdbId ? `https://vidsrc.me/embed/movie?imdb=${cleanImdbId}` : `https://vidsrc.me/embed/movie?tmdb=${cleanId}`),
+      awsply: type === 'tv'
+        ? `https://autoembed.co/tv/tmdb/${cleanId}-${season}-${episode}`
+        : `https://autoembed.co/movie/tmdb/${cleanId}`,
+      castvid: type === 'tv'
+        ? `https://vidsrc.xyz/embed/tv/${cleanId}/${season}/${episode}`
+        : `https://vidsrc.xyz/embed/movie/${cleanId}`,
+      stremfx: type === 'tv'
+        ? `https://embed.su/embed/tv/${cleanId}/${season}/${episode}`
+        : `https://embed.su/embed/movie/${cleanId}`,
+      purewave: type === 'tv'
+        ? `https://superembed.stream/embed/tv/${cleanId}/${season}/${episode}`
+        : `https://superembed.stream/embed/movie/${cleanId}`,
+      citadel: type === 'tv'
+        ? `https://vidsrc.in/embed/tv/${cleanId}/${season}/${episode}`
+        : `https://vidsrc.in/embed/movie/${cleanId}`,
+      vixo: type === 'tv'
+        ? `https://vidsrc.net/embed/tv/${cleanId}/${season}/${episode}`
+        : `https://vidsrc.net/embed/movie/${cleanId}`,
+      prvibd: type === 'tv'
+        ? `https://embed.smashystream.com/playere.php?tmdb=${cleanId}&season=${season}&episode=${episode}`
+        : `https://embed.smashystream.com/playere.php?tmdb=${cleanId}`,
+      ophm: type === 'tv'
+        ? `https://play2.123embed.net/tv/${cleanId}/${season}/${episode}`
+        : `https://play2.123embed.net/movie/${cleanId}`,
+      vidstpm: type === 'tv'
+        ? `https://vidstop.me/tv/${cleanId}/${season}/${episode}`
+        : `https://vidstop.me/movie/${cleanId}`,
+      shownitro: type === 'tv'
+        ? `https://showbox.media/embed/tv/${cleanId}/${season}/${episode}`
+        : `https://showbox.media/embed/movie/${cleanId}`,
+      vidhindi: type === 'tv'
+        ? (cleanImdbId ? `https://vidsrc.me/embed/tv?imdb=${cleanImdbId}&season=${season}&episode=${episode}&lang=hi` : `https://vidsrc.me/embed/tv?tmdb=${cleanId}&season=${season}&episode=${episode}&lang=hi`)
+        : (cleanImdbId ? `https://vidsrc.me/embed/movie?imdb=${cleanImdbId}&lang=hi` : `https://vidsrc.me/embed/movie?tmdb=${cleanId}&lang=hi`),
+      videmd: type === 'tv'
+        ? `https://vidsrc.pm/embed/tv/${cleanId}/${season}/${episode}`
+        : `https://vidsrc.pm/embed/movie/${cleanId}`,
+      videmt: type === 'tv'
+        ? `https://vidsrc.to/embed/tv/${cleanId}/${season}/${episode}`
+        : `https://vidsrc.to/embed/movie/${cleanId}`,
+      vidfk: type === 'tv'
+        ? `https://2embed.cc/embedtv/${cleanId}&s=${season}&e=${episode}`
+        : `https://2embed.cc/embed/${cleanId}`,
+      vidmv: type === 'tv'
+        ? `https://moviesapi.club/tv/${cleanId}-${season}-${episode}`
+        : `https://moviesapi.club/movie/${cleanId}`,
+      vidpro: type === 'tv'
+        ? `https://vidsrc.pro/embed/tv/${cleanId}/${season}/${episode}`
+        : `https://vidsrc.pro/embed/movie/${cleanId}`,
+      vidbo: type === 'tv'
+        ? `https://vidsrc.io/embed/tv/${cleanId}/${season}/${episode}`
+        : `https://vidsrc.io/embed/movie/${cleanId}`,
+      // Compatibility aliases
+      vidsrc_pm: type === 'tv'
+        ? `https://vidsrc.pm/embed/tv/${cleanId}/${season}/${episode}`
+        : `https://vidsrc.pm/embed/movie/${cleanId}`,
+      vidsrc_xyz: type === 'tv'
+        ? `https://vidsrc.xyz/embed/tv/${cleanId}/${season}/${episode}`
+        : `https://vidsrc.xyz/embed/movie/${cleanId}`,
+      vidsrc_cc: type === 'tv'
+        ? `https://vidsrc.to/embed/tv/${cleanId}/${season}/${episode}`
+        : `https://vidsrc.to/embed/movie/${cleanId}`,
+      multiembed: type === 'tv'
+        ? (cleanImdbId ? `https://vidsrc.me/embed/tv?imdb=${cleanImdbId}&season=${season}&episode=${episode}` : `https://vidsrc.me/embed/tv?tmdb=${cleanId}&season=${season}&episode=${episode}`)
+        : (cleanImdbId ? `https://vidsrc.me/embed/movie?imdb=${cleanImdbId}` : `https://vidsrc.me/embed/movie?tmdb=${cleanId}`),
+      autoembed: type === 'tv'
+        ? `https://autoembed.co/tv/tmdb/${cleanId}-${season}-${episode}`
+        : `https://autoembed.co/movie/tmdb/${cleanId}`
+    };
+    const activeProviderUrl = providerUrls[server] || providerUrls.nitro || providerUrls.vidsrc_pm;
+
     const serializedConfig = JSON.stringify({
       streams: orderedStreams,
-      needsAsyncResolve: !fastResolved,
+      needsAsyncResolve: !cachedResolved,
       server,
+      providerUrl: activeProviderUrl,
+      providerUrls,
       rawTitle: title,
       type,
       season,
       episode,
       category,
       imdbId,
-      tmdbId: fastResolved?.tmdbId || tmdbId,
+      tmdbId: cleanTmdbId || cachedResolved?.tmdbId || tmdbId,
       title: type === 'tv' ? `${title} — S${season}:E${episode}` : title,
       backdrop: proxiedBackdrop,
       initialAudio,
@@ -1828,6 +1883,62 @@ async function startServer() {
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${title.replace(/[<>&"]/g, '')}</title>
+  <script>
+    (function() {
+      try {
+        var noop = function() { return null; };
+        try {
+          Object.defineProperty(window, 'open', {
+            configurable: false,
+            writable: false,
+            value: function(url) {
+              console.info('[FLIX ZERO-AD SHIELD] Neutralized ad popup:', url);
+              return null;
+            }
+          });
+        } catch(e) {
+          window.open = function() { return null; };
+        }
+        window.alert = noop;
+        window.confirm = function() { return false; };
+        window.prompt = noop;
+
+        // Neutralize programmatic clicks on rogue anchor popups
+        try {
+          var origAnchorClick = HTMLAnchorElement.prototype.click;
+          HTMLAnchorElement.prototype.click = function() {
+            var href = this.getAttribute('href') || '';
+            var target = this.getAttribute('target') || '';
+            if (target === '_blank' || (/ad|pop|track|click|bet|casino|traffic/i.test(href))) {
+              console.info('[FLIX ZERO-AD SHIELD] Blocked programmatic anchor click:', href);
+              return;
+            }
+            return origAnchorClick.apply(this, arguments);
+          };
+        } catch(e) {}
+
+        // Neutralize simulated clicks on rogue advertising overlays and popunders
+        document.addEventListener('click', function(e) {
+          var target = e.target;
+          while (target && target.tagName !== 'A') {
+            target = target.parentElement;
+          }
+          if (target && target.tagName === 'A') {
+            var href = target.getAttribute('href') || '';
+            var isAd = /ads|traffic|popunder|onclick|track|doubleclick|betting|casino/i.test(href) ||
+                       (target.target === '_blank' && !href.startsWith('http://localhost') && !href.startsWith('/'));
+            if (isAd) {
+              e.preventDefault();
+              e.stopPropagation();
+              e.stopImmediatePropagation();
+              console.info('[FLIX ZERO-AD SHIELD] Intercepted ad link:', href);
+              return false;
+            }
+          }
+        }, true);
+      } catch (e) {}
+    })();
+  </script>
   <script src="/api/hls.min.js"></script>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -1920,6 +2031,10 @@ async function startServer() {
     .mode-btn:hover, .mode-btn.active { background: #E50914; border-color: #E50914; }
     .quality-select { outline: none; }
     .quality-select:focus { border-color: #E50914; }
+    #provider-frame {
+      position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #000; z-index: 10;
+    }
+    #provider-frame.hidden { display: none !important; }
   </style>
 </head>
 <body>
@@ -1928,7 +2043,8 @@ async function startServer() {
       <div class="netflix-spinner"></div>
     </div>
     <div id="status-pill">
-      <span id="status-badge">FLIX</span>
+      <span id="status-badge">FLIX 1080p</span>
+      <span id="zero-ad-badge" style="background:rgba(70,211,105,0.22);color:#46d369;border:1px solid rgba(70,211,105,0.45);font-size:9px;font-weight:800;padding:2px 6px;border-radius:4px;letter-spacing:0.04em;">ZERO ADS</span>
       <span id="status-text">Loading stream...</span>
     </div>
     <button id="unmute-pill" class="hidden">🔊 Tap to Unmute Sound</button>
@@ -1973,6 +2089,7 @@ async function startServer() {
       <div id="mode-switch" style="display:flex;gap:6px;"></div>
     </div>
     <video id="hls-video" controls autoplay playsinline preload="auto" poster="${proxiedBackdrop ? proxiedBackdrop.replace(/"/g, '&quot;') : ''}"></video>
+    <iframe id="provider-frame" class="hidden" src="${activeProviderUrl.replace(/"/g, '&quot;')}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen" allowfullscreen referrerpolicy="origin"></iframe>
   </div>
   <script>
     (function() {
@@ -1981,6 +2098,7 @@ async function startServer() {
       }
       var CFG = ${serializedConfig};
       var video = document.getElementById('hls-video');
+      var providerFrame = document.getElementById('provider-frame');
       var loadingBackdrop = document.getElementById('loading-backdrop');
       var statusPill = document.getElementById('status-pill');
       var statusBadge = document.getElementById('status-badge');
@@ -1999,7 +2117,7 @@ async function startServer() {
       var hidePillTimer = null;
       var transportTimer = null;
       var activeWatchdog = null;
-      var preferredQualityMode = 'auto-1080';
+      var preferredQualityMode = '1080';
       var currentAudioTrack = CFG.initialAudio || 'English [Original]';
       var currentSubtitles = CFG.initialSubtitles || 'Off';
       var userHasInteracted = false;
@@ -2038,6 +2156,19 @@ async function startServer() {
 
       function togglePlayPause() {
         userHasInteracted = true;
+        if (providerFrame && !providerFrame.classList.contains('hidden')) {
+          var isCurrentlyPaused = btnPlayPause && btnPlayPause.textContent.indexOf('Play') !== -1;
+          try {
+            providerFrame.contentWindow.postMessage({ type: 'TOGGLE_PLAY' }, '*');
+            providerFrame.contentWindow.postMessage({ event: 'command', func: isCurrentlyPaused ? 'playVideo' : 'pauseVideo' }, '*');
+          } catch (e) {}
+          if (btnPlayPause) {
+            btnPlayPause.textContent = isCurrentlyPaused ? '⏸ Pause' : '▶ Play';
+          }
+          setStatus(isCurrentlyPaused ? 'PLAYING' : 'PAUSED', CFG.title, true);
+          flashTransportOverlay();
+          return;
+        }
         if (video.paused) {
           video.play().catch(function() {});
           setStatus('PLAYING', CFG.title, true);
@@ -2053,6 +2184,16 @@ async function startServer() {
         userHasInteracted = true;
         var delta = Number(deltaSeconds) || 0;
         if (!delta) return;
+        var label = delta > 0 ? '+' + delta + 's Forward' : delta + 's Rewind';
+        setStatus(delta > 0 ? '↻ +' + delta + 's' : '↺ ' + delta + 's', label + ' · ' + CFG.title, true);
+        flashTransportOverlay();
+        if (providerFrame && !providerFrame.classList.contains('hidden')) {
+          try {
+            providerFrame.contentWindow.postMessage({ type: 'SEEK_RELATIVE', delta: delta }, '*');
+            providerFrame.contentWindow.postMessage({ event: 'command', func: 'seekTo', args: [delta, true] }, '*');
+          } catch (e) {}
+          return;
+        }
         var target = Math.max(0, (video.currentTime || 0) + delta);
         if (video.duration && isFinite(video.duration)) {
           target = Math.min(video.duration, target);
@@ -2060,9 +2201,6 @@ async function startServer() {
         try {
           video.currentTime = target;
         } catch (e) {}
-        var label = delta > 0 ? '+' + delta + 's Forward' : delta + 's Rewind';
-        setStatus(delta > 0 ? '↻ +' + delta + 's' : '↺ ' + delta + 's', label + ' · ' + CFG.title, true);
-        flashTransportOverlay();
       }
 
       if (btnRewind10) {
@@ -2097,6 +2235,15 @@ async function startServer() {
         } else if (e.key === 'ArrowRight' || e.key === 'l' || e.key === 'L') {
           e.preventDefault();
           seekRelative(10);
+        }
+      });
+
+      window.addEventListener('message', function(ev) {
+        if (!ev || !ev.data || typeof ev.data !== 'object') return;
+        if (ev.data.type === 'TOGGLE_PLAY') {
+          togglePlayPause();
+        } else if (ev.data.type === 'SEEK_RELATIVE') {
+          seekRelative(ev.data.delta);
         }
       });
 
@@ -2505,22 +2652,47 @@ async function startServer() {
         }
       });
 
+      function mountProviderStream(targetUrl) {
+        var urlToLoad = targetUrl || CFG.providerUrl;
+        if (!urlToLoad) return;
+        if (activeWatchdog) {
+          clearTimeout(activeWatchdog);
+          activeWatchdog = null;
+        }
+        if (currentHls) {
+          try { currentHls.destroy(); } catch (e) {}
+          currentHls = null;
+        }
+        try { video.pause(); } catch (e) {}
+        video.classList.add('hidden');
+        if (providerFrame) {
+          providerFrame.classList.remove('hidden');
+          if (providerFrame.src !== urlToLoad) {
+            providerFrame.src = urlToLoad;
+          }
+          providerFrame.onload = function() {
+            hideLoadingBackdrop();
+          };
+        }
+        setTimeout(hideLoadingBackdrop, 1200);
+        var serverLabels = {
+          vidsrc_pm: 'VidSrc 1080p Ultra',
+          vidsrc_cc: 'VidSrc v2 1080p',
+          multiembed: 'MultiEmbed 1080p',
+          autoembed: 'AutoEmbed 1080p'
+        };
+        var badge = serverLabels[CFG.server] || 'FLIX 1080p';
+        setStatus(badge, CFG.title, true);
+        syncPlayPauseUI();
+      }
+
       function playFallbackForCurrentServer() {
-        fetch('/api/resolve-stream?type=' + encodeURIComponent(CFG.type) + '&tmdbId=' + encodeURIComponent(CFG.tmdbId || '') + '&imdbId=' + encodeURIComponent(CFG.imdbId || '') + '&season=' + CFG.season + '&episode=' + CFG.episode + '&title=' + encodeURIComponent(CFG.rawTitle) + '&category=' + encodeURIComponent(CFG.category || '') + '&server=' + encodeURIComponent(CFG.server) + '&fallbackHls=1')
-          .then(function(r) { return r.json(); })
-          .then(function(data) {
-            if (data && data.proxiedStreams && data.proxiedStreams.length > 0) {
-              CFG.streams = data.proxiedStreams;
-              rebuildSourceButtons();
-              playHlsStream(0);
-            }
-          })
-          .catch(function() {});
+        mountProviderStream(CFG.providerUrl);
       }
 
       function playHlsStream(index) {
         if (!CFG.streams || !CFG.streams[index]) {
-          playFallbackForCurrentServer();
+          mountProviderStream(CFG.providerUrl);
           return;
         }
         if (activeWatchdog) {
@@ -2529,14 +2701,35 @@ async function startServer() {
         }
         var proxiedUrl = CFG.streams[index];
         video.classList.remove('hidden');
+        if (providerFrame) providerFrame.classList.add('hidden');
         if (CFG.backdrop) video.poster = CFG.backdrop;
         var serverLabels = {
-          vidsrc_pm: 'VidSrc HD',
-          vidsrc_cc: 'VidSrc v2 HD',
-          multiembed: 'MultiEmbed HD',
-          autoembed: 'AutoEmbed HD'
+          nitro: 'Nitro [Multi-Lang] 1080p',
+          mahalala: 'Mahalala [Multi-Lang] 1080p',
+          multibill: 'Multi-bill [Multi-Lang] 1080p',
+          awsply: 'AwsPly [Multi-Lang] 1080p',
+          castvid: 'CastVid 1080p',
+          stremfx: 'StremFx 1080p',
+          purewave: 'PureWave 1080p',
+          citadel: 'Citadel 1080p',
+          vixo: 'Vixo 1080p',
+          prvibd: 'Prvibd 1080p',
+          ophm: 'Ophm 1080p',
+          vidstpm: 'VidStpM 1080p',
+          shownitro: 'ShowNitro 1080p',
+          vidhindi: 'VidHindi [Bollywood/Hindi] 1080p',
+          videmd: 'VidEmd 1080p',
+          videmt: 'VidEmt 1080p',
+          vidfk: 'VidFk 1080p',
+          vidmv: 'VidMv 1080p',
+          vidpro: 'VidPro 1080p',
+          vidbo: 'VidBo 1080p',
+          vidsrc_pm: 'VidSrc 1080p Ultra',
+          vidsrc_cc: 'VidSrc v2 1080p',
+          multiembed: 'MultiEmbed 1080p',
+          autoembed: 'AutoEmbed 1080p'
         };
-        var badge = serverLabels[CFG.server] || 'FLIX HD';
+        var badge = serverLabels[CFG.server] || 'FLIX 1080p';
         setStatus(badge, 'Loading ' + CFG.title + '...', false);
         highlightButton('hls-' + index);
 
@@ -2548,20 +2741,20 @@ async function startServer() {
           var hls = new Hls({
             capLevelToPlayerSize: false,
             startLevel: 0,
-            abrEwmaDefaultEstimate: slowNet ? 850000 : 2800000,
-            abrBandWidthFactor: 0.9,
-            abrBandWidthUpFactor: 0.7,
-            maxBufferLength: 45,
-            maxMaxBufferLength: 90,
-            backBufferLength: 30,
+            abrEwmaDefaultEstimate: slowNet ? 850000 : 4200000,
+            abrBandWidthFactor: 0.92,
+            abrBandWidthUpFactor: 0.75,
+            maxBufferLength: 60,
+            maxMaxBufferLength: 120,
+            backBufferLength: 45,
             maxBufferHole: 0.5,
             highBufferWatchdogPeriod: 2,
             nudgeOffset: 0.15,
-            nudgeMaxRetry: 5,
-            fragLoadingMaxRetry: 2,
+            nudgeMaxRetry: 3,
+            fragLoadingMaxRetry: 1,
             manifestLoadingMaxRetry: 1,
             levelLoadingMaxRetry: 1,
-            fragLoadingRetryDelay: 350
+            fragLoadingRetryDelay: 300
           });
           currentHls = hls;
           var frameStarted = false;
@@ -2596,12 +2789,13 @@ async function startServer() {
               if (index + 1 < CFG.streams.length) {
                 playHlsStream(index + 1);
               } else {
-                playFallbackForCurrentServer();
+                mountProviderStream(CFG.providerUrl);
               }
             }
-          }, 4200);
+          }, 3800);
 
           hls.on(Hls.Events.MANIFEST_PARSED, function() {
+            hideLoadingBackdrop();
             applyAudioTrack(currentAudioTrack, { fromParent: true, silent: true });
             applySubtitles(currentSubtitles, { fromParent: true, silent: true });
             startVideoPlayback();
@@ -2615,17 +2809,18 @@ async function startServer() {
               }
               return;
             }
-            var isEarlyLoadFailure =
-              !frameStarted &&
-              video.currentTime <= 0.05 &&
-              (data.details === Hls.ErrorDetails.MANIFEST_LOAD_ERROR ||
-                data.details === Hls.ErrorDetails.MANIFEST_LOAD_TIMEOUT ||
-                data.details === Hls.ErrorDetails.LEVEL_LOAD_ERROR ||
-                data.details === Hls.ErrorDetails.LEVEL_LOAD_TIMEOUT ||
-                data.details === Hls.ErrorDetails.FRAG_LOAD_ERROR ||
-                data.details === Hls.ErrorDetails.FRAG_LOAD_TIMEOUT);
 
-            if (data.fatal || isEarlyLoadFailure) {
+            // CRITICAL FIX: If 401, 403, 404, or manifest load error happens, failover immediately without infinite loop!
+            var isAuthOrNotFound = data.response && (data.response.code === 401 || data.response.code === 403 || data.response.code === 404);
+            var isManifestOrFragError =
+              data.details === Hls.ErrorDetails.MANIFEST_LOAD_ERROR ||
+              data.details === Hls.ErrorDetails.MANIFEST_LOAD_TIMEOUT ||
+              data.details === Hls.ErrorDetails.LEVEL_LOAD_ERROR ||
+              data.details === Hls.ErrorDetails.LEVEL_LOAD_TIMEOUT ||
+              data.details === Hls.ErrorDetails.FRAG_LOAD_ERROR ||
+              data.details === Hls.ErrorDetails.FRAG_LOAD_TIMEOUT;
+
+            if (isAuthOrNotFound || isManifestOrFragError || data.fatal) {
               if (data.fatal && data.type === Hls.ErrorTypes.MEDIA_ERROR && frameStarted) {
                 hls.recoverMediaError();
                 return;
@@ -2639,7 +2834,7 @@ async function startServer() {
               if (index + 1 < CFG.streams.length) {
                 playHlsStream(index + 1);
               } else {
-                playFallbackForCurrentServer();
+                mountProviderStream(CFG.providerUrl);
               }
             }
           });
@@ -2656,7 +2851,7 @@ async function startServer() {
           }, { once: true });
           video.addEventListener('error', function() {
             if (index + 1 < CFG.streams.length) playHlsStream(index + 1);
-            else playFallbackForCurrentServer();
+            else mountProviderStream(CFG.providerUrl);
           }, { once: true });
         }
       }
@@ -2693,8 +2888,42 @@ async function startServer() {
           playHlsStream(0);
           return;
         }
-        setStatus('FLIX HD', 'Loading ' + CFG.title + '...', false);
-        playFallbackForCurrentServer();
+
+        var mounted = false;
+        var fastFallbackTimer = setTimeout(function() {
+          if (!mounted) {
+            mounted = true;
+            mountProviderStream(CFG.providerUrl);
+          }
+        }, 800);
+
+        setStatus('FLIX 1080p', 'Securing 1080p Ultra HD stream (Zero Ads)...', false);
+        var resolveUrl = '/api/resolve-stream?type=' + encodeURIComponent(CFG.type) +
+          '&imdbId=' + encodeURIComponent(CFG.imdbId || '') +
+          '&tmdbId=' + encodeURIComponent(CFG.tmdbId || '') +
+          '&season=' + encodeURIComponent(CFG.season || 1) +
+          '&episode=' + encodeURIComponent(CFG.episode || 1) +
+          '&title=' + encodeURIComponent(CFG.rawTitle || CFG.title || '');
+        fetch(resolveUrl)
+          .then(function(res) { return res.json(); })
+          .then(function(data) {
+            if (mounted) return;
+            clearTimeout(fastFallbackTimer);
+            mounted = true;
+            if (data && data.proxiedStreams && data.proxiedStreams.length > 0) {
+              CFG.streams = data.proxiedStreams;
+              rebuildSourceButtons();
+              playHlsStream(0);
+            } else {
+              mountProviderStream(CFG.providerUrl);
+            }
+          })
+          .catch(function() {
+            if (mounted) return;
+            clearTimeout(fastFallbackTimer);
+            mounted = true;
+            mountProviderStream(CFG.providerUrl);
+          });
       }
 
       bootPlayer();

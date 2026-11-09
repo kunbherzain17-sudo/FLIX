@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { X, Play, Plus, Check, ThumbsUp, Share2, Layers, Clapperboard } from 'lucide-react';
+import { X, Play, Plus, Check, ThumbsUp, Share2, Layers, Clapperboard, Tv } from 'lucide-react';
 import { MediaItem, Season } from '../types/media';
+import { getOttPlatformById } from '../data/ottPlatforms';
 import {
   fetchAllSeasonsForMedia,
   fetchSeasonEpisodesOnDemand,
@@ -250,9 +251,29 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                     ? `${seasons.length} Season${seasons.length > 1 ? 's' : ''}`
                     : media.runtime}
                 </span>
-                <span className="border border-white/40 rounded-[2px] px-1.5 py-0.2 text-[10px] leading-tight text-white">
-                  HD
+                <span className="border border-white/40 rounded-[2px] px-1.5 py-0.2 text-[10px] font-bold leading-tight text-white bg-white/10">
+                  1080p Ultra HD
                 </span>
+                <span className="border border-white/40 rounded-[2px] px-1.5 py-0.2 text-[10px] font-bold leading-tight text-white bg-white/10">
+                  Spatial Audio 5.1
+                </span>
+                <span className="border border-[#46d369]/50 rounded-[2px] px-1.5 py-0.2 text-[10px] font-bold leading-tight text-[#46d369] bg-[#46d369]/15">
+                  Zero Ads
+                </span>
+                {(() => {
+                  const ott = getOttPlatformById(media.ott_platform) ||
+                    (media.category === 'anime' ? getOttPlatformById('crunchyroll') :
+                     media.category === 'bollywood' ? getOttPlatformById('jio_hotstar') :
+                     media.category === 'pakistani' ? getOttPlatformById('zee5') :
+                     getOttPlatformById('netflix'));
+                  if (!ott) return null;
+                  return (
+                    <span className="border border-white/20 rounded-[2px] px-1.5 py-0.2 text-[10px] font-bold leading-tight text-white bg-white/5 flex items-center gap-1">
+                      <Tv className="w-2.5 h-2.5 text-[#F5C518]" />
+                      <span>Streaming on {ott.name}</span>
+                    </span>
+                  );
+                })()}
               </div>
 
               <p className="text-sm sm:text-[15px] text-white leading-relaxed">

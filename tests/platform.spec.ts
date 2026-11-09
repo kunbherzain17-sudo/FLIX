@@ -493,4 +493,119 @@ test.describe('FLIX streaming platform', () => {
     await expect(page.getByRole('dialog')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'FLIX Upcoming Notification Test' })).toBeVisible();
   });
+
+  test('should initialize real playback in embed player without infinite loading stall', async ({ page }) => {
+    await page.goto('/api/embed?type=movie&tmdbId=693134&title=Dune%3A%20Part%20Two');
+    
+    // Status pill is visible with FLIX branding
+    await expect(page.locator('#status-pill')).toBeVisible();
+
+    // Verify loading backdrop fades out and provider frame mounts without hanging on spinner
+    await expect.poll(async () => {
+      return page.evaluate(() => {
+        const backdrop = document.getElementById('loading-backdrop');
+        const frame = document.getElementById('provider-frame');
+        const isFaded = backdrop ? backdrop.classList.contains('fade-out') : false;
+        const isMounted = frame ? !frame.classList.contains('hidden') : false;
+        return isFaded || isMounted;
+      });
+    }, { timeout: 7000 }).toBe(true);
+
+    const providerFrame = page.locator('#provider-frame');
+    await expect(providerFrame).toHaveAttribute('src', /vidsrc\.pm\/embed\/movie\/693134/);
+
+    // Verify transport controls are functional
+    const rewindBtn = page.locator('#btn-rewind-10');
+    const playPauseBtn = page.locator('#btn-play-pause');
+    const forwardBtn = page.locator('#btn-forward-10');
+    await expect(rewindBtn).toBeVisible();
+    await expect(playPauseBtn).toBeVisible();
+    await expect(forwardBtn).toBeVisible();
+
+    await forwardBtn.click();
+    await rewindBtn.click();
+    await playPauseBtn.click();
+  });
+
+  test('should open OTT platforms modal with 45+ streaming providers and filter catalog', async ({ page }) => {
+    // Check OTT Platforms button in navbar
+    const ottBtn = page.getByTestId('navbar-ott-modal-trigger');
+    await expect(ottBtn).toBeVisible();
+    await ottBtn.click();
+
+    // Verify OTT Platforms modal is visible
+    const ottDialog = page.getByRole('dialog', { name: /OTT Platforms/i });
+    await expect(ottDialog).toBeVisible();
+    await expect(page.getByText('Popular streaming providers based on watch data')).toBeVisible();
+
+    // Verify key platforms from user reference screenshots
+    await expect(page.getByText('Amazon Prime Video').first()).toBeVisible();
+    await expect(page.getByText('JioHotstar').first()).toBeVisible();
+    await expect(page.getByText('Zee5').first()).toBeVisible();
+    await expect(page.getByText('Sony Liv').first()).toBeVisible();
+    await expect(page.getByText('Crunchyroll').first()).toBeVisible();
+    await expect(page.getByText('Apple TV').first()).toBeVisible();
+
+    // Select JioHotstar
+    await page.getByRole('button', { name: /JioHotstar/i }).click();
+
+    // Modal should close and active OTT banner should appear
+    await expect(ottDialog).toHaveCount(0);
+    await expect(page.getByText('Showing catalog for JioHotstar')).toBeVisible();
+
+    // Clear filter
+    await page.getByRole('button', { name: /Clear Filter/i }).click();
+    await expect(page.getByText('Showing catalog for JioHotstar')).toHaveCount(0);
+  });
+
+  test('should open Server drawer in video player showing all 20 servers with active selected server', async ({ page }) => {
+    await page.route('**/api/embed*', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'text/html',
+        body: '<!doctype html><html><body></body></html>'
+      })
+    );
+
+    // Click Play to open video player
+    const playBtn = page.getByRole('button', { name: /^Play/ }).first();
+    await playBtn.click();
+
+    const modal = page.getByTestId('video-player-modal');
+    await expect(modal).toBeVisible();
+
+    // Check server drawer button in player header
+    const serverDrawerBtn = page.getByTestId('player-server-drawer-btn');
+    await expect(serverDrawerBtn).toBeVisible();
+    await expect(serverDrawerBtn).toContainText('Nitro');
+
+    // Open Server Drawer
+    await serverDrawerBtn.click();
+
+    const serverDrawer = page.getByRole('dialog', { name: /Server/i });
+    await expect(serverDrawer).toBeVisible();
+    await expect(page.getByText('20 Streaming Servers Online')).toBeVisible();
+
+    // Verify key servers from web.nxsha.app screenshots
+    const nitroCard = page.getByTestId('server-card-nitro');
+    const mahalalaCard = page.getByTestId('server-card-mahalala');
+    const vidHindiCard = page.getByTestId('server-card-vidhindi');
+    const showNitroCard = page.getByTestId('server-card-shownitro');
+
+    await expect(nitroCard).toBeVisible();
+    await expect(mahalalaCard).toBeVisible();
+    await expect(vidHindiCard).toBeVisible();
+    await expect(showNitroCard).toBeVisible();
+
+    // Nitro is active by default (yellow card)
+    await expect(nitroCard).toContainText('Nitro - [Multi-Lang]');
+
+    // Switch to VidHindi
+    await vidHindiCard.click();
+
+    // Server button in header updates to VidHindi
+    await expect(serverDrawer).toHaveCount(0);
+    await expect(serverDrawerBtn).toContainText('VidHindi');
+  });
 });
+

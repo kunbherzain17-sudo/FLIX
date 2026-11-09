@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { Search, Bell, X, Heart, Settings, LogOut, ChevronDown } from 'lucide-react';
+import { Search, Bell, X, Heart, Settings, LogOut, ChevronDown, ShieldCheck, Clapperboard } from 'lucide-react';
 import { MediaItem } from '../types/media';
 import { getOptimizedImageUrl } from '../utils/mediaEnricher';
 
@@ -26,6 +26,8 @@ interface NavbarProps {
   onPlayMedia: (item: MediaItem) => void;
   onShowDetails: (item: MediaItem) => void;
   recentItems: MediaItem[];
+  onOpenOttModal: () => void;
+  selectedOttPlatform?: string | null;
 }
 
 const PRIMARY_NAV_ITEMS: ReadonlyArray<{ id: NavTab; label: string }> = [
@@ -64,7 +66,9 @@ const NavbarComponent: React.FC<NavbarProps> = ({
   watchlistCount,
   onPlayMedia,
   onShowDetails,
-  recentItems
+  recentItems,
+  onOpenOttModal,
+  selectedOttPlatform
 }) => {
   const [isScrolled, setIsScrolled] = useState(false);
   const scrolledRef = useRef(false);
@@ -404,13 +408,19 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                       <Heart className="w-4 h-4 text-[#E50914]" />
                       <span>My FLIX</span>
                     </button>
-                    <button
-                      onClick={() => setIsProfileOpen(false)}
-                      className="w-full text-left px-4 py-2 hover:bg-white/10 text-[#e5e5e5] hover:text-white flex items-center gap-2.5 transition-colors cursor-pointer"
-                    >
-                      <Settings className="w-4 h-4 text-[#b3b3b3]" />
-                      <span>Stream Preferences</span>
-                    </button>
+                    <div className="px-4 py-2 text-xs text-[#b3b3b3] border-t border-white/10 mt-1 space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="text-[#808080]">Quality</span>
+                        <span className="font-semibold text-white">1080p Ultra HD</span>
+                      </div>
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="text-[#808080]">Ad Shield</span>
+                        <span className="font-semibold text-[#46d369] flex items-center gap-1">
+                          <ShieldCheck className="w-3 h-3 text-[#46d369]" />
+                          Zero Ads Active
+                        </span>
+                      </div>
+                    </div>
                   </div>
 
                   <div className="pt-1 border-t border-white/10">
@@ -452,6 +462,23 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                 </button>
               );
             })}
+
+            {/* OTT Platforms Modal Trigger (45+ Providers from Screenshots 1-4) */}
+            <button
+              type="button"
+              onClick={onOpenOttModal}
+              data-testid="navbar-ott-modal-trigger"
+              className={`px-3 sm:px-3.5 py-1.5 rounded-full whitespace-nowrap shrink-0 transition-all cursor-pointer flex items-center gap-1.5 border ${
+                selectedOttPlatform
+                  ? 'bg-[#E50914] text-white border-[#E50914] font-bold shadow-md'
+                  : 'bg-[#1a1a1a] hover:bg-[#262626] border-white/15 hover:border-white/30 text-white font-semibold'
+              }`}
+              title="Explore 45+ OTT Platforms (JioHotstar, Prime Video, Zee5, SonyLiv, Apple TV, Netflix, etc.)"
+            >
+              <Clapperboard className={`w-3.5 h-3.5 ${selectedOttPlatform ? 'text-white' : 'text-[#E50914]'}`} />
+              <span>{selectedOttPlatform ? `OTT: ${selectedOttPlatform}` : 'OTT Platforms'}</span>
+              <span className="text-[10px] bg-black/40 px-1.5 py-0.2 rounded font-extrabold text-[#F5C518]">45+</span>
+            </button>
 
             {/* Netflix "More ▾" Dropdown for Regional & Genre Hubs */}
             <div ref={moreContainerRef} className="relative shrink-0">
