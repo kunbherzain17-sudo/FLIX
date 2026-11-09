@@ -1,17 +1,17 @@
-import React, { useState, useEffect } from 'react';
-import { Play, Plus, Check, ThumbsUp, ChevronDown } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { Play, Plus, Check, ThumbsUp, ChevronDown, Film } from 'lucide-react';
 import { MediaItem } from '../types/media';
 import {
   resolveLiveArtworkForMedia,
   getOptimizedImageUrl,
-  VERIFIED_CINEMA_BACKDROPS,
-  VERIFIED_CINEMA_POSTERS
+  VERIFIED_CINEMA_POSTERS,
+  VERIFIED_CINEMA_BACKDROPS
 } from '../utils/mediaEnricher';
 
 interface MediaCardProps {
   media: MediaItem;
   rank?: number;
-  layout?: 'row' | 'grid';
+  layout?: 'row' | 'grid' | 'featured';
   onPlay: (item: MediaItem) => void;
   onMoreInfo: (item: MediaItem) => void;
   isWatchlisted: boolean;
@@ -31,67 +31,58 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
   isLiked,
   onToggleLike
 }) => {
+  const isLandscape = layout !== 'grid' && rank === undefined;
+  const artworkPath = isLandscape
+    ? media.backdrop_path || media.poster_path
+    : media.poster_path || media.backdrop_path;
+  const artworkSize = isLandscape ? 'w500' : 'w300';
+  const artworkFallbacks = isLandscape ? VERIFIED_CINEMA_BACKDROPS : VERIFIED_CINEMA_POSTERS;
   const [posterSrc, setPosterSrc] = useState<string>(() =>
-    getOptimizedImageUrl(media.poster_path, 'w300')
-  );
-  const [backdropSrc, setBackdropSrc] = useState<string>(() =>
-    getOptimizedImageUrl(media.backdrop_path || media.poster_path, 'w500')
+    getOptimizedImageUrl(artworkPath, artworkSize)
   );
   const [attemptedLiveResolve, setAttemptedLiveResolve] = useState<boolean>(false);
+  const [fallbackAttempts, setFallbackAttempts] = useState<number>(0);
   const [isImageLoaded, setIsImageLoaded] = useState<boolean>(false);
+  const [isImageFailed, setIsImageFailed] = useState<boolean>(false);
+  const imageIdentity = `${media.id}:${artworkPath || ''}`;
+  const imageIdentityRef = useRef(imageIdentity);
+  imageIdentityRef.current = imageIdentity;
 
   useEffect(() => {
-    setPosterSrc(getOptimizedImageUrl(media.poster_path, 'w300'));
-    setBackdropSrc(getOptimizedImageUrl(media.backdrop_path || media.poster_path, 'w500'));
+    setPosterSrc(getOptimizedImageUrl(artworkPath, artworkSize));
     setAttemptedLiveResolve(false);
+    setFallbackAttempts(0);
     setIsImageLoaded(false);
-  }, [media.id, media.poster_path, media.backdrop_path]);
+    setIsImageFailed(false);
+  }, [media.id, artworkPath, artworkSize]);
 
-  const handlePosterError = async () => {
+  const handlePosterError = () => {
+    setIsImageLoaded(false);
     const seed = Number(media.tmdbId) || media.title.length;
-    const fallbackUrl = getOptimizedImageUrl(
-      VERIFIED_CINEMA_POSTERS[Math.abs(seed) % VERIFIED_CINEMA_POSTERS.length],
-      'w300'
-    );
+    const firstFallbackIndex = Math.abs(seed) % artworkFallbacks.length;
+
     if (!attemptedLiveResolve) {
       setAttemptedLiveResolve(true);
-      setPosterSrc(fallbackUrl);
-      setIsImageLoaded(true);
-      const resolved = await resolveLiveArtworkForMedia(media);
-      if (resolved.poster) setPosterSrc(getOptimizedImageUrl(resolved.poster, 'w300'));
-    } else {
-      setPosterSrc(fallbackUrl);
-      setIsImageLoaded(true);
+      setFallbackAttempts(1);
+      setPosterSrc(getOptimizedImageUrl(artworkFallbacks[firstFallbackIndex], artworkSize));
+      const requestIdentity = imageIdentity;
+      void resolveLiveArtworkForMedia(media).then((resolved) => {
+        const resolvedArtwork = isLandscape ? resolved.backdrop || resolved.poster : resolved.poster || resolved.backdrop;
+        if (imageIdentityRef.current === requestIdentity && resolvedArtwork) {
+          setPosterSrc(getOptimizedImageUrl(resolvedArtwork, artworkSize));
+        }
+      });
+      return;
     }
-  };
 
-  const handleBackdropError = async () => {
-    const seed = Number(media.tmdbId) || media.title.length;
-    const fallbackUrl = getOptimizedImageUrl(
-      VERIFIED_CINEMA_BACKDROPS[Math.abs(seed) % VERIFIED_CINEMA_BACKDROPS.length],
-      'w500'
-    );
-    if (!attemptedLiveResolve) {
-      setAttemptedLiveResolve(true);
-      const posterFallback = media.poster_path
-        ? getOptimizedImageUrl(media.poster_path, 'w500')
-        : '';
-      if (posterFallback && posterFallback !== backdropSrc) {
-        setBackdropSrc(posterFallback);
-      } else {
-        setBackdropSrc(fallbackUrl);
-      }
-      setIsImageLoaded(true);
-      const resolved = await resolveLiveArtworkForMedia(media);
-      if (resolved.backdrop) {
-        setBackdropSrc(getOptimizedImageUrl(resolved.backdrop, 'w500'));
-      } else if (resolved.poster) {
-        setBackdropSrc(getOptimizedImageUrl(resolved.poster, 'w500'));
-      }
-    } else {
-      setBackdropSrc(fallbackUrl);
-      setIsImageLoaded(true);
+    if (fallbackAttempts >= artworkFallbacks.length) {
+      setIsImageFailed(true);
+      return;
     }
+
+    const nextFallbackIndex = (firstFallbackIndex + fallbackAttempts) % artworkFallbacks.length;
+    setFallbackAttempts((attempts) => attempts + 1);
+    setPosterSrc(getOptimizedImageUrl(artworkFallbacks[nextFallbackIndex], artworkSize));
   };
 
   const handlePlay = (e?: React.MouseEvent) => {
@@ -99,204 +90,155 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
     onPlay(media);
   };
 
-  const showTop10CornerBadge = (media.match_score || 0) >= 98 && media.catalogStatus !== 'coming-soon';
   const bottomRibbonLabel =
     media.catalogNote ||
     (media.catalogStatus === 'coming-soon'
       ? 'Coming Soon'
       : media.catalogStatus === 'new-episode'
       ? 'New Episodes'
-      : (media.match_score || 0) >= 97
-      ? 'Recently Added'
       : '');
 
-  // Top Ranked Row Variant with Giant Outlined Numerals + 2:3 Poster
-  if (rank !== undefined) {
-    return (
-      <div
-        className="relative flex-none w-36 sm:w-44 md:w-52 min-w-0 cursor-pointer group select-none py-1.5 sm:py-2 hover:z-20"
-        onClick={() => handlePlay()}
-      >
-        <div className="flex items-end justify-end relative">
-          {/* Giant Outlined Rank Numeral */}
-          <div className="text-[5.5rem] sm:text-[7.5rem] md:text-[9rem] font-normal top-10-num leading-none -mr-3 sm:-mr-4 z-10 select-none shrink-0">
-            {rank}
-          </div>
-
-          {/* 2:3 Poster Card */}
-          <div className="media-card-frame relative aspect-[2/3] w-24 sm:w-28 md:w-32 rounded-[4px] overflow-hidden border shadow-lg shrink-0">
-            {!isImageLoaded && <div className="absolute inset-0 cinema-shimmer pointer-events-none" />}
-            <img
-              src={posterSrc}
-              alt={media.title}
-              onLoad={() => setIsImageLoaded(true)}
-              onError={handlePosterError}
-              className="relative z-10 w-full h-full object-cover hd-thumbnail text-transparent"
-              loading={rank <= 6 ? 'eager' : 'lazy'}
-              decoding="async"
-            />
-
-            {/* Bottom Recently Added Ribbon */}
-            <div className="absolute bottom-0 inset-x-0 z-20 flex justify-center pointer-events-none">
-              <span className="bg-[#E50914] text-white text-[8px] sm:text-[9px] font-bold tracking-wide px-2 py-0.5 rounded-t-[2px] shadow">
-                Recently Added
-              </span>
-            </div>
-
-            {/* Hidden/accessible title for screen readers & tests */}
-            <span className="sr-only">{media.title}</span>
-
-            {/* Quick Play overlay on hover */}
-            <div className="absolute inset-0 z-20 bg-black/45 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity duration-150">
-              <div className="w-10 h-10 rounded-full bg-white flex items-center justify-center text-black shadow-lg">
-                <Play className="w-5 h-5 fill-current ml-0.5" />
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  // 1:1 Netflix Landscape 16:9 Card:
-  // - Mobile shows 2.2+ cards per row (w-[43vw] max-w-[185px]) instead of 1.5 cards
-  // - Desktop shows 5 full cards + peek of 6th card (sm:w-[205px] md:w-[225px] lg:w-[240px] xl:w-[255px])
-  // - No external text/year footer underneath the card
   const containerWidthClass =
     layout === 'grid'
       ? 'w-full min-w-0'
-      : 'flex-none w-[43vw] max-w-[185px] sm:w-[205px] sm:max-w-none md:w-[225px] lg:w-[240px] xl:w-[255px] min-w-0';
-
+      : rank !== undefined
+        ? 'flix-top10-card flex-none w-[96px] min-w-0'
+        : layout === 'featured'
+          ? 'flix-featured-card flex-none w-[316px] min-w-0'
+        : 'flex-none w-[200px] min-w-0';
   return (
-    <div
-      className={`relative ${containerWidthClass} cursor-pointer group select-none py-0.5 sm:py-1 hover:z-20`}
-    >
-      {/* Primary 16:9 Thumbnail Box with Authentic 4px Radius */}
+    <article className={`relative ${containerWidthClass} group select-none py-1`}>
+      {rank !== undefined && (
+        <span className="flix-top10-rank" aria-hidden="true">
+          {rank}
+        </span>
+      )}
       <div
-        onClick={() => handlePlay()}
-        className="media-card-frame relative aspect-video w-full rounded-[4px] overflow-hidden border shadow-md sm:group-hover:scale-[1.04]"
+        className={`media-card-frame relative w-full overflow-hidden rounded-[4px] border shadow-md ${
+          rank !== undefined
+            ? 'flix-top10-artwork aspect-[2/3]'
+            : isLandscape
+              ? 'aspect-video'
+              : 'aspect-[2/3]'
+        }`}
       >
-        {!isImageLoaded && <div className="absolute inset-0 cinema-shimmer pointer-events-none" />}
-        <img
-          src={backdropSrc}
-          alt={media.title}
-          onLoad={() => setIsImageLoaded(true)}
-          onError={handleBackdropError}
-          className="relative z-10 w-full h-full object-cover hd-thumbnail text-transparent"
-          loading="lazy"
-          decoding="async"
-        />
-
-        {/* Rich bottom cinema vignette for embedded artwork title legibility */}
-        <div className="absolute inset-x-0 bottom-0 h-3/5 bg-gradient-to-t from-black/90 via-black/40 to-transparent pointer-events-none z-10" />
-
-        {/* Netflix Top-Right Stacked "TOP 10" Corner Badge on Top-Rated Titles */}
-        {showTop10CornerBadge && (
-          <div className="absolute top-0 right-2 z-20 bg-[#E50914] text-white px-1.5 py-0.5 rounded-b-[2px] shadow-md flex flex-col items-center leading-none pointer-events-none">
-            <span className="text-[7px] font-extrabold tracking-tighter uppercase">TOP</span>
-            <span className="text-[11px] font-black tracking-tight">10</span>
+        {isImageFailed && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[#0f131b] p-3 text-center">
+            <Film className="h-6 w-6 text-[#8a8a98]" aria-hidden="true" />
+            <span className="line-clamp-2 text-xs font-semibold text-[#c9c8d6]">{media.title}</span>
           </div>
         )}
-
-        {/* Embedded Cinema Title Treatment Inside Bottom-Left of Artwork (1:1 Netflix Card Look) */}
-        <div
-          className={`absolute inset-x-2.5 ${
-            bottomRibbonLabel ? 'bottom-5 sm:bottom-6' : 'bottom-2 sm:bottom-2.5'
-          } z-20 pointer-events-none group-hover:opacity-0 transition-opacity duration-150`}
+        <button
+          type="button"
+          onClick={() => onMoreInfo(media)}
+          className="absolute inset-0 z-10 w-full cursor-pointer focus-visible:outline-offset-[-3px]"
+          aria-label={`More details about ${media.title}`}
         >
-          <p className="flix-display text-white text-sm sm:text-base md:text-[18px] leading-[1.05] tracking-[0.03em] uppercase drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)] line-clamp-2">
-            {media.title}
-          </p>
-        </div>
+          <img
+            src={posterSrc}
+            alt={media.title}
+            onLoad={() => {
+              setIsImageLoaded(true);
+              setIsImageFailed(false);
+            }}
+            onError={handlePosterError}
+            className={`h-full w-full object-cover hd-thumbnail text-transparent transition-[opacity,transform] duration-300 group-hover:scale-[1.03] ${
+              isImageLoaded ? 'opacity-100' : 'opacity-0'
+            }`}
+            loading={layout === 'row' ? 'eager' : 'lazy'}
+            decoding="async"
+          />
+        </button>
 
-        {/* Centered Bottom Red Pill Badge ("Recently Added" / "New Episodes" / "Coming Soon") */}
         {bottomRibbonLabel && (
-          <div className="absolute bottom-0 inset-x-0 z-20 flex justify-center pointer-events-none group-hover:opacity-0 transition-opacity duration-150">
-            <span className="bg-[#E50914] text-white text-[8px] sm:text-[9px] font-bold tracking-wide px-2.5 py-0.5 rounded-t-[3px] shadow whitespace-nowrap max-w-[92%] truncate">
-              {bottomRibbonLabel}
-            </span>
-          </div>
+          <span className="absolute bottom-2 left-2 z-20 max-w-[calc(100%-1rem)] truncate rounded-full bg-black/70 px-2.5 py-1 text-[10px] font-semibold text-white backdrop-blur">
+            {bottomRibbonLabel}
+          </span>
         )}
 
-        {/* Hover Action Overlay Tray (#181818 dark gradient) */}
-        <div className="absolute inset-0 z-20 bg-gradient-to-t from-[#181818] via-[#181818]/85 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-150 flex flex-col justify-end p-2 sm:p-3">
-          <div className="flex items-center justify-between mb-1.5">
-            <div className="flex items-center gap-1.5">
-              {/* Play Button */}
-              <button
-                onClick={(e) => handlePlay(e)}
-                className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white hover:bg-white/85 text-black flex items-center justify-center shadow-lg transition-transform hover:scale-105 cursor-pointer"
-                aria-label="Play title"
-              >
-                <Play className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-current ml-0.5" />
-              </button>
-
-              {/* Add to Watchlist */}
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onToggleWatchlist(media.id);
-                }}
-                className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#2a2a2a]/90 hover:bg-[#2a2a2a] border-2 border-white/50 hover:border-white text-white flex items-center justify-center transition-transform hover:scale-105 cursor-pointer"
-                aria-label={isWatchlisted ? 'Remove from My List' : 'Add to My List'}
-              >
-                {isWatchlisted ? (
-                  <Check className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#46d369]" />
-                ) : (
-                  <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                )}
-              </button>
-
-              {/* Like Button */}
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onToggleLike(media.id);
-                }}
-                className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#2a2a2a]/90 hover:bg-[#2a2a2a] border-2 flex items-center justify-center transition-transform hover:scale-105 cursor-pointer ${
-                  isLiked ? 'text-[#E50914] border-[#E50914]' : 'text-white border-white/50 hover:border-white'
-                }`}
-                aria-label={isLiked ? 'Liked' : 'Like'}
-              >
-                <ThumbsUp className={`w-3 h-3 sm:w-3.5 sm:h-3.5 ${isLiked ? 'fill-current' : ''}`} />
-              </button>
-            </div>
-
-            {/* Expand / Details Button */}
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onMoreInfo(media);
-              }}
-              className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#2a2a2a]/90 hover:bg-[#2a2a2a] border-2 border-white/50 hover:border-white text-white flex items-center justify-center transition-transform hover:scale-105 cursor-pointer"
-              aria-label="More details"
-            >
-              <ChevronDown className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-            </button>
-          </div>
-
-          <p className="text-[11px] sm:text-xs font-bold text-white truncate mb-0.5">
-            {media.title}
-          </p>
-
-          {/* Maturity Box + Runtime + 1080p HD */}
-          <div className="flex items-center gap-1.5 text-[10px] font-semibold text-[#e5e5e5] tabular-nums min-w-0">
-            <span className="border border-white/40 px-1 py-0.1 text-[9px] leading-tight text-[#dcdcdc] shrink-0">
-              {media.age_rating}
-            </span>
-            <span className="truncate text-[#b3b3b3] min-w-0">{media.runtime}</span>
-            <span className="border border-white/40 rounded-[2px] px-1 text-[8px] leading-tight text-[#dcdcdc] shrink-0">
-              1080p HD
-            </span>
-          </div>
-
-          {/* Middle-Dot Separated Genres */}
-          <p className="text-[10px] text-[#b3b3b3] truncate mt-0.5 font-medium">
-            {media.genres.slice(0, 3).join(' · ')}
-          </p>
+        <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center gap-2 bg-black/45 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100">
+          <button
+            type="button"
+            onClick={(event) => handlePlay(event)}
+            className="grid h-10 w-10 place-items-center rounded-full bg-white text-slate-950 shadow-lg transition-transform hover:scale-105"
+            aria-label={`Play ${media.title}`}
+          >
+            <Play className="h-4 w-4 fill-current" />
+          </button>
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              onToggleWatchlist(media.id);
+            }}
+            className="grid h-10 w-10 place-items-center rounded-full border border-white/50 bg-slate-950/75 text-white transition-colors hover:bg-slate-800"
+            aria-label={isWatchlisted ? 'Remove from My List' : 'Add to My List'}
+          >
+            {isWatchlisted ? <Check className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+          </button>
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              onToggleLike(media.id);
+            }}
+            className={`grid h-10 w-10 place-items-center rounded-full border bg-slate-950/75 transition-colors ${
+              isLiked ? 'border-indigo-200 text-indigo-200' : 'border-white/50 text-white hover:bg-slate-800'
+            }`}
+            aria-label={isLiked ? 'Liked' : 'Like'}
+          >
+            <ThumbsUp className={`h-4 w-4 ${isLiked ? 'fill-current' : ''}`} />
+          </button>
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              onMoreInfo(media);
+            }}
+            className="grid h-10 w-10 place-items-center rounded-full border border-white/50 bg-slate-950/75 text-white transition-colors hover:bg-slate-800"
+            aria-label="More details"
+          >
+            <ChevronDown className="h-4 w-4" />
+          </button>
         </div>
       </div>
-    </div>
+
+      {rank === undefined && (
+      <div className={`px-0.5 pt-2 ${layout === 'featured' ? 'flix-featured-copy' : ''}`}>
+        <div className="flex items-start justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => onMoreInfo(media)}
+            className={`min-w-0 truncate text-left font-semibold text-[#f0f2f7] hover:text-white ${
+              isLandscape ? 'text-sm' : 'text-[14px]'
+            }`}
+            title={media.title}
+          >
+            {media.title}
+          </button>
+          <span className="flex shrink-0 items-center gap-1 text-xs text-[#c9c8d6]">
+            {layout === 'featured' && (
+              <>
+                <span>{media.release_date?.slice(0, 4) || media.first_air_date?.slice(0, 4)}</span>
+                <span aria-hidden="true">·</span>
+              </>
+            )}
+            <span aria-hidden="true">★</span>
+            {media.vote_average.toFixed(1)}
+          </span>
+        </div>
+        {layout !== 'featured' && (
+          <p className="mt-1 truncate text-[13px] leading-5 text-[#a5a5b0]">
+            {media.release_date?.slice(0, 4) || media.first_air_date?.slice(0, 4)}
+            {media.genres.length > 0 ? ` · ${media.genres[0]}` : ''}
+          </p>
+        )}
+        {layout === 'featured' && (
+          <p className="flix-featured-overview">{media.overview}</p>
+        )}
+      </div>
+      )}
+    </article>
   );
 };
 

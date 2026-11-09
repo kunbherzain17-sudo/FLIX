@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Play, Info, Volume2, VolumeX, ChevronRight, ChevronLeft, Plus, Check } from 'lucide-react';
+import { Play, Info, Plus, Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import { MediaItem } from '../types/media';
 import {
   getOptimizedImageUrl,
@@ -12,6 +12,10 @@ interface HeroBannerProps {
   onMoreInfo: (item: MediaItem) => void;
   onNext: () => void;
   onPrev: () => void;
+  heroIndex: number;
+  heroCount: number;
+  onSelectHeroIndex: (index: number) => void;
+  showCarouselIndicators: boolean;
   isWatchlisted: boolean;
   onToggleWatchlist: (id: number | string) => void;
 }
@@ -22,18 +26,59 @@ export const HeroBannerComponent: React.FC<HeroBannerProps> = ({
   onMoreInfo,
   onNext,
   onPrev,
+  heroIndex,
+  heroCount,
+  onSelectHeroIndex,
+  showCarouselIndicators,
   isWatchlisted,
   onToggleWatchlist
 }) => {
-  const [isMuted, setIsMuted] = useState(true);
-  const [imageLoaded, setImageLoaded] = useState(false);
   const [heroSrc, setHeroSrc] = useState<string>('');
+  const [heroLogoSrc, setHeroLogoSrc] = useState<string>('');
 
   useEffect(() => {
     if (!media) return;
-    setImageLoaded(false);
     setHeroSrc(getOptimizedImageUrl(media.backdrop_path || media.poster_path, 'w1280'));
-  }, [media?.id, media?.backdrop_path, media?.poster_path]);
+    setHeroLogoSrc('');
+
+    if (!Number.isSafeInteger(media.tmdbId) || media.tmdbId <= 0 || media.tmdbId >= 90000000) {
+      return;
+    }
+
+    const controller = new AbortController();
+    fetch(`/api/title-logo?type=${media.media_type}&id=${media.tmdbId}`, {
+      signal: controller.signal
+    })
+      .then(async (response) => {
+        if (!response.ok) {
+          throw new Error(`Title logo request failed with HTTP ${response.status}`);
+        }
+        const data: unknown = await response.json();
+        if (
+          !data ||
+          typeof data !== 'object' ||
+          !('logo_path' in data) ||
+          (typeof data.logo_path !== 'string' && data.logo_path !== null) ||
+          (typeof data.logo_path === 'string' &&
+            !/^\/[a-zA-Z0-9_-][a-zA-Z0-9._-]*$/.test(data.logo_path))
+        ) {
+          throw new Error('Title logo response was invalid.');
+        }
+        return data.logo_path;
+      })
+      .then((logoPath) => {
+        if (logoPath && !controller.signal.aborted) {
+          setHeroLogoSrc(getOptimizedImageUrl(logoPath, 'w780'));
+        }
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) {
+          console.warn('FLIX title logo unavailable; using the title text instead.', error);
+        }
+      });
+
+    return () => controller.abort();
+  }, [media?.id, media?.tmdbId, media?.media_type, media?.backdrop_path, media?.poster_path]);
 
   const handlePlayClick = () => {
     if (media) {
@@ -43,23 +88,18 @@ export const HeroBannerComponent: React.FC<HeroBannerProps> = ({
 
   if (!media) {
     return (
-      <div className="flix-hero relative w-full bg-[#141414] cinema-shimmer flex items-center justify-center">
-        <div className="w-10 h-10 border-3 border-[#E50914] border-t-transparent rounded-full animate-spin" />
-      </div>
+      <div className="flix-hero w-full bg-[#080a10]" aria-busy="true" />
     );
   }
 
   return (
-    <div className="flix-hero relative w-full overflow-hidden select-none bg-[#141414]">
-      {/* Background Backdrop Image */}
+    <section className="flix-hero relative w-full overflow-hidden select-none bg-[#080a10]">
       <div className="absolute inset-0 z-0">
-        {!imageLoaded && <div className="absolute inset-0 cinema-shimmer pointer-events-none" />}
         <img
           src={heroSrc || getOptimizedImageUrl(media.backdrop_path || media.poster_path, 'w1280')}
           alt={media.title}
           fetchPriority="high"
           decoding="async"
-          onLoad={() => setImageLoaded(true)}
           onError={() => {
             const posterFallback = media.poster_path
               ? getOptimizedImageUrl(media.poster_path, 'w780')
@@ -69,129 +109,114 @@ export const HeroBannerComponent: React.FC<HeroBannerProps> = ({
             } else {
               setHeroSrc(getOptimizedImageUrl(VERIFIED_CINEMA_BACKDROPS[0], 'w1280'));
             }
-            setImageLoaded(true);
           }}
-          className="relative z-10 w-full h-full object-cover object-center hd-thumbnail text-transparent"
+          className="relative z-10 h-full w-full object-cover object-center hd-thumbnail text-transparent"
         />
 
-        {/* Authentic Multi-Stop Vignette Overlays Blending Seamlessly into #141414 */}
-        <div className="absolute inset-0 bg-gradient-to-r from-[#141414] via-[#141414]/65 to-transparent w-full md:w-[75%] z-10 pointer-events-none" />
-        <div className="absolute inset-x-0 bottom-0 h-44 sm:h-64 bg-gradient-to-t from-[#141414] via-[#141414]/80 to-transparent z-10 pointer-events-none" />
-        <div className="absolute inset-x-0 top-0 h-28 sm:h-36 bg-gradient-to-b from-black/80 to-transparent z-10 pointer-events-none" />
+        <div className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-r from-[#080a10] via-[#080a10]/60 to-transparent md:w-[78%]" />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-56 bg-gradient-to-t from-[#080a10] via-[#080a10]/65 to-transparent" />
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-28 bg-gradient-to-b from-[#080a10]/75 to-transparent" />
       </div>
 
-      {/* Hero Content Container — Safe Top & Bottom Padding for Portrait, Tablet, & Landscape Mode */}
-      <div className="flix-hero-content relative z-20 max-w-[1600px] mx-auto h-full px-4 sm:px-6 lg:px-12 flex flex-col justify-end">
-        <div className="flix-hero-copy space-y-2.5 sm:space-y-3.5">
-          {/* Iconic FLIX F-Series / F-Film Kicker Badge */}
-          <div className="flex items-center gap-2 text-xs font-bold tracking-[0.28em] text-[#e5e5e5] uppercase">
-            <span className="flix-kicker-mark">F</span>
-            <span>{media.media_type === 'movie' ? 'F I L M' : 'S E R I E S'}</span>
-          </div>
-
-          {/* Monumental Display Hero Title */}
-          <h1 className="flix-hero-title flix-display text-3xl sm:text-5xl md:text-6xl lg:text-7xl font-normal uppercase text-white drop-shadow-[0_4px_24px_rgba(0,0,0,0.9)] leading-[0.96] tracking-[0.02em] line-clamp-2">
-            {media.title}
+      <div className="flix-hero-content flix-page-gutter relative z-20 flex h-full flex-col justify-end">
+        <div className="flix-hero-copy">
+          <h1 className="flix-hero-title flix-display line-clamp-2 text-white drop-shadow-[0_4px_24px_rgba(0,0,0,0.9)]">
+            {heroLogoSrc ? (
+              <img
+                src={heroLogoSrc}
+                alt={media.title}
+                decoding="async"
+                onError={() => {
+                  console.warn(`FLIX title logo failed to load for "${media.title}".`);
+                  setHeroLogoSrc('');
+                }}
+              />
+            ) : (
+              media.title
+            )}
           </h1>
 
-          {/* Authentic Metadata Row: Match % + Year + Maturity Box + Runtime + HD */}
-          <div className="flex flex-wrap items-center gap-2.5 text-xs sm:text-sm font-semibold text-[#e5e5e5] tabular-nums">
-            <span className="text-[#46d369] font-bold">
-              {media.match_score || 98}% Match
-            </span>
-            <span className="text-[#bcbcbc]">
-              {media.release_date?.slice(0, 4) || media.first_air_date?.slice(0, 4)}
-            </span>
-            <span className="border border-white/40 px-1.5 py-0.2 text-[11px] leading-tight text-[#dcdcdc] font-medium">
-              {media.age_rating}
-            </span>
-            <span className="text-[#bcbcbc]">{media.runtime}</span>
-            <span className="border border-white/40 rounded-[2px] px-1.5 py-0.2 text-[10px] leading-tight text-[#dcdcdc] font-bold bg-white/10">
-              1080p Ultra HD
-            </span>
-            <span className="border border-[#46d369]/50 rounded-[2px] px-1.5 py-0.2 text-[10px] leading-tight text-[#46d369] font-bold bg-[#46d369]/15">
-              Zero Ads
-            </span>
+          <div className="flix-hero-meta flex flex-wrap items-center gap-3 font-semibold text-[#f0f2f7]">
+            <span>{media.release_date?.slice(0, 4) || media.first_air_date?.slice(0, 4)}</span>
+            <span aria-hidden="true">·</span>
+            <span>{media.media_type === 'movie' ? 'Movie' : 'Series'}</span>
+            <span aria-hidden="true">·</span>
+            <span>★ {media.vote_average.toFixed(1)}</span>
           </div>
 
-          {/* Synopsis */}
-          <p className="flix-hero-description text-xs sm:text-sm md:text-base text-white/95 line-clamp-2 sm:line-clamp-3 leading-snug max-w-xl font-normal">
+          <p className="flix-hero-description line-clamp-2 max-w-xl text-sm leading-relaxed text-[#c9c8d6]">
             {media.overview}
           </p>
 
-          {/* Interactive Action Elements + Right Controls Row */}
-          <div className="flix-hero-actions flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 pt-1.5 sm:pt-2.5">
-            <div className="flex items-center gap-2.5 sm:gap-3">
+          <div className="flix-hero-actions">
+            <div className="flix-hero-button-row">
               <button
                 onClick={handlePlayClick}
                 data-testid="hero-play-button"
-                className="flex items-center justify-center gap-2.5 px-5 sm:px-7 py-2 sm:py-2.5 bg-white hover:bg-white/80 text-black font-bold text-xs sm:text-sm md:text-base rounded-[4px] transition-colors duration-150 shadow-lg focus:outline-none cursor-pointer whitespace-nowrap shrink-0"
+                className="flix-hero-play flex items-center justify-center gap-2 rounded-full bg-white text-base font-bold text-[#080a10] transition-colors hover:bg-white/85 focus:outline-none"
                 aria-label={`Play ${media.title}`}
               >
-                <Play className="w-4 h-4 sm:w-5 sm:h-5 fill-current text-black" />
+                <Play className="h-4 w-4 fill-current" />
                 <span>Play</span>
               </button>
 
               <button
-                onClick={() => onMoreInfo(media)}
-                className="flex items-center justify-center gap-2.5 px-4 sm:px-6 py-2 sm:py-2.5 bg-[#6d6d6eb3] hover:bg-[#6d6d6e66] text-white font-bold text-xs sm:text-sm md:text-base rounded-[4px] transition-colors duration-150 focus:outline-none cursor-pointer whitespace-nowrap shrink-0"
-                aria-label={`More information about ${media.title}`}
+                onClick={() => onToggleWatchlist(media.id)}
+                className="flix-hero-list flex items-center justify-center gap-2 rounded-full bg-white/10 text-base font-semibold text-white transition-colors hover:bg-white/20"
+                aria-label={isWatchlisted ? 'Remove from My List' : 'Add to My List'}
               >
-                <Info className="w-4 h-4 sm:w-5 sm:h-5" />
-                <span>More Info</span>
+                {isWatchlisted ? (
+                  <Check className="h-4 w-4 text-[#9fe2bb]" />
+                ) : (
+                  <Plus className="h-4 w-4" />
+                )}
+                <span>My List</span>
               </button>
 
               <button
-                onClick={() => onToggleWatchlist(media.id)}
-                className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border-2 border-white/50 hover:border-white bg-[#2a2a2a]/60 hover:bg-[#2a2a2a] flex items-center justify-center text-white transition-all duration-150 cursor-pointer shrink-0"
-                aria-label={isWatchlisted ? 'Remove from My List' : 'Add to My List'}
-                title={isWatchlisted ? 'In Watchlist' : 'Add to Watchlist'}
+                onClick={() => onMoreInfo(media)}
+                className="flix-hero-info grid place-items-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20"
+                aria-label={`More information about ${media.title}`}
               >
-                {isWatchlisted ? (
-                  <Check className="w-4 h-4 sm:w-5 sm:h-5 text-[#46d369]" />
-                ) : (
-                  <Plus className="w-4 h-4 sm:w-5 sm:h-5" />
-                )}
+                <Info className="h-5 w-5" />
               </button>
             </div>
 
-            {/* Secondary Hero Controls (Mute, Right-Border Maturity Tag, Prev/Next) */}
-            <div className="flex items-center gap-2 sm:gap-2.5 ml-auto">
-              <button
-                onClick={() => setIsMuted(!isMuted)}
-                className="w-8 h-8 sm:w-10 sm:h-10 rounded-full border border-white/50 hover:border-white bg-[#141414]/60 hover:bg-white/10 hidden sm:flex items-center justify-center text-white transition-colors focus:outline-none cursor-pointer"
-                aria-label={isMuted ? 'Unmute preview sound' : 'Mute preview sound'}
-              >
-                {isMuted ? (
-                  <VolumeX className="w-4 h-4" />
-                ) : (
-                  <Volume2 className="w-4 h-4 text-white" />
-                )}
-              </button>
-
-              <div className="hidden md:block bg-[#141414]/65 border-l-[3px] border-[#dcdcdc] text-white text-xs font-semibold py-1.5 pl-3 pr-5">
-                {media.age_rating}
+            {showCarouselIndicators && heroCount > 1 ? (
+              <div className="flix-hero-segments" role="group" aria-label="Featured titles">
+                {Array.from({ length: heroCount }, (_, index) => (
+                  <button
+                    key={index}
+                    type="button"
+                    className="flix-hero-segment"
+                    aria-label={`Show featured title ${index + 1}`}
+                    aria-current={index === heroIndex % heroCount ? 'true' : undefined}
+                    onClick={() => onSelectHeroIndex(index)}
+                  />
+                ))}
               </div>
-
+            ) : !showCarouselIndicators ? (
+              <div className="ml-auto flex items-center gap-2">
               <button
                 onClick={onPrev}
-                className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#141414]/65 hover:bg-white/15 border border-white/30 text-white flex items-center justify-center transition-colors cursor-pointer"
-                aria-label="Previous Featured Movie"
+                  className="grid h-9 w-9 place-items-center rounded-[6px] border border-white/20 bg-[#0f131b]/80 text-white hover:bg-[#1d2331]"
+                  aria-label="Previous featured title"
               >
-                <ChevronLeft className="w-4 h-4" />
+                  <ChevronLeft className="h-4 w-4" />
               </button>
               <button
                 onClick={onNext}
-                className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#141414]/65 hover:bg-white/15 border border-white/30 text-white flex items-center justify-center transition-colors cursor-pointer"
-                aria-label="Next Featured Movie"
+                  className="grid h-9 w-9 place-items-center rounded-[6px] border border-white/20 bg-[#0f131b]/80 text-white hover:bg-[#1d2331]"
+                  aria-label="Next featured title"
               >
-                <ChevronRight className="w-4 h-4" />
+                  <ChevronRight className="h-4 w-4" />
               </button>
-            </div>
+              </div>
+            ) : null}
           </div>
         </div>
       </div>
-    </div>
+    </section>
   );
 };
 

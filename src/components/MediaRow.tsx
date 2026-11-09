@@ -9,6 +9,7 @@ interface MediaRowProps {
   items: MediaItem[];
   isTop10?: boolean;
   eager?: boolean;
+  onSeeAll?: () => void;
   onPlay: (item: MediaItem) => void;
   onMoreInfo: (item: MediaItem) => void;
   isInWatchlist: (id: number | string) => boolean;
@@ -19,9 +20,11 @@ interface MediaRowProps {
 
 const MediaRowComponent: React.FC<MediaRowProps> = ({
   title,
+  subtitle,
   items,
   isTop10 = false,
   eager = false,
+  onSeeAll,
   onPlay,
   onMoreInfo,
   isInWatchlist,
@@ -96,16 +99,23 @@ const MediaRowComponent: React.FC<MediaRowProps> = ({
     : [];
 
   return (
-    <section ref={sectionRef} className="flix-media-row relative py-2 sm:py-3 group/row">
-      {/* Clean 1:1 Netflix Row Header */}
-      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-12 mb-1.5 sm:mb-2 flex items-baseline justify-between gap-4">
-        <h2 className="text-[15px] sm:text-lg lg:text-[20px] font-bold text-[#e5e5e5] group-hover/row:text-white tracking-[-0.01em] truncate transition-colors">
-          {title}
-        </h2>
+    <section ref={sectionRef} className="flix-media-row relative group/row">
+      <div className="flix-page-gutter mb-4 flex items-end justify-between gap-4">
+        <div className="min-w-0">
+          <h2 className="flix-row-title truncate text-[#f0f2f7] transition-colors group-hover/row:text-white">
+            {title}
+          </h2>
+          {subtitle && <p className="mt-1 truncate text-xs text-[#8f95a4]">{subtitle}</p>}
+        </div>
+        {onSeeAll && (
+          <button type="button" className="flix-see-all" onClick={onSeeAll}>
+            See all <ChevronRight className="h-3.5 w-3.5" />
+          </button>
+        )}
       </div>
 
       {/* Row Carousel Container */}
-      <div className="relative max-w-[1600px] mx-auto">
+      <div className="relative w-full">
         {/* Left Scroll Paddle */}
         {canScrollLeft && (
           <button
@@ -135,7 +145,7 @@ const MediaRowComponent: React.FC<MediaRowProps> = ({
               }
             });
           }}
-          className="flex items-start gap-2 sm:gap-2.5 lg:gap-3 overflow-x-auto overscroll-x-contain no-scrollbar px-4 sm:px-6 lg:px-12 py-1"
+          className="flix-row-track flex items-start gap-4 overflow-x-auto overscroll-x-contain no-scrollbar py-1"
         >
           {isNearViewport
             ? displayedItems.map((item, index) => (
@@ -155,9 +165,13 @@ const MediaRowComponent: React.FC<MediaRowProps> = ({
             : Array.from({ length: 6 }).map((_, idx) => (
                 <div
                   key={idx}
-                  className="flex-none w-[43vw] max-w-[185px] sm:w-[205px] sm:max-w-none md:w-[225px] lg:w-[240px] xl:w-[255px] py-0.5 sm:py-1"
+                  className={`flex-none py-1 ${isTop10 ? 'w-[100px]' : 'w-[200px]'}`}
                 >
-                  <div className="aspect-video w-full rounded-[4px] cinema-shimmer" />
+                  <div
+                    className={`w-full rounded-[4px] bg-[#0b0e15] ${
+                      isTop10 ? 'aspect-[2/3]' : 'aspect-video'
+                    }`}
+                  />
                 </div>
               ))}
         </div>
@@ -183,6 +197,7 @@ export const MediaRow = React.memo(MediaRowComponent, (prev, next) => {
     prev.subtitle !== next.subtitle ||
     prev.isTop10 !== next.isTop10 ||
     prev.eager !== next.eager ||
+    prev.onSeeAll !== next.onSeeAll ||
     prev.isInWatchlist !== next.isInWatchlist ||
     prev.isLiked !== next.isLiked ||
     prev.items.length !== next.items.length

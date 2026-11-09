@@ -1,13 +1,37 @@
 import { test, expect } from '@playwright/test';
 
+async function openExplore(page: import('@playwright/test').Page) {
+  await page.getByRole('button', { name: 'Account profile' }).click();
+  await page.getByRole('button', { name: 'Explore options' }).click();
+}
+
+async function firstPopularMediaCard(page: import('@playwright/test').Page) {
+  const row = page
+    .locator('.flix-media-row')
+    .filter({ has: page.getByRole('heading', { name: 'Popular movies', exact: true }) });
+  const card = row.locator('article').first();
+  await card.hover();
+  return card;
+}
+
 test.describe('FLIX streaming platform', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/');
   });
 
-  test('should load the homepage with FLIX branding and hero banner', async ({ page }) => {
+  test('should open OTT platforms from Explore options', async ({ page }) => {
+    await openExplore(page);
+    await page.getByTestId('navbar-ott-modal-trigger').click();
+
+    const ottDialog = page.getByRole('dialog', { name: /OTT Platforms/i });
+    await expect(ottDialog).toBeVisible();
+    await expect(page.getByText('Amazon Prime Video').first()).toBeVisible();
+    await expect(page.getByText('Crunchyroll').first()).toBeVisible();
+  });
+
+  test('should load the Nova-style homepage shelves with FLIX branding', async ({ page }) => {
     // Check page title
-    await expect(page).toHaveTitle(/FLIX — Find your next favorite/);
+    await expect(page).toHaveTitle(/FLIX — Discover your next favorite/);
 
     // Check the FLIX brand mark
     const brand = page.locator('text=FLIX').first();
@@ -15,22 +39,207 @@ test.describe('FLIX streaming platform', () => {
 
     // Check navigation links
     await expect(page.locator('button:has-text("Home")').first()).toBeVisible();
-    await expect(page.locator('button:has-text("TV Shows")').first()).toBeVisible();
+    await expect(page.locator('button:has-text("Series")').first()).toBeVisible();
     await expect(page.locator('button:has-text("Movies")').first()).toBeVisible();
-    await expect(page.locator('button:has-text("Bollywood")').first()).toBeVisible();
-    await expect(page.locator('button:has-text("Sports")').first()).toBeVisible();
-    await expect(page.locator('button:has-text("Anime")').first()).toBeVisible();
-    await expect(page.locator('button:has-text("Asian Drama")').first()).toBeVisible();
-    await expect(page.locator('button:has-text("A-Z")').first()).toBeVisible();
-    await expect(page.locator('button:has-text("My List")').first()).toBeVisible();
+    const primaryNav = page.locator('nav[aria-label="Primary Navigation"]');
+    await expect(primaryNav.getByRole('button', { name: 'Next Page' })).toBeVisible();
+    await expect(primaryNav.getByRole('button', { name: 'Bollywood' })).toBeVisible();
+    await expect(primaryNav.getByRole('button', { name: 'Anime' })).toBeVisible();
+    await expect(primaryNav.getByRole('button')).toHaveCount(6);
+    await expect.poll(() => primaryNav.evaluate((nav) => Math.round(nav.getBoundingClientRect().height)))
+      .toBe(40);
+    await expect(page.locator('header').getByRole('button', { name: 'Explore options' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Account profile' }).click();
+    await expect(page.getByRole('button', { name: /My List \(/ })).toBeVisible();
+    await page.keyboard.press('Escape');
 
-    // Check Hero Banner Play button
-    const heroPlayBtn = page.getByRole('button', { name: /^Play/ }).first();
-    await expect(heroPlayBtn).toBeVisible();
+    await primaryNav.getByRole('button', { name: 'Next Page' }).click();
+    await expect(page.getByRole('heading', { name: 'Next Page' })).toBeVisible();
+    await primaryNav.getByRole('button', { name: 'Home' }).click();
+
+    await page.getByRole('button', { name: 'Search titles' }).click();
+    const searchInput = page.getByRole('textbox', { name: 'Search movies and series' });
+    await expect(searchInput).toBeVisible();
+    await expect(primaryNav.getByRole('button', { name: 'Anime' })).toBeVisible();
+    const searchTop = await searchInput.evaluate((input) => input.getBoundingClientRect().top);
+    const headerBottom = await page.locator('header').evaluate((header) => header.getBoundingClientRect().bottom);
+    expect(searchTop).toBeGreaterThanOrEqual(headerBottom);
+    await page.keyboard.press('Escape');
+    await expect(searchInput).toBeHidden();
+
+    await openExplore(page);
+    await expect(page.locator('#flix-explore-menu').getByRole('button', { name: 'Bollywood', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Sports', exact: true })).toBeVisible();
+    await expect(page.locator('#flix-explore-menu').getByRole('button', { name: 'Anime', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Asian Drama', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'A-Z', exact: true })).toBeVisible();
+    await expect(page.getByTestId('navbar-ott-modal-trigger')).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    await page.setViewportSize({ width: 1750, height: 768 });
+    await expect(page.locator('.flix-hero')).toBeVisible();
+    const homeShelfHeadings = page.locator('.flix-home-feed .flix-media-row h2');
+    await expect(homeShelfHeadings.nth(0)).toHaveText('Top 10 today');
+    await expect(page.locator('.flix-personalized-row h2')).toBeVisible();
+    await expect(homeShelfHeadings.nth(1)).toHaveText('Popular movies');
+    await expect(homeShelfHeadings.nth(2)).toHaveText('Top rated series');
+    await expect(homeShelfHeadings.nth(3)).toHaveText('New releases');
+    await expect(homeShelfHeadings).toHaveCount(4);
+    await expect(page.getByRole('button', { name: 'Next Page', exact: true }).last()).toBeVisible();
+    await expect(searchInput).toBeHidden();
+    await expect(page.locator('.flix-top10-card')).toHaveCount(10);
+
+    await page.setViewportSize({ width: 920, height: 538 });
+    const heroGeometry = await page.evaluate(() => {
+      const bounds = (selector: string) => {
+        const element = document.querySelector(selector);
+        if (!element) throw new Error(`Missing homepage element: ${selector}`);
+        const rect = element.getBoundingClientRect();
+        return {
+          y: Math.round(rect.y),
+          width: Math.round(rect.width),
+          height: Math.round(rect.height)
+        };
+      };
+      return {
+        feed: bounds('.flix-home-feed'),
+        firstRow: bounds('.flix-home-feed > .flix-media-row'),
+        featured: bounds('.flix-featured-card'),
+        popularMovie: bounds('.flix-home-feed .flix-media-row:nth-of-type(3) .media-card-frame')
+      };
+    });
+    expect(heroGeometry.firstRow.y).toBeGreaterThanOrEqual(420);
+    expect(heroGeometry.featured.width).toBe(316);
+    expect(heroGeometry.popularMovie.width).toBe(180);
 
     const mediaCards = page.locator('.media-card-frame');
     await expect.poll(() => mediaCards.count()).toBeGreaterThan(0);
     expect(await mediaCards.count()).toBeLessThan(200);
+  });
+
+  test('should eagerly load every rendered home-row thumbnail and recover failed artwork', async ({ page }) => {
+    const homeRow = page
+      .locator('.flix-media-row')
+      .filter({ has: page.getByRole('heading', { name: 'Popular movies', exact: true }) });
+    const homeImages = homeRow.locator('img');
+    await expect.poll(() => homeImages.count()).toBeGreaterThan(0);
+    const failedThumbnailSource = await homeImages.first().evaluate((image) => {
+      if (!(image instanceof HTMLImageElement)) throw new Error('Home-row artwork is not an image.');
+      return new URL(image.src).searchParams.get('url');
+    });
+    expect(failedThumbnailSource).toContain('/w500/');
+
+    const pixel = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL72QAAAABJRU5ErkJggg==',
+      'base64'
+    );
+    await page.route('**/api/img?*', async (route) => {
+      const sourceUrl = new URL(route.request().url()).searchParams.get('url') || '';
+      if (sourceUrl === failedThumbnailSource) {
+        await route.fulfill({ status: 503, contentType: 'image/png', body: '' });
+        return;
+      }
+      await route.fulfill({ status: 200, contentType: 'image/png', body: pixel });
+    });
+    await page.reload();
+
+    await expect.poll(() => homeImages.count()).toBeGreaterThan(0);
+    await expect.poll(() =>
+      homeImages.evaluateAll((images) =>
+        images.every(
+          (image) =>
+            image instanceof HTMLImageElement &&
+            image.loading === 'eager' &&
+            image.complete &&
+            image.naturalWidth > 0
+        )
+      )
+    ).toBe(true);
+    expect(
+      await homeImages.evaluateAll(
+        (images, failedSource) =>
+          images.some(
+            (image) =>
+              image instanceof HTMLImageElement &&
+              new URL(image.src).searchParams.get('url') === failedSource
+          ),
+        failedThumbnailSource
+      )
+    ).toBe(false);
+
+    await openExplore(page);
+    await page.locator('#flix-explore-menu').getByRole('button', { name: 'Bollywood', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Bollywood & Hindi Cinema' })).toBeVisible();
+  });
+
+  test('should browse Movies and Series with sort, genre, and year filters', async ({ page }) => {
+    const primaryNav = page.locator('nav[aria-label="Primary Navigation"]');
+    await primaryNav.getByRole('button', { name: 'Movies', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Movies', exact: true })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Popular' })).toHaveAttribute('aria-selected', 'true');
+
+    await page.getByRole('tab', { name: 'Newest' }).click();
+    await expect(page.getByRole('tab', { name: 'Newest' })).toHaveAttribute('aria-selected', 'true');
+    await page.getByRole('button', { name: 'Action', exact: true }).click();
+    await page.getByLabel('Year').selectOption('2024');
+
+    const movieCards = page.locator('article');
+    await expect(movieCards.first()).toContainText('2024');
+    expect(await movieCards.count()).toBeGreaterThan(0);
+
+    await primaryNav.getByRole('button', { name: 'Series', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Series', exact: true })).toBeVisible();
+    await expect(page.getByLabel('Year')).toHaveValue('all');
+    await expect(page.getByRole('tab', { name: 'Popular' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('should match the measured Nova catalog geometry at a 912px viewport', async ({ page }) => {
+    await page.setViewportSize({ width: 912, height: 538 });
+    await page.goto('/');
+    await page.locator('nav[aria-label="Primary Navigation"]')
+      .getByRole('button', { name: 'Movies', exact: true })
+      .click();
+
+    const heading = page.getByRole('heading', { name: 'Movies', exact: true });
+    await expect(heading).toBeVisible();
+    await expect.poll(() => page.locator('.flix-grid .media-card-frame').count()).toBeGreaterThan(0);
+
+    const measurements = await page.evaluate(() => {
+      const heading = document.querySelector('h1');
+      const frame = document.querySelector('.flix-grid .media-card-frame');
+      const grid = document.querySelector('.flix-grid');
+      if (!heading || !frame || !grid) throw new Error('Catalog layout is not rendered.');
+      const headingStyle = getComputedStyle(heading);
+      const gridStyle = getComputedStyle(grid);
+      return {
+        fontFamily: headingStyle.fontFamily,
+        fontSize: headingStyle.fontSize,
+        columns: gridStyle.gridTemplateColumns.split(' ').length,
+        posterWidth: Math.round(frame.getBoundingClientRect().width),
+        posterHeight: Math.round(frame.getBoundingClientRect().height)
+      };
+    });
+
+    expect(measurements.fontFamily).toContain('Manrope');
+    expect(measurements.fontSize).toBe('32px');
+    expect(measurements.columns).toBe(5);
+    expect(measurements.posterWidth).toBe(152);
+    expect(measurements.posterHeight).toBe(228);
+
+    await page.locator('nav[aria-label="Primary Navigation"]')
+      .getByRole('button', { name: 'Home', exact: true })
+      .click();
+    const landscapeCard = page
+      .locator('.flix-media-row')
+      .filter({ has: page.getByRole('heading', { name: 'Popular movies', exact: true }) })
+      .locator('.media-card-frame')
+      .first();
+    await expect(landscapeCard).toBeVisible();
+    const landscapeSize = await landscapeCard.evaluate((frame) => ({
+      width: Math.round(frame.getBoundingClientRect().width),
+      height: Math.round(frame.getBoundingClientRect().height)
+    }));
+    expect(landscapeSize).toEqual({ width: 180, height: 101 });
   });
 
   test('should save a profile name and show My FLIX activity sections', async ({ page }) => {
@@ -69,20 +278,27 @@ test.describe('FLIX streaming platform', () => {
       route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><html></html>' })
     );
 
-    await page.getByRole('button', { name: 'More details' }).first().click();
+    const popularCard = await firstPopularMediaCard(page);
+    await popularCard
+      .getByRole('button', { name: /More details about/ })
+      .evaluate((button) => {
+        if (!(button instanceof HTMLButtonElement)) throw new Error('Media detail control is not a button.');
+        button.click();
+      });
     const detailDialog = page.getByRole('dialog').last();
     const title = await detailDialog.locator('h2').first().textContent();
     await detailDialog.getByRole('button', { name: 'Trailer' }).click();
     await expect(page.getByTestId('trailer-modal')).toBeVisible();
     await page.getByRole('button', { name: 'Close trailer' }).click();
 
+    await page.getByRole('button', { name: 'Account profile' }).click();
     await page.getByRole('button', { name: 'My FLIX', exact: true }).click();
     if (title) {
       await expect(page.getByText(title, { exact: true }).first()).toBeVisible();
     }
   });
 
-  test('should show upcoming releases and recently aired episodes from catalog updates', async ({ page }) => {
+  test('should show catalog updates in the compact homepage shelves', async ({ page }) => {
     const releaseDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
       .toISOString()
       .slice(0, 10);
@@ -136,50 +352,43 @@ test.describe('FLIX streaming platform', () => {
     );
     await page.reload();
 
-    const comingSoonHeading = page.getByRole('heading', { name: 'Coming Soon' });
-    await expect(comingSoonHeading).toBeVisible({ timeout: 15000 });
-    await comingSoonHeading.scrollIntoViewIfNeeded();
-    await expect(page.getByText('Catalog Update Upcoming Film').first()).toBeVisible();
-    const newEpisodesHeading = page.getByRole('heading', { name: 'New Episodes' });
-    await newEpisodesHeading.scrollIntoViewIfNeeded();
-    await expect(newEpisodesHeading).toBeVisible();
-    await expect(page.getByText('Catalog Update Returning Series').first()).toBeVisible();
-    await expect(page.getByText('S2 E4 · New Episode').first()).toBeVisible();
+    const newReleases = page
+      .locator('.flix-media-row')
+      .filter({ has: page.getByRole('heading', { name: 'New releases', exact: true }) });
+    await expect(newReleases).toBeVisible({ timeout: 15000 });
+    await newReleases.scrollIntoViewIfNeeded();
+    await expect(newReleases.getByText('Catalog Update Upcoming Film')).toBeVisible();
+    await expect(page.locator('.flix-home-feed .flix-media-row h2')).toHaveCount(4);
   });
 
   test('should navigate between Bollywood, Sports, Anime, K-Drama, and Movies hubs', async ({ page }) => {
     // Navigate to Bollywood tab
-    await page.locator('button:has-text("Bollywood")').first().click();
+    await page.locator('nav[aria-label="Primary Navigation"]').getByRole('button', { name: 'Bollywood', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Bollywood & Hindi Cinema' })).toBeVisible();
     await expect(page.locator('text=RRR').or(page.locator('text=Jawan')).first()).toBeVisible();
 
-    // Navigate to Sports tab (inside More menu)
-    await page.locator('nav[aria-label="Primary Navigation"] button:has-text("More")').click();
-    await page.locator('nav[aria-label="Primary Navigation"] button:has-text("Sports")').click();
+    await openExplore(page);
+    await page.locator('header').getByRole('button', { name: 'Sports', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Sports & Championship Documentaries' })).toBeVisible();
     await expect(page.locator('text=Formula 1').or(page.locator('text=The Last Dance')).first()).toBeVisible();
 
-    // Navigate to Anime tab (inside More menu)
-    await page.locator('nav[aria-label="Primary Navigation"] button:has-text("More")').click();
-    await page.locator('nav[aria-label="Primary Navigation"] button:has-text("Anime")').click();
+    await page.locator('nav[aria-label="Primary Navigation"]').getByRole('button', { name: 'Anime', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Anime Catalog' })).toBeVisible();
     await expect(page.locator('text=Attack on Titan').or(page.locator('text=Demon Slayer')).first()).toBeVisible();
 
-    // Navigate to Asian Drama tab (inside More menu)
-    await page.locator('nav[aria-label="Primary Navigation"] button:has-text("More")').click();
-    await page.locator('nav[aria-label="Primary Navigation"] button:has-text("Asian Drama")').click();
+    await openExplore(page);
+    await page.locator('header').getByRole('button', { name: 'Asian Drama', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Asian & K-Drama' })).toBeVisible();
     await expect(page.locator('text=Squid Game').or(page.locator('text=Crash Landing on You')).first()).toBeVisible();
 
     // Navigate back to Home
     await page.locator('button:has-text("Home")').first().click();
-    await expect(page.locator('text=Trending').first()).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Top 10 today' })).toBeVisible();
   });
 
   test('should explore catalog A to Z with letter filter pills', async ({ page }) => {
-    // Open A to Z tab via More menu
-    await page.locator('nav[aria-label="Primary Navigation"] button:has-text("More")').click();
-    await page.locator('nav[aria-label="Primary Navigation"] button:has-text("A-Z")').click();
+    await openExplore(page);
+    await page.locator('header').getByRole('button', { name: 'A-Z', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'A to Z Complete Catalog Explorer' })).toBeVisible();
 
     // Check letter filter buttons exist
@@ -215,7 +424,7 @@ test.describe('FLIX streaming platform', () => {
 
     // Clear search
     await page.locator('button:has-text("Clear Search")').click();
-    await expect(page.locator('text=Trending').first()).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Top 10 today' })).toBeVisible();
   });
 
   test('should test player controls, source selection, and playback speed', async ({ page }) => {
@@ -227,30 +436,20 @@ test.describe('FLIX streaming platform', () => {
       })
     );
 
-    // Click play on hero banner
-    const playButton = page.getByRole('button', { name: /^Play/ }).first();
-    await playButton.click();
+    const popularCard = await firstPopularMediaCard(page);
+    await popularCard.getByRole('button', { name: /^Play/ }).click();
 
     // Expect player modal to be open
-    const modal = page.locator('div[role="dialog"]');
+    const modal = page.getByTestId('video-player-modal');
     await expect(modal).toBeVisible();
-
-    // Verify the selected stream source without making quality or ad-free claims.
-    const sourceOne = modal.getByRole('button', { name: 'VidSrc', exact: true });
-    await expect(sourceOne).toHaveAttribute('aria-pressed', 'true');
-
-    // Check the external-player action exists.
-    await expect(modal.getByRole('button', { name: 'Open in Full Browser Window' })).toBeVisible();
-
-    // Test Playback Speed options button & dropdown
-    const speedBtn = page.locator('[data-testid="playback-speed-button"]');
-    await expect(speedBtn).toBeVisible();
-    await speedBtn.click();
-    await expect(page.locator('[data-testid="speed-dropdown-menu"]')).toBeVisible();
-
-    // Select 1.5x speed
-    await page.locator('[data-testid="speed-option-1.5x"]').click();
-    await expect(speedBtn).toContainText('1.5x');
+    await expect(modal.getByRole('button', { name: 'Auto', exact: true })).toHaveCount(0);
+    await expect(modal.getByRole('button', { name: 'Fixed', exact: true })).toHaveCount(0);
+    await expect(modal.getByRole('button', { name: 'Data saver', exact: true })).toHaveCount(0);
+    await expect(modal.getByRole('button', { name: 'Open in Full Browser Window' })).toHaveCount(0);
+    await page.getByTestId('player-settings-button').click();
+    await expect(page.getByTestId('quality-unavailable')).toBeVisible();
+    await page.getByTestId('speed-option-1.5x').click();
+    await expect(page.getByTestId('player-settings-menu')).toHaveCount(0);
 
     // Test Play/Pause, -10s Rewind, and +10s Forward buttons
     const rewindBtn = page.locator('[data-testid="player-rewind-10-button"]');
@@ -262,30 +461,11 @@ test.describe('FLIX streaming platform', () => {
     await forwardBtn.click();
     await rewindBtn.click();
 
-    // Test server switching buttons (pure HLS sources, YouTube unlinked)
-    await expect(modal.getByRole('button', { name: 'YouTube', exact: true })).toHaveCount(0);
-
-    // 1. VidSrc v2
-    const sourceTwo = modal.getByRole('button', { name: 'VidSrc v2', exact: true });
-    await sourceTwo.click();
-    await expect(sourceTwo).toHaveAttribute('aria-pressed', 'true');
-
-    // 2. Multi-Stream
-    const multiEmbed = modal.getByRole('button', { name: 'MultiEmbed', exact: true });
-    await multiEmbed.click();
-    await expect(multiEmbed).toHaveAttribute('aria-pressed', 'true');
-
-    // 3. AutoEmbed source
-    const autoEmbed = modal.getByRole('button', { name: 'AutoEmbed', exact: true });
-    await autoEmbed.click();
-    await expect(autoEmbed).toHaveAttribute('aria-pressed', 'true');
-
-    // Open hotkeys modal
-    await page.locator('button[aria-label="Keyboard Shortcuts"]').click();
-    await expect(page.locator('text=Keyboard Shortcuts')).toBeVisible();
-
-    // Close hotkeys modal via escape key
-    await page.keyboard.press('Escape');
+    // The full server list stays available from one drawer.
+    await page.getByTestId('player-server-drawer-btn').click();
+    await expect(page.getByTestId('server-card-vidhindi')).toBeVisible();
+    await page.getByTestId('server-card-vidhindi').click();
+    await expect(page.getByTestId('player-server-drawer-btn')).toContainText('VidHindi');
 
     // Verify player iframe has NO sandbox attribute so VidSrc v3.0 never shows "Playback blocked"
     const playerIframe = modal.locator('iframe').first();
@@ -302,21 +482,48 @@ test.describe('FLIX streaming platform', () => {
         page.evaluate(() => JSON.parse(localStorage.getItem('flix_watch_history') || '[]').length)
       )
       .toBeGreaterThan(0);
+    await page.getByRole('button', { name: 'Account profile' }).click();
     await page.getByRole('button', { name: 'My FLIX', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Continue Watching' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Watch It Again' })).toBeVisible();
   });
 
   test('should open Detail Modal with more information and recommendations', async ({ page }) => {
-    // Click More Info on hero banner
-    const moreInfoBtn = page.locator('button:has-text("More Info")').first();
-    await moreInfoBtn.click();
+    await page.setViewportSize({ width: 920, height: 538 });
+    const moreInfoBtn = page.locator('.flix-home-feed .flix-top10-card button[aria-label="More details"]').first();
+    await moreInfoBtn.evaluate((button) => (button as HTMLButtonElement).click());
 
     // Verify detail dialog appears
     const detailDialog = page.locator('div[role="dialog"]');
     await expect(detailDialog).toBeVisible();
     await expect(detailDialog.getByRole('heading').first()).toBeVisible();
-    await expect(detailDialog.locator('text=Genres:').first()).toBeVisible();
+    await expect(detailDialog.locator('dt', { hasText: 'Genres' })).toBeVisible();
+    await expect(detailDialog.locator('.flix-detail-byline')).toBeVisible();
+    const heroContent = await detailDialog.evaluate((dialog) => {
+      const title = dialog.querySelector('.flix-detail-title');
+      const byline = dialog.querySelector('.flix-detail-byline');
+      const actions = dialog.querySelector('.flix-detail-actions');
+      if (!title || !byline || !actions) throw new Error('Detail hero content is not rendered.');
+      return {
+        titleY: Math.round(title.getBoundingClientRect().y),
+        bylineY: Math.round(byline.getBoundingClientRect().y),
+        actionsY: Math.round(actions.getBoundingClientRect().y)
+      };
+    });
+    expect(heroContent.titleY).toBe(121);
+    expect(heroContent.bylineY).toBeGreaterThan(heroContent.titleY);
+    expect(heroContent.actionsY).toBeGreaterThan(heroContent.bylineY);
+    const detailLayout = await detailDialog.evaluate((dialog) => {
+      const panel = dialog.querySelector('.flix-detail-panel');
+      const close = dialog.querySelector('button[aria-label="Close dialog"]');
+      if (!panel || !close) throw new Error('Detail layout is not rendered.');
+      return {
+        panelWidth: Math.round(panel.getBoundingClientRect().width),
+        closeX: Math.round(close.getBoundingClientRect().x),
+        closeY: Math.round(close.getBoundingClientRect().y)
+      };
+    });
+    expect(detailLayout).toEqual({ panelWidth: 920, closeX: 824, closeY: 24 });
 
     // Close modal via Escape
     await page.keyboard.press('Escape');
@@ -324,15 +531,15 @@ test.describe('FLIX streaming platform', () => {
   });
 
   test('should toggle items in My List and update watchlist badge', async ({ page }) => {
-    // Click watchlist toggle on Hero Banner
-    const watchlistBtn = page.locator('button[aria-label*="My List"]').first();
-    await watchlistBtn.click();
+    const popularCard = await firstPopularMediaCard(page);
+    await popularCard.getByRole('button', { name: /Add to My List|Remove from My List/ }).click();
 
     // Expect a toast notification
     await expect(page.locator('text=My List').first()).toBeVisible();
 
-    // Navigate to My List tab
-    await page.locator('button:has-text("My List")').first().click();
+    // Open My List from the profile menu.
+    await page.getByRole('button', { name: 'Account profile' }).click();
+    await page.getByRole('button', { name: /My List \(/ }).click();
     await expect(page.locator('h1:has-text("My List")')).toBeVisible();
   });
 
@@ -344,20 +551,15 @@ test.describe('FLIX streaming platform', () => {
     const primaryNav = page.locator('nav[aria-label="Primary Navigation"]');
     await expect(primaryNav).toHaveCount(1);
     await expect(primaryNav.locator('button:has-text("Home")')).toHaveCount(1);
-    await expect(primaryNav.locator('button:has-text("TV Shows")')).toHaveCount(1);
+    await expect(primaryNav.locator('button:has-text("Series")')).toHaveCount(1);
     await expect(primaryNav.locator('button:has-text("Movies")')).toHaveCount(1);
+    await expect(primaryNav.locator('button:has-text("Next Page")')).toHaveCount(1);
     await expect(primaryNav.locator('button:has-text("Bollywood")')).toHaveCount(1);
-    await expect(primaryNav.locator('button:has-text("Sports")')).toHaveCount(1);
     await expect(primaryNav.locator('button:has-text("Anime")')).toHaveCount(1);
-    await expect(primaryNav.locator('button:has-text("Asian Drama")')).toHaveCount(1);
-    await expect(primaryNav.locator('button:has-text("Pakistani")')).toHaveCount(1);
-    await expect(primaryNav.locator('button:has-text("A-Z")')).toHaveCount(1);
-    await expect(primaryNav.locator('button:has-text("Popular")')).toHaveCount(1);
-    await expect(primaryNav.locator('button:has-text("My List")')).toHaveCount(1);
+    await expect(primaryNav.locator('button')).toHaveCount(6);
 
-    // Navigate to Anime grid via More dropdown and verify adjacent cards never overlap horizontally
-    await primaryNav.locator('button:has-text("More")').click();
-    await primaryNav.locator('button:has-text("Anime")').click();
+    await openExplore(page);
+    await page.locator('#flix-explore-menu').getByRole('button', { name: 'Anime', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Anime Catalog' })).toBeVisible();
 
     // Test across Desktop (1280x800), Tablet (768x1024), Mobile Portrait (375x667), and Rotate/Landscape Mode (844x390)
@@ -372,10 +574,20 @@ test.describe('FLIX streaming platform', () => {
       { width: 932, height: 430 }
     ]) {
       await page.setViewportSize(viewport);
-      await expect(primaryNav).toBeVisible();
+      if (viewport.width < 768) {
+        await expect(primaryNav).toBeHidden();
+        await expect(page.locator('nav[aria-label="Mobile Navigation"]')).toBeVisible();
+      } else {
+        await expect(primaryNav).toBeVisible();
+      }
       const pageWidth = await page.evaluate(() => document.documentElement.scrollWidth);
       expect(pageWidth).toBeLessThanOrEqual(viewport.width);
     }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openExplore(page);
+    await expect(page.locator('#flix-explore-menu').getByRole('button', { name: 'Bollywood', exact: true })).toBeVisible();
+    await expect(page.getByTestId('navbar-ott-modal-trigger')).toBeVisible();
+    await expect(page.locator('nav[aria-label="Mobile Navigation"] button')).toHaveCount(6);
   });
 
   test('should update audio and subtitle preferences without fabricating captions', async ({ page, request }) => {
@@ -394,15 +606,14 @@ test.describe('FLIX streaming platform', () => {
       })
     );
 
-    // Open Video Player Modal
-    const playButton = page.getByRole('button', { name: /^Play/ }).first();
-    await playButton.click();
+    const popularCard = await firstPopularMediaCard(page);
+    await popularCard.getByRole('button', { name: /^Play/ }).click();
 
     const modal = page.getByTestId('video-player-modal');
     await expect(modal).toBeVisible();
 
     const audioSubtitleStatus = page.getByTestId('audio-subs-status');
-    await expect(audioSubtitleStatus).toContainText('English · Off');
+    await expect(audioSubtitleStatus).toContainText('Source default');
     await expect(page.getByTestId('live-subtitle-caption')).toHaveCount(0);
 
     // Open Audio & Subtitles Modal
@@ -412,20 +623,47 @@ test.describe('FLIX streaming platform', () => {
     const audioSubsModal = page.getByTestId('audio-subs-modal');
     await expect(audioSubsModal).toBeVisible();
 
-    // Switch Audio Track to Hindi [5.1] and Subtitles to Hindi
-    await page.getByTestId('audio-option-Hindi [5.1]').click();
-    await page.getByTestId('subtitle-option-Hindi').click();
+    await expect(page.getByTestId('audio-unavailable')).toBeVisible();
+    await expect(audioSubsModal.getByTestId('subtitle-option-off')).toBeVisible();
+    await expect(page.getByTestId('captions-unavailable')).toBeVisible();
+    await expect(audioSubsModal.getByTestId('subtitle-option-0')).toHaveCount(0);
 
-    // Preferences update in the controls; no placeholder dialogue is shown as captions.
-    await expect(audioSubtitleStatus).toContainText('Hindi · Hindi');
-    await expect(page.getByTestId('live-subtitle-caption')).toHaveCount(0);
-
-    // Switch subtitles off and verify the preference updates.
-    await page.getByTestId('subtitle-option-Off').click();
-    await expect(audioSubtitleStatus).toContainText('Hindi · Off');
-
-    // Close Audio & Subtitles modal
+    const playerFrame = page.frames().find((frame) => frame.url().includes('/api/embed'));
+    if (!playerFrame) throw new Error('Player embed frame was not created.');
+    const reportOptions = (audioIndex: number, subtitleIndex: number) => playerFrame.evaluate(
+      ({ audioIndex: selectedAudioIndex, subtitleIndex: selectedSubtitleIndex }) => {
+        window.parent?.postMessage({
+          type: 'PLAYER_OPTIONS',
+          qualities: [
+            { index: 0, height: 1080, label: '1080p' },
+            { index: 1, height: 720, label: '720p' }
+          ],
+          audioTracks: [
+            { index: 0, label: 'English', language: 'en', isOriginal: true },
+            { index: 1, label: 'Hindi 5.1', language: 'hi', isOriginal: false }
+          ],
+          subtitleTracks: [{ index: 0, label: 'Hindi', language: 'hi' }],
+          qualityIndex: 0,
+          audioIndex: selectedAudioIndex,
+          subtitleIndex: selectedSubtitleIndex,
+          source: 'hls'
+        }, window.location.origin);
+      },
+      { audioIndex, subtitleIndex }
+    );
+    await reportOptions(0, -1);
+    await expect(page.getByTestId('audio-option-1')).toBeVisible();
+    await expect(page.getByTestId('subtitle-option-0')).toBeVisible();
+    await page.getByTestId('audio-option-1').click();
+    await page.getByTestId('subtitle-option-0').click();
+    await reportOptions(1, 0);
+    await expect(audioSubtitleStatus).toContainText('Hindi 5.1');
+    await expect(page.getByTestId('captions-status')).toContainText('Hindi');
     await page.getByTestId('close-audio-subs-modal').click();
+    await page.getByTestId('player-settings-button').click();
+    await expect(page.getByTestId('quality-option-1080p')).toBeVisible();
+    await expect(page.getByTestId('quality-option-720p')).toBeVisible();
+
     await expect(audioSubsModal).toHaveCount(0);
   });
 
@@ -482,10 +720,14 @@ test.describe('FLIX streaming platform', () => {
       })
     );
     await page.reload();
-    await expect(page.getByRole('heading', { name: 'Coming Soon' })).toBeVisible({
+    const newReleases = page
+      .locator('.flix-media-row')
+      .filter({ has: page.getByRole('heading', { name: 'New releases', exact: true }) });
+    await expect(newReleases.getByText('FLIX Upcoming Notification Test')).toBeVisible({
       timeout: 15000
     });
 
+    await page.getByRole('button', { name: 'Account profile' }).click();
     await page.getByRole('button', { name: 'View notifications' }).click();
     await expect(page.getByText('FLIX Updates')).toBeVisible();
     await expect(page.getByTestId('notification-new-episode-880012')).toContainText('S2 E4');
@@ -528,7 +770,7 @@ test.describe('FLIX streaming platform', () => {
   });
 
   test('should open OTT platforms modal with 45+ streaming providers and filter catalog', async ({ page }) => {
-    // Check OTT Platforms button in navbar
+    await openExplore(page);
     const ottBtn = page.getByTestId('navbar-ott-modal-trigger');
     await expect(ottBtn).toBeVisible();
     await ottBtn.click();
@@ -567,9 +809,8 @@ test.describe('FLIX streaming platform', () => {
       })
     );
 
-    // Click Play to open video player
-    const playBtn = page.getByRole('button', { name: /^Play/ }).first();
-    await playBtn.click();
+    const popularCard = await firstPopularMediaCard(page);
+    await popularCard.getByRole('button', { name: /^Play/ }).click();
 
     const modal = page.getByTestId('video-player-modal');
     await expect(modal).toBeVisible();
@@ -584,7 +825,7 @@ test.describe('FLIX streaming platform', () => {
 
     const serverDrawer = page.getByRole('dialog', { name: /Server/i });
     await expect(serverDrawer).toBeVisible();
-    await expect(page.getByText('20 Streaming Servers Online')).toBeVisible();
+    await expect(page.getByText('20 sources listed')).toBeVisible();
 
     // Verify key servers from web.nxsha.app screenshots
     const nitroCard = page.getByTestId('server-card-nitro');
@@ -608,4 +849,3 @@ test.describe('FLIX streaming platform', () => {
     await expect(serverDrawerBtn).toContainText('VidHindi');
   });
 });
-

@@ -48,6 +48,7 @@ export interface LoadProgress {
 export interface UseTrendingMediaReturn {
   heroItem: MediaItem | null;
   heroIndex: number;
+  heroCount: number;
   setHeroIndex: (idx: number) => void;
   nextHero: () => void;
   prevHero: () => void;
@@ -622,6 +623,7 @@ function parseTmdbResults(json: any, opts: TmdbParseOptions): MediaItem[] {
       first_air_date: raw.first_air_date || raw.release_date,
       vote_average: bayesianVote,
       vote_count: voteCnt,
+      original_language: lang || undefined,
       genres,
       runtime: isMovie ? '2h 12m' : 'Multi-Season',
       age_rating: raw.adult ? '18+' : '16+',
@@ -1483,7 +1485,7 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
           !item.backdrop_path.includes('images.unsplash.com') &&
           item.match_score >= 95
       )
-      .slice(0, 12);
+      .slice(0, 5);
   }, [items]);
 
   const currentHero = useMemo(() => {
@@ -1589,7 +1591,7 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
       },
       {
         id: 'top_10',
-        title: 'Top 10 on FLIX Today',
+        title: 'Top 10 today',
         isTop10: true,
         items: top10
       },
@@ -1752,6 +1754,7 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
   return {
     heroItem: currentHero,
     heroIndex,
+    heroCount: heroCandidates.length,
     setHeroIndex,
     nextHero,
     prevHero,

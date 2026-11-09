@@ -214,7 +214,7 @@ export const OttModal: React.FC<OttModalProps> = ({
         <div className="p-4 px-6 border-t border-neutral-800 bg-[#0e0e0e] flex flex-wrap items-center justify-between text-xs text-neutral-400 gap-3">
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span>All 45+ OTT platform catalogs synced with 1080p Ultra HD streaming servers</span>
+            <span>Browse titles across 45+ streaming platforms</span>
           </div>
           <button
             onClick={onClose}
