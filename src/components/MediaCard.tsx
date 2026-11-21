@@ -37,27 +37,23 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
     : media.poster_path || media.backdrop_path;
   const artworkSize = isLandscape ? 'w500' : 'w300';
   const artworkFallbacks = isLandscape ? VERIFIED_CINEMA_BACKDROPS : VERIFIED_CINEMA_POSTERS;
-  const [posterSrc, setPosterSrc] = useState<string>(() =>
-    getOptimizedImageUrl(artworkPath, artworkSize)
-  );
+  const nextPosterSrc = getOptimizedImageUrl(artworkPath, artworkSize);
+  const [posterSrc, setPosterSrc] = useState<string>(nextPosterSrc);
   const [attemptedLiveResolve, setAttemptedLiveResolve] = useState<boolean>(false);
   const [fallbackAttempts, setFallbackAttempts] = useState<number>(0);
-  const [isImageLoaded, setIsImageLoaded] = useState<boolean>(false);
   const [isImageFailed, setIsImageFailed] = useState<boolean>(false);
   const imageIdentity = `${media.id}:${artworkPath || ''}`;
   const imageIdentityRef = useRef(imageIdentity);
   imageIdentityRef.current = imageIdentity;
 
   useEffect(() => {
-    setPosterSrc(getOptimizedImageUrl(artworkPath, artworkSize));
+    setPosterSrc((prev) => (prev === nextPosterSrc ? prev : nextPosterSrc));
     setAttemptedLiveResolve(false);
     setFallbackAttempts(0);
-    setIsImageLoaded(false);
     setIsImageFailed(false);
-  }, [media.id, artworkPath, artworkSize]);
+  }, [media.id, nextPosterSrc]);
 
   const handlePosterError = () => {
-    setIsImageLoaded(false);
     const seed = Number(media.tmdbId) || media.title.length;
     const firstFallbackIndex = Math.abs(seed) % artworkFallbacks.length;
 
@@ -114,7 +110,7 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
         </span>
       )}
       <div
-        className={`media-card-frame relative w-full overflow-hidden rounded-[4px] border shadow-md ${
+        className={`media-card-frame relative w-full overflow-hidden rounded-[4px] border bg-[#0f131b] shadow-md ${
           rank !== undefined
             ? 'flix-top10-artwork aspect-[2/3]'
             : isLandscape
@@ -138,14 +134,13 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
             src={posterSrc}
             alt={media.title}
             onLoad={() => {
-              setIsImageLoaded(true);
               setIsImageFailed(false);
             }}
             onError={handlePosterError}
-            className={`h-full w-full object-cover hd-thumbnail text-transparent transition-[opacity,transform] duration-300 group-hover:scale-[1.03] ${
-              isImageLoaded ? 'opacity-100' : 'opacity-0'
+            className={`h-full w-full object-cover hd-thumbnail text-transparent transition-transform duration-300 group-hover:scale-[1.03] ${
+              isImageFailed ? 'hidden' : 'opacity-100'
             }`}
-            loading={layout === 'row' ? 'eager' : 'lazy'}
+            loading={layout === 'grid' ? 'lazy' : 'eager'}
             decoding="async"
           />
         </button>
@@ -229,8 +224,14 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
         </div>
         {layout !== 'featured' && (
           <p className="mt-1 truncate text-[13px] leading-5 text-[#a5a5b0]">
-            {media.release_date?.slice(0, 4) || media.first_air_date?.slice(0, 4)}
-            {media.genres.length > 0 ? ` · ${media.genres[0]}` : ''}
+            {media.isLive
+              ? `LIVE · ${media.channelGroup || media.genres[1] || media.genres[0] || 'Broadcast'}`
+              : (
+                <>
+                  {media.release_date?.slice(0, 4) || media.first_air_date?.slice(0, 4)}
+                  {media.genres.length > 0 ? ` · ${media.genres[0]}` : ''}
+                </>
+              )}
           </p>
         )}
         {layout === 'featured' && (

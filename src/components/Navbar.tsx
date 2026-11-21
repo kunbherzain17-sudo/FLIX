@@ -25,6 +25,7 @@ export type NavTab =
   | 'anime'
   | 'kdrama'
   | 'pakistani'
+  | 'livetv'
   | 'atoz'
   | 'popular'
   | 'nextpage'
@@ -54,12 +55,13 @@ const PRIMARY_NAV_ITEMS: ReadonlyArray<{ id: NavTab; label: string }> = [
 ];
 
 const MORE_NAV_ITEMS: ReadonlyArray<{ id: NavTab; label: string }> = [
-  { id: 'popular', label: 'New & Popular' },
-  { id: 'bollywood', label: 'Bollywood' },
+  { id: 'livetv', label: 'Live TV' },
+  { id: 'pakistani', label: 'Pakistani' },
   { id: 'sports', label: 'Sports' },
+  { id: 'bollywood', label: 'Bollywood' },
   { id: 'anime', label: 'Anime' },
   { id: 'kdrama', label: 'Asian Drama' },
-  { id: 'pakistani', label: 'Pakistani' },
+  { id: 'popular', label: 'New & Popular' },
   { id: 'atoz', label: 'A-Z' }
 ];
 

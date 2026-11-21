@@ -17,7 +17,7 @@ import { OttModal } from './components/OttModal';
 import { getOttPlatformById } from './data/ottPlatforms';
 import { Toast, ToastMessage } from './components/Toast';
 import { MediaItem } from './types/media';
-import { Search, Heart, Flame, Trophy, Film, Sparkles, Clapperboard } from 'lucide-react';
+import { Search, Heart, Flame, Trophy, Film, Sparkles, Clapperboard, Radio } from 'lucide-react';
 
 const ALPHABET = ['ALL', '#', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z'];
 
@@ -69,7 +69,12 @@ function makeHistorySnapshot(item: MediaItem): MediaItem {
     trailer_key: item.trailer_key,
     catalogStatus: item.catalogStatus,
     catalogStatusDate: item.catalogStatusDate,
-    catalogNote: item.catalogNote
+    catalogNote: item.catalogNote,
+    seasons: item.seasons,
+    isLive: item.isLive,
+    liveStreamUrls: item.liveStreamUrls,
+    channelCountry: item.channelCountry,
+    channelGroup: item.channelGroup
   };
 }
 
@@ -102,14 +107,15 @@ export default function App() {
   const [watchHistory, setWatchHistory] = useState<MediaItem[]>(() => readMediaHistory('flix_watch_history'));
   const [trailerHistory, setTrailerHistory] = useState<MediaItem[]>(() => readMediaHistory('flix_trailer_history'));
   const [selectedGenreFilter, setSelectedGenreFilter] = useState<string>('All');
+  const [subHubFilter, setSubHubFilter] = useState<string>('All');
   const [selectedLetterFilter, setSelectedLetterFilter] = useState<string>('ALL');
   const [selectedYearFilter, setSelectedYearFilter] = useState<string>('all');
   const [browseSort, setBrowseSort] = useState<'popular' | 'newest' | 'recent'>('popular');
-  const [searchTypeFilter, setSearchTypeFilter] = useState<'all' | 'movie' | 'tv' | 'anime' | 'kdrama' | 'bollywood' | 'pakistani'>('all');
+  const [searchTypeFilter, setSearchTypeFilter] = useState<'all' | 'movie' | 'tv' | 'livetv' | 'sports' | 'anime' | 'kdrama' | 'bollywood' | 'pakistani'>('all');
   const [isOttModalOpen, setIsOttModalOpen] = useState<boolean>(false);
   const [selectedOttPlatformId, setSelectedOttPlatformId] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
-  const [visibleGridCount, setVisibleGridCount] = useState<number>(40);
+  const [visibleGridCount, setVisibleGridCount] = useState<number>(48);
   const bottomSentinelRef = useRef<HTMLDivElement | null>(null);
   const allItemsRef = useRef<MediaItem[]>(allItems);
   allItemsRef.current = allItems;
@@ -250,19 +256,90 @@ export default function App() {
     let result = viewItems.filter((item) => activeTab === 'mylist' || item.catalogStatus !== 'coming-soon');
 
     if (activeTab === 'tv') {
-      result = result.filter((item) => item.media_type === 'tv' && item.category !== 'anime');
+      result = result.filter((item) => item.media_type === 'tv' && item.category !== 'anime' && !item.isLive);
     } else if (activeTab === 'movies') {
-      result = result.filter((item) => item.media_type === 'movie' && item.category !== 'anime');
+      result = result.filter((item) => item.media_type === 'movie' && item.category !== 'anime' && !item.isLive);
+    } else if (activeTab === 'livetv') {
+      result = result.filter(
+        (item) => Boolean(item.isLive || item.category === 'livetv' || item.genres.includes('Live TV'))
+      );
+      if (subHubFilter === 'Pakistani Channels') {
+        result = result.filter((item) => item.channelCountry === 'PK' || item.genres.includes('Pakistani Channels'));
+      } else if (subHubFilter === 'Indian Channels') {
+        result = result.filter((item) => item.channelCountry === 'IN' || item.genres.includes('Indian Channels'));
+      } else if (subHubFilter === 'Live Cricket & Sports') {
+        result = result.filter((item) => item.category === 'sports' || item.genres.includes('Sports') || item.genres.includes('Cricket'));
+      } else if (subHubFilter === 'News') {
+        result = result.filter((item) => item.genres.includes('News') || (item.channelGroup || '').toLowerCase().includes('news'));
+      } else if (subHubFilter === 'Movies & Music') {
+        result = result.filter((item) =>
+          item.genres.includes('Music') ||
+          item.genres.includes('Movies') ||
+          /movie|music/i.test(item.channelGroup || '')
+        );
+      }
     } else if (activeTab === 'bollywood') {
-      result = result.filter((item) => item.category === 'bollywood' || item.genres.includes('Bollywood'));
+      result = result.filter(
+        (item) =>
+          item.category === 'bollywood' ||
+          item.genres.some((g) => ['Bollywood', 'Indian Drama', 'South Indian', 'Punjabi'].includes(g)) ||
+          (item.isLive && item.channelCountry === 'IN')
+      );
+      if (subHubFilter === 'Indian Dramas & Serials') {
+        result = result.filter((item) => item.media_type === 'tv' && !item.isLive);
+      } else if (subHubFilter === 'Hindi Movies') {
+        result = result.filter(
+          (item) =>
+            item.media_type === 'movie' &&
+            !item.genres.includes('South Indian') &&
+            !item.genres.includes('Punjabi')
+        );
+      } else if (subHubFilter === 'South Indian') {
+        result = result.filter((item) => item.genres.includes('South Indian'));
+      } else if (subHubFilter === 'Punjabi & Regional') {
+        result = result.filter(
+          (item) =>
+            item.genres.includes('Punjabi') ||
+            ['pa', 'bn', 'mr', 'kn'].includes(item.original_language || '')
+        );
+      } else if (subHubFilter === 'Live IN Channels') {
+        result = result.filter((item) => Boolean(item.isLive && item.channelCountry === 'IN'));
+      }
     } else if (activeTab === 'sports') {
-      result = result.filter((item) => item.category === 'sports' || item.genres.includes('Sports'));
+      result = result.filter(
+        (item) =>
+          item.category === 'sports' ||
+          item.genres.some((g) => ['Sports', 'Cricket', 'Kabaddi', 'Football', 'Hockey', 'MMA'].includes(g))
+      );
+      if (subHubFilter === 'Live Cricket & Channels') {
+        result = result.filter((item) => Boolean(item.isLive));
+      } else if (subHubFilter === 'Cricket Movies & Series') {
+        result = result.filter((item) => item.genres.includes('Cricket') && !item.isLive);
+      } else if (subHubFilter === 'Kabaddi & Football') {
+        result = result.filter((item) =>
+          item.genres.some((g) => ['Kabaddi', 'Football', 'Hockey', 'MMA', 'Motorsport'].includes(g))
+        );
+      } else if (subHubFilter === 'Docs & Biopics') {
+        result = result.filter((item) => !item.isLive);
+      }
     } else if (activeTab === 'anime') {
       result = result.filter((item) => item.category === 'anime' || item.genres.includes('Anime') || item.genres.includes('Animation'));
     } else if (activeTab === 'kdrama') {
       result = result.filter((item) => item.category === 'kdrama' || item.genres.includes('K-Drama'));
     } else if (activeTab === 'pakistani') {
-      result = result.filter((item) => item.category === 'pakistani' || item.genres.some((g) => g.toLowerCase().includes('pakistani')));
+      result = result.filter(
+        (item) =>
+          item.category === 'pakistani' ||
+          item.genres.some((g) => g.toLowerCase().includes('pakistani')) ||
+          item.channelCountry === 'PK'
+      );
+      if (subHubFilter === 'Dramas & Serials') {
+        result = result.filter((item) => item.media_type === 'tv' && !item.isLive);
+      } else if (subHubFilter === 'Lollywood Movies') {
+        result = result.filter((item) => item.media_type === 'movie');
+      } else if (subHubFilter === 'Live PK Channels') {
+        result = result.filter((item) => Boolean(item.isLive && item.channelCountry === 'PK'));
+      }
     } else if (activeTab === 'popular') {
       result = result.filter((item) => item.match_score >= 96);
     } else if (activeTab === 'mylist') {
@@ -324,6 +401,7 @@ export default function App() {
     viewItems,
     activeTab,
     selectedGenreFilter,
+    subHubFilter,
     selectedLetterFilter,
     selectedYearFilter,
     browseSort,
@@ -337,8 +415,15 @@ export default function App() {
 
   // Tab specific hero item
   const currentTabHero = useMemo(() => {
+    if (activeTab === 'livetv') {
+      return (
+        viewItems.find((i) => i.id === 'live-cricket-gold') ||
+        viewItems.find((i) => i.isLive && i.backdrop_path) ||
+        heroItem
+      );
+    }
     if (activeTab === 'bollywood') {
-      return viewItems.find((i) => i.category === 'bollywood' && i.backdrop_path) || heroItem;
+      return viewItems.find((i) => i.category === 'bollywood' && !i.isLive && i.backdrop_path) || heroItem;
     }
     if (activeTab === 'sports') {
       return viewItems.find((i) => i.category === 'sports' && i.backdrop_path) || heroItem;
@@ -350,10 +435,10 @@ export default function App() {
       return viewItems.find((i) => i.category === 'kdrama' && i.backdrop_path) || heroItem;
     }
     if (activeTab === 'pakistani') {
-      return viewItems.find((i) => i.category === 'pakistani' && i.backdrop_path) || heroItem;
+      return viewItems.find((i) => i.category === 'pakistani' && !i.isLive && i.backdrop_path) || heroItem;
     }
     if (activeTab === 'tv') {
-      return viewItems.find((i) => i.media_type === 'tv' && i.backdrop_path) || heroItem;
+      return viewItems.find((i) => i.media_type === 'tv' && !i.isLive && i.backdrop_path) || heroItem;
     }
     if (activeTab === 'movies') {
       return viewItems.find((i) => i.media_type === 'movie' && i.backdrop_path) || heroItem;
@@ -377,7 +462,13 @@ export default function App() {
   const filteredSearchResults = useMemo(() => {
     if (searchTypeFilter === 'all') return searchResults;
     if (searchTypeFilter === 'movie') return searchResults.filter((i) => i.media_type === 'movie');
-    if (searchTypeFilter === 'tv') return searchResults.filter((i) => i.media_type === 'tv');
+    if (searchTypeFilter === 'tv') return searchResults.filter((i) => i.media_type === 'tv' && !i.isLive);
+    if (searchTypeFilter === 'livetv')
+      return searchResults.filter((i) => Boolean(i.isLive || i.category === 'livetv'));
+    if (searchTypeFilter === 'sports')
+      return searchResults.filter(
+        (i) => i.category === 'sports' || i.genres.some((g) => ['Sports', 'Cricket', 'Kabaddi', 'Football'].includes(g))
+      );
     if (searchTypeFilter === 'anime')
       return searchResults.filter((i) =>
         i.genres.some((g) => g.toLowerCase().includes('anime') || g.toLowerCase().includes('animation'))
@@ -388,11 +479,16 @@ export default function App() {
       );
     if (searchTypeFilter === 'bollywood')
       return searchResults.filter(
-        (i) => i.genres.some((g) => g.toLowerCase().includes('bollywood')) || i.category === 'bollywood'
+        (i) =>
+          i.genres.some((g) => ['bollywood', 'indian drama', 'south indian', 'punjabi'].includes(g.toLowerCase())) ||
+          i.category === 'bollywood'
       );
     if (searchTypeFilter === 'pakistani')
       return searchResults.filter(
-        (i) => i.genres.some((g) => g.toLowerCase().includes('pakistani')) || i.category === 'pakistani'
+        (i) =>
+          i.genres.some((g) => g.toLowerCase().includes('pakistani')) ||
+          i.category === 'pakistani' ||
+          i.channelCountry === 'PK'
       );
     return searchResults;
   }, [searchResults, searchTypeFilter]);
@@ -400,7 +496,7 @@ export default function App() {
   const homeCategories = useMemo(() => {
     const top10 = visibleCategories.find((category) => category.id === 'top_10');
     const popularMovies = viewItems
-      .filter((item) => item.media_type === 'movie' && item.catalogStatus !== 'coming-soon')
+      .filter((item) => item.media_type === 'movie' && !item.isLive && item.catalogStatus !== 'coming-soon')
       .sort(
         (left, right) =>
           right.vote_average * Math.log10(right.vote_count + 10) -
@@ -410,6 +506,7 @@ export default function App() {
       .filter(
         (item) =>
           item.media_type === 'tv' &&
+          !item.isLive &&
           item.category !== 'anime' &&
           item.catalogStatus !== 'coming-soon'
       )
@@ -418,8 +515,14 @@ export default function App() {
           right.vote_average * Math.log10(right.vote_count + 10) -
           left.vote_average * Math.log10(left.vote_count + 10)
       );
+    const today = new Date().toISOString().slice(0, 10);
     const newReleases = viewItems
-      .filter((item) => item.release_date || item.first_air_date)
+      .filter((item) => {
+        if (item.isLive) return false;
+        if (item.catalogStatus === 'coming-soon') return true;
+        const releaseDate = item.release_date || item.first_air_date || '';
+        return Boolean(releaseDate) && releaseDate <= today;
+      })
       .sort((left, right) =>
         (right.release_date || right.first_air_date || '').localeCompare(
           left.release_date || left.first_air_date || ''
@@ -481,10 +584,11 @@ export default function App() {
 
   // Reset progressive grid count when switching tabs or filters
   useEffect(() => {
-    setVisibleGridCount(40);
+    setVisibleGridCount(48);
   }, [
     activeTab,
     selectedGenreFilter,
+    subHubFilter,
     selectedLetterFilter,
     selectedYearFilter,
     browseSort,
@@ -525,6 +629,7 @@ export default function App() {
   const handleSelectTab = useCallback((tab: NavTab) => {
     setActiveTab(tab);
     setSelectedGenreFilter('All');
+    setSubHubFilter('All');
     setSelectedLetterFilter('ALL');
     setSelectedYearFilter('all');
     setBrowseSort('popular');
@@ -623,10 +728,12 @@ export default function App() {
               <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
                 {[
                   { id: 'all', label: 'All Results' },
+                  { id: 'livetv', label: 'Live TV' },
+                  { id: 'sports', label: 'Cricket & Sports' },
+                  { id: 'pakistani', label: 'Pakistani Dramas' },
+                  { id: 'bollywood', label: 'Bollywood & Indian' },
                   { id: 'movie', label: 'Movies' },
                   { id: 'tv', label: 'Series' },
-                  { id: 'bollywood', label: 'Bollywood & Hindi' },
-                  { id: 'pakistani', label: 'Pakistani Dramas' },
                   { id: 'anime', label: 'Anime' },
                   { id: 'kdrama', label: 'Asian & K-Drama' }
                 ].map((pill) => (
@@ -886,45 +993,114 @@ export default function App() {
               activeTab !== 'movies' &&
               activeTab !== 'tv' &&
               activeTab !== 'nextpage' && (
-              <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-12 pt-5 pb-2 flex flex-wrap items-center justify-between gap-3 sm:gap-4">
-                <div className="flex items-center gap-3">
-                  <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight flex items-center gap-2">
-                    {activeTab === 'bollywood' && 'Bollywood & Hindi Cinema'}
-                    {activeTab === 'sports' && (
-                      <>
-                        <Trophy className="w-5 h-5 text-amber-400" />
-                        <span>Sports & Championship Documentaries</span>
-                      </>
-                    )}
-                    {activeTab === 'anime' && (
-                      <>
-                        <Flame className="w-5 h-5 text-[#E50914]" />
-                        <span>Anime Catalog</span>
-                      </>
-                    )}
-                    {activeTab === 'kdrama' && 'Asian & K-Drama'}
-                    {activeTab === 'pakistani' && 'Pakistani Drama Serials & Cinema'}
-                    {activeTab === 'popular' && 'New & Popular'}
-                  </h2>
+              <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-12 pt-5 pb-2 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4">
+                  <div className="flex items-center gap-3">
+                    <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight flex items-center gap-2">
+                      {activeTab === 'livetv' && (
+                        <>
+                          <Radio className="w-5 h-5 text-[#E50914]" />
+                          <span>Live TV Channels — Pakistan, India & Sports</span>
+                        </>
+                      )}
+                      {activeTab === 'bollywood' && 'Bollywood & Hindi Cinema'}
+                      {activeTab === 'sports' && (
+                        <>
+                          <Trophy className="w-5 h-5 text-amber-400" />
+                          <span>Sports & Championship Documentaries</span>
+                        </>
+                      )}
+                      {activeTab === 'anime' && (
+                        <>
+                          <Flame className="w-5 h-5 text-[#E50914]" />
+                          <span>Anime Catalog</span>
+                        </>
+                      )}
+                      {activeTab === 'kdrama' && 'Asian & K-Drama'}
+                      {activeTab === 'pakistani' && 'Pakistani Drama Serials & Cinema'}
+                      {activeTab === 'popular' && 'New & Popular'}
+                    </h2>
+                  </div>
+
+                  {/* Genre Selector */}
+                  <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
+                    <span className="text-xs text-[#808080] shrink-0">Genres:</span>
+                    {allGenres.slice(0, 8).map((genre) => (
+                      <button
+                        key={genre}
+                        onClick={() => setSelectedGenreFilter(genre)}
+                        className={`text-xs px-3 py-1.5 rounded-[4px] whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
+                          selectedGenreFilter === genre
+                            ? 'bg-[#E50914] text-white font-bold'
+                            : 'bg-black/80 border border-white/25 text-[#e5e5e5] hover:bg-white/10'
+                        }`}
+                      >
+                        {genre}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
-                {/* Genre Selector */}
-                <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
-                  <span className="text-xs text-[#808080] shrink-0">Genres:</span>
-                  {allGenres.slice(0, 8).map((genre) => (
-                    <button
-                      key={genre}
-                      onClick={() => setSelectedGenreFilter(genre)}
-                      className={`text-xs px-3 py-1.5 rounded-[4px] whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
-                        selectedGenreFilter === genre
-                          ? 'bg-[#E50914] text-white font-bold'
-                          : 'bg-black/80 border border-white/25 text-[#e5e5e5] hover:bg-white/10'
-                      }`}
-                    >
-                      {genre}
-                    </button>
-                  ))}
-                </div>
+                {/* Regional & Live Hub Filter Bar */}
+                {(activeTab === 'livetv' ||
+                  activeTab === 'pakistani' ||
+                  activeTab === 'bollywood' ||
+                  activeTab === 'sports') && (
+                  <div
+                    role="tablist"
+                    aria-label="Category sub-filters"
+                    className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"
+                  >
+                    {(activeTab === 'livetv'
+                      ? [
+                          { id: 'All', label: 'All Live Channels' },
+                          { id: 'Pakistani Channels', label: 'Pakistani Channels' },
+                          { id: 'Indian Channels', label: 'Indian Channels' },
+                          { id: 'Live Cricket & Sports', label: 'Live Cricket & Sports' },
+                          { id: 'News', label: 'Live News' },
+                          { id: 'Movies & Music', label: 'Movies & Music' }
+                        ]
+                      : activeTab === 'pakistani'
+                      ? [
+                          { id: 'All', label: 'All Pakistani' },
+                          { id: 'Dramas & Serials', label: 'Dramas & Serials' },
+                          { id: 'Lollywood Movies', label: 'Lollywood Movies' },
+                          { id: 'Live PK Channels', label: 'Live PK Channels' }
+                        ]
+                      : activeTab === 'bollywood'
+                      ? [
+                          { id: 'All', label: 'All Indian' },
+                          { id: 'Indian Dramas & Serials', label: 'Indian Dramas & Serials' },
+                          { id: 'Hindi Movies', label: 'Hindi Movies' },
+                          { id: 'South Indian', label: 'South Indian' },
+                          { id: 'Punjabi & Regional', label: 'Punjabi & Regional' },
+                          { id: 'Live IN Channels', label: 'Live Indian Channels' }
+                        ]
+                      : [
+                          { id: 'All', label: 'All Sports' },
+                          { id: 'Live Cricket & Channels', label: 'Live Cricket & Channels' },
+                          { id: 'Cricket Movies & Series', label: 'Cricket Movies & Series' },
+                          { id: 'Kabaddi & Football', label: 'Kabaddi & Football' },
+                          { id: 'Docs & Biopics', label: 'Docs & Biopics' }
+                        ]
+                    ).map((chip) => (
+                      <button
+                        key={chip.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={subHubFilter === chip.id}
+                        onClick={() => setSubHubFilter(chip.id)}
+                        className={`text-xs px-3.5 py-1.5 rounded-[4px] whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
+                          subHubFilter === chip.id
+                            ? 'bg-white text-black font-bold'
+                            : 'bg-[#171b26] border border-white/15 text-[#c9c8d6] hover:text-white hover:border-white/30'
+                        }`}
+                      >
+                        {chip.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 
@@ -1200,9 +1376,13 @@ export default function App() {
           </div>
           <div className="space-y-3">
             <h2 className="font-semibold text-white">Browse</h2>
-            <button onClick={() => handleSelectTab('movies')} className="block hover:text-white">Movies</button>
-            <button onClick={() => handleSelectTab('tv')} className="block hover:text-white">Series</button>
-            <button onClick={() => handleSelectTab('popular')} className="block hover:text-white">New & Popular</button>
+            <button onClick={() => handleSelectTab('livetv')} className="block hover:text-white cursor-pointer">Live TV & Cricket</button>
+            <button onClick={() => handleSelectTab('pakistani')} className="block hover:text-white cursor-pointer">Pakistani Dramas</button>
+            <button onClick={() => handleSelectTab('bollywood')} className="block hover:text-white cursor-pointer">Indian Movies & TV</button>
+            <button onClick={() => handleSelectTab('sports')} className="block hover:text-white cursor-pointer">Sports & Cricket</button>
+            <button onClick={() => handleSelectTab('movies')} className="block hover:text-white cursor-pointer">Movies</button>
+            <button onClick={() => handleSelectTab('tv')} className="block hover:text-white cursor-pointer">Series</button>
+            <button onClick={() => handleSelectTab('popular')} className="block hover:text-white cursor-pointer">New & Popular</button>
           </div>
           <div className="space-y-3">
             <h2 className="font-semibold text-white">Your library</h2>

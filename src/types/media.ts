@@ -33,7 +33,7 @@ export interface MediaItem {
   age_rating: string;
   match_score: number;
   badge?: string;
-  category?: 'movie' | 'tv' | 'anime' | 'kdrama' | 'bollywood' | 'sports' | 'pakistani';
+  category?: 'movie' | 'tv' | 'anime' | 'kdrama' | 'bollywood' | 'sports' | 'pakistani' | 'livetv';
   seasons?: Season[];
   initialSeason?: number;
   initialEpisode?: number;
@@ -42,6 +42,10 @@ export interface MediaItem {
   catalogStatusDate?: string;
   catalogNote?: string;
   video_url?: string;
+  isLive?: boolean;
+  liveStreamUrls?: string[];
+  channelCountry?: 'PK' | 'IN' | 'GLOBAL';
+  channelGroup?: string;
   cast?: string[];
   director?: string;
   audio_formats?: string[];
@@ -56,6 +60,7 @@ export type CategoryKey =
   | 'asian_drama'
   | 'bollywood'
   | 'sports'
+  | 'livetv'
   | 'top_movies'
   | 'popular_tv'
   | 'action_thrillers'

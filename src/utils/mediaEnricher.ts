@@ -67,7 +67,7 @@ export function getOptimizedImageUrl(
   size: 'w300' | 'w500' | 'w780' | 'w1280' | 'original' = 'w780'
 ): string {
   const raw = url && url.trim().length > 0 ? url.trim() : VERIFIED_CINEMA_BACKDROPS[0];
-  if (raw.startsWith('/api/img?url=')) {
+  if (raw.startsWith('/api/')) {
     return raw;
   }
   let sized = raw;

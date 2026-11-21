@@ -19,6 +19,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef, startTransition } from 'react';
 import { MediaItem, CategorySection } from '../types/media';
 import { MOCK_MEDIA_CATALOG } from '../data/mockCatalog';
+import { SOUTH_ASIA_CATALOG } from '../data/southAsiaCatalog';
 import {
   TMDB_GENRE_MAP,
   calculateBayesianRating,
@@ -120,6 +121,9 @@ export function getVerifiedImageUrl(
       return clean;
     }
     if (clean.startsWith('/')) {
+      if (clean.startsWith('/api/') || clean.startsWith('/assets/')) {
+        return clean;
+      }
       return type === 'poster'
         ? `${TMDB_IMG_BASE}/w500${clean}`
         : `${TMDB_IMG_BASE}/w1280${clean}`;
@@ -128,226 +132,7 @@ export function getVerifiedImageUrl(
   return '';
 }
 
-function makeDramaEpisodes(seriesTitle: string, count: number, backdropUrl: string) {
-  return [
-    {
-      season_number: 1,
-      name: `Season 1 (${count} Episodes)`,
-      episodes: Array.from({ length: count }, (_, idx) => ({
-        episode_number: idx + 1,
-        title: `Episode ${idx + 1}`,
-        duration: '42m',
-        overview: `${seriesTitle} — Episode ${idx + 1}: High-stakes family drama, emotional twists, and unforgettable performances in Full HD.`,
-        thumbnail: backdropUrl
-      }))
-    }
-  ];
-}
-
-/* -------------------------------------------------------------------------- */
-/*  Curated Pakistani Drama & Sports Seed Supplements (Official TMDB Art)     */
-/* -------------------------------------------------------------------------- */
-
-const PAKISTANI_AND_REGIONAL_SUPPLEMENTS: MediaItem[] = [
-  {
-    id: 217904,
-    tmdbId: 217904,
-    imdbId: 'tt24223450',
-    title: 'Tere Bin',
-    overview: 'Meerab, an ambitious and headstrong young woman, is forced into a marriage of convenience with Murtasim, a powerful feudal lord with deep-rooted family traditions, sparking an unforgettable saga of pride, love, and redemption.',
-    backdrop_path: 'https://image.tmdb.org/t/p/w1280/pUIsEL8JyeIFrvgNU8i6Zb6kSd1.jpg',
-    poster_path: 'https://image.tmdb.org/t/p/w500/4mBTFqDRzSxuLD8MM59nXvwyWEU.jpg',
-    media_type: 'tv',
-    category: 'pakistani',
-    release_date: '2022-12-28',
-    first_air_date: '2022-12-28',
-    vote_average: 8.9,
-    vote_count: 4200,
-    genres: ['Pakistani Drama', 'Romance', 'Drama', 'Family'],
-    runtime: '58 Episodes',
-    age_rating: '13+',
-    match_score: 99,
-    badge: 'Blockbuster Serial',
-    trailer_key: 'Way9Dexny3w',
-    cast: ['Wahaj Ali', 'Yumna Zaidi', 'Bushra Ansari', 'Sabeena Farooq'],
-    director: 'Siraj-ul-Haq',
-    audio_formats: ['4K Ultra HD', 'Urdu Original', 'English Subtitles'],
-    seasons: makeDramaEpisodes('Tere Bin', 58, 'https://image.tmdb.org/t/p/w1280/pUIsEL8JyeIFrvgNU8i6Zb6kSd1.jpg')
-  },
-  {
-    id: 129682,
-    tmdbId: 129682,
-    imdbId: 'tt15135108',
-    title: 'Parizaad',
-    overview: 'Parizaad, a dark-skinned and sensitive poet born into humble beginnings, navigates heartbreak, societal prejudice, underworld trials, and extraordinary fortune in one of Pakistani television’s greatest literary masterpieces.',
-    backdrop_path: 'https://image.tmdb.org/t/p/w1280/rir2tvfLpYZym2G9WBUHWgapNwV.jpg',
-    poster_path: 'https://image.tmdb.org/t/p/w500/rKPB1TNRmHLvB7CWDs5qltwSlwG.jpg',
-    media_type: 'tv',
-    category: 'pakistani',
-    release_date: '2021-07-20',
-    first_air_date: '2021-07-20',
-    vote_average: 9.2,
-    vote_count: 5800,
-    genres: ['Pakistani Drama', 'Drama', 'Poetry'],
-    runtime: '29 Episodes',
-    age_rating: '13+',
-    match_score: 99,
-    badge: 'All-Time Classic',
-    trailer_key: 'Way9Dexny3w',
-    cast: ['Ahmed Ali Akbar', 'Yumna Zaidi', 'Ushna Shah', 'Naumaan Ijaz'],
-    director: 'Shahzad Kashmiri',
-    audio_formats: ['4K Ultra HD', 'Urdu Original'],
-    seasons: makeDramaEpisodes('Parizaad', 29, 'https://image.tmdb.org/t/p/w1280/rir2tvfLpYZym2G9WBUHWgapNwV.jpg')
-  },
-  {
-    id: 42109,
-    tmdbId: 42109,
-    imdbId: 'tt2093982',
-    title: 'Humsafar',
-    overview: 'Ashar and Khirad are bound in a sudden marriage by a dying parent’s wish. Just as deep love blossoms between them, deceitful family conspiracies tear them apart in this iconic Pakistani drama phenomenon.',
-    backdrop_path: 'https://image.tmdb.org/t/p/w1280/jvmhaK1IMtTuDmhLkqxTJTlLhKp.jpg',
-    poster_path: 'https://image.tmdb.org/t/p/w500/6zEJBpSl42mCwMghEyzCsloVscZ.jpg',
-    media_type: 'tv',
-    category: 'pakistani',
-    release_date: '2011-09-24',
-    first_air_date: '2011-09-24',
-    vote_average: 9.0,
-    vote_count: 6400,
-    genres: ['Pakistani Drama', 'Romance', 'Drama'],
-    runtime: '23 Episodes',
-    age_rating: '13+',
-    match_score: 98,
-    badge: 'Iconic Hit',
-    trailer_key: 'Way9Dexny3w',
-    cast: ['Fawad Khan', 'Mahira Khan', 'Naveen Waqar', 'Atiqa Odho'],
-    director: 'Sarmad Khoosat',
-    audio_formats: ['HD Stream', 'Urdu Original'],
-    seasons: makeDramaEpisodes('Humsafar', 23, 'https://image.tmdb.org/t/p/w1280/jvmhaK1IMtTuDmhLkqxTJTlLhKp.jpg')
-  },
-  {
-    id: 67170,
-    tmdbId: 67170,
-    imdbId: 'tt2390729',
-    title: 'Zindagi Gulzar Hai',
-    overview: 'Kashaf Murtaza, a resilient middle-class scholar raised by a single mother, crosses paths with Zaroon Junaid, an affluent and privileged university classmate, challenging class divides and gender expectations.',
-    backdrop_path: 'https://image.tmdb.org/t/p/w1280/93Y7yqk0KdYsZt4n3q7lgQ5pqdg.jpg',
-    poster_path: 'https://image.tmdb.org/t/p/w500/hssHwWMboXTENQ7QlAj45ojTEmy.jpg',
-    media_type: 'tv',
-    category: 'pakistani',
-    release_date: '2012-11-30',
-    first_air_date: '2012-11-30',
-    vote_average: 9.1,
-    vote_count: 7100,
-    genres: ['Pakistani Drama', 'Romance', 'Drama'],
-    runtime: '26 Episodes',
-    age_rating: '13+',
-    match_score: 99,
-    badge: 'Award Winner',
-    trailer_key: 'Way9Dexny3w',
-    cast: ['Fawad Khan', 'Sanam Saeed', 'Samina Peerzada'],
-    director: 'Sultana Siddiqui',
-    audio_formats: ['HD Stream', 'Urdu Original'],
-    seasons: makeDramaEpisodes('Zindagi Gulzar Hai', 26, 'https://image.tmdb.org/t/p/w1280/93Y7yqk0KdYsZt4n3q7lgQ5pqdg.jpg')
-  },
-  {
-    id: 260875,
-    tmdbId: 260875,
-    imdbId: 'tt32820990',
-    title: 'Kabhi Main Kabhi Tum',
-    overview: 'Mustafa, an easygoing coder and gamer, marries Sharjeena, an organized and ambitious bookworm, after a sudden wedding fallout—discovering unconditional partnership amidst financial struggle and family betrayal.',
-    backdrop_path: 'https://image.tmdb.org/t/p/w1280/iavWdHPaiMnUf0xhcsjudqEzjif.jpg',
-    poster_path: 'https://image.tmdb.org/t/p/w500/l21CIu76YwyZBn3GIPqXULgKVQu.jpg',
-    media_type: 'tv',
-    category: 'pakistani',
-    release_date: '2024-07-02',
-    first_air_date: '2024-07-02',
-    vote_average: 9.3,
-    vote_count: 5200,
-    genres: ['Pakistani Drama', 'Romance', 'Drama', 'Family'],
-    runtime: '34 Episodes',
-    age_rating: '13+',
-    match_score: 99,
-    badge: 'Trending #1 PK',
-    trailer_key: 'Way9Dexny3w',
-    cast: ['Fahad Mustafa', 'Hania Aamir', 'Emmad Irfani', 'Javed Sheikh'],
-    director: 'Badar Mehmood',
-    audio_formats: ['4K Ultra HD', 'Urdu Original'],
-    seasons: makeDramaEpisodes('Kabhi Main Kabhi Tum', 34, 'https://image.tmdb.org/t/p/w1280/iavWdHPaiMnUf0xhcsjudqEzjif.jpg')
-  },
-  {
-    id: 244909,
-    tmdbId: 244909,
-    imdbId: 'tt29420551',
-    title: 'Ishq Murshid',
-    overview: 'Shahmeer Sikandar, the charismatic UK-educated son of a powerful politician, disguises himself as the humble Fazal Bakhsh to win the heart of Shibra, a principled young woman who despises political corruption.',
-    backdrop_path: 'https://image.tmdb.org/t/p/w1280/bOWeRgeqmjLNuZQI3SjZMW7w4tB.jpg',
-    poster_path: 'https://image.tmdb.org/t/p/w500/m3meE0v00iTarAl4oMzPN9fq2zm.jpg',
-    media_type: 'tv',
-    category: 'pakistani',
-    release_date: '2023-10-08',
-    first_air_date: '2023-10-08',
-    vote_average: 8.8,
-    vote_count: 3600,
-    genres: ['Pakistani Drama', 'Romance', 'Comedy', 'Drama'],
-    runtime: '31 Episodes',
-    age_rating: '13+',
-    match_score: 97,
-    badge: 'Fan Favorite',
-    trailer_key: 'Way9Dexny3w',
-    cast: ['Bilal Abbas Khan', 'Durefishan Saleem', 'Omair Rana'],
-    director: 'Farooq Rind',
-    audio_formats: ['4K Ultra HD', 'Urdu Original'],
-    seasons: makeDramaEpisodes('Ishq Murshid', 31, 'https://image.tmdb.org/t/p/w1280/bOWeRgeqmjLNuZQI3SjZMW7w4tB.jpg')
-  },
-  {
-    id: 95096,
-    tmdbId: 95096,
-    imdbId: 'tt10810830',
-    title: 'Meray Paas Tum Ho',
-    overview: 'Danish, a devoted civil servant whose entire world revolves around his wife Mehwish and young son Roomi, faces the ultimate betrayal when a wealthy businessman lures Mehwish away with promises of luxury.',
-    backdrop_path: 'https://image.tmdb.org/t/p/w1280/nNLawHQXWoDzyuTeC03P0DvYUio.jpg',
-    poster_path: 'https://image.tmdb.org/t/p/w500/p9pWJEjI92sV9MRFgRc8WoOUPr7.jpg',
-    media_type: 'tv',
-    category: 'pakistani',
-    release_date: '2019-08-17',
-    first_air_date: '2019-08-17',
-    vote_average: 8.7,
-    vote_count: 4900,
-    genres: ['Pakistani Drama', 'Drama', 'Romance'],
-    runtime: '23 Episodes',
-    age_rating: '16+',
-    match_score: 97,
-    badge: 'Record Breaker',
-    trailer_key: 'Way9Dexny3w',
-    cast: ['Humayun Saeed', 'Ayeza Khan', 'Adnan Siddiqui', 'Hira Mani'],
-    director: 'Nadeem Baig',
-    audio_formats: ['4K Ultra HD', 'Urdu Original'],
-    seasons: makeDramaEpisodes('Meray Paas Tum Ho', 23, 'https://image.tmdb.org/t/p/w1280/nNLawHQXWoDzyuTeC03P0DvYUio.jpg')
-  },
-  {
-    id: 464293,
-    tmdbId: 464293,
-    imdbId: 'tt10698680',
-    title: 'The Legend of Maula Jatt',
-    overview: 'From times untold where legends are written in soil with blood, a local folk hero with a haunted past, Maula Jatt, takes on his brutal arch-nemesis Noori Natt in the biggest Pakistani blockbuster film in history.',
-    backdrop_path: 'https://image.tmdb.org/t/p/w1280/xf4RWs9M3USzgscDBIZP93BwpGE.jpg',
-    poster_path: 'https://image.tmdb.org/t/p/w500/yUEOw8086kiIYyJRg9ebFXSfqna.jpg',
-    media_type: 'movie',
-    category: 'pakistani',
-    release_date: '2022-10-13',
-    vote_average: 8.6,
-    vote_count: 6800,
-    genres: ['Pakistani Drama', 'Action', 'Drama'],
-    runtime: '2h 33m',
-    age_rating: '18+',
-    match_score: 98,
-    badge: 'Epic Cinema',
-    trailer_key: 'Way9Dexny3w',
-    cast: ['Fawad Khan', 'Hamza Ali Abbasi', 'Mahira Khan', 'Humaima Malick'],
-    director: 'Bilal Lashari',
-    audio_formats: ['4K Ultra HD', 'Dolby Atmos']
-  }
-];
+/* Curated Pakistani, Indian, Cricket/Sports, and Live TV items live in ../data/southAsiaCatalog */
 
 /* -------------------------------------------------------------------------- */
 /*  Cinemeta & Kitsu Catalog Definitions                                      */
@@ -460,9 +245,16 @@ function mergeMediaItems(existing: MediaItem, incoming: MediaItem): MediaItem {
         : existing.catalogStatus || undefined,
     catalogStatusDate: incoming.catalogStatusDate || existing.catalogStatusDate,
     catalogNote: incoming.catalogNote || existing.catalogNote,
-    seasons: existing.seasons || incoming.seasons,
+    seasons: (existing.seasons && existing.seasons.length > 0) ? existing.seasons : incoming.seasons,
     cast: existing.cast || incoming.cast,
-    director: existing.director || incoming.director
+    director: existing.director || incoming.director,
+    isLive: Boolean(existing.isLive || incoming.isLive),
+    liveStreamUrls:
+      existing.liveStreamUrls && existing.liveStreamUrls.length > 0
+        ? existing.liveStreamUrls
+        : incoming.liveStreamUrls,
+    channelCountry: existing.channelCountry || incoming.channelCountry,
+    channelGroup: existing.channelGroup || incoming.channelGroup
   };
 }
 
@@ -565,9 +357,14 @@ function parseTmdbResults(json: any, opts: TmdbParseOptions): MediaItem[] {
     let category: MediaItem['category'] = opts.forcedCategory || (isMovie ? 'movie' : 'tv');
     const extraGenres = [...(opts.extraGenres || [])];
 
-    if (lang === 'hi' || lang === 'ta' || lang === 'te' || lang === 'pa') {
+    if (['hi', 'ta', 'te', 'pa', 'ml', 'kn', 'mr', 'bn'].includes(lang)) {
       if (!opts.forcedCategory) category = 'bollywood';
       if (!extraGenres.includes('Bollywood')) extraGenres.push('Bollywood');
+      if (['ta', 'te', 'ml', 'kn'].includes(lang) && !extraGenres.includes('South Indian')) {
+        extraGenres.push('South Indian');
+      } else if (lang === 'pa' && !extraGenres.includes('Punjabi')) {
+        extraGenres.push('Punjabi');
+      }
     } else if (lang === 'ur') {
       if (!opts.forcedCategory) category = 'pakistani';
       if (!extraGenres.includes('Pakistani Drama')) extraGenres.push('Pakistani Drama');
@@ -1036,14 +833,14 @@ function buildBatchSources(batchNumber: number, userFavoriteGenres: string[]): C
     });
   }
 
-  // 5. TMDB Pakistani Drama Serials (Urdu / PK origin)
+  // 5. TMDB Pakistani Drama Serials & Cinema (Urdu / PK origin)
   sources.push({
     id: `tmdb:pakistani:tv:${batchNumber}`,
     provider: 'tmdb',
     tier: batchNumber === 1 ? 0 : 1,
     execute: async () => {
       const json = await fetchTmdbWithKeyFailover(
-        `/discover/tv?with_original_language=ur&first_air_date.lte=${todayStr}&vote_count.gte=2&sort_by=popularity.desc&page=${batchNumber}`
+        `/discover/tv?with_origin_country=PK&first_air_date.lte=${todayStr}&sort_by=popularity.desc&page=${batchNumber}`
       );
       return parseTmdbResults(json, {
         forcedMediaType: 'tv',
@@ -1054,6 +851,112 @@ function buildBatchSources(batchNumber: number, userFavoriteGenres: string[]): C
       });
     }
   });
+
+  sources.push({
+    id: `tmdb:pakistani:urdu-movie:${batchNumber}`,
+    provider: 'tmdb',
+    tier: 1,
+    execute: async () => {
+      const json = await fetchTmdbWithKeyFailover(
+        `/discover/movie?with_original_language=ur&primary_release_date.lte=${todayStr}&sort_by=popularity.desc&page=${batchNumber}`
+      );
+      return parseTmdbResults(json, {
+        forcedMediaType: 'movie',
+        forcedCategory: 'pakistani',
+        extraGenres: ['Pakistani Cinema', 'Pakistani Drama'],
+        badge: 'Lollywood Cinema',
+        userFavoriteGenres
+      });
+    }
+  });
+
+  // 5b. Regional Indian Blockbusters (Tamil, Telugu, Malayalam, Punjabi)
+  const regionalLangs: Array<{ code: string; label: string }> = [
+    { code: 'ta', label: 'South Indian' },
+    { code: 'te', label: 'South Indian' },
+    { code: 'pa', label: 'Punjabi' },
+    { code: 'ml', label: 'South Indian' }
+  ];
+  const regPick = regionalLangs[(batchNumber - 1) % regionalLangs.length];
+  sources.push({
+    id: `tmdb:indian:regional:${regPick.code}:${batchNumber}`,
+    provider: 'tmdb',
+    tier: 1,
+    execute: async () => {
+      const json = await fetchTmdbWithKeyFailover(
+        `/discover/movie?with_original_language=${regPick.code}&primary_release_date.lte=${todayStr}&vote_count.gte=15&sort_by=popularity.desc&page=${Math.ceil(batchNumber / regionalLangs.length)}`
+      );
+      return parseTmdbResults(json, {
+        forcedMediaType: 'movie',
+        forcedCategory: 'bollywood',
+        extraGenres: ['Bollywood', regPick.label],
+        badge: `${regPick.label} Hit`,
+        userFavoriteGenres
+      });
+    }
+  });
+
+  // 5c. Dynamic Live TV & Sports Directory (iptv-org Pakistan, India & Global Sports)
+  if (batchNumber === 1) {
+    sources.push({
+      id: 'livetv:iptv-org:south-asia',
+      provider: 'tmdb',
+      tier: 1,
+      execute: async () => {
+        const res = await fetchWithTimeout('/api/live-channels', 6000);
+        const channels: any[] = Array.isArray(res?.channels) ? res.channels : [];
+        const pk = channels.filter((c) => c?.country === 'PK').slice(0, 45);
+        const ind = channels.filter((c) => c?.country === 'IN').slice(0, 55);
+        const sports = channels.filter((c) => c?.country === 'GLOBAL').slice(0, 30);
+        const balanced = [...pk, ...ind, ...sports];
+        return balanced.map((ch: any, idx: number): MediaItem => {
+          const country: 'PK' | 'IN' | 'GLOBAL' =
+            ch.country === 'PK' ? 'PK' : ch.country === 'IN' ? 'IN' : 'GLOBAL';
+          const group = String(ch.group || 'Live TV');
+          const title = String(ch.title || ch.name || 'Live Channel').trim();
+          const lower = `${title} ${group}`.toLowerCase();
+          const isSports =
+            country === 'GLOBAL' ||
+            lower.includes('sport') ||
+            lower.includes('cricket') ||
+            lower.includes('football') ||
+            lower.includes('wrestl') ||
+            lower.includes('kabaddi') ||
+            lower.includes('mma');
+          const artParams = new URLSearchParams({ title, country, group });
+          const artUrl = `/api/channel-art?${artParams.toString()}`;
+          const countryTag =
+            country === 'PK' ? 'Pakistani Channels' : country === 'IN' ? 'Indian Channels' : 'Cricket';
+          return {
+            id: String(ch.id || `live-dyn-${idx}`),
+            tmdbId: 995000 + idx,
+            imdbId: '',
+            title,
+            overview: `Live 24/7 ${country === 'PK' ? 'Pakistani' : country === 'IN' ? 'Indian' : 'Sports'} broadcast — ${title} (${group}) streaming via direct adaptive HLS.`,
+            backdrop_path: artUrl,
+            poster_path: artUrl,
+            media_type: 'tv',
+            release_date: '2026-01-01',
+            first_air_date: '2026-01-01',
+            vote_average: 8.6,
+            vote_count: 1800,
+            original_language: country === 'PK' ? 'ur' : country === 'IN' ? 'hi' : 'en',
+            genres: Array.from(new Set(['Live TV', countryTag, ...(isSports ? ['Sports'] : [group])])),
+            runtime: 'LIVE 24/7',
+            age_rating: 'TV-G',
+            match_score: 94,
+            badge: isSports ? 'LIVE SPORTS' : `LIVE ${country}`,
+            category: isSports ? 'sports' : 'livetv',
+            isLive: true,
+            liveStreamUrls: [String(ch.url)],
+            channelCountry: country,
+            channelGroup: group,
+            audio_formats: ['Live HLS']
+          };
+        });
+      }
+    });
+  }
 
   // 6. TMDB Sports Documentaries & Championship Sagas
   sources.push({
@@ -1210,7 +1113,7 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
   if (!storeRef.current) {
     const initialStore = new GlobalMediaStore();
     initialStore.ingest(MOCK_MEDIA_CATALOG);
-    initialStore.ingest(PAKISTANI_AND_REGIONAL_SUPPLEMENTS);
+    initialStore.ingest(SOUTH_ASIA_CATALOG);
     const cached = readSessionCache();
     if (cached.length > 0) {
       initialStore.ingest(cached);
@@ -1512,7 +1415,6 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
       .toISOString()
       .slice(0, 10);
 
-    // Keep unreleased Coming Soon titles strictly inside the Coming Soon row
     const playableItems = items.filter((item) => item.catalogStatus !== 'coming-soon');
 
     const watchlistSet = new Set(watchlist);
@@ -1521,6 +1423,7 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
     );
 
     const top10 = [...playableItems]
+      .filter((item) => !item.isLive)
       .sort((a, b) => b.vote_average * b.match_score - a.vote_average * a.match_score)
       .slice(0, 10);
 
@@ -1583,17 +1486,26 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
         item.catalogStatusDate <= currentDate
     );
 
+    const liveChannelsItems = playableItems.filter(
+      (item) => item.isLive || item.category === 'livetv'
+    );
+
     const sections: CategorySection[] = [
       {
         id: 'trending',
         title: 'Trending Now',
-        items: playableItems.slice(0, 60)
+        items: playableItems.filter((item) => !item.isLive).slice(0, 60)
       },
       {
         id: 'top_10',
         title: 'Top 10 today',
         isTop10: true,
         items: top10
+      },
+      {
+        id: 'live_tv_channels',
+        title: 'Live TV Channels · Pakistan, India & Cricket',
+        items: liveChannelsItems.slice(0, 80)
       },
       {
         id: 'bollywood',
@@ -1719,7 +1631,7 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
 
     const tokens = query.split(/\s+/).filter(Boolean);
     const localFiltered = items.filter((item) => {
-      const haystack = `${item.title} ${item.genres.join(' ')} ${(item.cast || []).join(' ')} ${item.director || ''} ${item.overview || ''}`.toLowerCase();
+      const haystack = `${item.title} ${item.genres.join(' ')} ${(item.cast || []).join(' ')} ${item.director || ''} ${item.channelGroup || ''} ${item.channelCountry || ''} ${item.overview || ''}`.toLowerCase();
       return tokens.every((t) => haystack.includes(t));
     });
 

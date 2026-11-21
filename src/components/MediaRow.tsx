@@ -150,7 +150,7 @@ const MediaRowComponent: React.FC<MediaRowProps> = ({
           {isNearViewport
             ? displayedItems.map((item, index) => (
                 <MediaCard
-                  key={`${item.id}-${index}`}
+                  key={`${item.media_type}:${item.id}`}
                   media={item}
                   layout="row"
                   rank={isTop10 ? index + 1 : undefined}
