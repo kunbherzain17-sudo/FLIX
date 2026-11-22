@@ -17,7 +17,9 @@ import { OttModal } from './components/OttModal';
 import { getOttPlatformById } from './data/ottPlatforms';
 import { Toast, ToastMessage } from './components/Toast';
 import { MediaItem } from './types/media';
-import { Search, Heart, Flame, Trophy, Film, Sparkles, Clapperboard, Radio } from 'lucide-react';
+import { Search, Heart, Flame, Trophy, Film, Sparkles, Clapperboard } from 'lucide-react';
+import { dailyShuffle } from './utils/dailyRotation';
+import { isLiveChannel } from './utils/mediaFilters';
 
 const ALPHABET = ['ALL', '#', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z'];
 
@@ -39,7 +41,8 @@ function readMediaHistory(storageKey: string): MediaItem[] {
         (item.media_type === 'movie' || item.media_type === 'tv') &&
         typeof item.poster_path === 'string' &&
         typeof item.backdrop_path === 'string' &&
-        Array.isArray(item.genres)
+        Array.isArray(item.genres) &&
+        !isLiveChannel(item)
     ).slice(0, 50);
   } catch {
     return [];
@@ -83,6 +86,7 @@ export default function App() {
     heroItem,
     heroIndex,
     heroCount,
+    dailySeed,
     setHeroIndex,
     nextHero,
     prevHero,
@@ -102,7 +106,7 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState<NavTab>(() => {
     const saved = sessionStorage.getItem('flix_active_tab');
-    return (saved || 'home') as NavTab;
+    return (saved === 'livetv' ? 'home' : saved || 'home') as NavTab;
   });
   const [selectedMediaForPlay, setSelectedMediaForPlay] = useState<MediaItem | null>(null);
   const [selectedMediaForDetail, setSelectedMediaForDetail] = useState<MediaItem | null>(null);
@@ -114,11 +118,16 @@ export default function App() {
   const [selectedLetterFilter, setSelectedLetterFilter] = useState<string>('ALL');
   const [selectedYearFilter, setSelectedYearFilter] = useState<string>('all');
   const [browseSort, setBrowseSort] = useState<'popular' | 'newest' | 'recent'>('popular');
-  const [searchTypeFilter, setSearchTypeFilter] = useState<'all' | 'movie' | 'tv' | 'livetv' | 'sports' | 'anime' | 'kdrama' | 'bollywood' | 'pakistani'>('all');
+  const [searchTypeFilter, setSearchTypeFilter] = useState<'all' | 'movie' | 'tv' | 'sports' | 'anime' | 'kdrama' | 'bollywood' | 'pakistani'>('all');
   const [isOttModalOpen, setIsOttModalOpen] = useState<boolean>(false);
   const [selectedOttPlatformId, setSelectedOttPlatformId] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [visibleGridCount, setVisibleGridCount] = useState<number>(48);
+  const [isHeroAutoAdvancePaused, setIsHeroAutoAdvancePaused] = useState(
+    () =>
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
   const bottomSentinelRef = useRef<HTMLDivElement | null>(null);
   const allItemsRef = useRef<MediaItem[]>(allItems);
   allItemsRef.current = allItems;
@@ -231,7 +240,7 @@ export default function App() {
     });
   }, [toggleLike, addToast]);
 
-  const viewItems = allItems;
+  const viewItems = allItems.filter((item) => !isLiveChannel(item));
   const visibleCategories = categories;
   const historyItems = useMemo(() => {
     const itemsByKey = new Map(viewItems.map((item) => [getMediaKey(item), item]));
@@ -274,31 +283,11 @@ export default function App() {
       result = result.filter((item) => item.media_type === 'tv' && item.category !== 'anime' && !item.isLive);
     } else if (activeTab === 'movies') {
       result = result.filter((item) => item.media_type === 'movie' && item.category !== 'anime' && !item.isLive);
-    } else if (activeTab === 'livetv') {
-      result = result.filter(
-        (item) => Boolean(item.isLive || item.category === 'livetv' || item.genres.includes('Live TV'))
-      );
-      if (subHubFilter === 'Pakistani Channels') {
-        result = result.filter((item) => item.channelCountry === 'PK' || item.genres.includes('Pakistani Channels'));
-      } else if (subHubFilter === 'Indian Channels') {
-        result = result.filter((item) => item.channelCountry === 'IN' || item.genres.includes('Indian Channels'));
-      } else if (subHubFilter === 'Live Cricket & Sports') {
-        result = result.filter((item) => item.category === 'sports' || item.genres.includes('Sports') || item.genres.includes('Cricket'));
-      } else if (subHubFilter === 'News') {
-        result = result.filter((item) => item.genres.includes('News') || (item.channelGroup || '').toLowerCase().includes('news'));
-      } else if (subHubFilter === 'Movies & Music') {
-        result = result.filter((item) =>
-          item.genres.includes('Music') ||
-          item.genres.includes('Movies') ||
-          /movie|music/i.test(item.channelGroup || '')
-        );
-      }
     } else if (activeTab === 'bollywood') {
       result = result.filter(
         (item) =>
           item.category === 'bollywood' ||
-          item.genres.some((g) => ['Bollywood', 'Indian Drama', 'South Indian', 'Punjabi'].includes(g)) ||
-          (item.isLive && item.channelCountry === 'IN')
+          item.genres.some((g) => ['Bollywood', 'Indian Drama', 'South Indian', 'Punjabi'].includes(g))
       );
       if (subHubFilter === 'Indian Dramas & Serials') {
         result = result.filter((item) => item.media_type === 'tv' && !item.isLive);
@@ -317,8 +306,6 @@ export default function App() {
             item.genres.includes('Punjabi') ||
             ['pa', 'bn', 'mr', 'kn'].includes(item.original_language || '')
         );
-      } else if (subHubFilter === 'Live IN Channels') {
-        result = result.filter((item) => Boolean(item.isLive && item.channelCountry === 'IN'));
       }
     } else if (activeTab === 'sports') {
       result = result.filter(
@@ -326,9 +313,7 @@ export default function App() {
           item.category === 'sports' ||
           item.genres.some((g) => ['Sports', 'Cricket', 'Kabaddi', 'Football', 'Hockey', 'MMA'].includes(g))
       );
-      if (subHubFilter === 'Live Cricket & Channels') {
-        result = result.filter((item) => Boolean(item.isLive));
-      } else if (subHubFilter === 'Cricket Movies & Series') {
+      if (subHubFilter === 'Cricket Movies & Series') {
         result = result.filter((item) => item.genres.includes('Cricket') && !item.isLive);
       } else if (subHubFilter === 'Kabaddi & Football') {
         result = result.filter((item) =>
@@ -352,8 +337,6 @@ export default function App() {
         result = result.filter((item) => item.media_type === 'tv' && !item.isLive);
       } else if (subHubFilter === 'Lollywood Movies') {
         result = result.filter((item) => item.media_type === 'movie');
-      } else if (subHubFilter === 'Live PK Channels') {
-        result = result.filter((item) => Boolean(item.isLive && item.channelCountry === 'PK'));
       }
     } else if (activeTab === 'popular') {
       result = result.filter((item) => item.match_score >= 96);
@@ -430,13 +413,6 @@ export default function App() {
 
   // Tab specific hero item
   const currentTabHero = useMemo(() => {
-    if (activeTab === 'livetv') {
-      return (
-        viewItems.find((i) => i.id === 'live-cricket-gold') ||
-        viewItems.find((i) => i.isLive && i.backdrop_path) ||
-        heroItem
-      );
-    }
     if (activeTab === 'bollywood') {
       return viewItems.find((i) => i.category === 'bollywood' && !i.isLive && i.backdrop_path) || heroItem;
     }
@@ -478,8 +454,6 @@ export default function App() {
     if (searchTypeFilter === 'all') return searchResults;
     if (searchTypeFilter === 'movie') return searchResults.filter((i) => i.media_type === 'movie');
     if (searchTypeFilter === 'tv') return searchResults.filter((i) => i.media_type === 'tv' && !i.isLive);
-    if (searchTypeFilter === 'livetv')
-      return searchResults.filter((i) => Boolean(i.isLive || i.category === 'livetv'));
     if (searchTypeFilter === 'sports')
       return searchResults.filter(
         (i) => i.category === 'sports' || i.genres.some((g) => ['Sports', 'Cricket', 'Kabaddi', 'Football'].includes(g))
@@ -510,13 +484,22 @@ export default function App() {
 
   const homeCategories = useMemo(() => {
     const top10 = visibleCategories.find((category) => category.id === 'top_10');
+    const top10Pool = viewItems
+      .filter((item) => !item.isLive && item.catalogStatus !== 'coming-soon')
+      .sort(
+        (left, right) =>
+          right.vote_average * right.match_score -
+          left.vote_average * left.match_score
+      )
+      .slice(0, 60);
     const popularMovies = viewItems
       .filter((item) => item.media_type === 'movie' && !item.isLive && item.catalogStatus !== 'coming-soon')
       .sort(
         (left, right) =>
           right.vote_average * Math.log10(right.vote_count + 10) -
           left.vote_average * Math.log10(left.vote_count + 10)
-      );
+      )
+      .slice(0, 60);
     const topRatedSeries = viewItems
       .filter(
         (item) =>
@@ -529,7 +512,8 @@ export default function App() {
         (left, right) =>
           right.vote_average * Math.log10(right.vote_count + 10) -
           left.vote_average * Math.log10(left.vote_count + 10)
-      );
+      )
+      .slice(0, 60);
     const today = new Date().toISOString().slice(0, 10);
     const newReleases = viewItems
       .filter((item) => {
@@ -542,16 +526,52 @@ export default function App() {
         (right.release_date || right.first_air_date || '').localeCompare(
           left.release_date || left.first_air_date || ''
         )
-      );
+      )
+      .slice(0, 60);
     return [
-      ...(top10 ? [{ ...top10, title: 'Top 10 today' }] : []),
-      { id: 'popular_movies', title: 'Popular movies', items: popularMovies },
-      { id: 'top_rated_series', title: 'Top rated series', items: topRatedSeries },
-      { id: 'new_releases', title: 'New releases', items: newReleases }
+      ...(top10
+        ? [{
+            ...top10,
+            title: 'Top 10 today',
+            items: dailyShuffle(top10Pool, dailySeed, 'top-10')
+              .slice(0, 10)
+              .sort(
+                (left, right) =>
+                  right.vote_average * right.match_score -
+                  left.vote_average * left.match_score
+              )
+          }]
+        : []),
+      {
+        id: 'popular_movies',
+        title: 'Popular movies',
+        items: dailyShuffle(popularMovies, dailySeed, 'popular-movies')
+      },
+      {
+        id: 'top_rated_series',
+        title: 'Top rated series',
+        items: dailyShuffle(topRatedSeries, dailySeed, 'top-rated-series')
+      },
+      {
+        id: 'new_releases',
+        title: 'New releases',
+        items: dailyShuffle(newReleases, dailySeed, 'new-releases')
+      }
     ];
-  }, [visibleCategories, viewItems]);
+  }, [dailySeed, visibleCategories, viewItems]);
 
-  const recommendationSeed = watchHistory[0] || heroItem || null;
+  const recommendationSeed = useMemo(() => {
+    if (watchHistory[0]) return watchHistory[0];
+    const seedCandidates = viewItems
+      .filter((item) => !item.isLive && item.catalogStatus !== 'coming-soon')
+      .sort(
+        (left, right) =>
+          right.match_score - left.match_score ||
+          right.vote_average - left.vote_average
+      )
+      .slice(0, 30);
+    return dailyShuffle(seedCandidates, dailySeed, 'recommendation-seed')[0] || null;
+  }, [dailySeed, viewItems, watchHistory]);
   const recommendationItems = useMemo(() => {
     if (!recommendationSeed) return [];
     return viewItems
@@ -570,9 +590,14 @@ export default function App() {
           right.item.match_score - left.item.match_score ||
           right.item.vote_average - left.item.vote_average
       )
-      .slice(0, 4)
+      .slice(0, 30)
       .map(({ item }) => item);
   }, [viewItems, recommendationSeed]);
+
+  const dailyRecommendationItems = useMemo(
+    () => dailyShuffle(recommendationItems, dailySeed, 'personalized').slice(0, 12),
+    [dailySeed, recommendationItems]
+  );
 
   const catalogUpdateItems = useMemo(
     () =>
@@ -596,6 +621,35 @@ export default function App() {
       document.body.style.overflow = '';
     };
   }, [selectedMediaForPlay, selectedMediaForDetail, selectedTrailer]);
+
+  useEffect(() => {
+    if (
+      activeTab !== 'home' ||
+      searchQuery.trim() ||
+      heroCount < 2 ||
+      isHeroAutoAdvancePaused ||
+      selectedMediaForPlay ||
+      selectedMediaForDetail ||
+      selectedTrailer
+    ) {
+      return;
+    }
+
+    const intervalId = window.setInterval(() => {
+      if (!document.hidden) nextHero();
+    }, 7500);
+    return () => window.clearInterval(intervalId);
+  }, [
+    activeTab,
+    heroCount,
+    heroIndex,
+    isHeroAutoAdvancePaused,
+    nextHero,
+    searchQuery,
+    selectedMediaForDetail,
+    selectedMediaForPlay,
+    selectedTrailer
+  ]);
 
   // Reset progressive grid count when switching tabs or filters
   useEffect(() => {
@@ -743,7 +797,6 @@ export default function App() {
               <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
                 {[
                   { id: 'all', label: 'All Results' },
-                  { id: 'livetv', label: 'Live TV' },
                   { id: 'sports', label: 'Cricket & Sports' },
                   { id: 'pakistani', label: 'Pakistani Dramas' },
                   { id: 'bollywood', label: 'Bollywood & Indian' },
@@ -998,6 +1051,10 @@ export default function App() {
                 heroCount={heroCount}
                 onSelectHeroIndex={setHeroIndex}
                 showCarouselIndicators={activeTab === 'home'}
+                isAutoAdvancePaused={isHeroAutoAdvancePaused}
+                onToggleAutoAdvance={() =>
+                  setIsHeroAutoAdvancePaused((paused) => !paused)
+                }
                 isWatchlisted={currentTabHero ? isInWatchlist(currentTabHero.id) : false}
                 onToggleWatchlist={handleWatchlistToggle}
               />
@@ -1012,12 +1069,6 @@ export default function App() {
                 <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4">
                   <div className="flex items-center gap-3">
                     <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight flex items-center gap-2">
-                      {activeTab === 'livetv' && (
-                        <>
-                          <Radio className="w-5 h-5 text-[#E50914]" />
-                          <span>Live TV Channels — Pakistan, India & Sports</span>
-                        </>
-                      )}
                       {activeTab === 'bollywood' && 'Bollywood & Hindi Cinema'}
                       {activeTab === 'sports' && (
                         <>
@@ -1056,9 +1107,8 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Regional & Live Hub Filter Bar */}
-                {(activeTab === 'livetv' ||
-                  activeTab === 'pakistani' ||
+                {/* Regional category filters */}
+                {(activeTab === 'pakistani' ||
                   activeTab === 'bollywood' ||
                   activeTab === 'sports') && (
                   <div
@@ -1066,21 +1116,11 @@ export default function App() {
                     aria-label="Category sub-filters"
                     className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"
                   >
-                    {(activeTab === 'livetv'
-                      ? [
-                          { id: 'All', label: 'All Live Channels' },
-                          { id: 'Pakistani Channels', label: 'Pakistani Channels' },
-                          { id: 'Indian Channels', label: 'Indian Channels' },
-                          { id: 'Live Cricket & Sports', label: 'Live Cricket & Sports' },
-                          { id: 'News', label: 'Live News' },
-                          { id: 'Movies & Music', label: 'Movies & Music' }
-                        ]
-                      : activeTab === 'pakistani'
+                    {(activeTab === 'pakistani'
                       ? [
                           { id: 'All', label: 'All Pakistani' },
                           { id: 'Dramas & Serials', label: 'Dramas & Serials' },
-                          { id: 'Lollywood Movies', label: 'Lollywood Movies' },
-                          { id: 'Live PK Channels', label: 'Live PK Channels' }
+                          { id: 'Lollywood Movies', label: 'Lollywood Movies' }
                         ]
                       : activeTab === 'bollywood'
                       ? [
@@ -1088,12 +1128,10 @@ export default function App() {
                           { id: 'Indian Dramas & Serials', label: 'Indian Dramas & Serials' },
                           { id: 'Hindi Movies', label: 'Hindi Movies' },
                           { id: 'South Indian', label: 'South Indian' },
-                          { id: 'Punjabi & Regional', label: 'Punjabi & Regional' },
-                          { id: 'Live IN Channels', label: 'Live Indian Channels' }
+                          { id: 'Punjabi & Regional', label: 'Punjabi & Regional' }
                         ]
                       : [
                           { id: 'All', label: 'All Sports' },
-                          { id: 'Live Cricket & Channels', label: 'Live Cricket & Channels' },
                           { id: 'Cricket Movies & Series', label: 'Cricket Movies & Series' },
                           { id: 'Kabaddi & Football', label: 'Kabaddi & Football' },
                           { id: 'Docs & Biopics', label: 'Docs & Biopics' }
@@ -1151,7 +1189,7 @@ export default function App() {
                         <PersonalizedMediaRow
                           seed={recommendationSeed}
                           title={watchHistory.length > 0 ? 'Because you watched' : 'Recommended for you'}
-                          items={recommendationItems}
+                          items={dailyRecommendationItems}
                           onPlay={handlePlayMedia}
                           onMoreInfo={setSelectedMediaForDetail}
                           isInWatchlist={isInWatchlist}
@@ -1398,7 +1436,6 @@ export default function App() {
           </div>
           <div className="space-y-3">
             <h2 className="font-semibold text-white">Browse</h2>
-            <button onClick={() => handleSelectTab('livetv')} className="block hover:text-white cursor-pointer">Live TV & Cricket</button>
             <button onClick={() => handleSelectTab('pakistani')} className="block hover:text-white cursor-pointer">Pakistani Dramas</button>
             <button onClick={() => handleSelectTab('bollywood')} className="block hover:text-white cursor-pointer">Indian Movies & TV</button>
             <button onClick={() => handleSelectTab('sports')} className="block hover:text-white cursor-pointer">Sports & Cricket</button>

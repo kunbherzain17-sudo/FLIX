@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Play, Info, Plus, Check, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Play, Pause, Info, Plus, Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import { MediaItem } from '../types/media';
 import {
   getOptimizedImageUrl,
@@ -17,6 +17,8 @@ interface HeroBannerProps {
   heroCount: number;
   onSelectHeroIndex: (index: number) => void;
   showCarouselIndicators: boolean;
+  isAutoAdvancePaused: boolean;
+  onToggleAutoAdvance: () => void;
   isWatchlisted: boolean;
   onToggleWatchlist: (id: number | string) => void;
 }
@@ -31,6 +33,8 @@ export const HeroBannerComponent: React.FC<HeroBannerProps> = ({
   heroCount,
   onSelectHeroIndex,
   showCarouselIndicators,
+  isAutoAdvancePaused,
+  onToggleAutoAdvance,
   isWatchlisted,
   onToggleWatchlist
 }) => {
@@ -189,17 +193,34 @@ export const HeroBannerComponent: React.FC<HeroBannerProps> = ({
             </div>
 
             {showCarouselIndicators && heroCount > 1 ? (
-              <div className="flix-hero-segments" role="group" aria-label="Featured titles">
-                {Array.from({ length: heroCount }, (_, index) => (
-                  <button
-                    key={index}
-                    type="button"
-                    className="flix-hero-segment"
-                    aria-label={`Show featured title ${index + 1}`}
-                    aria-current={index === heroIndex % heroCount ? 'true' : undefined}
-                    onClick={() => onSelectHeroIndex(index)}
-                  />
-                ))}
+              <div className="flix-hero-carousel-controls">
+                <div className="flix-hero-segments" role="group" aria-label="Featured titles">
+                  {Array.from({ length: heroCount }, (_, index) => (
+                    <button
+                      key={index}
+                      type="button"
+                      className="flix-hero-segment"
+                      aria-label={`Show featured title ${index + 1}`}
+                      aria-current={index === heroIndex % heroCount ? 'true' : undefined}
+                      onClick={() => onSelectHeroIndex(index)}
+                    />
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  className="flix-hero-autoplay-toggle"
+                  data-testid="hero-autoplay-toggle"
+                  aria-label={isAutoAdvancePaused ? 'Resume featured titles' : 'Pause featured titles'}
+                  aria-pressed={isAutoAdvancePaused}
+                  title={isAutoAdvancePaused ? 'Resume featured titles' : 'Pause featured titles'}
+                  onClick={onToggleAutoAdvance}
+                >
+                  {isAutoAdvancePaused ? (
+                    <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                  ) : (
+                    <Pause className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                </button>
               </div>
             ) : !showCarouselIndicators ? (
               <div className="ml-auto flex items-center gap-2">

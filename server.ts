@@ -4558,63 +4558,6 @@ async function startServer() {
     res.json({ youtubeId });
   });
 
-  // Crisp SVG broadcast card artwork for Live TV & Cricket channels (zero external failure)
-  app.get('/api/channel-art', (req, res) => {
-    const rawTitle = String(req.query.title || 'Live Channel').trim().slice(0, 42);
-    const country = String(req.query.country || 'GLOBAL').toUpperCase();
-    const rawGroup = String(req.query.group || 'Live Broadcast').trim().slice(0, 28);
-    const esc = (s: string) =>
-      s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-
-    const accent =
-      country === 'PK' ? '#10b981' : country === 'IN' ? '#f59e0b' : '#E50914';
-    const regionLabel =
-      country === 'PK' ? 'PAKISTAN LIVE' : country === 'IN' ? 'INDIA LIVE' : 'SPORTS LIVE';
-
-    const words = rawTitle.split(/\s+/);
-    const line1 = words.slice(0, 3).join(' ');
-    const line2 = words.slice(3, 6).join(' ');
-
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#0b0f18"/>
-      <stop offset="55%" stop-color="#111827"/>
-      <stop offset="100%" stop-color="#080a10"/>
-    </linearGradient>
-    <radialGradient id="glow" cx="0.85" cy="0.2" r="0.6">
-      <stop offset="0%" stop-color="${accent}" stop-opacity="0.28"/>
-      <stop offset="100%" stop-color="${accent}" stop-opacity="0"/>
-    </radialGradient>
-  </defs>
-  <rect width="640" height="360" fill="url(#bg)"/>
-  <rect width="640" height="360" fill="url(#glow)"/>
-  <rect x="0" y="0" width="8" height="360" fill="${accent}"/>
-  <rect x="36" y="34" width="136" height="28" rx="4" fill="#161d2c" stroke="${accent}" stroke-opacity="0.6"/>
-  <text x="104" y="53" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="800" fill="${accent}" letter-spacing="1.4">${esc(regionLabel)}</text>
-  <text x="598" y="53" text-anchor="end" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="700" fill="#9ca3af" letter-spacing="1">HD · 24/7</text>
-  <text x="36" y="${line2 ? 185 : 206}" font-family="system-ui, -apple-system, sans-serif" font-size="38" font-weight="800" fill="#ffffff">${esc(line1)}</text>
-  ${line2 ? `<text x="36" y="232" font-family="system-ui, -apple-system, sans-serif" font-size="34" font-weight="700" fill="#e5e7eb">${esc(line2)}</text>` : ''}
-  <text x="36" y="294" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="600" fill="#94a3b8" letter-spacing="0.5">${esc(rawGroup)}</text>
-  <rect x="36" y="320" width="96" height="4" rx="2" fill="${accent}"/>
-</svg>`;
-
-    res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
-    res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
-    res.send(svg);
-  });
-
-  // Dynamic IPTV channel directory for Pakistan, India, Cricket & Global Sports
-  app.get('/api/live-channels', async (_req, res) => {
-    try {
-      const entries = await getIptvOrgDirectory();
-      res.setHeader('Cache-Control', 'public, max-age=1800');
-      res.json({ channels: entries });
-    } catch {
-      res.json({ channels: [] });
-    }
-  });
-
   // JSON endpoint for stream diagnostics / metadata
   app.get('/api/resolve-stream', async (req, res) => {
     const type = req.query.type === 'tv' ? 'tv' : 'movie';
@@ -5717,6 +5660,10 @@ async function startServer() {
   </script>
 </body>
 </html>`);
+  });
+
+  app.all(['/api/live-channels', '/api/channel-art'], (_req, res) => {
+    res.sendStatus(404);
   });
 
   if (process.env.NODE_ENV !== 'production') {

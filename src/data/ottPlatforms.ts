@@ -169,7 +169,7 @@ export const OTT_PLATFORMS: OttPlatform[] = [
   {
     id: 'tata_play',
     name: 'Tata Play',
-    tagline: 'Live TV & All-in-One Binge Aggregator',
+    tagline: 'Streaming, Movies & TV Shows',
     bgColor: '#6A1B9A',
     textColor: '#ffffff',
     badgeColor: 'bg-[#6A1B9A] text-white',
@@ -246,7 +246,7 @@ export const OTT_PLATFORMS: OttPlatform[] = [
   {
     id: 'plex',
     name: 'Plex',
-    tagline: 'Free Movies & Live Channels On Demand',
+    tagline: 'Free Movies & Series On Demand',
     bgColor: '#E5A00D',
     textColor: '#000000',
     badgeColor: 'bg-[#E5A00D] text-black',

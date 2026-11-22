@@ -20,6 +20,8 @@ import { useState, useEffect, useCallback, useMemo, useRef, startTransition } fr
 import { MediaItem, CategorySection } from '../types/media';
 import { MOCK_MEDIA_CATALOG } from '../data/mockCatalog';
 import { SOUTH_ASIA_CATALOG } from '../data/southAsiaCatalog';
+import { dailyShuffle, getDailySeed } from '../utils/dailyRotation';
+import { isLiveChannel } from '../utils/mediaFilters';
 import {
   TMDB_GENRE_MAP,
   calculateBayesianRating,
@@ -50,6 +52,7 @@ export interface UseTrendingMediaReturn {
   heroItem: MediaItem | null;
   heroIndex: number;
   heroCount: number;
+  dailySeed: number;
   setHeroIndex: (idx: number) => void;
   nextHero: () => void;
   prevHero: () => void;
@@ -132,7 +135,7 @@ export function getVerifiedImageUrl(
   return '';
 }
 
-/* Curated Pakistani, Indian, Cricket/Sports, and Live TV items live in ../data/southAsiaCatalog */
+/* Curated Pakistani, Indian, and sports titles live in ../data/southAsiaCatalog */
 
 /* -------------------------------------------------------------------------- */
 /*  Cinemeta & Kitsu Catalog Definitions                                      */
@@ -274,7 +277,7 @@ class GlobalMediaStore {
 
   ingest(batch: readonly MediaItem[]): void {
     for (const incoming of batch) {
-      if (!incoming || !incoming.title) continue;
+      if (!incoming || !incoming.title || isLiveChannel(incoming)) continue;
 
       const tKey = getTitleYearKey(incoming);
       const hasRealTmdb = incoming.tmdbId > 0 && incoming.tmdbId < 90000000;
@@ -896,68 +899,6 @@ function buildBatchSources(batchNumber: number, userFavoriteGenres: string[]): C
     }
   });
 
-  // 5c. Dynamic Live TV & Sports Directory (iptv-org Pakistan, India & Global Sports)
-  if (batchNumber === 1) {
-    sources.push({
-      id: 'livetv:iptv-org:south-asia',
-      provider: 'tmdb',
-      tier: 1,
-      execute: async () => {
-        const res = await fetchWithTimeout('/api/live-channels', 6000);
-        const channels: any[] = Array.isArray(res?.channels) ? res.channels : [];
-        const pk = channels.filter((c) => c?.country === 'PK').slice(0, 45);
-        const ind = channels.filter((c) => c?.country === 'IN').slice(0, 55);
-        const sports = channels.filter((c) => c?.country === 'GLOBAL').slice(0, 30);
-        const balanced = [...pk, ...ind, ...sports];
-        return balanced.map((ch: any, idx: number): MediaItem => {
-          const country: 'PK' | 'IN' | 'GLOBAL' =
-            ch.country === 'PK' ? 'PK' : ch.country === 'IN' ? 'IN' : 'GLOBAL';
-          const group = String(ch.group || 'Live TV');
-          const title = String(ch.title || ch.name || 'Live Channel').trim();
-          const lower = `${title} ${group}`.toLowerCase();
-          const isSports =
-            country === 'GLOBAL' ||
-            lower.includes('sport') ||
-            lower.includes('cricket') ||
-            lower.includes('football') ||
-            lower.includes('wrestl') ||
-            lower.includes('kabaddi') ||
-            lower.includes('mma');
-          const artParams = new URLSearchParams({ title, country, group });
-          const artUrl = `/api/channel-art?${artParams.toString()}`;
-          const countryTag =
-            country === 'PK' ? 'Pakistani Channels' : country === 'IN' ? 'Indian Channels' : 'Cricket';
-          return {
-            id: String(ch.id || `live-dyn-${idx}`),
-            tmdbId: 995000 + idx,
-            imdbId: '',
-            title,
-            overview: `Live 24/7 ${country === 'PK' ? 'Pakistani' : country === 'IN' ? 'Indian' : 'Sports'} broadcast — ${title} (${group}) streaming via direct adaptive HLS.`,
-            backdrop_path: artUrl,
-            poster_path: artUrl,
-            media_type: 'tv',
-            release_date: '2026-01-01',
-            first_air_date: '2026-01-01',
-            vote_average: 8.6,
-            vote_count: 1800,
-            original_language: country === 'PK' ? 'ur' : country === 'IN' ? 'hi' : 'en',
-            genres: Array.from(new Set(['Live TV', countryTag, ...(isSports ? ['Sports'] : [group])])),
-            runtime: 'LIVE 24/7',
-            age_rating: 'TV-G',
-            match_score: 94,
-            badge: isSports ? 'LIVE SPORTS' : `LIVE ${country}`,
-            category: isSports ? 'sports' : 'livetv',
-            isLive: true,
-            liveStreamUrls: [String(ch.url)],
-            channelCountry: country,
-            channelGroup: group,
-            audio_formats: ['Live HLS']
-          };
-        });
-      }
-    });
-  }
-
   // 6. TMDB Sports Documentaries & Championship Sagas
   sources.push({
     id: `tmdb:sports:doc:${batchNumber}`,
@@ -1128,12 +1069,28 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
   const [totalSources, setTotalSources] = useState<number>(0);
   const [errors, setErrors] = useState<SourceError[]>([]);
   const [heroIndex, setHeroIndex] = useState<number>(0);
+  const [dailySeed, setDailySeed] = useState<number>(() => getDailySeed());
   const [searchQuery, setSearchQuery] = useState<string>(() => {
     try { return sessionStorage.getItem('flix_search_query') || ''; } catch { return ''; }
   });
   const [liveSearchedItems, setLiveSearchedItems] = useState<MediaItem[]>([]);
   const [reloadToken, setReloadToken] = useState<number>(0);
   const isFetchingRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    let timer = 0;
+    const scheduleNextDay = () => {
+      const now = new Date();
+      const nextDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      timer = window.setTimeout(() => {
+        setDailySeed(getDailySeed());
+        scheduleNextDay();
+      }, nextDay.getTime() - now.getTime() + 50);
+    };
+
+    scheduleNextDay();
+    return () => window.clearTimeout(timer);
+  }, []);
 
   // Watchlist persisted in localStorage
   const [watchlist, setWatchlist] = useState<(number | string)[]>(() => {
@@ -1382,16 +1339,23 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
   // Featured Hero Banner Candidates
   // Featured Hero Banner Candidates (exclude unreleased Coming Soon titles)
   const heroCandidates = useMemo(() => {
-    return items
+    const candidates = items
       .filter(
         (item) =>
+          !item.isLive &&
           item.catalogStatus !== 'coming-soon' &&
           item.backdrop_path &&
           !item.backdrop_path.includes('images.unsplash.com') &&
           item.match_score >= 95
       )
-      .slice(0, 5);
-  }, [items]);
+      .sort(
+        (left, right) =>
+          right.match_score - left.match_score ||
+          right.vote_average - left.vote_average
+      )
+      .slice(0, 25);
+    return dailyShuffle(candidates, dailySeed, 'featured').slice(0, 5);
+  }, [dailySeed, items]);
 
   const currentHero = useMemo(() => {
     if (heroCandidates.length === 0) return items[0] || null;
@@ -1488,10 +1452,6 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
         item.catalogStatusDate <= currentDate
     );
 
-    const liveChannelsItems = playableItems.filter(
-      (item) => item.isLive || item.category === 'livetv'
-    );
-
     const sections: CategorySection[] = [
       {
         id: 'trending',
@@ -1503,11 +1463,6 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
         title: 'Top 10 today',
         isTop10: true,
         items: top10
-      },
-      {
-        id: 'live_tv_channels',
-        title: 'Live TV Channels · Pakistan, India & Cricket',
-        items: liveChannelsItems.slice(0, 80)
       },
       {
         id: 'bollywood',
@@ -1669,6 +1624,7 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
     heroItem: currentHero,
     heroIndex,
     heroCount: heroCandidates.length,
+    dailySeed,
     setHeroIndex,
     nextHero,
     prevHero,

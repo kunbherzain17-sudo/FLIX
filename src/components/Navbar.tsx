@@ -25,7 +25,6 @@ export type NavTab =
   | 'anime'
   | 'kdrama'
   | 'pakistani'
-  | 'livetv'
   | 'atoz'
   | 'popular'
   | 'nextpage'
@@ -55,7 +54,6 @@ const PRIMARY_NAV_ITEMS: ReadonlyArray<{ id: NavTab; label: string }> = [
 ];
 
 const MORE_NAV_ITEMS: ReadonlyArray<{ id: NavTab; label: string }> = [
-  { id: 'livetv', label: 'Live TV' },
   { id: 'pakistani', label: 'Pakistani' },
   { id: 'sports', label: 'Sports' },
   { id: 'bollywood', label: 'Bollywood' },
@@ -278,7 +276,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
             </div>
 
             {/* Notifications remain available from the profile menu. */}
-            <div className="relative">
+            <div className={isNotificationsOpen ? 'relative' : 'hidden'}>
               {isNotificationsOpen && (
                 <div className="flix-notification-menu absolute right-0 mt-2 w-72 sm:w-80 max-w-[calc(100vw-1.5rem)] bg-[#141414]/96 border border-white/15 border-t-2 border-t-[#e5e5e5] rounded-[4px] shadow-[0_16px_40px_rgba(0,0,0,0.9)] py-2 z-50 text-xs animate-fade-in">
                   <div className="px-4 py-2 border-b border-white/10 flex items-center justify-between">
@@ -341,7 +339,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                 className="flex items-center gap-1.5 focus:outline-none group cursor-pointer"
                 aria-label="Account profile"
               >
-                <div className="grid h-[52px] w-[52px] place-items-center rounded-full border border-white/10 bg-[#191d28] text-[#c9c8d6] transition-all group-hover:ring-2 group-hover:ring-[#aebcf6]/50">
+                <div className="grid h-10 w-10 place-items-center rounded-full border border-white/10 bg-[#191d28] text-[#c9c8d6] transition-all group-hover:ring-2 group-hover:ring-[#aebcf6]/50">
                   <UserRound className="h-5 w-5" aria-hidden="true" />
                 </div>
               </button>

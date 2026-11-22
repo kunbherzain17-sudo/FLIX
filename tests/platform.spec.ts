@@ -1007,67 +1007,38 @@ test.describe('FLIX streaming platform', () => {
     await expect(serverDrawerBtn).toContainText('VidHindi');
   });
 
-  test('should browse Live TV, Pakistani dramas, Indian TV serials, and Cricket & Sports hubs with loaded artwork and live stream resolution', async ({ page, request }) => {
-    // 1. Verify /api/live-channels and /api/channel-art return healthy responses
-    const artRes = await request.get('/api/channel-art?title=PTV%20Sports%20Live&country=PK&group=Live%20Cricket');
-    expect(artRes.ok()).toBeTruthy();
-    expect(artRes.headers()['content-type']).toContain('image/svg+xml');
-    const artSvg = await artRes.text();
-    expect(artSvg).toContain('<svg');
-
-    // 2. Open Live TV hub via Explore menu
-    await openExplore(page);
-    await page.locator('#flix-explore-menu').getByRole('button', { name: 'Live TV', exact: true }).click();
-    await expect(page.getByRole('heading', { name: /Live TV Channels/ })).toBeVisible();
-    await expect(page.getByText('Cricket Gold Live').first()).toBeVisible();
-
-    // Filter to Pakistani Channels
-    await page.getByRole('tab', { name: 'Pakistani Channels' }).click();
-    await expect(page.getByText('HUM TV Live').first()).toBeVisible();
-    await expect(page.getByText('PTV Sports Live').first()).toBeVisible();
-
-    // Filter to Indian Channels
-    await page.getByRole('tab', { name: 'Indian Channels' }).click();
-    await expect(page.getByText('Colors TV HD Live').first()).toBeVisible();
-    await expect(page.getByText('Aaj Tak HD 1080p Live').first()).toBeVisible();
-
-    // Ensure channel SVG posters render with naturalWidth > 0
-    await expect.poll(() =>
-      page.locator('.flix-grid img').first().evaluate((img) => img instanceof HTMLImageElement && img.complete && img.naturalWidth > 0)
-    ).toBe(true);
-
-    // 3. Play Cricket Gold Live inside native player (with clean stubbed HLS manifest)
-    await page.getByRole('tab', { name: 'Live Cricket & Sports' }).click();
-    await expect(page.getByText('Cricket Gold Live').first()).toBeVisible();
-    await page.route('**/api/resolve-stream*', (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          streams: ['https://stub.local/cricket.m3u8'],
-          proxiedStreams: ['/api/hls-proxy?url=https%3A%2F%2Fstub.local%2Fcricket.m3u8'],
-          subtitles: [],
-          youtubeId: '',
-          title: 'Cricket Gold Live',
-          timestamp: Date.now()
+  test('removes Live TV discovery while preserving Pakistani and Bollywood catalogs', async ({ page, request }) => {
+    await page.evaluate(() => {
+      sessionStorage.setItem(
+        'flix_enterprise_catalog_v12_clean',
+        JSON.stringify({
+          savedAt: Date.now(),
+          items: [{
+            id: 'stale-live-channel',
+            tmdbId: 995000,
+            title: 'Previously Saved Live TV Channel',
+            media_type: 'tv',
+            category: 'livetv',
+            isLive: true,
+            genres: ['Live TV']
+          }]
         })
-      })
-    );
-    await page.route('**/api/hls-proxy*', (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: 'application/vnd.apple.mpegurl',
-        body: '#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n'
-      })
-    );
-    await page.locator('article', { hasText: 'Cricket Gold Live' }).first().getByRole('button', { name: /^Play Cricket Gold Live/ }).click({ force: true });
-    const modal = page.getByTestId('video-player-modal');
-    await expect(modal).toBeVisible();
-    await expect(modal.getByTestId('player-live-badge')).toHaveText('LIVE');
-    await expect(modal.locator('iframe')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Close player' }).click();
+      );
+    });
+    await page.reload();
+    await expect(page.getByText('Previously Saved Live TV Channel')).toHaveCount(0);
 
-    // 4. Open Pakistani hub & check dramas and movies
+    const [directoryResponse, artworkResponse] = await Promise.all([
+      request.get('/api/live-channels'),
+      request.get('/api/channel-art?title=PTV%20Sports')
+    ]);
+    expect(directoryResponse.status()).toBe(404);
+    expect(artworkResponse.status()).toBe(404);
+
+    await openExplore(page);
+    await expect(page.locator('#flix-explore-menu').getByRole('button', { name: 'Live TV', exact: true })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+
     await openExplore(page);
     await page.locator('#flix-explore-menu').getByRole('button', { name: 'Pakistani', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Pakistani Drama Serials & Cinema' })).toBeVisible();
