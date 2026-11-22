@@ -100,7 +100,10 @@ export default function App() {
     toggleLike
   } = useTrendingMedia();
 
-  const [activeTab, setActiveTab] = useState<NavTab>('home');
+  const [activeTab, setActiveTab] = useState<NavTab>(() => {
+    const saved = sessionStorage.getItem('flix_active_tab');
+    return (saved || 'home') as NavTab;
+  });
   const [selectedMediaForPlay, setSelectedMediaForPlay] = useState<MediaItem | null>(null);
   const [selectedMediaForDetail, setSelectedMediaForDetail] = useState<MediaItem | null>(null);
   const [selectedTrailer, setSelectedTrailer] = useState<{ media: MediaItem; key: string } | null>(null);
@@ -119,6 +122,18 @@ export default function App() {
   const bottomSentinelRef = useRef<HTMLDivElement | null>(null);
   const allItemsRef = useRef<MediaItem[]>(allItems);
   allItemsRef.current = allItems;
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem('flix_active_tab', activeTab);
+    } catch {}
+  }, [activeTab]);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem('flix_search_query', searchQuery);
+    } catch {}
+  }, [searchQuery]);
 
   const addToast = useCallback((msg: { title: string; description?: string; type?: 'info' | 'success' | 'warning' }) => {
     const newToast: ToastMessage = {
@@ -637,7 +652,7 @@ export default function App() {
   }, []);
 
   return (
-    <div className="nova-theme min-h-screen w-full overflow-x-hidden bg-[#080a10] pb-16 text-white font-sans selection:bg-[#E50914] selection:text-white flex flex-col md:pb-0">
+    <div className="nova-theme min-h-screen w-full overflow-x-hidden bg-black pb-16 text-white font-sans selection:bg-[#E50914] selection:text-white flex flex-col md:pb-0">
       {/* Unified Dark Navigation Bar */}
       <Navbar
         activeTab={activeTab}
@@ -700,8 +715,8 @@ export default function App() {
       <main className="flix-content flex-1 pb-16">
         {/* If Active Search Query: Show Live Multi-Search Grid */}
         {searchQuery.trim() ? (
-          <div className="pt-28 sm:pt-32 xl:pt-24 max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-12">
-            <div className="pb-6 border-b border-white/10 space-y-4">
+          <div className="flix-page-gutter flix-search-page pt-28 sm:pt-32 xl:pt-24">
+            <div className="flix-page-heading pb-6 border-b border-white/10 space-y-4">
               <div className="flex items-center justify-between gap-4">
                 <div className="min-w-0">
                   <h1 className="text-xl sm:text-2xl font-bold text-white flex items-center gap-2 truncate">
@@ -742,8 +757,8 @@ export default function App() {
                     onClick={() => setSearchTypeFilter(pill.id as any)}
                     className={`px-3.5 py-1.5 rounded-[4px] text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
                       searchTypeFilter === pill.id
-                        ? 'bg-white text-black font-bold shadow'
-                        : 'bg-[#2f2f2f] text-[#b3b3b3] hover:text-white hover:bg-[#3f3f3f]'
+                        ? 'bg-[#801d37] text-white font-bold shadow'
+                        : 'bg-[#19080e] text-[#d7cbd0] hover:text-white hover:bg-[#310b18]'
                     }`}
                   >
                     {pill.label}
@@ -776,7 +791,7 @@ export default function App() {
                 </p>
                 <button
                   onClick={() => setSearchTypeFilter('all')}
-                  className="px-4 py-2 bg-[#2f2f2f] hover:bg-[#3f3f3f] text-white text-xs rounded-[4px] cursor-pointer"
+                  className="px-4 py-2 bg-[#801d37] hover:bg-[#a02a48] text-white text-xs rounded-md cursor-pointer"
                 >
                   Show All Results
                 </button>
@@ -784,13 +799,13 @@ export default function App() {
             )}
           </div>
         ) : activeTab === 'myflix' ? (
-          <div className="pt-28 sm:pt-32 xl:pt-24 max-w-[1600px] mx-auto pb-16">
-            <div className="px-4 sm:px-6 lg:px-12 pb-6">
-              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.24em] text-[#e5e5e5]">
+          <div className="max-w-[1600px] mx-auto flix-myflix-page pt-28 sm:pt-32 xl:pt-24 pb-16">
+            <div className="flix-page-heading pb-6">
+              <div className="flex items-center gap-2 text-sm font-semibold text-[#d7cbd0]">
                 <span className="flix-kicker-mark">F</span>
-                <span>Account & Activity</span>
+                <span>Your activity</span>
               </div>
-              <h1 className="flix-display text-3xl sm:text-5xl font-normal uppercase text-white mt-2">My FLIX</h1>
+              <h1 className="flix-display text-3xl sm:text-5xl font-normal text-white mt-2">My FLIX</h1>
               <p className="text-sm text-[#b3b3b3] mt-1">
                 Your viewing activity and saved titles stay on this device.
               </p>
@@ -832,7 +847,7 @@ export default function App() {
                     onToggleLike={handleLikeToggle}
                   />
                 ) : (
-                  <div className="px-4 sm:px-6 lg:px-12">
+                  <div className="flix-empty-section">
                     <h2 className="text-base sm:text-lg font-bold text-[#e5e5e5]">{section.title}</h2>
                     <p className="text-xs text-[#808080] mt-0.5">{section.subtitle}</p>
                     <p className="text-sm text-[#b3b3b3] mt-3 rounded-[4px] border border-white/10 bg-[#181818] px-4 py-5">
@@ -849,8 +864,8 @@ export default function App() {
           </div>
         ) : activeTab === 'mylist' ? (
           /* My Watchlist Tab View */
-          <div className="pt-28 sm:pt-32 xl:pt-24 max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-12">
-            <div className="pb-6 border-b border-white/10">
+          <div className="flix-page-gutter flix-mylist-page pt-28 sm:pt-32 xl:pt-24">
+            <div className="flix-page-heading pb-6 border-b border-white/10">
               <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight flex items-center gap-3">
                 <Heart className="w-6 h-6 text-[#E50914] fill-current" />
                 <span>My List</span>
@@ -897,8 +912,8 @@ export default function App() {
           </div>
         ) : activeTab === 'atoz' ? (
           /* A to Z Complete Catalog Explorer */
-          <div className="pt-28 sm:pt-32 xl:pt-24 max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-12">
-            <div className="pb-4 border-b border-white/10 space-y-3">
+          <div className="flix-page-gutter flix-atoz-page pt-28 sm:pt-32 xl:pt-24">
+            <div className="flix-page-heading pb-4 border-b border-white/10 space-y-3">
               <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight flex items-center gap-2">
                 <Film className="w-6 h-6 text-[#E50914]" />
                 <span>A to Z Complete Catalog Explorer</span>
@@ -1161,13 +1176,20 @@ export default function App() {
               ) : activeTab === 'movies' || activeTab === 'tv' || activeTab === 'nextpage' ? (
                 <section className="flix-page-gutter pb-12 pt-24">
                   <div className="flix-catalog-header mb-8">
-                    <h1 className="text-[32px] font-extrabold leading-tight tracking-tight text-white">
-                      {activeTab === 'nextpage'
-                        ? 'Next Page'
-                        : activeTab === 'movies'
-                          ? 'Movies'
-                          : 'Series'}
-                    </h1>
+                    <div className="flix-catalog-heading">
+                      <h1 className="flix-display text-white">
+                        {activeTab === 'nextpage'
+                          ? 'Next Page'
+                          : activeTab === 'movies'
+                            ? 'Movies'
+                            : 'Series'}
+                      </h1>
+                      {activeTab !== 'nextpage' && (
+                        <p className="flix-catalog-count">
+                          {tabFilteredItems.length.toLocaleString()} titles to explore
+                        </p>
+                      )}
+                    </div>
                     {activeTab !== 'nextpage' && (
                       <div
                         role="tablist"
@@ -1187,7 +1209,7 @@ export default function App() {
                             onClick={() => setBrowseSort(sort.id as typeof browseSort)}
                             className={`h-full rounded-[6px] px-3 text-xs font-semibold transition-colors sm:px-5 ${
                               browseSort === sort.id
-                                ? 'bg-[#1d2331] text-white'
+                                ? 'bg-[#801d37] text-white'
                                 : 'text-[#a5a5b0] hover:text-white'
                             }`}
                           >
@@ -1206,7 +1228,7 @@ export default function App() {
                           onClick={() => setSelectedGenreFilter(genre)}
                           className={`shrink-0 rounded-[6px] border px-3 py-2 text-xs font-semibold transition-colors ${
                             selectedGenreFilter === genre
-                              ? 'border-[#a8c4ff] bg-[#1d2331] text-white'
+                              ? 'border-[#801d37] bg-[#801d37] text-white'
                               : 'border-white/10 bg-[#0f131b] text-[#a5a5b0] hover:border-white/25 hover:text-white'
                           }`}
                         >
@@ -1366,7 +1388,7 @@ export default function App() {
       {/* Toast Notification Container */}
       <Toast toasts={toasts} onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))} />
 
-      <footer className="mt-auto border-t border-white/10 bg-[#080a10] py-10 text-sm text-[#8f95a4] sm:py-14">
+      <footer className="mt-auto border-t border-white/10 bg-black py-10 text-sm text-[#8f95a4] sm:py-14">
         <div className="mx-auto grid max-w-[1400px] grid-cols-2 gap-8 px-4 sm:px-6 md:grid-cols-4 lg:px-12">
           <div className="col-span-2 space-y-3 md:col-span-1">
             <span className="flix-wordmark text-2xl">FLIX</span>

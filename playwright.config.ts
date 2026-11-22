@@ -15,7 +15,7 @@ export default defineConfig({
   workers: 1,
   reporter: 'list',
   use: {
-    baseURL: 'http://localhost:3000',
+    baseURL: 'http://localhost:4173',
     trace: 'on-first-retry',
     headless: true,
     launchOptions: localHeadlessShell
@@ -30,7 +30,8 @@ export default defineConfig({
   ],
   webServer: {
     command: 'npm run dev',
-    url: 'http://localhost:3000',
+    url: 'http://localhost:4173',
+    env: { PORT: '4173' },
     reuseExistingServer: true,
     timeout: 30000,
   },

@@ -1,0 +1,43 @@
+services:
+  node-alpha:
+    build: .
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      NODE_ID: node-alpha
+      PRIMARY_WEB: ${PRIMARY_WEB:-}
+      PRIMARY_API: ${PRIMARY_API:-}
+      BACKUP_WEBS: ${BACKUP_WEBS:-}
+      BACKUP_APIS: ${BACKUP_APIS:-}
+      CONFIG_MIRRORS: ${CONFIG_MIRRORS:-}
+      VITE_TMDB_API_KEY: ${VITE_TMDB_API_KEY:-}
+    expose:
+      - "3000"
+    restart: unless-stopped
+
+  node-beta:
+    build: .
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      NODE_ID: node-beta
+      PRIMARY_WEB: ${PRIMARY_WEB:-}
+      PRIMARY_API: ${PRIMARY_API:-}
+      BACKUP_WEBS: ${BACKUP_WEBS:-}
+      BACKUP_APIS: ${BACKUP_APIS:-}
+      CONFIG_MIRRORS: ${CONFIG_MIRRORS:-}
+      VITE_TMDB_API_KEY: ${VITE_TMDB_API_KEY:-}
+    expose:
+      - "3000"
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:1.27-alpine
+    depends_on:
+      - node-alpha
+      - node-beta
+    ports:
+      - "${HA_PORT:-8080}:8080"
+    volumes:
+      - ./deploy/nginx-ha.conf:/etc/nginx/conf.d/default.conf:ro
+    restart: unless-stopped

@@ -83,14 +83,36 @@ export function getOptimizedImageUrl(
 }
 
 /**
- * Returns undefined so browsers always load through the single fast `/api/img` same-origin proxy
- * without triggering direct multi-variant `image.tmdb.org` connection storms or ISP blocks.
+ * Builds same-origin resolution candidates so the browser can choose a sharper image at higher
+ * device pixel ratios without sending image requests directly to TMDB.
  */
 export function getResponsiveSrcSet(
-  _url: string | undefined,
-  _kind: 'backdrop' | 'poster' | 'hero' = 'backdrop'
+  url: string | undefined,
+  kind: 'backdrop' | 'poster' | 'hero' = 'backdrop'
 ): string | undefined {
-  return undefined;
+  if (!url?.trim()) return undefined;
+
+  let sourceUrl = url.trim();
+  const parsedUrl = new URL(sourceUrl, 'https://flix.invalid');
+  if (parsedUrl.pathname === '/api/img') {
+    sourceUrl = parsedUrl.searchParams.get('url') || sourceUrl;
+  }
+
+  if (
+    !sourceUrl.includes('image.tmdb.org/t/p/') &&
+    !(sourceUrl.startsWith('/') && !sourceUrl.startsWith('/assets/'))
+  ) {
+    return undefined;
+  }
+
+  const sizes =
+    kind === 'hero'
+      ? ([['w780', 780], ['w1280', 1280], ['original', 1920]] as const)
+      : ([['w500', 500], ['w780', 780], ['w1280', 1280]] as const);
+
+  return sizes
+    .map(([size, width]) => `${getOptimizedImageUrl(sourceUrl, size)} ${width}w`)
+    .join(', ');
 }
 
 async function fetchJsonWithTimeout(url: string, timeoutMs = 4500): Promise<any> {

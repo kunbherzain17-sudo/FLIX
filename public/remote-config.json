@@ -1,0 +1,15 @@
+{
+  "version": "1",
+  "primary_web": "",
+  "backup_webs": [],
+  "primary_api": "",
+  "backup_apis": [],
+  "config_mirrors": [
+    "/remote-config.json",
+    "/api/remote-config"
+  ],
+  "timeout_ms": 3000,
+  "cache_ttl_seconds": 300,
+  "force_redirect_web": false,
+  "maintenance_notice": null
+}

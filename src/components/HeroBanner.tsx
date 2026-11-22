@@ -3,6 +3,7 @@ import { Play, Info, Plus, Check, ChevronLeft, ChevronRight } from 'lucide-react
 import { MediaItem } from '../types/media';
 import {
   getOptimizedImageUrl,
+  getResponsiveSrcSet,
   VERIFIED_CINEMA_BACKDROPS
 } from '../utils/mediaEnricher';
 
@@ -38,7 +39,7 @@ export const HeroBannerComponent: React.FC<HeroBannerProps> = ({
 
   useEffect(() => {
     if (!media) return;
-    setHeroSrc(getOptimizedImageUrl(media.backdrop_path || media.poster_path, 'w1280'));
+    setHeroSrc(getOptimizedImageUrl(media.backdrop_path || media.poster_path, 'original'));
     setHeroLogoSrc('');
 
     if (!Number.isSafeInteger(media.tmdbId) || media.tmdbId <= 0 || media.tmdbId >= 90000000) {
@@ -68,7 +69,7 @@ export const HeroBannerComponent: React.FC<HeroBannerProps> = ({
       })
       .then((logoPath) => {
         if (logoPath && !controller.signal.aborted) {
-          setHeroLogoSrc(getOptimizedImageUrl(logoPath, 'w780'));
+          setHeroLogoSrc(getOptimizedImageUrl(logoPath, 'original'));
         }
       })
       .catch((error: unknown) => {
@@ -88,15 +89,20 @@ export const HeroBannerComponent: React.FC<HeroBannerProps> = ({
 
   if (!media) {
     return (
-      <div className="flix-hero w-full bg-[#080a10]" aria-busy="true" />
+      <div className="flix-hero w-full bg-black" aria-busy="true" />
     );
   }
 
   return (
-    <section className="flix-hero relative w-full overflow-hidden select-none bg-[#080a10]">
+    <section className="flix-hero relative w-full overflow-hidden select-none bg-black">
       <div className="absolute inset-0 z-0">
         <img
-          src={heroSrc || getOptimizedImageUrl(media.backdrop_path || media.poster_path, 'w1280')}
+          src={heroSrc || getOptimizedImageUrl(media.backdrop_path || media.poster_path, 'original')}
+          srcSet={getResponsiveSrcSet(
+            heroSrc || getOptimizedImageUrl(media.backdrop_path || media.poster_path, 'original'),
+            'hero'
+          )}
+          sizes="100vw"
           alt={media.title}
           fetchPriority="high"
           decoding="async"
@@ -107,15 +113,15 @@ export const HeroBannerComponent: React.FC<HeroBannerProps> = ({
             if (posterFallback && heroSrc !== posterFallback) {
               setHeroSrc(posterFallback);
             } else {
-              setHeroSrc(getOptimizedImageUrl(VERIFIED_CINEMA_BACKDROPS[0], 'w1280'));
+              setHeroSrc(getOptimizedImageUrl(VERIFIED_CINEMA_BACKDROPS[0], 'original'));
             }
           }}
           className="relative z-10 h-full w-full object-cover object-center hd-thumbnail text-transparent"
         />
 
-        <div className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-r from-[#080a10] via-[#080a10]/60 to-transparent md:w-[78%]" />
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-56 bg-gradient-to-t from-[#080a10] via-[#080a10]/65 to-transparent" />
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-28 bg-gradient-to-b from-[#080a10]/75 to-transparent" />
+        <div className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-r from-black via-black/65 to-transparent md:w-[78%]" />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-56 bg-gradient-to-t from-black via-black/70 to-transparent" />
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-28 bg-gradient-to-b from-black/80 to-transparent" />
       </div>
 
       <div className="flix-hero-content flix-page-gutter relative z-20 flex h-full flex-col justify-end">

@@ -1128,7 +1128,9 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
   const [totalSources, setTotalSources] = useState<number>(0);
   const [errors, setErrors] = useState<SourceError[]>([]);
   const [heroIndex, setHeroIndex] = useState<number>(0);
-  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [searchQuery, setSearchQuery] = useState<string>(() => {
+    try { return sessionStorage.getItem('flix_search_query') || ''; } catch { return ''; }
+  });
   const [liveSearchedItems, setLiveSearchedItems] = useState<MediaItem[]>([]);
   const [reloadToken, setReloadToken] = useState<number>(0);
   const isFetchingRef = useRef<boolean>(false);

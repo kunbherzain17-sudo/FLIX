@@ -232,7 +232,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
           >
             {/* Expandable Search Input */}
             <div
-              className={`${
+              className={`flix-search-control ${
                 isSearchOpen
                   ? 'fixed left-1/2 top-[calc(var(--flix-header-height)+8px)] z-[60] w-[min(400px,calc(100vw-32px))] -translate-x-1/2'
                   : 'relative z-20'
@@ -280,7 +280,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
             {/* Notifications remain available from the profile menu. */}
             <div className="relative">
               {isNotificationsOpen && (
-                <div className="absolute right-0 mt-2 w-72 sm:w-80 max-w-[calc(100vw-1.5rem)] bg-[#141414]/96 border border-white/15 border-t-2 border-t-[#e5e5e5] rounded-[4px] shadow-[0_16px_40px_rgba(0,0,0,0.9)] py-2 z-50 text-xs animate-fade-in">
+                <div className="flix-notification-menu absolute right-0 mt-2 w-72 sm:w-80 max-w-[calc(100vw-1.5rem)] bg-[#141414]/96 border border-white/15 border-t-2 border-t-[#e5e5e5] rounded-[4px] shadow-[0_16px_40px_rgba(0,0,0,0.9)] py-2 z-50 text-xs animate-fade-in">
                   <div className="px-4 py-2 border-b border-white/10 flex items-center justify-between">
                     <span className="font-bold text-white tracking-wide">FLIX Updates</span>
                     <span className="text-[10px] text-[#b3b3b3]">New releases & episodes</span>
@@ -347,7 +347,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
               </button>
 
               {isProfileOpen && (
-                <div className="absolute right-0 mt-2 max-h-[calc(100vh-var(--flix-header-height)-1rem)] w-72 max-w-[calc(100vw-1.5rem)] overflow-y-auto bg-[#141414]/96 border border-white/15 rounded-[4px] shadow-[0_16px_40px_rgba(0,0,0,0.9)] py-2 z-50 text-xs animate-fade-in">
+                <div className="flix-profile-menu absolute right-0 mt-2 max-h-[calc(100vh-var(--flix-header-height)-1rem)] w-72 max-w-[calc(100vw-1.5rem)] overflow-y-auto bg-[#141414]/96 border border-white/15 rounded-[4px] shadow-[0_16px_40px_rgba(0,0,0,0.9)] py-2 z-50 text-xs animate-fade-in">
                   <div className="px-4 py-3 border-b border-white/10 flex items-center gap-3">
                     <div className="w-9 h-9 rounded-full bg-[#191d28] border border-white/10 flex items-center justify-center text-white font-semibold text-sm">
                       {profileName.slice(0, 1).toUpperCase()}

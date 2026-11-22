@@ -4,6 +4,7 @@ import { MediaItem } from '../types/media';
 import {
   resolveLiveArtworkForMedia,
   getOptimizedImageUrl,
+  getResponsiveSrcSet,
   VERIFIED_CINEMA_POSTERS,
   VERIFIED_CINEMA_BACKDROPS
 } from '../utils/mediaEnricher';
@@ -35,7 +36,16 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
   const artworkPath = isLandscape
     ? media.backdrop_path || media.poster_path
     : media.poster_path || media.backdrop_path;
-  const artworkSize = isLandscape ? 'w500' : 'w300';
+  const artworkKind = isLandscape ? 'backdrop' : 'poster';
+  const artworkSize = 'w500';
+  const artworkSizes =
+    rank !== undefined
+      ? '80px'
+      : layout === 'grid'
+        ? '(min-resolution: 2dppx) 220px, (max-width: 767px) 45vw, 20vw'
+        : layout === 'featured'
+          ? '(min-resolution: 2dppx) 320px, (max-width: 767px) 286px, 316px'
+          : '(min-resolution: 2dppx) 260px, (max-width: 767px) 200px, 220px';
   const artworkFallbacks = isLandscape ? VERIFIED_CINEMA_BACKDROPS : VERIFIED_CINEMA_POSTERS;
   const nextPosterSrc = getOptimizedImageUrl(artworkPath, artworkSize);
   const [posterSrc, setPosterSrc] = useState<string>(nextPosterSrc);
@@ -132,6 +142,8 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
         >
           <img
             src={posterSrc}
+            srcSet={getResponsiveSrcSet(posterSrc, artworkKind)}
+            sizes={artworkSizes}
             alt={media.title}
             onLoad={() => {
               setIsImageFailed(false);
@@ -151,7 +163,7 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
           </span>
         )}
 
-        <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center gap-2 bg-black/45 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100">
+        <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center gap-2 bg-black/45 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
           <button
             type="button"
             onClick={(event) => handlePlay(event)}

@@ -41,15 +41,15 @@ export const OttModal: React.FC<OttModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="ott-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-3 sm:p-6 overflow-y-auto animate-fade-in"
+      className="flix-ott-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-3 sm:p-6 overflow-y-auto animate-fade-in"
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-7xl max-h-[92vh] bg-[#111111] border border-neutral-800 rounded-3xl shadow-2xl flex flex-col overflow-hidden text-white my-auto"
+        className="flix-ott-panel relative w-full max-w-7xl max-h-[92vh] bg-[#111111] border border-neutral-800 rounded-3xl shadow-2xl flex flex-col overflow-hidden text-white my-auto"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header matching Screenshot 1 */}
-        <div className="flex items-start justify-between p-5 sm:p-7 border-b border-neutral-800/80 bg-[#141414]">
+        <div className="flix-ott-header flex items-start justify-between p-5 sm:p-7 border-b border-neutral-800/80 bg-[#141414]">
           <div className="space-y-1">
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-lg bg-[#E50914]/20 border border-[#E50914]/40 flex items-center justify-center text-[#E50914]">
@@ -74,7 +74,7 @@ export const OttModal: React.FC<OttModalProps> = ({
         </div>
 
         {/* Filter bar & Search */}
-        <div className="px-5 sm:px-7 py-3 border-b border-neutral-800/60 bg-[#121212] flex flex-wrap items-center justify-between gap-3">
+        <div className="flix-ott-filter px-5 sm:px-7 py-3 border-b border-neutral-800/60 bg-[#121212] flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full py-0.5">
             {[
               { id: 'all', label: 'All Platforms (45+)' },
@@ -90,8 +90,8 @@ export const OttModal: React.FC<OttModalProps> = ({
                 onClick={() => setActiveCategory(cat.id as any)}
                 className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
                   activeCategory === cat.id
-                    ? 'bg-white text-black shadow-sm font-bold'
-                    : 'bg-neutral-800/70 text-neutral-300 hover:text-white hover:bg-neutral-800'
+                    ? 'bg-[#68172e] text-white shadow-sm font-bold'
+                    : 'bg-[#16060b] text-neutral-300 hover:text-white hover:bg-[#2a0a15]'
                 }`}
               >
                 {cat.label}
@@ -116,13 +116,13 @@ export const OttModal: React.FC<OttModalProps> = ({
               placeholder="Filter providers..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full sm:w-48 bg-neutral-900 border border-neutral-700/80 rounded-lg px-3 py-1 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-white/50"
+              className="w-full sm:w-48 bg-[#080205] border border-[#4a1022] rounded-lg px-3 py-2 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-[#d78a9e]"
             />
           </div>
         </div>
 
         {/* 8-Column Responsive Grid matching Screenshot 1, 2, 3, 4 */}
-        <div className="p-4 sm:p-7 overflow-y-auto max-h-[65vh] custom-scrollbar">
+        <div className="flix-ott-grid p-4 sm:p-7 overflow-y-auto max-h-[65vh] custom-scrollbar">
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8 gap-3 sm:gap-4">
             {filteredPlatforms.map((platform) => {
               const isSelected = selectedPlatformId === platform.id;
@@ -130,10 +130,11 @@ export const OttModal: React.FC<OttModalProps> = ({
                 <button
                   key={platform.id}
                   onClick={() => handleCardClick(platform)}
+                  aria-pressed={isSelected}
                   className={`relative group rounded-2xl p-3 sm:p-4 flex flex-col items-center justify-between text-center transition-all duration-200 cursor-pointer border ${
                     isSelected
-                      ? 'bg-neutral-800/95 border-[#E50914] shadow-[0_0_20px_rgba(229,9,20,0.35)] scale-[1.02]'
-                      : 'bg-[#181818] hover:bg-[#222222] border-white/5 hover:border-white/20 hover:scale-[1.03] shadow-md'
+                      ? 'bg-[#3a0c1a] border-[#d78a9e] shadow-[0_0_20px_rgba(128,29,55,0.35)]'
+                      : 'bg-[#100409] hover:bg-[#2a0a15] border-[#4a1022] hover:border-[#9e3452] shadow-md'
                   }`}
                   title={`${platform.name} · ${platform.tagline}`}
                 >
@@ -211,9 +212,9 @@ export const OttModal: React.FC<OttModalProps> = ({
         </div>
 
         {/* Footer info strip */}
-        <div className="p-4 px-6 border-t border-neutral-800 bg-[#0e0e0e] flex flex-wrap items-center justify-between text-xs text-neutral-400 gap-3">
+        <div className="flix-ott-footer p-4 px-6 border-t border-neutral-800 bg-[#0e0e0e] flex flex-wrap items-center justify-between text-xs text-neutral-400 gap-3">
           <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            <span className="w-2 h-2 rounded-full bg-[#d78a9e]" />
             <span>Browse titles across 45+ streaming platforms</span>
           </div>
           <button

@@ -7,6 +7,7 @@ import {
   fetchSeasonEpisodesOnDemand,
   buildFallbackSeasons,
   getOptimizedImageUrl,
+  getResponsiveSrcSet,
   VERIFIED_CINEMA_BACKDROPS
 } from '../utils/mediaEnricher';
 
@@ -105,6 +106,8 @@ export const DetailModal: React.FC<DetailModalProps> = ({
   if (!media) return null;
 
   const isMovie = media.media_type === 'movie';
+  const detailBackdrop =
+    backdropSrc || getOptimizedImageUrl(media.backdrop_path || media.poster_path, 'w1280');
   const activeSeason =
     seasons.find((s) => s.season_number === selectedSeasonNum) || seasons[0];
   const releaseDate = media.release_date || media.first_air_date;
@@ -157,7 +160,9 @@ export const DetailModal: React.FC<DetailModalProps> = ({
         {/* Hero Banner in Modal Blending Seamlessly into #181818 */}
         <div className="flix-detail-hero relative min-h-[250px] aspect-video sm:aspect-[16/9] max-h-[440px] w-full overflow-hidden bg-[#141414]">
           <img
-            src={backdropSrc || getOptimizedImageUrl(media.backdrop_path || media.poster_path, 'w1280')}
+            src={detailBackdrop}
+            srcSet={getResponsiveSrcSet(detailBackdrop, 'hero')}
+            sizes="100vw"
             alt={media.title}
             onError={() => {
               const posterFallback = media.poster_path
@@ -178,8 +183,8 @@ export const DetailModal: React.FC<DetailModalProps> = ({
             className="w-full h-full object-cover hd-thumbnail"
           />
 
-          <div className="absolute inset-0 bg-gradient-to-t from-[#181818] via-[#181818]/45 to-transparent" />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#181818]/85 via-transparent to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-black via-black/55 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-r from-black/85 via-transparent to-transparent" />
 
           {/* Actions in Hero */}
           <div className="flix-detail-copy absolute left-0 right-0 top-[22.5svh] flex flex-col">

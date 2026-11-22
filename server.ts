@@ -1,5 +1,5 @@
 import express from 'express';
-import { createDecipheriv } from 'crypto';
+import { createDecipheriv, createHash, randomBytes } from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { Readable } from 'stream';
@@ -3741,6 +3741,156 @@ async function resolveStreamForRequest(params: {
 
 async function startServer() {
   const app = express();
+  app.disable('x-powered-by');
+  app.disable('trust proxy');
+
+  const opaqueNodeId = process.env.NODE_ID && /^[a-zA-Z0-9-]{1,32}$/.test(process.env.NODE_ID)
+    ? process.env.NODE_ID
+    : 'node-alpha';
+  const ipSalt = process.env.RATE_LIMIT_SALT || randomBytes(16).toString('hex');
+  const rateBuckets = new Map<string, { windowStarted: number; count: number }>();
+  const inflightReadRequests = new Map<string, Promise<{ status: number; body: unknown; headers: Record<string, string> }>>();
+
+  app.use((req, res, next) => {
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Vary', 'Accept-Encoding');
+
+    const playbackPaths = [
+      '/api/hls-proxy',
+      '/api/hls-master',
+      '/api/mp4-proxy',
+      '/api/resolve-stream',
+      '/api/subtitle-proxy',
+    ];
+    if (
+      req.path === '/health' ||
+      !req.path.startsWith('/api/') ||
+      req.path === '/api/img' ||
+      playbackPaths.includes(req.path)
+    ) {
+      next();
+      return;
+    }
+
+    const rawIp = req.ip || req.socket.remoteAddress || 'unknown';
+    const hashedIp = createHash('sha256').update(`${ipSalt}:${rawIp}`).digest('hex');
+    const now = Date.now();
+    const bucket = rateBuckets.get(hashedIp);
+    if (!bucket || now - bucket.windowStarted >= 60_000) {
+      if (rateBuckets.size >= 10_000) {
+        const oldest = rateBuckets.keys().next().value;
+        if (oldest) rateBuckets.delete(oldest);
+      }
+      rateBuckets.set(hashedIp, { windowStarted: now, count: 1 });
+    } else {
+      bucket.count += 1;
+      if (bucket.count > 240) {
+        res.setHeader('Retry-After', '60');
+        res.status(429).json({ error: 'Too many requests' });
+        return;
+      }
+    }
+    next();
+  });
+
+  const healthHandler = (_req: express.Request, res: express.Response) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(200).json({ status: 'ok', node: opaqueNodeId, ts: Date.now() });
+  };
+  app.get('/health', healthHandler);
+  app.head('/health', healthHandler);
+  app.options('/health', (_req, res) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(204).end();
+  });
+
+  const loadRemoteConfigSnapshot = () => {
+    const publicPath = path.join(__dirname, 'public', 'remote-config.json');
+    let snapshot: Record<string, unknown> = {};
+    try {
+      snapshot = JSON.parse(fs.readFileSync(publicPath, 'utf8')) as Record<string, unknown>;
+    } catch {}
+    const origin = process.env.PUBLIC_ORIGIN || '';
+    const primaryApi = process.env.PRIMARY_API || origin;
+    const primaryWeb = process.env.PRIMARY_WEB || origin;
+    const backupApis = (process.env.BACKUP_APIS || '')
+      .split(',')
+      .map((value) => value.trim())
+      .filter(Boolean);
+    const backupWebs = (process.env.BACKUP_WEBS || '')
+      .split(',')
+      .map((value) => value.trim())
+      .filter(Boolean);
+    const configMirrors = (process.env.CONFIG_MIRRORS || '')
+      .split(',')
+      .map((value) => value.trim())
+      .filter(Boolean);
+    return {
+      version: String(snapshot.version || '1'),
+      primary_web: primaryWeb,
+      backup_webs: backupWebs.length ? backupWebs : (snapshot.backup_webs as string[] || []),
+      primary_api: primaryApi,
+      backup_apis: backupApis.length ? backupApis : (snapshot.backup_apis as string[] || []),
+      config_mirrors: configMirrors.length ? configMirrors : (snapshot.config_mirrors as string[] || ['/remote-config.json', '/api/remote-config']),
+      timeout_ms: 3000,
+      cache_ttl_seconds: Number(snapshot.cache_ttl_seconds) || 300,
+      force_redirect_web: snapshot.force_redirect_web === true,
+      maintenance_notice: typeof snapshot.maintenance_notice === 'string' ? snapshot.maintenance_notice : null,
+    };
+  };
+
+  const coalesceInflight = <T>(key: string, producer: () => Promise<T>): Promise<T> => {
+    const existing = inflightReadRequests.get(key) as Promise<T> | undefined;
+    if (existing) return existing;
+    const promise = producer();
+    inflightReadRequests.set(key, promise as Promise<{ status: number; body: unknown; headers: Record<string, string> }>);
+    void promise.finally(() => inflightReadRequests.delete(key));
+    return promise;
+  };
+
+  const serveRemoteConfig = async (req: express.Request, res: express.Response) => {
+    const body = await coalesceInflight('remote-config', async () => ({
+      status: 200,
+      body: loadRemoteConfigSnapshot(),
+      headers: {},
+    }));
+    const configBody = body.body as ReturnType<typeof loadRemoteConfigSnapshot>;
+    const serialized = JSON.stringify(configBody);
+    const etag = `"${createHash('sha256').update(serialized).digest('base64url').slice(0, 24)}"`;
+    res.setHeader('Cache-Control', `public, max-age=${configBody.cache_ttl_seconds}, stale-while-revalidate=60`);
+    res.setHeader('ETag', etag);
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    if (req.headers['if-none-match'] === etag) {
+      res.status(304).end();
+      return;
+    }
+    res.status(body.status).json(configBody);
+  };
+
+  app.get('/remote-config.json', serveRemoteConfig);
+  app.get('/api/remote-config', serveRemoteConfig);
+
+  const sendCachedJson = (
+    req: express.Request,
+    res: express.Response,
+    body: unknown,
+    cacheControl: string,
+  ): void => {
+    const serialized = JSON.stringify(body);
+    const etag = `"${createHash('sha256').update(serialized).digest('base64url').slice(0, 24)}"`;
+    res.setHeader('Cache-Control', cacheControl);
+    res.setHeader('ETag', etag);
+    if (req.headers['if-none-match'] === etag) {
+      res.status(304).end();
+      return;
+    }
+    res.status(200).json(body);
+  };
 
   /**
    * Serve hls.min.js directly from same-origin /api/hls.min.js so playback NEVER breaks
@@ -3768,8 +3918,7 @@ async function startServer() {
     const cacheKey = `${type}:${id}`;
     const cached = trailerLookupCache.get(cacheKey);
     if (cached && cached.expiresAt > Date.now()) {
-      res.setHeader('Cache-Control', 'public, max-age=86400');
-      res.json({ key: cached.key });
+      sendCachedJson(req, res, { key: cached.key }, 'public, max-age=86400, stale-while-revalidate=21600');
       return;
     }
 
@@ -3796,8 +3945,7 @@ async function startServer() {
       key: trailer.key,
       expiresAt: Date.now() + 24 * 60 * 60 * 1000
     });
-    res.setHeader('Cache-Control', 'public, max-age=86400');
-    res.json({ key: trailer.key });
+    sendCachedJson(req, res, { key: trailer.key }, 'public, max-age=86400, stale-while-revalidate=21600');
   });
 
   app.get('/api/title-logo', async (req, res) => {
@@ -3811,8 +3959,7 @@ async function startServer() {
     const cacheKey = `${type}:${id}`;
     const cached = titleLogoCache.get(cacheKey);
     if (cached && cached.expiresAt > Date.now()) {
-      res.setHeader('Cache-Control', 'public, max-age=86400');
-      res.json({ logo_path: cached.path });
+      sendCachedJson(req, res, { logo_path: cached.path }, 'public, max-age=86400, stale-while-revalidate=21600');
       return;
     }
 
@@ -3844,24 +3991,23 @@ async function startServer() {
       path: logoPath,
       expiresAt: Date.now() + 6 * 60 * 60 * 1000
     });
-    res.setHeader('Cache-Control', 'public, max-age=86400');
-    res.json({ logo_path: logoPath });
+    sendCachedJson(req, res, { logo_path: logoPath }, 'public, max-age=86400, stale-while-revalidate=21600');
   });
 
-  app.get('/api/catalog/updates', async (_req, res) => {
+  app.get('/api/catalog/updates', async (req, res) => {
     res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=21600');
 
     if (
       catalogUpdatesSnapshot &&
       Date.now() - catalogUpdatesSnapshot.syncedAt < CATALOG_SYNC_INTERVAL_MS
     ) {
-      res.json(catalogUpdatesSnapshot);
+      sendCachedJson(req, res, catalogUpdatesSnapshot, 'public, max-age=300, stale-while-revalidate=21600');
       return;
     }
 
     if (catalogUpdatesSnapshot) {
       res.setHeader('X-Catalog-Cache', 'stale');
-      res.json(catalogUpdatesSnapshot);
+      sendCachedJson(req, res, catalogUpdatesSnapshot, 'public, max-age=300, stale-while-revalidate=21600');
       void refreshCatalogUpdates().catch((error: unknown) => {
         console.warn('[catalog-sync] Refresh failed; keeping the last snapshot.', error);
       });
@@ -3869,7 +4015,7 @@ async function startServer() {
     }
 
     try {
-      res.json(await refreshCatalogUpdates());
+      sendCachedJson(req, res, await refreshCatalogUpdates(), 'public, max-age=300, stale-while-revalidate=21600');
     } catch (error) {
       console.error('[catalog-sync] Initial refresh failed.', error);
       res.status(503).json({ error: 'Release metadata is temporarily unavailable.' });

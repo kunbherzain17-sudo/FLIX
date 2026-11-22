@@ -172,6 +172,44 @@ test.describe('FLIX streaming platform', () => {
     await expect(page.getByRole('heading', { name: 'Bollywood & Hindi Cinema' })).toBeVisible();
   });
 
+  test('keeps hero actions aligned on narrow screens', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const buttons = page.locator('.flix-hero-button-row > button');
+    await expect(buttons).toHaveCount(3);
+
+    const buttonBounds = await buttons.evaluateAll((elements) =>
+      elements.map((element) => {
+        const { top, right } = element.getBoundingClientRect();
+        return { top: Math.round(top), right: Math.round(right) };
+      })
+    );
+    expect(new Set(buttonBounds.map(({ top }) => top)).size).toBe(1);
+    expect(Math.max(...buttonBounds.map(({ right }) => right))).toBeLessThanOrEqual(390);
+  });
+
+  test('selects higher-resolution artwork on high-density screens', async ({ browser }) => {
+    const highDensityPage = await browser.newPage({
+      viewport: { width: 1366, height: 768 },
+      deviceScaleFactor: 2.5
+    });
+
+    try {
+      await highDensityPage.goto('/');
+      const popularMovies = highDensityPage
+        .locator('.flix-media-row')
+        .filter({ has: highDensityPage.getByRole('heading', { name: 'Popular movies', exact: true }) });
+      const artwork = popularMovies.locator('.media-card-frame img').first();
+      await expect(artwork).toBeVisible();
+      await expect.poll(() =>
+        artwork.evaluate((image) =>
+          new URL((image as HTMLImageElement).currentSrc).searchParams.get('url')
+        )
+      ).toContain('/w780/');
+    } finally {
+      await highDensityPage.close();
+    }
+  });
+
   test('should browse Movies and Series with sort, genre, and year filters', async ({ page }) => {
     const primaryNav = page.locator('nav[aria-label="Primary Navigation"]');
     await primaryNav.getByRole('button', { name: 'Movies', exact: true }).click();
@@ -220,7 +258,7 @@ test.describe('FLIX streaming platform', () => {
       };
     });
 
-    expect(measurements.fontFamily).toContain('Manrope');
+    expect(measurements.fontFamily).toContain('Marcellus');
     expect(measurements.fontSize).toBe('32px');
     expect(measurements.columns).toBe(5);
     expect(measurements.posterWidth).toBe(152);
@@ -428,6 +466,7 @@ test.describe('FLIX streaming platform', () => {
   });
 
   test('should test player controls, source selection, and playback speed', async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 768 });
     await page.route('**/api/resolve-stream*', (route) =>
       route.fulfill({
         status: 200,
@@ -456,6 +495,14 @@ test.describe('FLIX streaming platform', () => {
     // Expect native HTML5 player modal to be open with zero iframes
     const modal = page.getByTestId('video-player-modal');
     await expect(modal).toBeVisible();
+    await expect(modal.getByRole('toolbar', { name: 'Playback controls' })).toBeVisible();
+    await expect
+      .poll(() =>
+        modal.locator('.flix-player-transport').evaluate((element) =>
+          Math.round(element.getBoundingClientRect().bottom)
+        )
+      )
+      .toBeLessThanOrEqual(768);
     await expect(modal.locator('iframe')).toHaveCount(0);
     await expect(modal.getByTestId('native-video-player')).toBeVisible();
     await expect(modal.getByTestId('auto-switch-toggle')).toBeVisible();
@@ -500,6 +547,47 @@ test.describe('FLIX streaming platform', () => {
     await page.getByRole('button', { name: 'My FLIX', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Continue Watching' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Watch It Again' })).toBeVisible();
+  });
+
+  test('should reveal and hide the episode picker from the player controls', async ({ page }) => {
+    await page.route('**/api/resolve-stream*', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          streams: [],
+          proxiedStreams: [],
+          subtitles: [],
+          youtubeId: '',
+          title: 'Stub Stream',
+          timestamp: Date.now()
+        })
+      })
+    );
+
+    const seriesRow = page
+      .locator('.flix-media-row')
+      .filter({ has: page.getByRole('heading', { name: 'Top rated series', exact: true }) });
+    const seriesCard = seriesRow.locator('article').first();
+    await seriesCard.hover();
+    await seriesCard
+      .getByRole('button', { name: /^Play/ })
+      .evaluate((button) => (button as HTMLButtonElement).click());
+
+    const modal = page.getByTestId('video-player-modal');
+    await expect(modal).toBeVisible();
+    const episodesButton = modal.getByRole('button', { name: 'Episodes' });
+    const episodePicker = modal.getByRole('region', { name: 'Episode picker' });
+    await expect(episodesButton).toHaveAttribute('aria-expanded', 'false');
+    await expect(episodePicker).toBeHidden();
+
+    await episodesButton.click();
+    await expect(episodesButton).toHaveAttribute('aria-expanded', 'true');
+    await expect(episodePicker).toBeVisible();
+
+    await episodesButton.click();
+    await expect(episodesButton).toHaveAttribute('aria-expanded', 'false');
+    await expect(episodePicker).toBeHidden();
   });
 
   test('should open Detail Modal with more information and recommendations', async ({ page }) => {
@@ -608,6 +696,33 @@ test.describe('FLIX streaming platform', () => {
     await expect(page.locator('#flix-explore-menu').getByRole('button', { name: 'Bollywood', exact: true })).toBeVisible();
     await expect(page.getByTestId('navbar-ott-modal-trigger')).toBeVisible();
     await expect(page.locator('nav[aria-label="Mobile Navigation"] button')).toHaveCount(6);
+  });
+
+  test('keeps the mobile catalog heading and selected controls readable', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole('navigation', { name: 'Mobile Navigation' }).getByRole('button', { name: 'Movies' }).click();
+
+    await expect(page.getByRole('heading', { name: 'Movies', exact: true })).toBeVisible();
+    const layout = await page.evaluate(() => {
+      const heading = document.querySelector('.flix-catalog-heading h1');
+      const sort = document.querySelector('.flix-sort-controls');
+      const activeSort = document.querySelector('.flix-sort-controls button[aria-selected="true"]');
+      const root = document.querySelector('.nova-theme');
+      if (!heading || !sort || !activeSort || !root) throw new Error('Mobile catalog controls were not rendered.');
+      return {
+        heading: heading.getBoundingClientRect().toJSON(),
+        sort: sort.getBoundingClientRect().toJSON(),
+        selectedColor: getComputedStyle(activeSort).backgroundColor,
+        pageWidth: document.documentElement.scrollWidth,
+        background: getComputedStyle(root).backgroundColor
+      };
+    });
+
+    expect(layout.heading.width).toBeGreaterThan(200);
+    expect(layout.sort.y).toBeGreaterThan(layout.heading.bottom);
+    expect(layout.selectedColor).toBe('rgb(104, 23, 46)');
+    expect(layout.background).toBe('rgb(0, 0, 0)');
+    expect(layout.pageWidth).toBeLessThanOrEqual(390);
   });
 
   test('should update audio and subtitle preferences without fabricating captions', async ({ page, request }) => {
@@ -1127,7 +1242,7 @@ test.describe('FLIX streaming platform', () => {
     await page.getByTestId('close-audio-subs-modal').click();
   });
 
-  test('should provide 4K, 1080p, 720p, 480p, 360p and Auto quality options for playable streams and /api/hls-master', async ({ page, request }) => {
+  test('should expose only advertised HLS qualities and never fabricate missing renditions', async ({ page, request }) => {
     // 1. Verify /api/hls-master builds a valid multi-bitrate ABR playlist
     const variantsPayload = Buffer.from(
       JSON.stringify([
@@ -1160,7 +1275,7 @@ test.describe('FLIX streaming platform', () => {
     );
     await page.route('**/api/hls-proxy*', (route) => {
       const reqUrl = route.request().url();
-      if (reqUrl.includes('master.m3u8')) {
+      if (reqUrl.includes('master')) {
         return route.fulfill({
           status: 200,
           contentType: 'application/vnd.apple.mpegurl',
@@ -1188,8 +1303,14 @@ test.describe('FLIX streaming platform', () => {
 
     const modal = page.getByTestId('video-player-modal');
     await expect(modal).toBeVisible();
+    await modal.locator('video').first().evaluate((video) => {
+      Object.defineProperty(video, 'videoWidth', { configurable: true, value: 1920 });
+      Object.defineProperty(video, 'videoHeight', { configurable: true, value: 1080 });
+      video.dispatchEvent(new Event('resize'));
+    });
+    await expect(page.getByTestId('decoded-resolution')).toContainText('1920×1080');
 
-    // Quick Quality button appears with all 5 tiers: 4K, 1080p, 720p, 480p, 360p
+    // The menu must reflect the manifest variants, not a fixed list of quality labels.
     const qualityBtn = page.getByTestId('player-quality-button');
     await expect(qualityBtn).toBeVisible({ timeout: 10000 });
     await qualityBtn.click();
@@ -1197,33 +1318,29 @@ test.describe('FLIX streaming platform', () => {
     const qualityMenu = page.getByTestId('player-quality-menu');
     await expect(qualityMenu).toBeVisible();
     await expect(page.getByTestId('quick-quality-option-auto')).toBeVisible();
-    await expect(page.getByTestId('quick-quality-option-4K')).toBeVisible();
     await expect(page.getByTestId('quick-quality-option-1080p')).toBeVisible();
     await expect(page.getByTestId('quick-quality-option-720p')).toBeVisible();
     await expect(page.getByTestId('quick-quality-option-480p')).toBeVisible();
-    await expect(page.getByTestId('quick-quality-option-360p')).toBeVisible();
+    await expect(page.getByTestId('quick-quality-option-4K')).toBeDisabled();
+    await expect(page.getByTestId('quick-quality-option-360p')).toHaveCount(0);
 
-    // Switch across 4K, 1080p, 720p, 480p, 360p seamlessly
+    // Selectable qualities correspond to real variants in the stubbed manifest.
     await page.getByTestId('quick-quality-option-1080p').click();
-    await expect(page.getByTestId('quality-status')).toHaveText('1080p');
+    await expect(page.getByTestId('quality-status')).toHaveText('Target 1080p');
 
     await qualityBtn.click();
-    await page.getByTestId('quick-quality-option-4K').click();
-    await expect(page.getByTestId('quality-status')).toHaveText('4K');
+    await page.getByTestId('quick-quality-option-480p').click();
+    await expect(page.getByTestId('quality-status')).toHaveText('Target 480p');
 
-    await qualityBtn.click();
-    await page.getByTestId('quick-quality-option-360p').click();
-    await expect(page.getByTestId('quality-status')).toHaveText('360p');
-
-    // Also verify Settings menu displays all 5 quality options
+    // The settings menu exposes exactly the same available renditions.
     await page.getByTestId('player-settings-button').click();
     const settingsMenu = page.getByTestId('player-settings-menu');
-    await expect(settingsMenu.getByTestId('quality-option-4K')).toBeVisible();
+    await expect(settingsMenu.getByTestId('quality-option-4K')).toBeDisabled();
     await expect(settingsMenu.getByTestId('quality-option-1080p')).toBeVisible();
     await expect(settingsMenu.getByTestId('quality-option-720p')).toBeVisible();
     await expect(settingsMenu.getByTestId('quality-option-480p')).toBeVisible();
-    await expect(settingsMenu.getByTestId('quality-option-360p')).toBeVisible();
+    await expect(settingsMenu.getByTestId('quality-option-360p')).toHaveCount(0);
     await settingsMenu.getByTestId('quality-option-720p').click();
-    await expect(page.getByTestId('quality-status')).toHaveText('720p');
+    await expect(page.getByTestId('quality-status')).toHaveText('Target 720p');
   });
 });

@@ -10,7 +10,9 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "playwright test"
+    "test": "playwright test",
+    "test-failover": "tsx scripts/test-failover.ts",
+    "test:failover": "tsx scripts/test-failover.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

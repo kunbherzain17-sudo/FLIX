@@ -148,7 +148,12 @@ interface PlayerQuality {
   height: number;
   label: string;
   badge: string;
-  isNative: boolean;
+}
+
+interface DecodedResolution {
+  width: number;
+  height: number;
+  label: string;
 }
 
 const CANONICAL_QUALITY_TIERS: Array<{ height: number; label: string; badge: string }> = [
@@ -209,6 +214,18 @@ function resolveClosestHlsLevel(
   return sortedAsc[0].index;
 }
 
+function getQualityPresentation(height: number): { label: string; badge: string } {
+  const canonical = CANONICAL_QUALITY_TIERS.find((tier) => tier.height === height);
+  if (canonical) return canonical;
+  if (height === 4320) return { label: '8K', badge: '8K Ultra HD' };
+  if (height >= 2160) return { label: `${height}p`, badge: 'Ultra HD' };
+  if (height >= 1440) return { label: `${height}p`, badge: 'QHD' };
+  if (height >= 1080) return { label: `${height}p`, badge: 'Full HD' };
+  if (height >= 720) return { label: `${height}p`, badge: 'HD' };
+  if (height >= 480) return { label: `${height}p`, badge: 'SD' };
+  return { label: `${height}p`, badge: 'Low Data' };
+}
+
 interface ExternalSubtitleTrack {
   label: string;
   lang: string;
@@ -231,6 +248,7 @@ export interface DubLanguageTrack {
 
 interface PlayerOptions {
   qualities: PlayerQuality[];
+  decodedResolution: DecodedResolution | null;
   audioTracks: PlayerTrack[];
   subtitleTracks: PlayerTrack[];
   qualityIndex: number;
@@ -241,6 +259,7 @@ interface PlayerOptions {
 
 const EMPTY_PLAYER_OPTIONS: PlayerOptions = {
   qualities: [],
+  decodedResolution: null,
   audioTracks: [],
   subtitleTracks: [],
   qualityIndex: -1,
@@ -318,6 +337,12 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     const qualities: PlayerQuality[] = [];
     let audioTracks: PlayerTrack[] = [];
     let subtitleTracks: PlayerTrack[] = [];
+    const decodedHeight = Math.round(video.videoHeight);
+    const decodedWidth = Math.round(video.videoWidth);
+    const decodedResolution =
+      decodedWidth > 0 && decodedHeight > 0
+        ? { width: decodedWidth, height: decodedHeight, label: getQualityPresentation(decodedHeight).label }
+        : null;
 
     const bestByHeight = new Map<number, { index: number; height: number; bitrate: number }>();
     if (hls) {
@@ -331,34 +356,15 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         }
       });
 
-      const hasVariantLevels = (hls.levels || []).some(
-        (l) =>
-          inferLevelHeight(l) > 0 ||
-          (Number(l.bitrate) > 0 &&
-            ((l.details?.fragments?.length || 0) > 0 || Number(l.details?.totalduration || 0) > 0))
-      );
-      const hasVideoMetadata =
-        (Number.isFinite(video.duration) && video.duration > 0) || video.videoWidth > 0;
-      const hasPlayableMedia = hasVariantLevels || hasBufferedMediaRef.current || hasVideoMetadata;
-
-      if (hasPlayableMedia) {
-        const nativeHeights = Array.from(bestByHeight.keys());
-        for (const tier of CANONICAL_QUALITY_TIERS) {
-          const exact = bestByHeight.get(tier.height);
-          const mappedIdx = exact
-            ? exact.index
-            : (hls.levels?.length || 0) > 0
-            ? resolveClosestHlsLevel(hls.levels, tier.height)
-            : -1;
+      Array.from(bestByHeight.values())
+        .sort((a, b) => b.height - a.height)
+        .forEach(({ index, height }) => {
           qualities.push({
-            index: mappedIdx,
-            height: tier.height,
-            label: tier.label,
-            badge: tier.badge,
-            isNative: Boolean(exact) || (nativeHeights.length === 0 && tier.height === 720)
+            index,
+            height,
+            ...getQualityPresentation(height)
           });
-        }
-      }
+        });
 
       audioTracks = (hls.audioTracks || []).map((track, index) => ({
         index,
@@ -372,20 +378,6 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         label: String(track.name || track.lang || `Subtitles ${index + 1}`),
         language: String(track.lang || '')
       }));
-    } else {
-      const hasVideoMetadata =
-        (Number.isFinite(video.duration) && video.duration > 0) || video.videoWidth > 0;
-      if (hasVideoMetadata || hasBufferedMediaRef.current) {
-        for (const tier of CANONICAL_QUALITY_TIERS) {
-          qualities.push({
-            index: -1,
-            height: tier.height,
-            label: tier.label,
-            badge: tier.badge,
-            isNative: tier.height === 720
-          });
-        }
-      }
     }
 
     if (subtitleTracks.length === 0 && video.textTracks && video.textTracks.length > 0) {
@@ -417,6 +409,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       activeSrc.startsWith('/api/mp4-proxy') || /\.mp4(?:$|[?#&%])/i.test(activeSrc);
     setPlayerOptions({
       qualities,
+      decodedResolution,
       audioTracks,
       subtitleTracks,
       qualityIndex: hls ? hls.currentLevel : -1,
@@ -431,9 +424,15 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     const video = videoRef.current;
     if (!video) return;
     const onTrackChange = () => syncPlayerOptions();
+    video.addEventListener('loadedmetadata', onTrackChange);
+    video.addEventListener('loadeddata', onTrackChange);
+    video.addEventListener('resize', onTrackChange);
     video.textTracks?.addEventListener?.('addtrack', onTrackChange);
     syncPlayerOptions();
     return () => {
+      video.removeEventListener('loadedmetadata', onTrackChange);
+      video.removeEventListener('loadeddata', onTrackChange);
+      video.removeEventListener('resize', onTrackChange);
       video.textTracks?.removeEventListener?.('addtrack', onTrackChange);
     };
   }, [externalSubtitles, syncPlayerOptions]);
@@ -964,11 +963,11 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     syncPlayerOptions();
     setShowSettingsMenu(false);
     setShowQualityMenu(false);
-    const tierInfo = targetHeight ? CANONICAL_QUALITY_TIERS.find((t) => t.height === targetHeight) : null;
+    const tierInfo = targetHeight ? getQualityPresentation(targetHeight) : null;
     onNotify?.({
-      title: tierInfo ? `Quality: ${tierInfo.label} (${tierInfo.badge})` : 'Quality: Auto (Adaptive HLS)',
+      title: tierInfo ? `Quality target: ${tierInfo.label} (${tierInfo.badge})` : 'Quality: Auto (Adaptive HLS)',
       description: tierInfo
-        ? `Switched playback profile to ${tierInfo.label}.`
+        ? `Requested the ${tierInfo.label} HLS rendition. Decoded output is shown in the player controls.`
         : 'Adaptive bitrate unlocked for smooth streaming.',
       type: 'success'
     });
@@ -1304,7 +1303,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     selectedQualityHeight !== null
       ? playerOptions.qualities.find((q) => q.height === selectedQualityHeight) || null
       : null;
-  const qualityButtonLabel = activeQualityTier ? activeQualityTier.label : 'Auto HD';
+  const qualityButtonLabel = activeQualityTier ? `Target ${activeQualityTier.label}` : 'Auto';
 
   const handleSeasonPick = async (sNum: number) => {
     triedServersRef.current = new Set();
@@ -1342,18 +1341,19 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   return (
     <div
       data-testid="video-player-modal"
-      className="fixed inset-0 z-50 bg-[#141414] flex flex-col overflow-y-auto animate-fade-in"
+      className="flix-player-modal fixed inset-0 z-50 bg-black flex flex-col overflow-y-auto animate-fade-in"
       role="dialog"
       aria-modal="true"
     >
       {/* Player header */}
-      <div className="sticky top-0 z-40 bg-[#141414]/95 backdrop-blur-md border-b border-white/10 px-3 sm:px-6 py-2.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-4">
+      <div className="flix-player-header sticky top-0 z-40 bg-black/95 backdrop-blur-md border-b border-white/10 px-3 sm:px-6 py-2.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-4">
         {/* Left: Back/Close button and Title */}
-        <div className="flex items-center gap-3 min-w-0 flex-1">
+        <div className="flix-player-heading flex items-center gap-3 min-w-0 flex-1">
           <button
             onClick={onClose}
-            className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#2a2a2a] hover:bg-[#3a3a3a] text-white flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+            className="flix-player-close w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#2a2a2a] hover:bg-[#3a3a3a] text-white flex items-center justify-center transition-colors shrink-0 cursor-pointer"
             aria-label="Close player"
+            title="Close player"
           >
             <X className="w-4 h-4 sm:w-5 sm:h-5" />
           </button>
@@ -1386,20 +1386,22 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         </div>
 
         {/* Right: Player Controls & Server Switcher */}
-        <div className="flex items-center gap-1.5 shrink-0 w-full sm:w-auto justify-start sm:justify-end overflow-x-auto no-scrollbar">
+        <div
+          className="flix-player-toolbar flex items-center gap-2 shrink-0 w-full sm:w-auto justify-start sm:justify-end overflow-x-auto"
+          role="toolbar"
+          aria-label="Playback controls"
+        >
+          <div className="flix-player-control-group flix-player-control-group--connection" role="group" aria-label="Connection">
           {/* Auto Server Switch Toggle */}
           <button
             type="button"
             onClick={() => setAutoServerSwitch((prev) => !prev)}
             data-testid="auto-switch-toggle"
-            className={`px-2.5 py-1 rounded-[4px] border text-[11px] sm:text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
-              autoServerSwitch
-                ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-300'
-                : 'bg-[#181818] border-white/15 text-neutral-400 hover:text-white'
-            }`}
+            aria-pressed={autoServerSwitch}
+            className={`flix-player-control ${autoServerSwitch ? 'is-active' : ''}`}
             title="Automatically switch to the fastest working server if a stream fails"
           >
-            <RefreshCw className={`w-3 h-3 ${autoServerSwitch ? 'text-emerald-400' : 'text-neutral-400'}`} />
+            <RefreshCw className="w-3.5 h-3.5" />
             <span>Auto Switch: {autoServerSwitch ? 'On' : 'Off'}</span>
           </button>
 
@@ -1407,29 +1409,31 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           <button
             onClick={() => setShowServerDrawer(true)}
             data-testid="player-server-drawer-btn"
-            className="px-2.5 py-1 rounded-[4px] bg-[#181818] hover:bg-[#2a2a2a] border border-[#F5C518]/50 hover:border-[#F5C518] text-white text-[11px] sm:text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+            className="flix-player-control is-selected"
             title="Switch Streaming Server (20 Online)"
             aria-label="Switch Streaming Server"
           >
-            <Radio className="w-3.5 h-3.5 text-[#F5C518]" />
-            <span className="hidden sm:inline text-neutral-400 font-normal">Server:</span>
-            <span className="text-[#F5C518] font-bold">
+            <Radio className="w-3.5 h-3.5" />
+            <span>Server</span>
+            <span className="font-bold">
               {SERVER_LABELS[currentServer] || currentServer}
             </span>
           </button>
+          </div>
 
+          <div className="flix-player-control-group flix-player-control-group--viewing" role="group" aria-label="Viewing options">
           {/* Episode Drawer toggle for TV series (hidden for Live TV broadcasts) */}
           {!isMovie && !isLiveMedia && (
             <button
               onClick={() => setShowEpisodeDrawer(!showEpisodeDrawer)}
-              className={`px-2.5 py-1 rounded-[4px] border text-[11px] sm:text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer shrink-0 ${
-                showEpisodeDrawer
-                  ? 'bg-[#2a2a2a] border-white/40 text-white'
-                  : 'bg-[#181818] border-white/15 text-[#e5e5e5] hover:text-white hover:bg-[#2a2a2a]'
-              }`}
+              className={`flix-player-control ${showEpisodeDrawer ? 'is-active' : ''}`}
+              aria-label="Episodes"
+              aria-expanded={showEpisodeDrawer}
+              aria-controls="flix-player-episodes"
+              title="Choose episode"
             >
-              <Layers className="w-3.5 h-3.5 text-[#E50914]" />
-              <span className="hidden sm:inline">Episodes</span>
+              <Layers className="w-3.5 h-3.5" />
+              <span>Episodes</span>
             </button>
           )}
 
@@ -1437,24 +1441,21 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           <button
             onClick={() => setShowAudioSubsModal(!showAudioSubsModal)}
             data-testid="audio-subs-button"
-            className={`px-2.5 py-1 rounded-[4px] border text-[11px] sm:text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
-              showAudioSubsModal
-                ? 'bg-[#E50914] border-[#E50914] text-white'
-                : 'bg-[#181818] hover:bg-[#2a2a2a] border-white/15 text-[#e5e5e5]'
-            }`}
+            className={`flix-player-control ${showAudioSubsModal ? 'is-active' : ''}`}
             title="All dubbed audio languages & subtitles"
             aria-label="Audio"
+            aria-pressed={showAudioSubsModal}
           >
-            <Languages className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Dubs / Audio</span>
+            <Languages className="w-3.5 h-3.5" />
+            <span>Audio</span>
             {allDubOptions.length > 1 && (
-              <span className="text-[10px] font-extrabold px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+              <span className="flix-player-count text-[10px] font-bold px-1.5 py-0.5 rounded">
                 {allDubOptions.length}
               </span>
             )}
             <span
               data-testid="audio-subs-status"
-              className="text-[10px] font-bold text-white px-1.5 py-0.5 rounded-[2px] bg-black/60 whitespace-nowrap"
+              className="flix-player-status text-[10px] font-bold text-white px-1.5 py-0.5 rounded whitespace-nowrap"
             >
               {audioStatusLabel}
             </span>
@@ -1463,20 +1464,21 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           <button
             onClick={() => setShowAudioSubsModal(true)}
             data-testid="captions-button"
-            className="px-2.5 py-1 rounded-[4px] border text-[11px] sm:text-xs font-medium flex items-center gap-1.5 bg-[#181818] hover:bg-[#2a2a2a] border-white/15 text-[#e5e5e5] cursor-pointer shrink-0"
+            className={`flix-player-control ${activeSubtitle ? 'is-active' : ''}`}
             aria-label="Captions"
+            aria-pressed={Boolean(activeSubtitle)}
           >
             <Captions className="w-3.5 h-3.5" />
             <span>Captions</span>
             <span
               data-testid="captions-status"
-              className="text-[10px] font-bold text-white px-1.5 py-0.5 rounded-[2px] bg-black/60 whitespace-nowrap"
+              className="flix-player-status text-[10px] font-bold text-white px-1.5 py-0.5 rounded whitespace-nowrap"
             >
               {activeSubtitle?.label ?? 'Off'}
             </span>
           </button>
 
-          {/* Quick Resolution Selector (4K / 1080p / 720p / 480p / 360p) when playable media exists */}
+          {/* Quality choices are limited to variants advertised by the active HLS manifest. */}
           {playerOptions.qualities.length > 0 && (
             <div className="relative shrink-0">
               <button
@@ -1486,19 +1488,15 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                   setShowSettingsMenu(false);
                 }}
                 data-testid="player-quality-button"
-                className={`px-2.5 py-1 rounded-[4px] border text-[11px] sm:text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-colors ${
-                  showQualityMenu || activeQualityTier
-                    ? 'bg-sky-500/20 border-sky-400/60 text-white'
-                    : 'bg-[#181818] hover:bg-[#2a2a2a] border-white/15 text-[#e5e5e5]'
-                }`}
+                className={`flix-player-control ${showQualityMenu ? 'is-active' : activeQualityTier ? 'is-selected' : ''}`}
                 aria-label="Video quality"
                 aria-expanded={showQualityMenu}
               >
-                <SlidersHorizontal className="w-3.5 h-3.5 text-sky-400" />
-                <span className="hidden sm:inline">Quality</span>
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <span>Quality</span>
                 <span
                   data-testid="quality-status"
-                  className="text-[10px] font-bold text-white px-1.5 py-0.5 rounded-[2px] bg-black/60 whitespace-nowrap"
+                  className="flix-player-status text-[10px] font-bold text-white px-1.5 py-0.5 rounded whitespace-nowrap"
                 >
                   {qualityButtonLabel}
                 </span>
@@ -1506,10 +1504,10 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               {showQualityMenu && (
                 <div
                   data-testid="player-quality-menu"
-                  className="fixed right-14 top-[72px] w-56 max-h-[70vh] overflow-y-auto bg-[#181818] border border-white/15 rounded-md shadow-2xl p-2 z-50 text-xs"
+                  className="flix-player-popover fixed right-4 top-[72px] w-56 max-h-[70vh] overflow-y-auto rounded-xl shadow-2xl p-2 z-50 text-xs"
                 >
-                  <p className="px-2 py-1 text-[10px] uppercase font-bold tracking-wider text-neutral-500">
-                    Select Video Quality
+                  <p className="px-2 py-2 text-xs font-semibold text-[#d7cbd0]">
+                    Video quality
                   </p>
                   <button
                     type="button"
@@ -1537,9 +1535,35 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                       )}
                     </button>
                   ))}
+                  {!playerOptions.qualities.some((quality) => quality.height === 2160) && (
+                    <button
+                      type="button"
+                      disabled
+                      data-testid="quick-quality-option-4K"
+                      className="w-full text-left px-2 py-2 rounded flex items-center justify-between text-neutral-500 cursor-not-allowed"
+                      title="This source does not provide a 2160p rendition"
+                    >
+                      <span className="font-bold">4K</span>
+                      <span className="text-[10px]">Unavailable · no 2160p source</span>
+                    </button>
+                  )}
                 </div>
               )}
             </div>
+          )}
+
+          {playerOptions.decodedResolution && (
+            <span
+              data-testid="decoded-resolution"
+              className="flix-player-control shrink-0"
+              aria-label={`Decoded video resolution: ${playerOptions.decodedResolution.width} by ${playerOptions.decodedResolution.height} pixels`}
+              title="Decoded video frame size; this does not verify the source's original detail level"
+            >
+              <span>Output</span>
+              <span className="flix-player-status text-[10px] font-bold text-white px-1.5 py-0.5 rounded whitespace-nowrap">
+                {playerOptions.decodedResolution.width}×{playerOptions.decodedResolution.height}
+              </span>
+            </span>
           )}
 
           <div className="relative shrink-0">
@@ -1549,7 +1573,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                 setShowQualityMenu(false);
               }}
               data-testid="player-settings-button"
-              className="p-2 rounded-[4px] bg-[#181818] hover:bg-[#2a2a2a] border border-white/15 text-[#e5e5e5] cursor-pointer"
+              className={`flix-player-control flix-player-settings-button ${showSettingsMenu ? 'is-active' : ''}`}
               aria-label="Player settings"
               aria-expanded={showSettingsMenu}
             >
@@ -1558,11 +1582,19 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             {showSettingsMenu && (
               <div
                 data-testid="player-settings-menu"
-                className="fixed right-4 top-[72px] w-60 max-h-[70vh] overflow-y-auto bg-[#181818] border border-white/15 rounded-md shadow-2xl p-2 z-50 text-xs"
+                className="flix-player-popover fixed right-4 top-[72px] w-64 max-h-[70vh] overflow-y-auto rounded-xl shadow-2xl p-2 z-50 text-xs"
               >
-                <p className="px-2 py-1 text-[10px] uppercase font-bold tracking-wider text-neutral-500">
-                  Quality
+                <p className="px-2 py-2 text-xs font-semibold text-[#d7cbd0]">
+                  Video quality
                 </p>
+                {playerOptions.decodedResolution && (
+                  <p
+                    data-testid="settings-decoded-resolution"
+                    className="px-2 pb-2 text-neutral-300"
+                  >
+                    Decoded output: {playerOptions.decodedResolution.width}×{playerOptions.decodedResolution.height} ({playerOptions.decodedResolution.label})
+                  </p>
+                )}
                 {playerOptions.qualities.length > 0 ? (
                   <>
                     <button
@@ -1589,13 +1621,37 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                         )}
                       </button>
                     ))}
+                    {!playerOptions.qualities.some((quality) => quality.height === 2160) && (
+                      <button
+                        type="button"
+                        disabled
+                        data-testid="quality-option-4K"
+                        className="w-full text-left px-2 py-2 rounded flex items-center justify-between text-neutral-500 cursor-not-allowed"
+                        title="This source does not provide a 2160p rendition"
+                      >
+                        <span className="font-semibold">4K</span>
+                        <span className="text-[10px]">Unavailable · no 2160p source</span>
+                      </button>
+                    )}
                   </>
                 ) : (
-                  <p data-testid="quality-unavailable" className="px-2 py-2 text-neutral-500">
-                    Not available from this source
-                  </p>
+                  <>
+                    <button
+                      type="button"
+                      disabled
+                      data-testid="quality-option-4K"
+                      className="w-full text-left px-2 py-2 rounded flex items-center justify-between text-neutral-500 cursor-not-allowed"
+                      title="This source does not provide a 2160p rendition"
+                    >
+                      <span className="font-semibold">4K</span>
+                      <span className="text-[10px]">Unavailable · no 2160p source</span>
+                    </button>
+                    <p data-testid="quality-unavailable" className="px-2 py-2 text-neutral-500">
+                      This source has no selectable quality variants.
+                    </p>
+                  </>
                 )}
-                <p className="px-2 py-1 mt-2 border-t border-white/10 text-[10px] uppercase font-bold tracking-wider text-neutral-500">
+                <p className="px-2 py-2 mt-2 border-t border-white/10 text-xs font-semibold text-[#d7cbd0]">
                   Playback speed
                 </p>
                 {[0.5, 0.75, 1, 1.25, 1.5, 2].map((speed) => (
@@ -1618,19 +1674,20 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               </div>
             )}
           </div>
+          </div>
         </div>
       </div>
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col">
+      <div className="flix-player-main flex-1 flex flex-col">
         {/* Native HTML5 Video Player Display (Zero third-party iframes/embeds) */}
         <div
           ref={playerContainerRef}
-          className={`w-full transition-all duration-300 ${
-            isTheaterMode ? 'max-w-full px-0' : 'max-w-6xl mx-auto px-2 sm:px-6 py-2'
+          className={`flix-player-container w-full transition-all duration-300 ${
+            isTheaterMode ? 'flix-player-theater max-w-full px-0' : 'max-w-6xl mx-auto px-2 sm:px-6 py-2'
           }`}
         >
-          <div className="relative aspect-video w-full bg-black rounded-[4px] overflow-hidden shadow-[0_14px_44px_rgba(0,0,0,0.95)] border border-white/10">
+          <div className="flix-player-frame relative aspect-video w-full bg-black rounded-[4px] overflow-hidden shadow-[0_14px_44px_rgba(0,0,0,0.95)] border border-white/10">
             {/* Native HTML5 Video Element consuming direct .m3u8 / .mp4 streams */}
             <video
               ref={videoRef}
@@ -1779,7 +1836,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             )}
           </div>
 
-          <div className="mt-2 flex flex-wrap items-center gap-3 px-2 text-xs text-neutral-300">
+          <div className="flix-player-transport mt-2 flex flex-wrap items-center gap-3 px-2 text-xs text-neutral-300">
             <button
               onClick={() => handleSeekRelative(-10)}
               data-testid="player-rewind-10-button"
@@ -1847,7 +1904,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           {(allDubOptions.length > 0 || isScanningDubs) && (
             <div
               data-testid="dub-languages-bar"
-              className="mt-2.5 px-2.5 py-2 rounded-lg bg-[#16161c] border border-white/10 flex flex-wrap items-center gap-2 text-xs"
+              className="flix-dub-bar mt-2.5 px-2.5 py-2 rounded-lg bg-[#16161c] border border-white/10 flex flex-wrap items-center gap-2 text-xs"
             >
               <span className="text-[11px] font-bold text-neutral-300 flex items-center gap-1.5 shrink-0">
                 <Languages className="w-3.5 h-3.5 text-emerald-400" />
@@ -1899,8 +1956,14 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
         {/* TV Series Episode Drawer with 16:9 HD Episode Thumbnails */}
         {!isMovie && !isLiveMedia && (
-          <div className="max-w-6xl mx-auto w-full px-4 sm:px-6 py-4">
-            <div className="bg-[#171717] border border-neutral-800 rounded-xl p-4 sm:p-6 shadow-xl">
+          <div
+            id="flix-player-episodes"
+            role="region"
+            aria-label="Episode picker"
+            hidden={!showEpisodeDrawer}
+            className="flix-player-episodes max-w-6xl mx-auto w-full px-4 sm:px-6 py-4"
+          >
+            <div className="flix-player-surface rounded-xl p-4 sm:p-6 shadow-xl">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-neutral-800">
                 <div className="flex items-center gap-3">
                   <h3 className="text-lg font-bold text-white">
@@ -1955,10 +2018,8 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                         setIsStreamLoading(true);
                         setNextEpisodeCountdown(null);
                       }}
-                      className={`p-3 rounded-lg border transition-all cursor-pointer flex items-center gap-3.5 group ${
-                        isCurrent
-                          ? 'bg-neutral-800/90 border-[#E50914] shadow-md ring-1 ring-[#E50914]/50'
-                          : 'bg-neutral-900/40 border-neutral-800/80 hover:bg-neutral-800/60'
+                      className={`flix-player-episode-option p-3 rounded-lg border transition-all cursor-pointer flex items-center gap-3.5 group ${
+                        isCurrent ? 'is-current' : ''
                       }`}
                     >
                       <div className="relative w-28 sm:w-32 aspect-video rounded-md overflow-hidden bg-neutral-950 shrink-0 border border-white/10">
@@ -2025,8 +2086,8 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         )}
 
         {/* Media Details Summary */}
-        <div className="max-w-6xl mx-auto w-full px-4 sm:px-6 py-6 space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 bg-[#171717] border border-neutral-800 rounded-xl p-5 sm:p-7">
+        <div className="flix-player-details max-w-6xl mx-auto w-full px-4 sm:px-6 py-6 space-y-6">
+          <div className="flix-player-surface grid grid-cols-1 md:grid-cols-3 gap-6 rounded-xl p-5 sm:p-7">
             <div className="md:col-span-2 space-y-4">
               <div className="flex flex-wrap items-center gap-3 text-xs sm:text-sm font-semibold">
                 {(media.release_date || media.first_air_date) && (
@@ -2088,11 +2149,11 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       {/* Keyboard Shortcuts Modal */}
       {showHotkeysModal && (
         <div
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in"
+          className="flix-player-dialog-backdrop fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in"
           onClick={() => setShowHotkeysModal(false)}
         >
           <div
-            className="bg-[#171717] border border-neutral-700 rounded-xl max-w-sm w-full p-6 space-y-4 shadow-2xl"
+            className="flix-player-dialog rounded-xl max-w-sm w-full p-6 space-y-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-3 border-b border-neutral-800">
@@ -2159,11 +2220,11 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       {/* Title information */}
       {showTitleInfoModal && (
         <div
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fade-in"
+          className="flix-player-dialog-backdrop fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fade-in"
           onClick={() => setShowTitleInfoModal(false)}
         >
           <div
-            className="bg-[#171717] border border-neutral-700 rounded-xl max-w-md w-full p-6 space-y-4 shadow-2xl text-sm"
+            className="flix-player-dialog rounded-xl max-w-md w-full p-6 space-y-4 shadow-2xl text-sm"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-3 border-b border-neutral-800">
@@ -2215,11 +2276,11 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       {showAudioSubsModal && (
         <div
           data-testid="audio-subs-modal"
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fade-in"
+          className="flix-player-dialog-backdrop fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fade-in"
           onClick={() => setShowAudioSubsModal(false)}
         >
           <div
-            className="bg-[#171717] border border-neutral-700 rounded-xl max-w-lg w-full p-5 sm:p-6 space-y-5 shadow-2xl max-h-[90vh] overflow-y-auto"
+            className="flix-player-dialog rounded-xl max-w-lg w-full p-5 sm:p-6 space-y-5 shadow-2xl max-h-[90vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-3 border-b border-neutral-800">
@@ -2370,14 +2431,14 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby="server-drawer-title"
-          className="fixed inset-0 z-50 flex justify-end bg-black/75 backdrop-blur-sm animate-fade-in"
+          className="flix-player-dialog-backdrop fixed inset-0 z-50 flex justify-end bg-black/75 backdrop-blur-sm animate-fade-in"
           onClick={() => setShowServerDrawer(false)}
         >
           <div
-            className="w-full max-w-sm sm:max-w-md h-full bg-[#0d0d0d] border-l border-neutral-800 flex flex-col shadow-2xl overflow-hidden text-white animate-fade-in"
+            className="flix-player-server-drawer w-full max-w-sm sm:max-w-md h-full flex flex-col shadow-2xl overflow-hidden text-white animate-fade-in"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between p-5 border-b border-neutral-800 bg-[#121212]">
+            <div className="flix-player-drawer-header flex items-center justify-between p-5 border-b border-neutral-800">
               <div>
                 <h3 id="server-drawer-title" className="text-xl font-black text-white tracking-wide">
                   Server
@@ -2408,16 +2469,17 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                       handleServerChange(server.id, true);
                       setShowServerDrawer(false);
                     }}
-                    className={`w-full rounded-2xl p-4 flex items-center justify-between text-left transition-all duration-150 cursor-pointer ${
+                    aria-pressed={isSelected}
+                    className={`flix-player-server-option w-full rounded-xl p-4 flex items-center justify-between text-left transition-all duration-150 cursor-pointer ${
                       isSelected
-                        ? 'bg-[#F5C518] text-black shadow-lg font-bold'
-                        : 'bg-[#141414] hover:bg-[#1f1f1f] border border-neutral-800/80 text-white'
+                        ? 'is-selected'
+                        : ''
                     }`}
                   >
                     <div className="flex items-center gap-3.5 min-w-0">
                       <div
-                        className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${
-                          isSelected ? 'bg-black text-[#F5C518]' : 'border-2 border-neutral-500'
+                        className={`flix-player-server-indicator w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${
+                          isSelected ? 'is-selected' : ''
                         }`}
                       >
                         {isSelected && <Check className="w-4 h-4 stroke-[3]" />}
@@ -2425,16 +2487,12 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
                       <div className="min-w-0">
                         <p
-                          className={`text-sm sm:text-base font-bold truncate leading-snug ${
-                            isSelected ? 'text-black font-extrabold' : 'text-white'
-                          }`}
+                          className="text-sm sm:text-base font-bold truncate leading-snug"
                         >
                           {server.name}
                         </p>
                         <p
-                          className={`text-xs mt-0.5 ${
-                            isSelected ? 'text-neutral-800 font-semibold' : 'text-neutral-400'
-                          }`}
+                          className="flix-player-server-status text-xs mt-0.5"
                         >
                           {server.status}
                         </p>
@@ -2443,11 +2501,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
                     {server.hasSettings && (
                       <div
-                        className={`p-2 rounded-xl border shrink-0 ${
-                          isSelected
-                            ? 'bg-black/10 border-black/20 text-black'
-                            : 'bg-neutral-900 border-neutral-800 text-neutral-400'
-                        }`}
+                        className={`flix-player-server-settings p-2 rounded-xl border shrink-0 ${isSelected ? 'is-selected' : ''}`}
                         title="Server Settings"
                       >
                         <Settings className="w-4 h-4" />
@@ -2458,7 +2512,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               })}
             </div>
 
-            <div className="p-4 border-t border-neutral-800 bg-[#121212] text-xs text-neutral-400 flex items-center justify-between">
+            <div className="flix-player-drawer-footer p-4 border-t border-neutral-800 text-xs text-neutral-400 flex items-center justify-between">
               <span>Direct HLS / MP4 playback</span>
               <span>{STREAMING_SERVERS.length} sources listed</span>
             </div>
