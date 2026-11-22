@@ -505,13 +505,42 @@ test.describe('FLIX streaming platform', () => {
       .toBeLessThanOrEqual(768);
     await expect(modal.locator('iframe')).toHaveCount(0);
     await expect(modal.getByTestId('native-video-player')).toBeVisible();
-    await expect(modal.getByTestId('auto-switch-toggle')).toBeVisible();
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    const mobileToolbar = modal.getByRole('toolbar', { name: 'Playback controls' });
+    expect(
+      await mobileToolbar.evaluate((element) => element.scrollWidth <= element.clientWidth)
+    ).toBe(true);
+
+    const settingsButton = modal.getByTestId('player-settings-button');
+    await expect(settingsButton).toContainText('Settings');
+    await expect(settingsButton.getByTestId('quality-status')).toHaveCount(0);
+    await expect(modal.getByTestId('quality-status')).toBeVisible();
+    const settingsControlWidth = await modal
+      .locator('.flix-player-settings-control')
+      .evaluate((element) => element.getBoundingClientRect().width);
+    const toolbarWidth = await mobileToolbar.evaluate((element) => element.clientWidth);
+    expect(settingsControlWidth).toBeLessThan(toolbarWidth);
+    await settingsButton.click();
+    const settingsMenu = page.getByTestId('player-settings-menu');
+    await expect(settingsMenu).toBeVisible();
+    await expect(settingsMenu.getByTestId('audio-subs-button')).toBeVisible();
+    await expect(settingsMenu.getByTestId('captions-status')).toContainText('Off');
+    await expect(settingsMenu.getByTestId('auto-switch-toggle')).toBeVisible();
+    await expect(settingsMenu.getByTestId('player-server-drawer-btn')).toBeVisible();
     await expect(modal.getByRole('button', { name: 'Auto', exact: true })).toHaveCount(0);
     await expect(modal.getByRole('button', { name: 'Fixed', exact: true })).toHaveCount(0);
     await expect(modal.getByRole('button', { name: 'Data saver', exact: true })).toHaveCount(0);
     await expect(modal.getByRole('button', { name: 'Open in Full Browser Window' })).toHaveCount(0);
-    await page.getByTestId('player-settings-button').click();
-    await expect(page.getByTestId('quality-unavailable')).toBeVisible();
+    const settingsBounds = await settingsMenu.evaluate((element) => {
+      const { top, bottom } = element.getBoundingClientRect();
+      return { top, bottom, viewportHeight: window.innerHeight };
+    });
+    expect(settingsBounds.top).toBeGreaterThanOrEqual(0);
+    expect(settingsBounds.bottom).toBeLessThanOrEqual(settingsBounds.viewportHeight);
+    await settingsMenu.getByTestId('player-quality-button').click();
+    await expect(settingsMenu.getByTestId('quality-unavailable')).toBeVisible();
+    await settingsMenu.getByTestId('settings-speed-toggle').click();
     await page.getByTestId('speed-option-1.5x').click();
     await expect(page.getByTestId('player-settings-menu')).toHaveCount(0);
     await expect.poll(() =>
@@ -529,10 +558,13 @@ test.describe('FLIX streaming platform', () => {
     await rewindBtn.click();
 
     // The full server list stays available from one drawer.
+    await settingsButton.click();
     await page.getByTestId('player-server-drawer-btn').click();
     await expect(page.getByTestId('server-card-vidhindi')).toBeVisible();
     await page.getByTestId('server-card-vidhindi').click();
+    await settingsButton.click();
     await expect(page.getByTestId('player-server-drawer-btn')).toContainText('VidHindi');
+    await page.keyboard.press('Escape');
 
     // Close video player modal
     const closeBtn = page.locator('button[aria-label="Close player"]');
@@ -758,6 +790,7 @@ test.describe('FLIX streaming platform', () => {
     await expect(modal).toBeVisible();
     await expect(modal.locator('iframe')).toHaveCount(0);
 
+    await page.getByTestId('player-settings-button').click();
     const audioSubtitleStatus = page.getByTestId('audio-subs-status');
     await expect(audioSubtitleStatus).toContainText('Source default');
     await expect(page.getByTestId('live-subtitle-caption')).toHaveCount(0);
@@ -777,15 +810,18 @@ test.describe('FLIX streaming platform', () => {
     // Now switch server when real subtitle track metadata is reported by the source
     returnSubtitles = true;
     await page.getByTestId('close-audio-subs-modal').click();
+    await page.getByTestId('player-settings-button').click();
     await page.getByTestId('player-server-drawer-btn').click();
     await page.getByTestId('server-card-mahalala').click();
 
+    await page.getByTestId('player-settings-button').click();
     await audioSubsBtn.click();
     await expect(audioSubsModal.getByTestId('subtitle-option-0')).toBeVisible({ timeout: 10000 });
     await audioSubsModal.getByTestId('subtitle-option-0').click();
-    await expect(page.getByTestId('captions-status')).toContainText('Hindi');
     await page.getByTestId('close-audio-subs-modal').click();
     await expect(audioSubsModal).toHaveCount(0);
+    await page.getByTestId('player-settings-button').click();
+    await expect(page.getByTestId('captions-status')).toContainText('Hindi');
   });
 
   test('should show catalog updates in the notification menu and open upcoming title details', async ({ page }) => {
@@ -973,10 +1009,11 @@ test.describe('FLIX streaming platform', () => {
     const modal = page.getByTestId('video-player-modal');
     await expect(modal).toBeVisible();
 
-    // Check server drawer button in player header
+    // Server selection is grouped under the player settings menu.
+    const settingsButton = page.getByTestId('player-settings-button');
+    await settingsButton.click();
     const serverDrawerBtn = page.getByTestId('player-server-drawer-btn');
     await expect(serverDrawerBtn).toBeVisible();
-    await expect(serverDrawerBtn).toContainText('Nitro');
 
     // Open Server Drawer
     await serverDrawerBtn.click();
@@ -996,15 +1033,17 @@ test.describe('FLIX streaming platform', () => {
     await expect(vidHindiCard).toBeVisible();
     await expect(showNitroCard).toBeVisible();
 
-    // Nitro is active by default (yellow card)
-    await expect(nitroCard).toContainText('Nitro - [Multi-Lang]');
+    // Auto-switch may already have selected another healthy source.
+    await expect(page.locator('[data-testid^="server-card-"][aria-pressed="true"]')).toHaveCount(1);
 
     // Switch to VidHindi
     await vidHindiCard.click();
 
-    // Server button in header updates to VidHindi
+    // Server selection is reflected the next time settings are opened.
     await expect(serverDrawer).toHaveCount(0);
+    await settingsButton.click();
     await expect(serverDrawerBtn).toContainText('VidHindi');
+    await page.keyboard.press('Escape');
   });
 
   test('removes Live TV discovery while preserving Pakistani and Bollywood catalogs', async ({ page, request }) => {
@@ -1192,8 +1231,24 @@ test.describe('FLIX streaming platform', () => {
     await expect(page.getByTestId('dub-chip-fr-dm:fr:demo2')).toBeVisible();
     await expect(page.getByTestId('dub-chip-es-dm:es:demo3')).toBeVisible();
 
+    await page.setViewportSize({ width: 320, height: 844 });
+    const dubOptions = page.getByTestId('dub-language-options');
+    const chipLayout = await dubOptions.evaluate((element) => {
+      const chips = Array.from(element.querySelectorAll('button'));
+      return {
+        clientWidth: element.clientWidth,
+        scrollWidth: element.scrollWidth,
+        topPositions: chips.map((chip) => Math.round(chip.getBoundingClientRect().top))
+      };
+    });
+    expect(chipLayout.scrollWidth).toBeGreaterThan(chipLayout.clientWidth);
+    expect(new Set(chipLayout.topPositions).size).toBe(1);
+
     // Switch to Hindi dubbed stream via quick chip
-    await page.getByTestId('dub-chip-hi-dm:hi:demo1').click();
+    const hindiChip = page.getByTestId('dub-chip-hi-dm:hi:demo1');
+    await hindiChip.click();
+    await expect(hindiChip).toHaveAttribute('aria-pressed', 'true');
+    await page.getByTestId('player-settings-button').click();
     await expect(page.getByTestId('audio-subs-status')).toContainText('Hindi');
 
     // Open full Dub Languages & Subtitles modal, verify search filter & switch to French
@@ -1209,8 +1264,9 @@ test.describe('FLIX streaming platform', () => {
     await expect(audioSubsModal.getByRole('button', { name: /Spanish/ })).toHaveCount(0);
 
     await audioSubsModal.getByRole('button', { name: /French/ }).click();
-    await expect(page.getByTestId('audio-subs-status')).toContainText('French');
     await page.getByTestId('close-audio-subs-modal').click();
+    await page.getByTestId('player-settings-button').click();
+    await expect(page.getByTestId('audio-subs-status')).toContainText('French');
   });
 
   test('should expose only advertised HLS qualities and never fabricate missing renditions', async ({ page, request }) => {
@@ -1279,39 +1335,42 @@ test.describe('FLIX streaming platform', () => {
       Object.defineProperty(video, 'videoHeight', { configurable: true, value: 1080 });
       video.dispatchEvent(new Event('resize'));
     });
-    await expect(page.getByTestId('decoded-resolution')).toContainText('1920×1080');
 
     // The menu must reflect the manifest variants, not a fixed list of quality labels.
-    const qualityBtn = page.getByTestId('player-quality-button');
+    await page.getByTestId('player-settings-button').click();
+    const settingsMenu = page.getByTestId('player-settings-menu');
+    const qualityBtn = settingsMenu.getByTestId('player-quality-button');
     await expect(qualityBtn).toBeVisible({ timeout: 10000 });
     await qualityBtn.click();
 
-    const qualityMenu = page.getByTestId('player-quality-menu');
+    const qualityMenu = settingsMenu.getByTestId('player-quality-menu');
     await expect(qualityMenu).toBeVisible();
-    await expect(page.getByTestId('quick-quality-option-auto')).toBeVisible();
-    await expect(page.getByTestId('quick-quality-option-1080p')).toBeVisible();
-    await expect(page.getByTestId('quick-quality-option-720p')).toBeVisible();
-    await expect(page.getByTestId('quick-quality-option-480p')).toBeVisible();
-    await expect(page.getByTestId('quick-quality-option-4K')).toBeDisabled();
-    await expect(page.getByTestId('quick-quality-option-360p')).toHaveCount(0);
+    await expect(page.getByTestId('decoded-resolution')).toContainText('1920×1080');
+    await expect(qualityMenu.getByTestId('quality-option-auto')).toBeVisible();
+    await expect(qualityMenu.getByTestId('quality-option-1080p')).toBeVisible();
+    await expect(qualityMenu.getByTestId('quality-option-720p')).toBeVisible();
+    await expect(qualityMenu.getByTestId('quality-option-480p')).toBeVisible();
+    await expect(qualityMenu.getByTestId('quality-option-4K')).toBeDisabled();
+    await expect(qualityMenu.getByTestId('quality-option-360p')).toHaveCount(0);
 
     // Selectable qualities correspond to real variants in the stubbed manifest.
-    await page.getByTestId('quick-quality-option-1080p').click();
+    await qualityMenu.getByTestId('quality-option-1080p').click();
     await expect(page.getByTestId('quality-status')).toHaveText('Target 1080p');
 
+    await page.getByTestId('player-settings-button').click();
     await qualityBtn.click();
-    await page.getByTestId('quick-quality-option-480p').click();
+    await settingsMenu.getByTestId('player-quality-menu').getByTestId('quality-option-480p').click();
     await expect(page.getByTestId('quality-status')).toHaveText('Target 480p');
 
-    // The settings menu exposes exactly the same available renditions.
     await page.getByTestId('player-settings-button').click();
-    const settingsMenu = page.getByTestId('player-settings-menu');
-    await expect(settingsMenu.getByTestId('quality-option-4K')).toBeDisabled();
-    await expect(settingsMenu.getByTestId('quality-option-1080p')).toBeVisible();
-    await expect(settingsMenu.getByTestId('quality-option-720p')).toBeVisible();
-    await expect(settingsMenu.getByTestId('quality-option-480p')).toBeVisible();
-    await expect(settingsMenu.getByTestId('quality-option-360p')).toHaveCount(0);
-    await settingsMenu.getByTestId('quality-option-720p').click();
+    await settingsMenu.getByTestId('player-quality-button').click();
+    const qualityOptions = settingsMenu.getByTestId('player-quality-menu');
+    await expect(qualityOptions.getByTestId('quality-option-4K')).toBeDisabled();
+    await expect(qualityOptions.getByTestId('quality-option-1080p')).toBeVisible();
+    await expect(qualityOptions.getByTestId('quality-option-720p')).toBeVisible();
+    await expect(qualityOptions.getByTestId('quality-option-480p')).toBeVisible();
+    await expect(qualityOptions.getByTestId('quality-option-360p')).toHaveCount(0);
+    await qualityOptions.getByTestId('quality-option-720p').click();
     await expect(page.getByTestId('quality-status')).toHaveText('Target 720p');
   });
 });

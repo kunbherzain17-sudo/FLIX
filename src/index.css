@@ -1772,12 +1772,6 @@
   order: 1;
 }
 
-.flix-player-control-group--connection {
-  order: 2;
-  padding-left: 10px;
-  border-left: 1px solid var(--flix-border);
-}
-
 .flix-player-control {
   display: inline-flex;
   min-height: 40px;
@@ -1822,9 +1816,37 @@
   color: #f0bfcb;
 }
 
+.flix-player-settings-control {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 7px;
+}
+
 .flix-player-settings-button {
-  width: 40px;
-  padding: 8px;
+  min-width: 40px;
+  width: auto;
+  padding: 8px 11px;
+}
+
+.flix-player-settings-quality {
+  display: inline-flex;
+  min-height: 30px;
+  flex: 0 0 auto;
+  align-items: center;
+  padding: 0 9px;
+  border: 1px solid rgba(215, 138, 158, 0.3);
+  border-radius: 999px;
+  background: #16060b;
+  color: #ead2d9;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.flix-player-settings-label {
+  display: inline;
 }
 
 .flix-player-status,
@@ -1854,6 +1876,120 @@
 
 .flix-player-popover button:hover {
   background: #3a0c1a;
+  color: #fff;
+}
+
+.flix-player-settings-menu {
+  width: min(20rem, calc(100vw - 32px));
+  padding: 8px;
+}
+
+.flix-player-settings-heading {
+  padding: 8px 10px 6px;
+  color: var(--flix-accent-strong);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.flix-player-settings-row,
+.flix-player-settings-disclosure > summary {
+  display: flex;
+  width: 100%;
+  min-height: 48px;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--flix-text-secondary);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.flix-player-settings-row:hover,
+.flix-player-settings-disclosure > summary:hover {
+  border-color: rgba(128, 29, 55, 0.45);
+  background: #1b060d;
+  color: #fff;
+}
+
+.flix-player-settings-row > svg,
+.flix-player-settings-disclosure > summary > svg {
+  color: var(--flix-accent-strong);
+}
+
+.flix-player-settings-row-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.flix-player-settings-row-status {
+  overflow: hidden;
+  color: var(--flix-muted);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.flix-player-settings-disclosure > summary {
+  list-style: none;
+}
+
+.flix-player-settings-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.flix-player-settings-disclosure > summary:focus-visible,
+.flix-player-settings-row:focus-visible,
+.flix-player-settings-option:focus-visible {
+  outline: 2px solid var(--flix-accent-strong);
+  outline-offset: 2px;
+}
+
+.flix-player-settings-submenu {
+  margin: 0 6px 6px 34px;
+  padding: 4px 0 4px 8px;
+  border-left: 1px solid var(--flix-border);
+}
+
+.flix-player-settings-option {
+  display: flex;
+  width: 100%;
+  min-height: 42px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  color: var(--flix-text-secondary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.flix-player-settings-option:hover:not(:disabled) {
+  background: #3a0c1a;
+  color: #fff;
+}
+
+.flix-player-settings-option:disabled,
+.flix-player-settings-option.is-unavailable {
+  color: #82777a;
+  cursor: not-allowed;
+}
+
+.flix-player-settings-section {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--flix-border);
+}
+
+.flix-player-settings-section .flix-player-settings-row.is-selected {
+  border-color: rgba(128, 29, 55, 0.45);
+  background: #1b060d;
   color: #fff;
 }
 
@@ -1931,7 +2067,163 @@
 }
 
 .flix-dub-bar {
-  padding: 12px;
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border-color: var(--flix-border);
+  background: #080205;
+}
+
+.flix-dub-header {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.flix-dub-title {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 7px;
+  color: var(--flix-text);
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.flix-dub-title > svg {
+  flex: 0 0 auto;
+  color: var(--flix-accent-strong);
+}
+
+.flix-dub-count {
+  color: var(--flix-muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.flix-dub-manage {
+  display: inline-flex;
+  min-height: 32px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 4px 7px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: var(--flix-accent-strong);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.flix-dub-manage:hover {
+  border-color: var(--flix-border);
+  background: #1b060d;
+}
+
+.flix-dub-options {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 7px;
+  overflow-x: auto;
+  padding: 2px 1px 5px;
+  overscroll-behavior-x: contain;
+  scrollbar-color: var(--flix-accent) #16060b;
+  scrollbar-width: thin;
+  scroll-snap-type: x proximity;
+}
+
+.flix-dub-options::-webkit-scrollbar {
+  height: 4px;
+}
+
+.flix-dub-options::-webkit-scrollbar-track {
+  border-radius: 4px;
+  background: #16060b;
+}
+
+.flix-dub-options::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  background: var(--flix-accent);
+}
+
+.flix-dub-chip {
+  display: inline-flex;
+  min-height: 34px;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border: 1px solid rgba(128, 29, 55, 0.42);
+  border-radius: 999px;
+  background: #16060b;
+  color: var(--flix-text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  scroll-snap-align: start;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.flix-dub-chip:hover {
+  border-color: rgba(215, 138, 158, 0.65);
+  background: #2a0a15;
+  color: #fff;
+}
+
+.flix-dub-chip.is-selected {
+  border-color: #b55670;
+  background: #571328;
+  color: #fff;
+  box-shadow: inset 0 0 0 1px rgba(215, 138, 158, 0.12);
+}
+
+.flix-dub-chip:focus-visible,
+.flix-dub-manage:focus-visible {
+  outline: 2px solid var(--flix-accent-strong);
+  outline-offset: 2px;
+}
+
+.flix-dub-native {
+  color: var(--flix-muted);
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.flix-dub-chip.is-selected .flix-dub-native {
+  color: #ead2d9;
+}
+
+.flix-dub-original {
+  padding: 2px 5px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.28);
+  color: #f0c4cf;
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.flix-dub-check {
+  width: 13px;
+  height: 13px;
+  flex: 0 0 auto;
+  color: #fff;
+}
+
+.flix-dub-scanning {
+  flex: 0 0 auto;
+  padding-inline: 8px;
+  color: var(--flix-muted);
+  font-size: 11px;
+  white-space: nowrap;
 }
 
 .flix-player-dialog-backdrop {
@@ -2083,15 +2375,44 @@
   .flix-player-toolbar {
     padding-bottom: 5px;
     gap: 9px;
+    display: flex;
+    align-items: center;
+    overflow: visible;
+    padding-top: 4px;
+  }
+
+  .flix-player-toolbar::-webkit-scrollbar {
+    display: none;
   }
 
   .flix-player-control-group {
+    display: flex;
+    width: auto;
+    min-width: 0;
     gap: 6px;
   }
 
   .flix-player-control {
+    width: auto;
+    min-width: 0;
     min-height: 42px;
     padding-inline: 10px;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  .flix-player-control-group--viewing > .flix-player-settings-control {
+    min-width: 0;
+    width: auto;
+  }
+
+  .flix-player-control .flix-player-count {
+    flex-shrink: 0;
+  }
+
+  .flix-player-settings-button {
+    width: auto;
+    justify-content: center;
   }
 
   .flix-player-container {
@@ -2130,10 +2451,17 @@
   }
 
   .flix-player-popover {
-    top: 118px;
-    right: 12px;
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    bottom: auto;
+    left: auto;
     width: min(18rem, calc(100vw - 24px));
-    max-height: 65vh;
+    max-height: min(65vh, 32rem);
+  }
+
+  .flix-player-settings-menu {
+    width: min(22rem, calc(100vw - 24px));
   }
 }
 
