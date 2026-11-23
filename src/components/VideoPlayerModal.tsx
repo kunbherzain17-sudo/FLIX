@@ -32,6 +32,12 @@ import {
   getResponsiveSrcSet,
   VERIFIED_CINEMA_BACKDROPS
 } from '../utils/mediaEnricher';
+import {
+  API_PATHS,
+  endpointRegistry,
+  getBrowserOrigin
+} from '../ha/endpointRegistry';
+import { haFetchJson } from '../ha/failoverNetwork';
 
 interface VideoPlayerModalProps {
   media: MediaItem | null;
@@ -408,7 +414,8 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
     const activeSrc = streamLinks[activeStreamIndex] || '';
     const isMp4Source =
-      activeSrc.startsWith('/api/mp4-proxy') || /\.mp4(?:$|[?#&%])/i.test(activeSrc);
+      endpointRegistry.extractPath(activeSrc).startsWith(API_PATHS.mp4Proxy) ||
+      /\.mp4(?:$|[?#&%])/i.test(activeSrc);
     setPlayerOptions({
       qualities,
       decodedResolution,
@@ -570,34 +577,54 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       streamUrls: (media.liveStreamUrls || []).join('|')
     });
 
-    fetch(`/api/resolve-stream?${params.toString()}`, { signal: controller.signal })
-      .then((res) => {
-        if (!res.ok) throw new Error(`Stream resolver returned ${res.status}`);
-        return res.json();
-      })
+    haFetchJson<any>(endpointRegistry.resolveApiUrl(`${API_PATHS.resolveStream}?${params.toString()}`), {
+      signal: controller.signal,
+      timeoutMs: 12000
+    })
       .then((data) => {
         if (controller.signal.aborted) return;
         const resolvedUrls: string[] = Array.isArray(data?.proxiedStreams)
-          ? data.proxiedStreams.filter((u: unknown): u is string => typeof u === 'string' && u.length > 0)
+          ? data.proxiedStreams
+              .filter((u: unknown): u is string => typeof u === 'string' && u.length > 0)
+              .map((u: string) => endpointRegistry.resolveMediaAssetUrl(u))
           : [];
-        const subs: ExternalSubtitleTrack[] = Array.isArray(data?.subtitles) ? data.subtitles : [];
-        const initialDubs: DubLanguageTrack[] = Array.isArray(data?.dubTracks) ? data.dubTracks : [];
+        const subs: ExternalSubtitleTrack[] = Array.isArray(data?.subtitles)
+          ? data.subtitles.map((s: ExternalSubtitleTrack) => ({
+              ...s,
+              url: endpointRegistry.resolveMediaAssetUrl(s.url)
+            }))
+          : [];
+        const initialDubs: DubLanguageTrack[] = Array.isArray(data?.dubTracks)
+          ? data.dubTracks.map((d: DubLanguageTrack) => ({
+              ...d,
+              streamUrl: d.streamUrl ? endpointRegistry.resolveMediaAssetUrl(d.streamUrl) : d.streamUrl
+            }))
+          : [];
+        const playableFallbackUrls = Array.from(
+          new Set(
+            initialDubs
+              .map((d) => d.streamUrl)
+              .filter((u): u is string => typeof u === 'string' && u.length > 0)
+          )
+        );
+        const effectiveStreamUrls = resolvedUrls.length > 0 ? resolvedUrls : playableFallbackUrls;
+
         setExternalSubtitles(subs);
         if (initialDubs.length > 0) {
           setDubTracks(initialDubs);
           const defaultDub =
-            initialDubs.find((d) => d.streamUrl === resolvedUrls[0]) ||
+            initialDubs.find((d) => d.streamUrl === effectiveStreamUrls[0]) ||
             initialDubs.find((d) => d.isOriginal) ||
             initialDubs[0];
           if (defaultDub) setActiveDubId(defaultDub.id);
         }
 
-        if (resolvedUrls.length === 0) {
+        if (effectiveStreamUrls.length === 0) {
           triggerAutoServerFailover(`No direct .m3u8 / .mp4 source returned by ${activeLabel}.`);
           return;
         }
 
-        setStreamLinks(resolvedUrls);
+        setStreamLinks(effectiveStreamUrls);
         setActiveStreamIndex(0);
 
         // Background scan for ALL dubbed audio languages (Hindi, French, Spanish, Urdu, Arabic, etc.)
@@ -611,14 +638,19 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             episode: String(selectedEpisode),
             title: media.title,
             category: media.category || '',
-            existingStreams: resolvedUrls.join('|')
+            existingStreams: effectiveStreamUrls.join('|')
           });
-          fetch(`/api/dub-languages?${dubParams.toString()}`, { signal: controller.signal })
-            .then((r) => (r.ok ? r.json() : null))
+          haFetchJson<any>(endpointRegistry.resolveApiUrl(`${API_PATHS.dubLanguages}?${dubParams.toString()}`), {
+            signal: controller.signal,
+            timeoutMs: 12000
+          })
             .then((dubData) => {
               if (controller.signal.aborted || !dubData) return;
               const discovered: DubLanguageTrack[] = Array.isArray(dubData?.dubTracks)
-                ? dubData.dubTracks
+                ? dubData.dubTracks.map((d: DubLanguageTrack) => ({
+                    ...d,
+                    streamUrl: d.streamUrl ? endpointRegistry.resolveMediaAssetUrl(d.streamUrl) : d.streamUrl
+                  }))
                 : [];
               if (discovered.length > 0) {
                 setDubTracks((prev) => {
@@ -722,7 +754,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       }
     }, 7500);
 
-    const isMp4 = activeUrl.startsWith('/api/mp4-proxy') || /\.mp4(?:$|[?#&%])/i.test(activeUrl);
+    const isMp4 =
+      endpointRegistry.extractPath(activeUrl).startsWith(API_PATHS.mp4Proxy) ||
+      /\.mp4(?:$|[?#&%])/i.test(activeUrl);
 
     if (!isMp4 && Hls.isSupported()) {
       const isLiveChannel = Boolean(media.isLive || media.category === 'livetv');
@@ -748,6 +782,17 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         fragLoadingTimeOut: 8000,
         fragLoadingMaxRetry: 2,
         fragLoadingRetryDelay: 250,
+        xhrSetup: (xhr, reqUrl) => {
+          const pathAndQuery = endpointRegistry.extractPath(reqUrl);
+          if (endpointRegistry.isHeavyMediaPath(pathAndQuery)) {
+            const routed = endpointRegistry.resolveMediaAssetUrl(pathAndQuery);
+            const mediaBase = endpointRegistry.getMediaCdnBase();
+            const browserOrigin = getBrowserOrigin();
+            if (routed !== reqUrl && mediaBase && browserOrigin && mediaBase !== browserOrigin) {
+              xhr.open('GET', routed, true);
+            }
+          }
+        },
         ...(isLiveChannel
           ? {
               liveSyncDurationCount: 3,
@@ -1389,7 +1434,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
         {/* Right: Player Controls & Server Switcher */}
         <div
-          className="flix-player-toolbar flex items-center gap-2 shrink-0 w-full sm:w-auto justify-start sm:justify-end overflow-x-auto"
+          className="flix-player-toolbar flex items-center gap-2 shrink-0 w-full sm:w-auto justify-start sm:justify-end"
           role="toolbar"
           aria-label="Playback controls"
         >
@@ -1429,7 +1474,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             {showSettingsMenu && (
               <div
                 data-testid="player-settings-menu"
-                className="flix-player-popover flix-player-settings-menu fixed right-4 top-[72px] w-80 max-h-[70vh] overflow-y-auto rounded-xl shadow-2xl p-2 z-50 text-xs"
+                className="flix-player-popover flix-player-settings-menu absolute right-0 top-[calc(100%+8px)] w-80 max-h-[70vh] overflow-y-auto rounded-xl shadow-2xl p-2 z-50 text-xs"
               >
                 <p className="flix-player-settings-heading">Playback settings</p>
                 <button
@@ -1747,7 +1792,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             {streamError && (
               <div
                 data-testid="native-player-error"
-                className="absolute inset-0 z-20 bg-[#080a10]/95 flex flex-col items-center justify-center gap-4 p-6 text-center"
+                className="absolute inset-0 z-20 bg-[#080a10]/95 flex flex-col items-center justify-center gap-2.5 sm:gap-4 p-4 sm:p-6 text-center overflow-y-auto"
               >
                 <p className="text-base font-bold text-white">This source could not start</p>
                 <p className="text-xs text-[#a5a5b0] max-w-md">
@@ -2289,7 +2334,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               <button
                 onClick={() => setShowAudioSubsModal(false)}
                 data-testid="close-audio-subs-modal"
-                className="text-neutral-400 hover:text-white cursor-pointer p-1"
+                className="text-neutral-400 hover:text-white cursor-pointer min-w-[40px] min-h-[40px] rounded-full flex items-center justify-center shrink-0"
                 aria-label="Close Audio and Subtitles modal"
               >
                 <X className="w-4 h-4" />

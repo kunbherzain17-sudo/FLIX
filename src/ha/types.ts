@@ -9,6 +9,7 @@ export interface RemoteConfig {
   cache_ttl_seconds: number;
   force_redirect_web: boolean;
   maintenance_notice: string | null;
+  media_cdn_base?: string;
 }
 
 export interface SessionHandoff {
@@ -20,4 +21,12 @@ export interface SessionHandoff {
   playbackHistory: unknown[];
   route: string;
   capturedAt: number;
+}
+
+export interface NodeHealthSnapshot {
+  origin: string;
+  healthy: boolean;
+  cooldownUntil: number;
+  lastCheckedAt: number;
+  latencyMs: number | null;
 }

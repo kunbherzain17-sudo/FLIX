@@ -6,6 +6,8 @@ import {
   getResponsiveSrcSet,
   VERIFIED_CINEMA_BACKDROPS
 } from '../utils/mediaEnricher';
+import { API_PATHS, endpointRegistry } from '../ha/endpointRegistry';
+import { haFetch } from '../ha/failoverNetwork';
 
 interface HeroBannerProps {
   media: MediaItem | null;
@@ -51,7 +53,7 @@ export const HeroBannerComponent: React.FC<HeroBannerProps> = ({
     }
 
     const controller = new AbortController();
-    fetch(`/api/title-logo?type=${media.media_type}&id=${media.tmdbId}`, {
+    haFetch(endpointRegistry.resolveApiUrl(`${API_PATHS.titleLogo}?type=${media.media_type}&id=${media.tmdbId}`), {
       signal: controller.signal
     })
       .then(async (response) => {

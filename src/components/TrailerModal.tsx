@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { X } from 'lucide-react';
 import { MediaItem } from '../types/media';
+import { EXTERNAL_METADATA_ENDPOINTS } from '../ha/endpointRegistry';
 
 interface TrailerModalProps {
   media: MediaItem;
@@ -51,7 +52,7 @@ export const TrailerModal: React.FC<TrailerModalProps> = ({
         <div className="aspect-video bg-neutral-950">
           <iframe
             title={`${media.title} official trailer`}
-            src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(trailerKey)}?autoplay=1&rel=0`}
+            src={`${EXTERNAL_METADATA_ENDPOINTS.youtubeEmbedOrigin}/embed/${encodeURIComponent(trailerKey)}?autoplay=1&rel=0`}
             className="w-full h-full"
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
             referrerPolicy="strict-origin-when-cross-origin"

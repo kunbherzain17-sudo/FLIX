@@ -245,7 +245,7 @@ function mergeMediaItems(existing: MediaItem, incoming: MediaItem): MediaItem {
     catalogStatus:
       incoming.catalogStatus === 'new-episode' || existing.catalogStatus === 'new-episode'
         ? 'new-episode'
-        : existing.catalogStatus || undefined,
+        : incoming.catalogStatus || existing.catalogStatus || undefined,
     catalogStatusDate: incoming.catalogStatusDate || existing.catalogStatusDate,
     catalogNote: incoming.catalogNote || existing.catalogNote,
     seasons: (existing.seasons && existing.seasons.length > 0) ? existing.seasons : incoming.seasons,
@@ -273,6 +273,19 @@ class GlobalMediaStore {
 
   values(): MediaItem[] {
     return Array.from(this.byKey.values());
+  }
+
+  clearCatalogStatuses(): void {
+    for (const [key, item] of this.byKey.entries()) {
+      if (item.catalogStatus || item.catalogStatusDate || item.catalogNote) {
+        this.byKey.set(key, {
+          ...item,
+          catalogStatus: undefined,
+          catalogStatusDate: undefined,
+          catalogNote: undefined
+        });
+      }
+    }
   }
 
   ingest(batch: readonly MediaItem[]): void {
@@ -512,6 +525,13 @@ function parseStremioMetas(json: any, opts: StremioParseOptions): MediaItem[] {
     const poster_path = getVerifiedImageUrl(raw.poster || raw.background, 'poster', numericId);
     if (!backdrop_path && !poster_path) continue;
 
+    const resolvedItemType: 'movie' | 'tv' =
+      raw.type === 'movie'
+        ? 'movie'
+        : raw.type === 'series' || raw.type === 'tv'
+        ? 'tv'
+        : opts.forcedMediaType;
+
     out.push({
       id: imdbId || rawId,
       tmdbId: numericId,
@@ -523,14 +543,14 @@ function parseStremioMetas(json: any, opts: StremioParseOptions): MediaItem[] {
           : 'No synopsis available.',
       backdrop_path: backdrop_path || poster_path,
       poster_path: poster_path || backdrop_path,
-      media_type: opts.forcedMediaType,
+      media_type: resolvedItemType,
       category,
       release_date: yearStr,
       first_air_date: yearStr,
       vote_average: bayesianVote,
       vote_count: voteCnt,
       genres,
-      runtime: typeof raw.runtime === 'string' && raw.runtime ? raw.runtime : opts.forcedMediaType === 'movie' ? '2h 05m' : 'Multi-Season',
+      runtime: typeof raw.runtime === 'string' && raw.runtime ? raw.runtime : resolvedItemType === 'movie' ? '2h 05m' : 'Multi-Season',
       age_rating: '16+',
       match_score: matchScore,
       badge: opts.badge,
@@ -1217,8 +1237,11 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
         const fetched = await loadCatalogSource(source, force, DEFAULT_TTL_MS);
         if (!cancelled && storeRef.current && fetched.length > 0) {
           const prevSize = storeRef.current.size;
+          if (source.id === 'catalog:release-updates') {
+            storeRef.current.clearCatalogStatuses();
+          }
           storeRef.current.ingest(fetched);
-          if (batchPage === 0 && storeRef.current.size > prevSize) {
+          if (batchPage === 0 && (storeRef.current.size > prevSize || source.id === 'catalog:release-updates')) {
             scheduleFlush();
           }
         }

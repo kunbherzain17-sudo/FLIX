@@ -20,6 +20,8 @@ import { MediaItem } from './types/media';
 import { Search, Heart, Flame, Trophy, Film, Sparkles, Clapperboard } from 'lucide-react';
 import { dailyShuffle } from './utils/dailyRotation';
 import { isLiveChannel } from './utils/mediaFilters';
+import { API_PATHS, endpointRegistry } from './ha/endpointRegistry';
+import { haFetch } from './ha/failoverNetwork';
 
 const ALPHABET = ['ALL', '#', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z'];
 
@@ -182,8 +184,10 @@ export default function App() {
 
   const handleWatchTrailer = useCallback(async (item: MediaItem) => {
     try {
-      const response = await fetch(
-        `/api/trailer?type=${encodeURIComponent(item.media_type)}&id=${encodeURIComponent(String(item.tmdbId))}`
+      const response = await haFetch(
+        endpointRegistry.resolveApiUrl(
+          `${API_PATHS.trailer}?type=${encodeURIComponent(item.media_type)}&id=${encodeURIComponent(String(item.tmdbId))}`
+        )
       );
       if (!response.ok) {
         const message = response.status === 404
@@ -528,6 +532,24 @@ export default function App() {
         )
       )
       .slice(0, 60);
+    const pinnedCatalogUpdates = newReleases
+      .filter(
+        (item) => item.catalogStatus === 'coming-soon' || item.catalogStatus === 'new-episode'
+      )
+      .sort(
+        (left, right) =>
+          (right.catalogStatus === 'coming-soon' ? 1 : 0) -
+            (left.catalogStatus === 'coming-soon' ? 1 : 0) ||
+          (right.catalogStatusDate || '').localeCompare(left.catalogStatusDate || '')
+      );
+    const pinnedCatalogKeys = new Set(
+      pinnedCatalogUpdates.map((item) => `${item.media_type}:${item.id}`)
+    );
+    const rotatingNewReleases = dailyShuffle(
+      newReleases.filter((item) => !pinnedCatalogKeys.has(`${item.media_type}:${item.id}`)),
+      dailySeed,
+      'new-releases'
+    );
     return [
       ...(top10
         ? [{
@@ -555,7 +577,7 @@ export default function App() {
       {
         id: 'new_releases',
         title: 'New releases',
-        items: dailyShuffle(newReleases, dailySeed, 'new-releases')
+        items: [...pinnedCatalogUpdates, ...rotatingNewReleases]
       }
     ];
   }, [dailySeed, visibleCategories, viewItems]);
@@ -1168,7 +1190,7 @@ export default function App() {
                         subtitle={category.subtitle}
                         items={category.items}
                         isTop10={category.isTop10}
-                        eager={idx < 2}
+                        eager={idx < 4}
                         onSeeAll={
                           category.id === 'popular_movies'
                             ? () => setActiveTab('movies')

@@ -34,8 +34,20 @@
             while (target && target !== document.body) {
               if (target.tagName === 'A') {
                 var href = target.getAttribute('href') || '';
+                var isSameOrAllowedOrigin = false;
+                try {
+                  var resolved = new URL(href, window.location.href);
+                  var allowedList = window.__FLIX_ALLOWED_ORIGINS__ || [];
+                  isSameOrAllowedOrigin =
+                    href.startsWith('/') ||
+                    resolved.origin === window.location.origin ||
+                    resolved.hostname === 'localhost' ||
+                    resolved.hostname === '127.0.0.1' ||
+                    allowedList.indexOf(resolved.origin) !== -1 ||
+                    href.indexOf('https://www.youtube') === 0;
+                } catch(err) {}
                 var isAd = /ads|traffic|popunder|onclick|track|doubleclick|betting|casino/i.test(href) ||
-                           (target.target === '_blank' && !href.startsWith('http://localhost') && !href.startsWith('/') && !href.startsWith('https://www.youtube'));
+                           (target.target === '_blank' && !isSameOrAllowedOrigin);
                 if (isAd) {
                   e.preventDefault();
                   e.stopPropagation();

@@ -201,9 +201,10 @@ test.describe('FLIX streaming platform', () => {
       const artwork = popularMovies.locator('.media-card-frame img').first();
       await expect(artwork).toBeVisible();
       await expect.poll(() =>
-        artwork.evaluate((image) =>
-          new URL((image as HTMLImageElement).currentSrc).searchParams.get('url')
-        )
+        artwork.evaluate((image) => {
+          const src = (image as HTMLImageElement).currentSrc;
+          return src ? new URL(src).searchParams.get('url') || '' : '';
+        })
       ).toContain('/w780/');
     } finally {
       await highDensityPage.close();
@@ -1372,5 +1373,93 @@ test.describe('FLIX streaming platform', () => {
     await expect(qualityOptions.getByTestId('quality-option-360p')).toHaveCount(0);
     await qualityOptions.getByTestId('quality-option-720p').click();
     await expect(page.getByTestId('quality-status')).toHaveText('Target 720p');
+  });
+
+  test('should keep mobile portrait settings menu unclipped and landscape player uncramped', async ({ page }) => {
+    await page.route('**/api/resolve-stream*', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          streams: ['https://stub.local/mobile.m3u8'],
+          proxiedStreams: ['/api/hls-proxy?url=https%3A%2F%2Fstub.local%2Fmobile.m3u8'],
+          subtitles: [],
+          dubTracks: [
+            {
+              id: 'orig:ja:0',
+              lang: 'ja',
+              languageName: 'Japanese',
+              nativeName: '日本語',
+              label: 'Japanese (Original Audio)',
+              sourceType: 'provider-stream',
+              streamUrl: '/api/hls-proxy?url=https%3A%2F%2Fstub.local%2Fmobile.m3u8',
+              isOriginal: true,
+              provider: 'Primary Stream'
+            }
+          ],
+          youtubeId: '',
+          title: 'Your Name',
+          timestamp: Date.now()
+        })
+      })
+    );
+    await page.route('**/api/dub-languages*', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ dubTracks: [] }) })
+    );
+    await page.route('**/api/hls-proxy*', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/vnd.apple.mpegurl',
+        body: '#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:1\n#EXT-X-ENDLIST\n'
+      })
+    );
+
+    const popularCard = await firstPopularMediaCard(page);
+    await popularCard.getByRole('button', { name: /^Play/ }).click();
+
+    const modal = page.getByTestId('video-player-modal');
+    await expect(modal).toBeVisible();
+
+    // 1. Portrait mobile (390x844 & 320x568): Settings menu must stay cleanly inside horizontal viewport bounds
+    for (const vp of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) {
+      await page.setViewportSize(vp);
+      const settingsBtn = page.getByTestId('player-settings-button');
+      await expect(settingsBtn).toBeVisible();
+      if (!(await page.getByTestId('player-settings-menu').isVisible())) {
+        await settingsBtn.click();
+      }
+      const settingsMenu = page.getByTestId('player-settings-menu');
+      await expect(settingsMenu).toBeVisible();
+
+      const box = await settingsMenu.boundingBox();
+      expect(box).not.toBeNull();
+      if (box) {
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(vp.width);
+      }
+      await settingsBtn.click();
+      await expect(settingsMenu).toHaveCount(0);
+    }
+
+    // 2. Landscape mobile (844x390): Video frame must not be squeezed into a tiny strip and must have zero horizontal overflow
+    await page.setViewportSize({ width: 844, height: 390 });
+    const landscapeMetrics = await modal.evaluate((el) => {
+      const container = el.querySelector('.flix-player-container') as HTMLElement | null;
+      const frame = el.querySelector('.flix-player-frame') as HTMLElement | null;
+      const header = el.querySelector('.flix-player-header') as HTMLElement | null;
+      return {
+        scrollWidth: el.scrollWidth,
+        clientWidth: el.clientWidth,
+        containerWidth: container ? Math.round(container.getBoundingClientRect().width) : 0,
+        frameWidth: frame ? Math.round(frame.getBoundingClientRect().width) : 0,
+        frameHeight: frame ? Math.round(frame.getBoundingClientRect().height) : 0,
+        headerHeight: header ? Math.round(header.getBoundingClientRect().height) : 0
+      };
+    });
+    expect(landscapeMetrics.scrollWidth).toBeLessThanOrEqual(landscapeMetrics.clientWidth);
+    expect(landscapeMetrics.containerWidth).toBeGreaterThan(600);
+    expect(landscapeMetrics.frameWidth).toBeGreaterThan(450);
+    expect(landscapeMetrics.frameHeight).toBeGreaterThan(220);
+    expect(landscapeMetrics.headerHeight).toBeLessThanOrEqual(72);
   });
 });

@@ -268,8 +268,25 @@ const DUB_LANGUAGE_CATALOG: DubLanguageDef[] = [
   }
 ];
 
-function findDubLangMeta(codeOrLabel: string): { code: string; name: string; nativeName: string } {
-  const clean = (codeOrLabel || '').trim().toLowerCase();
+function findDubLangMeta(
+  codeOrLabel: string,
+  fallbackOriginal?: { code: string; name: string; nativeName?: string }
+): { code: string; name: string; nativeName: string } {
+  const clean = (codeOrLabel || '')
+    .replace(/[()[\]{}]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+  if (!clean || /^(und|qaa|mul|orig|original|default|main|audio(?:\s*\d+)?)$/i.test(clean)) {
+    if (fallbackOriginal?.code) {
+      return {
+        code: fallbackOriginal.code,
+        name: fallbackOriginal.name,
+        nativeName: fallbackOriginal.nativeName || fallbackOriginal.name
+      };
+    }
+    return { code: 'orig', name: 'Original Audio', nativeName: 'Original' };
+  }
   const iso3Map: Record<string, string> = {
     eng: 'en', hin: 'hi', urd: 'ur', fre: 'fr', fra: 'fr', spa: 'es', deu: 'de', ger: 'de',
     por: 'pt', ita: 'it', ara: 'ar', tur: 'tr', jpn: 'ja', kor: 'ko', tam: 'ta', tel: 'te',
@@ -289,8 +306,9 @@ function findDubLangMeta(codeOrLabel: string): { code: string; name: string; nat
     return { code: found.code, name: found.name, nativeName: found.nativeName };
   }
   if (clean === 'zh') return { code: 'zh', name: 'Chinese', nativeName: '中文' };
-  const pretty = codeOrLabel ? codeOrLabel.charAt(0).toUpperCase() + codeOrLabel.slice(1) : 'Original';
-  return { code: mappedCode || 'en', name: pretty, nativeName: pretty };
+  const alphaCode = clean.replace(/[^a-z]/g, '').slice(0, 2);
+  const pretty = clean ? clean.charAt(0).toUpperCase() + clean.slice(1) : 'Original';
+  return { code: alphaCode || 'orig', name: pretty, nativeName: pretty };
 }
 
 // Cache raw extracted HLS stream URLs per title/episode for 2 hours
@@ -345,7 +363,13 @@ const canonicalIdCache = new Map<
 const subtitleCatalogCache = new Map<string, { tracks: ResolvedSubtitleTrack[]; timestamp: number }>();
 const tmdbLanguageCache = new Map<
   string,
-  { originalLanguage: { code: string; name: string; nativeName?: string }; localizedTitles: Record<string, string>; timestamp: number }
+  {
+    originalLanguage: { code: string; name: string; nativeName?: string };
+    localizedTitles: Record<string, string>;
+    alternateTitles: string[];
+    releaseYear?: string;
+    timestamp: number;
+  }
 >();
 const dubCatalogCache = new Map<
   string,
@@ -368,6 +392,20 @@ const registeredIptvHosts = new Set<string>();
 const MAX_CACHED_SEGMENTS = 30;
 const MAX_CACHED_IMAGES = 1000;
 const inflightImageRequests = new Map<string, Promise<{ buf: Buffer; ct: string } | null>>();
+
+function isPublicHttpUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    if (!host || host === 'localhost' || host.endsWith('.localhost')) return false;
+    if (/^127\.|^10\.|^169\.254\.|^0\.|^192\.168\.|^172\.(1[6-9]|2\d|3[01])\./.test(host)) return false;
+    if (host === '::1' || /^(fe80|fc00|fd00):/i.test(host)) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function registerIptvHost(rawUrl: string): void {
   try {
@@ -1066,30 +1104,64 @@ async function resolveCanonicalIds(params: {
     }
   }
 
-  // 2. If we still have no TMDB ID, search TMDB by clean title
-  const cleanTitle = params.title
-    .replace(/\s*\(.*?\)\s*/g, ' ')
-    .replace(/[:\-–—]\s*Season\s*\d+.*/i, '')
-    .trim();
+  // 2. If we still have no TMDB ID, search TMDB using progressive title normalizations
+  const rawTitle = params.title.trim();
+  const parenAltMatches = Array.from(rawTitle.matchAll(/\(([^()]{2,80})\)/g)).map((m) => m[1].trim());
+  const stripSeasonSuffix = (value: string) =>
+    value
+      .replace(/\s*\(.*?\)\s*/g, ' ')
+      .replace(/\s*(?:[:\-–—|]\s*)?(?:Season\s*\d+|\d+(?:st|nd|rd|th)\s+Season|Part\s*\d+|Cour\s*\d+|The\s+Final\s+Season).*$/i, '')
+      .replace(/\s+/g, ' ')
+      .trim();
 
-  if (!resolvedTmdbId && cleanTitle.length > 0) {
-    const searchSpecific = await fetchTmdbServerJson(
-      `/search/${params.type}?query=${encodeURIComponent(cleanTitle)}&page=1`
+  const cleanTitle = stripSeasonSuffix(rawTitle);
+  const colonPrefix = cleanTitle.split(/\s*[:\-–—|]\s*/)[0].trim();
+  const searchCandidates = Array.from(
+    new Set(
+      [
+        cleanTitle,
+        colonPrefix,
+        ...parenAltMatches.map((p) => stripSeasonSuffix(p)).filter((p) => !/^\d{4}$/.test(p))
+      ].filter((q) => q.length >= 2)
+    )
+  );
+
+  const parenLowers = parenAltMatches.map((p) => p.toLowerCase());
+  for (const queryTitle of searchCandidates) {
+    if (resolvedTmdbId) break;
+    const [searchSpecific, searchMulti] = await Promise.all([
+      fetchTmdbServerJson(`/search/${params.type}?query=${encodeURIComponent(queryTitle)}&page=1`),
+      fetchTmdbServerJson(`/search/multi?query=${encodeURIComponent(queryTitle)}&page=1`)
+    ]);
+    const specificHit = searchSpecific?.results?.[0];
+    const multiHits: any[] = (searchMulti?.results || []).filter(
+      (r: any) => r && (r.media_type === 'movie' || r.media_type === 'tv') && r.id
     );
-    if (searchSpecific?.results?.[0]?.id) {
-      resolvedTmdbId = String(searchSpecific.results[0].id);
-      resolvedType = params.type;
-    } else {
-      const searchMulti = await fetchTmdbServerJson(
-        `/search/multi?query=${encodeURIComponent(cleanTitle)}&page=1`
-      );
-      const firstMatch = (searchMulti?.results || []).find(
-        (r: any) => r && (r.media_type === 'movie' || r.media_type === 'tv') && r.id
-      );
-      if (firstMatch) {
-        resolvedTmdbId = String(firstMatch.id);
-        resolvedType = firstMatch.media_type === 'tv' ? 'tv' : 'movie';
+    const parenMatchedMulti = multiHits.find((r: any) => {
+      const origT = String(r?.original_title || r?.original_name || '').toLowerCase();
+      return origT && parenLowers.some((p) => origT.includes(p) || p.includes(origT));
+    });
+    const bestMulti = parenMatchedMulti || multiHits[0];
+
+    if (specificHit?.id && bestMulti?.id) {
+      const specPop = Number(specificHit.popularity) || 0;
+      const multiPop = Number(bestMulti.popularity) || 0;
+      if (parenMatchedMulti || (specPop < 8 && multiPop >= specPop * 4)) {
+        resolvedTmdbId = String(bestMulti.id);
+        resolvedType = bestMulti.media_type === 'tv' ? 'tv' : 'movie';
+        break;
       }
+      resolvedTmdbId = String(specificHit.id);
+      resolvedType = params.type;
+      break;
+    } else if (specificHit?.id) {
+      resolvedTmdbId = String(specificHit.id);
+      resolvedType = params.type;
+      break;
+    } else if (bestMulti?.id) {
+      resolvedTmdbId = String(bestMulti.id);
+      resolvedType = bestMulti.media_type === 'tv' ? 'tv' : 'movie';
+      break;
     }
   }
 
@@ -1213,10 +1285,10 @@ function normalizeSubtitleLangCode(label: string): string {
 let vidSparkQueueChain: Promise<unknown> = Promise.resolve();
 let lastVidSparkRequestAt = 0;
 
-function enqueueVidSparkFetch(url: string, options: RequestInit, timeoutMs = 2700): Promise<Response> {
+function enqueueVidSparkFetch(url: string, options: RequestInit, timeoutMs = 4000): Promise<Response> {
   const run = async (): Promise<Response> => {
     const now = Date.now();
-    const waitMs = Math.max(0, 380 - (now - lastVidSparkRequestAt));
+    const waitMs = Math.max(0, 220 - (now - lastVidSparkRequestAt));
     if (waitMs > 0) {
       await new Promise((r) => setTimeout(r, waitMs));
     }
@@ -1260,7 +1332,7 @@ async function fetchVidSparkSource(
           'x-player-key': key
         }
       },
-      2600
+      4000
     );
 
   try {
@@ -1369,21 +1441,34 @@ async function extractVidSparkStreams(
 
   const streams: string[] = [];
   const collectRespStreams = (resp: VidSparkApiResponse | null) => {
+    const fallbackWrapped: string[] = [];
     for (const src of resp?.sources || []) {
       if (typeof src?.url === 'string' && /^https?:\/\//i.test(src.url)) {
-        // Skip MPEG-DASH .mpd feeds that Hls.js cannot decode; unwrap /proxy?url=... directly to vercetti.org
+        // Skip MPEG-DASH .mpd feeds that Hls.js cannot decode; unwrap /proxy?url=... directly first
         if (src.url.includes('/dash-mpd')) continue;
         const resolvedUrl = unwrapVidSparkProxyUrl(src.url);
         registerVidSparkHost(resolvedUrl);
         if (!streams.includes(resolvedUrl)) {
           streams.push(resolvedUrl);
         }
+        if (src.url !== resolvedUrl) {
+          registerVidSparkHost(src.url);
+          registerHostHeaderOverride(src.url, VIDSPARK_ORIGIN, `${VIDSPARK_ORIGIN}/`);
+          if (!fallbackWrapped.includes(src.url)) {
+            fallbackWrapped.push(src.url);
+          }
+        }
+      }
+    }
+    for (const wrappedUrl of fallbackWrapped) {
+      if (!streams.includes(wrappedUrl)) {
+        streams.push(wrappedUrl);
       }
     }
   };
   collectRespStreams(w7dn);
 
-  // Only query vjej if w7dn didn't yield a usable stream, avoiding unnecessary 429 burst traffic
+  // Query vjej whenever w7dn returned nothing so non-indexed anime/movies resolve cleanly
   const vjej = streams.length === 0 ? await fetchVidSparkSource(type, tmdbId, season, episode, 'vjej') : null;
   collectRespStreams(vjej);
 
@@ -1924,27 +2009,38 @@ async function extractDailymotionHlsStreams(params: {
 async function extractArchiveOrgMp4Streams(params: {
   title: string;
   type: 'movie' | 'tv';
+  alternateTitles?: string[];
 }): Promise<string[]> {
-  const { title, type } = params;
-  const rawCacheKey = `arch:v2:${type}:${title.toLowerCase().trim()}`;
+  const { title, type, alternateTitles = [] } = params;
+  const rawCacheKey = `arch:v3:${type}:${title.toLowerCase().trim()}`;
   const cached = rawVidSrcCache.get(rawCacheKey);
   if (cached && Date.now() - cached.timestamp < 2 * 60 * 60 * 1000) {
     return cached.streams;
   }
 
   const { archiveQueries, matchKeywords } = getTitleAliasQueries(title, type, 1);
+  const plainTitle = title.replace(/\s*\(.*?\)\s*/g, ' ').replace(/[:\-&.,!?'"()]/g, ' ').replace(/\s+/g, ' ').trim();
+  const extraQueries = [
+    ...archiveQueries,
+    ...(plainTitle ? [`(${plainTitle}) AND (1080p OR 720p OR mp4 OR sub OR dub)`] : []),
+    ...alternateTitles
+      .slice(0, 2)
+      .map((alt) => `"${alt.replace(/["']/g, '').trim()}"`)
+      .filter((q) => q.length > 4)
+  ];
   const coreTokens = normalizeSearchTokens(title);
+  const altTokenSets = alternateTitles.map((a) => normalizeSearchTokens(a)).filter((t) => t.length > 0);
   const isCid = /^c\.?\s*i\.?\s*d\.?$/i.test(title.replace(/\s*\(.*?\)\s*/g, '').trim());
 
   const candidateDocs = new Map<string, { identifier: string; score: number }>();
 
   await Promise.all(
-    archiveQueries.slice(0, 2).map(async (q) => {
+    Array.from(new Set(extraQueries)).slice(0, 4).map(async (q) => {
       try {
         const searchUrl =
           `https://archive.org/advancedsearch.php?q=${encodeURIComponent(`(${q}) AND mediatype:movies`)}` +
-          `&fl[]=identifier,title,downloads&rows=6&output=json`;
-        const r = await fetchWithTimeout(searchUrl, { headers: { 'User-Agent': UPSTREAM_USER_AGENT } }, 3200);
+          `&fl[]=identifier,title,downloads&rows=8&output=json`;
+        const r = await fetchWithTimeout(searchUrl, { headers: { 'User-Agent': UPSTREAM_USER_AGENT } }, 3600);
         if (!r.ok) return;
         const j = (await r.json()) as {
           response?: { docs?: Array<{ identifier?: string; title?: string | string[]; downloads?: number }> };
@@ -1953,7 +2049,7 @@ async function extractArchiveOrgMp4Streams(params: {
           const id = String(doc?.identifier || '').trim();
           const docTitle = Array.isArray(doc?.title) ? doc.title.join(' ') : String(doc?.title || '');
           const hay = `${id} ${docTitle}`.toLowerCase();
-          if (!id) continue;
+          if (!id || /^youtube-/i.test(id)) continue;
           if (/trailer|teaser|promo|san bernardino|glendale/i.test(hay)) continue;
 
           if (isCid) {
@@ -1965,7 +2061,11 @@ async function extractArchiveOrgMp4Streams(params: {
             const matchedCore = coreTokens.filter((tok) => hay.includes(tok));
             const matchedAlias = matchKeywords.filter((kw) => hay.includes(kw));
             const minRequired = coreTokens.length >= 2 ? Math.min(2, coreTokens.length) : 1;
-            if (matchedCore.length < minRequired && matchedAlias.length < 2) continue;
+            const matchedAlt = altTokenSets.some((set) => {
+              const req = set.length >= 2 ? Math.min(2, set.length) : 1;
+              return set.filter((t) => hay.includes(t)).length >= req;
+            });
+            if (matchedCore.length < minRequired && matchedAlias.length < 2 && !matchedAlt) continue;
           }
 
           const score =
@@ -1984,7 +2084,7 @@ async function extractArchiveOrgMp4Streams(params: {
 
   const topDocs = Array.from(candidateDocs.values())
     .sort((a, b) => b.score - a.score)
-    .slice(0, 2);
+    .slice(0, 3);
 
   const mp4Streams: string[] = [];
   await Promise.all(
@@ -1993,7 +2093,7 @@ async function extractArchiveOrgMp4Streams(params: {
         const mr = await fetchWithTimeout(
           `https://archive.org/metadata/${encodeURIComponent(doc.identifier)}/files`,
           { headers: { 'User-Agent': UPSTREAM_USER_AGENT } },
-          3000
+          3500
         );
         if (!mr.ok) return;
         const mj = (await mr.json()) as {
@@ -2010,6 +2110,9 @@ async function extractArchiveOrgMp4Streams(params: {
             );
           })
           .sort((a, b) => {
+            const aIa = /\.ia\.mp4$/i.test(String(a.name || '')) ? 1 : 0;
+            const bIa = /\.ia\.mp4$/i.test(String(b.name || '')) ? 1 : 0;
+            if (aIa !== bIa) return bIa - aIa;
             const a720 = /720|1080|h\.264|mpeg4/i.test(`${a.name} ${a.format}`) ? 1 : 0;
             const b720 = /720|1080|h\.264|mpeg4/i.test(`${b.name} ${b.format}`) ? 1 : 0;
             if (a720 !== b720) return b720 - a720;
@@ -2041,7 +2144,8 @@ async function extractArchiveOrgMp4Streams(params: {
  * Parses embedded #EXT-X-MEDIA:TYPE=AUDIO renditions out of a master HLS playlist.
  */
 function parseHlsAudioRenditions(
-  rawM3u8: string
+  rawM3u8: string,
+  fallbackOriginal?: { code: string; name: string; nativeName?: string }
 ): Array<{ index: number; lang: string; languageName: string; nativeName?: string; label: string; isOriginal: boolean }> {
   const tracks: Array<{
     index: number;
@@ -2060,7 +2164,7 @@ function parseHlsAudioRenditions(
     const langMatch = trimmed.match(/LANGUAGE="([^"]+)"/i);
     const isDefault = /DEFAULT=YES/i.test(trimmed);
     const rawName = (nameMatch?.[1] || langMatch?.[1] || `Audio ${audioIndex + 1}`).trim();
-    const meta = findDubLangMeta(langMatch?.[1] || rawName);
+    const meta = findDubLangMeta(langMatch?.[1] || rawName, fallbackOriginal);
     tracks.push({
       index: audioIndex,
       lang: meta.code,
@@ -2084,11 +2188,13 @@ async function getTmdbLanguageInfo(
 ): Promise<{
   originalLanguage: { code: string; name: string; nativeName?: string };
   localizedTitles: Record<string, string>;
+  alternateTitles: string[];
   releaseYear?: string;
 }> {
   const defaultRes = {
     originalLanguage: { code: 'en', name: 'English', nativeName: 'English' },
     localizedTitles: {} as Record<string, string>,
+    alternateTitles: [] as string[],
     releaseYear: undefined as string | undefined
   };
   if (!/^\d{1,9}$/.test(tmdbId)) return defaultRes;
@@ -2098,30 +2204,49 @@ async function getTmdbLanguageInfo(
     return {
       originalLanguage: cached.originalLanguage,
       localizedTitles: cached.localizedTitles,
-      releaseYear: (cached as { releaseYear?: string }).releaseYear
+      alternateTitles: cached.alternateTitles,
+      releaseYear: cached.releaseYear
     };
   }
   try {
-    const [details, translations] = await Promise.all([
-      fetchTmdbServerJson(`/${type}/${tmdbId}?language=en-US`),
-      fetchTmdbServerJson(`/${type}/${tmdbId}/translations`)
-    ]);
+    const details = await fetchTmdbServerJson(
+      `/${type}/${tmdbId}?language=en-US&append_to_response=alternative_titles,translations`
+    );
     const origCode = String(details?.original_language || 'en').toLowerCase();
     const origMeta = findDubLangMeta(origCode);
     const localizedTitles: Record<string, string> = {};
+    const alternateTitlesSet = new Set<string>();
+    const addAltTitle = (candidate: unknown) => {
+      const s = String(candidate || '').trim();
+      if (s && s.length >= 2 && /[a-zA-Z0-9]{2,}/.test(s)) {
+        alternateTitlesSet.add(s);
+      }
+    };
+
     const origTitle = String(details?.original_title || details?.original_name || '').trim();
     if (origTitle && origCode) {
       localizedTitles[origCode] = origTitle;
+      addAltTitle(origTitle);
     }
+    addAltTitle(details?.title || details?.name);
+
     const releaseYear = String(details?.release_date || details?.first_air_date || '').slice(0, 4) || undefined;
-    for (const tr of translations?.translations || []) {
+    const rawAltList: any[] = details?.alternative_titles?.titles || details?.alternative_titles?.results || [];
+    for (const alt of rawAltList) {
+      addAltTitle(alt?.title);
+    }
+    for (const tr of details?.translations?.translations || []) {
       const code = String(tr?.iso_639_1 || '').toLowerCase();
       const trTitle = String(tr?.data?.title || tr?.data?.name || '').trim();
       if (code && trTitle && !localizedTitles[code]) {
         localizedTitles[code] = trTitle;
       }
+      if (['en', 'fr', 'es', 'de', 'pt', 'ja', 'hi'].includes(code)) {
+        addAltTitle(trTitle);
+      }
     }
-    const result = { originalLanguage: origMeta, localizedTitles, releaseYear };
+    const alternateTitles = Array.from(alternateTitlesSet).slice(0, 8);
+    const result = { originalLanguage: origMeta, localizedTitles, alternateTitles, releaseYear };
     tmdbLanguageCache.set(cacheKey, { ...result, timestamp: Date.now() });
     return result;
   } catch {
@@ -2226,12 +2351,13 @@ async function extractCastleTvDubTracks(params: {
   originalLanguageCode: string;
   releaseYear?: string;
   preferredLang?: string;
+  alternateTitles?: string[];
 }): Promise<ResolvedDubTrack[]> {
-  const { title, type, season, episode, originalLanguageCode, releaseYear, preferredLang } = params;
+  const { title, type, season, episode, originalLanguageCode, releaseYear, preferredLang, alternateTitles = [] } = params;
   const cleanTitle = title.replace(/\s*\(.*?\)\s*/g, ' ').replace(/[:&]/g, ' ').replace(/\s+/g, ' ').trim();
   if (!cleanTitle) return [];
 
-  const cacheKey = `castle:${type}:${cleanTitle.toLowerCase()}:${season}:${episode}`;
+  const cacheKey = `castle:v2:${type}:${cleanTitle.toLowerCase()}:${season}:${episode}`;
   const cached = castleTvDubCache.get(cacheKey);
   if (cached && Date.now() - cached.timestamp < 30 * 60 * 1000) {
     return preferredLang ? cached.tracks.filter((t) => t.lang === preferredLang.toLowerCase()) : cached.tracks;
@@ -2239,61 +2365,102 @@ async function extractCastleTvDubTracks(params: {
 
   try {
     const secKey = await getCastleSecurityKey();
-    const keyword = cleanTitle;
-    const searchParams = new URLSearchParams({
-      channel: CASTLE_CHANNEL,
-      clientType: '1',
-      keyword,
-      lang: 'en-US',
-      mode: '1',
-      packageName: CASTLE_PKG,
-      page: '1',
-      size: '12'
-    });
-    const searchData = await fetchCastleEncrypted(
-      `${CASTLE_API_BASE}/film-api/v1.1.0/movie/searchByKeyword?${searchParams.toString()}`,
-      secKey
-    );
-    const rows: any[] = Array.isArray(searchData?.rows) ? searchData.rows : [];
-    if (rows.length === 0) return [];
+    const colonShort = title.replace(/\s*\(.*?\)\s*/g, ' ').split(/\s*[:\-–—|]\s*/)[0].replace(/\s+/g, ' ').trim();
+    const searchKeywords = Array.from(
+      new Set(
+        [
+          cleanTitle,
+          colonShort,
+          ...alternateTitles.map((a) => a.replace(/\s*\(.*?\)\s*/g, ' ').replace(/[:&]/g, ' ').replace(/\s+/g, ' ').trim())
+        ].filter((k) => k.length >= 2)
+      )
+    ).slice(0, 3);
 
-    const targetTokens = normalizeSearchTokens(cleanTitle);
-    const cleanLower = cleanTitle.toLowerCase();
-    const scoreRow = (row: any): number => {
-      const rTitle = String(row?.title || row?.name || '').trim();
-      const rLower = rTitle.toLowerCase().replace(/[:&]/g, ' ').replace(/\s+/g, ' ').trim();
-      if (!rLower) return -1;
-      let score = 0;
-      if (rLower === cleanLower) score += 1000;
-      else if (rLower.startsWith(cleanLower) || cleanLower.startsWith(rLower)) score += 600;
-      const rTokens = normalizeSearchTokens(rTitle);
-      const matched = targetTokens.filter((t) => rTokens.includes(t));
-      if (targetTokens.length > 0 && matched.length < targetTokens.length) {
-        return -1;
+    let rankedRows: any[] = [];
+    for (const keyword of searchKeywords) {
+      const searchParams = new URLSearchParams({
+        channel: CASTLE_CHANNEL,
+        clientType: '1',
+        keyword,
+        lang: 'en-US',
+        mode: '1',
+        packageName: CASTLE_PKG,
+        page: '1',
+        size: '12'
+      });
+      const searchData = await fetchCastleEncrypted(
+        `${CASTLE_API_BASE}/film-api/v1.1.0/movie/searchByKeyword?${searchParams.toString()}`,
+        secKey
+      );
+      const rows: any[] = Array.isArray(searchData?.rows) ? searchData.rows : [];
+      if (rows.length === 0) continue;
+
+      const targetTokens = normalizeSearchTokens(keyword);
+      const cleanLower = keyword.toLowerCase();
+      const scoreRow = (row: any): number => {
+        const rTitle = String(row?.title || row?.name || '').trim();
+        const rLower = rTitle.toLowerCase().replace(/[:&]/g, ' ').replace(/\s+/g, ' ').trim();
+        if (!rLower) return -1;
+        let score = 0;
+        if (rLower === cleanLower) score += 1000;
+        else if (rLower.startsWith(cleanLower) || cleanLower.startsWith(rLower)) score += 600;
+        const rTokens = normalizeSearchTokens(rTitle);
+        const matched = targetTokens.filter((t) => rTokens.includes(t));
+        if (targetTokens.length > 0 && matched.length < targetTokens.length) {
+          return -1;
+        }
+        const extraTokens = rTokens.filter((t) => !targetTokens.includes(t));
+        score += matched.length * 200 - extraTokens.length * 80;
+        const rawPub = Number(row?.publishTime);
+        const rYear =
+          Number.isFinite(rawPub) && rawPub > 1e11
+            ? String(new Date(rawPub).getUTCFullYear())
+            : String(row?.publishTime || row?.year || '').slice(0, 4);
+        if (releaseYear && rYear && rYear === releaseYear) score += 400;
+
+        const mt = Number(row?.movieType);
+        if (type === 'tv') {
+          if (mt === 5 || mt === 3) score += 360;
+          else if (mt === 1) score += 140;
+          else if (mt === 2) score -= 500;
+        } else {
+          if (mt === 2 || mt === 1) score += 260;
+          else if (mt === 5 || mt === 3) score -= 450;
+        }
+        return score;
+      };
+
+      rankedRows = rows
+        .map((r) => ({ r, score: scoreRow(r) }))
+        .filter((x) => x.score > 0)
+        .sort((a, b) => b.score - a.score)
+        .map((x) => x.r);
+      if (rankedRows.length > 0) break;
+    }
+
+    if (rankedRows.length === 0) return [];
+
+    let activeMovieId = '';
+    let detailsData: any = null;
+    for (const candidateRow of rankedRows.slice(0, 2)) {
+      if (!candidateRow?.id) continue;
+      const candId = String(candidateRow.id);
+      const det = await fetchCastleEncrypted(
+        `${CASTLE_API_BASE}/film-api/v1.9.9/movie?channel=${CASTLE_CHANNEL}&clientType=1&lang=en-US&movieId=${encodeURIComponent(candId)}&packageName=${CASTLE_PKG}`,
+        secKey
+      );
+      if (!det) continue;
+      const candSeasons = Array.isArray(det?.seasons) ? det.seasons : [];
+      const candEpisodes = Array.isArray(det?.episodes) ? det.episodes : [];
+      if (type === 'tv' && candSeasons.length === 0 && candEpisodes.length <= 1 && Number(candidateRow?.movieType) === 2) {
+        continue;
       }
-      // Penalize mismatched sequels (e.g. "Part Two" vs "Part One")
-      const extraTokens = rTokens.filter((t) => !targetTokens.includes(t));
-      score += matched.length * 200 - extraTokens.length * 80;
-      const rYear = String(row?.publishTime || row?.year || '').slice(0, 4);
-      if (releaseYear && rYear && rYear === releaseYear) score += 400;
-      if (type === 'tv' && Number(row?.movieType) === 2) score += 120;
-      if (type === 'movie' && Number(row?.movieType) === 1) score += 120;
-      return score;
-    };
+      activeMovieId = candId;
+      detailsData = det;
+      break;
+    }
 
-    const bestRow = rows
-      .map((r) => ({ r, score: scoreRow(r) }))
-      .filter((x) => x.score > 0)
-      .sort((a, b) => b.score - a.score)[0]?.r;
-
-    if (!bestRow?.id) return [];
-
-    let activeMovieId = String(bestRow.id);
-    let detailsData = await fetchCastleEncrypted(
-      `${CASTLE_API_BASE}/film-api/v1.9.9/movie?channel=${CASTLE_CHANNEL}&clientType=1&lang=en-US&movieId=${encodeURIComponent(activeMovieId)}&packageName=${CASTLE_PKG}`,
-      secKey
-    );
-    if (!detailsData) return [];
+    if (!detailsData || !activeMovieId) return [];
 
     if (type === 'tv' && Array.isArray(detailsData?.seasons) && detailsData.seasons.length > 0) {
       const sEntry = detailsData.seasons.find((s: any) => Number(s?.number) === season) || detailsData.seasons[0];
@@ -2319,14 +2486,19 @@ async function extractCastleTvDubTracks(params: {
     const usableTracks = rawTracks.filter((t) => {
       const lbl = String(t?.languageName || t?.abbreviate || '').trim();
       if (!lbl || /^ost$/i.test(lbl) || /soundtrack/i.test(lbl)) return false;
-      if (t?.existIndividualVideo === false && rawTracks.some((x) => x?.existIndividualVideo === true)) return false;
       return true;
     });
 
     if (usableTracks.length === 0) return [];
 
-    const outTracks: ResolvedDubTrack[] = [];
-    const targetTrackList = usableTracks.slice(0, 10);
+    const resolvedCandidates: Array<{
+      track: ResolvedDubTrack;
+      baseUrlKey: string;
+      rawUrl: string;
+      isMp4: boolean;
+      proxiedUrl: string;
+    }> = [];
+    const targetTrackList = usableTracks.slice(0, 16);
 
     await Promise.all(
       targetTrackList.map(async (tr) => {
@@ -2366,7 +2538,6 @@ async function extractCastleTvDubTracks(params: {
           registerIptvHost(rawUrl);
           const isMp4 = /\.mp4(\?|$)/i.test(rawUrl);
 
-          // Collect multiple real resolution streams (e.g., 720p + 480p) into an adaptive HLS master manifest
           const variants: Array<{ height: number; width: number; bandwidth: number; url: string }> = [];
           const inferResSpec = (desc: string, urlStr: string) => {
             const hay = `${desc} ${urlStr}`.toLowerCase();
@@ -2407,25 +2578,96 @@ async function extractCastleTvDubTracks(params: {
             ? `/api/mp4-proxy?url=${encodeURIComponent(rawUrl)}`
             : buildAdaptiveMasterProxyUrl(variants, rawUrl);
           const isOrig = langMeta.code === originalLanguageCode;
+          let baseUrlKey = rawUrl;
+          try {
+            const parsed = new URL(rawUrl);
+            baseUrlKey = `${parsed.origin}${parsed.pathname}`;
+          } catch {
+            baseUrlKey = rawUrl.split('?')[0];
+          }
 
-          outTracks.push({
-            id: `castle:${langMeta.code}:${tr.languageId}`,
-            lang: langMeta.code,
-            languageName: langMeta.name,
-            nativeName: langMeta.nativeName,
-            label: isOrig
-              ? `${langMeta.name} (Original · HD HLS)`
-              : `${langMeta.name} (${langMeta.nativeName}) · Hindi/Multi Dub`,
-            sourceType: isMp4 ? 'mp4-dub' : 'hls-dub',
-            streamUrl: proxiedUrl,
-            isOriginal: isOrig,
-            provider: 'Multi-Audio HLS'
+          resolvedCandidates.push({
+            baseUrlKey,
+            rawUrl,
+            isMp4,
+            proxiedUrl,
+            track: {
+              id: `castle:${langMeta.code}:${tr.languageId}`,
+              lang: langMeta.code,
+              languageName: langMeta.name,
+              nativeName: langMeta.nativeName,
+              label: isOrig
+                ? `${langMeta.name} (Original · HD HLS)`
+                : `${langMeta.name} (${langMeta.nativeName}) · Dubbed`,
+              sourceType: isMp4 ? 'mp4-dub' : 'hls-dub',
+              streamUrl: proxiedUrl,
+              isOriginal: isOrig,
+              provider: 'Multi-Audio HLS'
+            }
           });
         } catch {
           // skip failed language track lookup
         }
       })
     );
+
+    // Deduplicate entries that point to the exact same base stream URL, inspecting HLS for embedded audio tracks first
+    const byBaseUrl = new Map<string, typeof resolvedCandidates>();
+    for (const item of resolvedCandidates) {
+      const list = byBaseUrl.get(item.baseUrlKey) || [];
+      list.push(item);
+      byBaseUrl.set(item.baseUrlKey, list);
+    }
+
+    const outTracks: ResolvedDubTrack[] = [];
+    for (const group of byBaseUrl.values()) {
+      const firstItem = group[0];
+      let extractedEmbeddedAudio = false;
+      if (!firstItem.isMp4 && group.length > 1) {
+        try {
+          const m3u8Res = await fetchWithTimeout(
+            firstItem.rawUrl,
+            { headers: { 'User-Agent': UPSTREAM_USER_AGENT } },
+            2500
+          );
+          if (m3u8Res.ok) {
+            const text = await m3u8Res.text();
+            if (text.trimStart().startsWith('#EXTM3U')) {
+              const renditions = parseHlsAudioRenditions(text);
+              if (renditions.length > 0) {
+                extractedEmbeddedAudio = true;
+                for (const ar of renditions) {
+                  outTracks.push({
+                    id: `castle-hls:${ar.index}:${ar.lang}`,
+                    lang: ar.lang,
+                    languageName: ar.languageName,
+                    nativeName: ar.nativeName,
+                    label: `${ar.languageName} · ${ar.label}`,
+                    sourceType: 'hls-audio',
+                    streamUrl: firstItem.proxiedUrl,
+                    audioTrackIndex: ar.index,
+                    isOriginal: ar.isOriginal,
+                    provider: 'Multi-Audio HLS'
+                  });
+                }
+              }
+            }
+          }
+        } catch {
+          // ignore manifest audio probe error
+        }
+      }
+
+      if (!extractedEmbeddedAudio) {
+        const preferred =
+          group.find((g) => g.track.isOriginal) ||
+          group.find((g) => g.track.lang === 'en') ||
+          group[0];
+        if (preferred) {
+          outTracks.push(preferred.track);
+        }
+      }
+    }
 
     if (!preferredLang && outTracks.length > 0) {
       castleTvDubCache.set(cacheKey, { tracks: outTracks, timestamp: Date.now() });
@@ -2459,15 +2701,17 @@ async function discoverAllDubbedStreams(params: {
   originalLanguage?: { code: string; name: string; nativeName?: string };
   dubTracks: ResolvedDubTrack[];
 }> {
-  const { type, imdbId, tmdbId, season, episode, title, category, preferredLang } = params;
+  const { type: rawType, imdbId, tmdbId, season, episode, title, category, preferredLang } = params;
   const { cleanImdbId, cleanTmdbId } = sanitizeIds(imdbId, tmdbId);
   let bestTmdbId = cleanTmdbId;
+  let type: 'movie' | 'tv' = rawType;
   if (!bestTmdbId && title) {
-    const canon = await resolveCanonicalIds({ title, type, imdbId: cleanImdbId, tmdbId: cleanTmdbId });
+    const canon = await resolveCanonicalIds({ title, type: rawType, imdbId: cleanImdbId, tmdbId: cleanTmdbId });
     bestTmdbId = canon.tmdbId || cleanTmdbId;
+    type = canon.resolvedType || rawType;
   }
 
-  const cacheKey = `dubs:v2:${type}:${bestTmdbId || title.toLowerCase().trim()}:${season}:${episode}:${title.toLowerCase().trim()}`;
+  const cacheKey = `dubs:v3:${type}:${bestTmdbId || title.toLowerCase().trim()}:${season}:${episode}:${title.toLowerCase().trim()}`;
   const cached = dubCatalogCache.get(cacheKey);
   if (cached && Date.now() - cached.timestamp < 30 * 60 * 1000 && !preferredLang) {
     return { originalLanguage: cached.originalLanguage, dubTracks: cached.dubTracks };
@@ -2491,7 +2735,8 @@ async function discoverAllDubbedStreams(params: {
             : category === 'kdrama'
             ? { code: 'ko', name: 'Korean', nativeName: '한국어' }
             : { code: 'en', name: 'English', nativeName: 'English' },
-          localizedTitles: {} as Record<string, string>
+          localizedTitles: {} as Record<string, string>,
+          alternateTitles: [] as string[]
         };
 
     const collected: ResolvedDubTrack[] = [...(params.existingDubTracks || [])];
@@ -2531,7 +2776,8 @@ async function discoverAllDubbedStreams(params: {
 
     // 1. Check VidSpark English dub mirror ('vjej') for non-English originals if not already added
     const cleanTitle = title.replace(/\s*\(.*?\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
-    const coreTokens = normalizeSearchTokens(cleanTitle);
+    const shortTitle = cleanTitle.split(/\s*[:\-–—|]\s*/)[0].trim();
+    const coreTokens = normalizeSearchTokens(shortTitle || cleanTitle);
     const minTokenCount =
       coreTokens.length <= 2 ? coreTokens.length : coreTokens.length === 3 ? 2 : Math.ceil(coreTokens.length * 0.75);
 
@@ -2558,7 +2804,7 @@ async function discoverAllDubbedStreams(params: {
                 const checkRes = await fetchWithTimeout(
                   unwrapped,
                   { headers: getUpstreamStreamHeaders(unwrapped) },
-                  2800
+                  3200
                 );
                 if (!checkRes.ok) continue;
                 const text = await checkRes.text();
@@ -2623,7 +2869,14 @@ async function discoverAllDubbedStreams(params: {
       }
 
       const trTitle = langInfo.localizedTitles[langCode];
-      const titleVariants = [cleanTitle, ...(trTitle && trTitle !== cleanTitle ? [trTitle] : [])];
+      const titleVariants = Array.from(
+        new Set([
+          cleanTitle,
+          ...(shortTitle && shortTitle.length >= 3 ? [shortTitle] : []),
+          ...(trTitle && trTitle !== cleanTitle ? [trTitle] : []),
+          ...((langInfo.alternateTitles || []).slice(0, 6))
+        ])
+      );
 
       for (const variant of titleVariants) {
         const lowerVar = variant.toLowerCase().trim();
@@ -2656,62 +2909,80 @@ async function discoverAllDubbedStreams(params: {
     }
     const candidateHits: DubCandidateHit[] = [];
 
+    const PRIORITY_DM_LANGS = new Set(['hi', 'ur', 'fr', 'es', 'en', 'de', 'ar', 'pt', 'ta', 'te']);
+
     const searchLangDailymotion = async (langDef: DubLanguageDef) => {
       const trTitle = langInfo.localizedTitles[langDef.code];
-      const baseTitle =
-        trTitle && /^[a-zA-Z0-9\s:'\-!&.,áéíóúñçàèùâêîôûäöüß]+$/i.test(trTitle) ? trTitle : cleanTitle;
+      const latinTrTitle =
+        trTitle && /^[a-zA-Z0-9\s:'\-!&.,áéíóúñçàèùâêîôûäöüß]+$/i.test(trTitle) ? trTitle : '';
+      const baseTitle = latinTrTitle || shortTitle || cleanTitle;
       const epSuffix = type === 'tv' ? ` Episode ${episode}` : '';
-      const q = `${baseTitle}${epSuffix} ${langDef.dmKeywords[0]}`.trim();
+      const primaryQuery = `${baseTitle}${epSuffix} ${langDef.dmKeywords[0]}`.trim();
 
-      try {
-        const dmUrl =
-          `https://api.dailymotion.com/videos?search=${encodeURIComponent(q)}` +
-          `&fields=id,title,duration,language&limit=12&sort=relevance`;
-        const r = await fetchWithTimeout(dmUrl, { headers: { 'User-Agent': UPSTREAM_USER_AGENT } }, 3400);
-        if (!r.ok) return;
-        const json = (await r.json()) as {
-          list?: Array<{ id?: string; title?: string; duration?: number; language?: string }>;
-        };
-        let bestForLang: DubCandidateHit | null = null;
-        for (const item of json?.list || []) {
-          const vidId = String(item?.id || '').trim();
-          const vidTitle = String(item?.title || '').trim();
-          const dur = Number(item?.duration) || 0;
-          const itemLang = String(item?.language || '').toLowerCase();
-          const minDur = type === 'tv' ? 180 : 600;
-          if (!vidId || !vidTitle || dur < minDur) continue;
-          if (!matchesTargetTitle(vidTitle, langDef.code)) continue;
+      const runDmQuery = async (q: string): Promise<DubCandidateHit | null> => {
+        try {
+          const dmUrl =
+            `https://api.dailymotion.com/videos?search=${encodeURIComponent(q)}` +
+            `&fields=id,title,duration,language&limit=12&sort=relevance`;
+          const r = await fetchWithTimeout(dmUrl, { headers: { 'User-Agent': UPSTREAM_USER_AGENT } }, 3400);
+          if (!r.ok) return null;
+          const json = (await r.json()) as {
+            list?: Array<{ id?: string; title?: string; duration?: number; language?: string }>;
+          };
+          let bestForLang: DubCandidateHit | null = null;
+          for (const item of json?.list || []) {
+            const vidId = String(item?.id || '').trim();
+            const vidTitle = String(item?.title || '').trim();
+            const dur = Number(item?.duration) || 0;
+            const itemLang = String(item?.language || '').toLowerCase();
+            const minDur = type === 'tv' ? 180 : 600;
+            if (!vidId || !vidTitle || dur < minDur) continue;
+            if (!matchesTargetTitle(vidTitle, langDef.code)) continue;
 
-          const langInMeta = langDef.dmLangCodes.includes(itemLang);
-          const langInTitle = langDef.titleMarkers.test(vidTitle);
-          if (!langInMeta && !langInTitle) continue;
+            const langInMeta = langDef.dmLangCodes.includes(itemLang);
+            const langInTitle = langDef.titleMarkers.test(vidTitle);
+            if (!langInMeta && !langInTitle) continue;
 
-          let score = 0;
-          if (langInTitle) score += 450;
-          if (langInMeta) score += 300;
-          if (dur >= 1200) score += 300;
-          else if (dur >= 480) score += 160;
-          if (type === 'tv' && new RegExp(`\\b(episode|ep|e|capitulo|cap)\\s*0*${episode}\\b`, 'i').test(vidTitle)) {
-            score += 350;
+            let score = 0;
+            if (langInTitle) score += 450;
+            if (langInMeta) score += 300;
+            if (dur >= 1200) score += 300;
+            else if (dur >= 480) score += 160;
+            if (type === 'tv' && new RegExp(`\\b(episode|ep|e|capitulo|cap)\\s*0*${episode}\\b`, 'i').test(vidTitle)) {
+              score += 350;
+            }
+            if (/dub|dubbed|vf|latino|castellano|dublado|deutsch/i.test(vidTitle)) {
+              score += 180;
+            }
+            if (!bestForLang || score > bestForLang.score) {
+              bestForLang = { langDef, platform: 'dm', vidId, vidTitle, duration: dur, score };
+            }
           }
-          if (/dub|dubbed|vf|latino|castellano|dublado|deutsch/i.test(vidTitle)) {
-            score += 180;
-          }
-          if (!bestForLang || score > bestForLang.score) {
-            bestForLang = { langDef, platform: 'dm', vidId, vidTitle, duration: dur, score };
-          }
+          return bestForLang;
+        } catch {
+          return null;
         }
-        if (bestForLang) {
-          candidateHits.push(bestForLang);
+      };
+
+      const firstHit = await runDmQuery(primaryQuery);
+      if (firstHit) {
+        candidateHits.push(firstHit);
+        return;
+      }
+
+      if (PRIORITY_DM_LANGS.has(langDef.code) && langDef.dmKeywords[1]) {
+        const altBase = shortTitle || cleanTitle;
+        const altQuery = `${altBase}${type === 'tv' ? ` Ep ${episode}` : ''} ${langDef.dmKeywords[1]}`.trim();
+        const secondHit = await runDmQuery(altQuery);
+        if (secondHit) {
+          candidateHits.push(secondHit);
         }
-      } catch {
-        // ignore single-language Dailymotion search error
       }
     };
 
     const searchArchiveDubs = async () => {
       try {
-        const plainTitle = cleanTitle.replace(/[:\-&.,!?'"()]/g, ' ').replace(/\s+/g, ' ').trim();
+        const plainTitle = (shortTitle || cleanTitle).replace(/[:\-&.,!?'"()]/g, ' ').replace(/\s+/g, ' ').trim();
         const archiveQueries = [
           `"${plainTitle}" AND mediatype:movies`,
           `(${plainTitle}) AND (hindi OR "dual audio" OR "multi audio" OR dubbed OR urdu OR french OR spanish) AND mediatype:movies`
@@ -2769,7 +3040,8 @@ async function discoverAllDubbedStreams(params: {
       episode,
       originalLanguageCode: langInfo.originalLanguage.code,
       releaseYear: (langInfo as { releaseYear?: string }).releaseYear,
-      preferredLang
+      preferredLang,
+      alternateTitles: langInfo.alternateTitles
     }).then((tracks) => {
       for (const t of tracks) pushTrack(t);
     });
@@ -2939,8 +3211,9 @@ async function extractFullHlsStreamsWithFailover(params: {
   episode: number;
   title: string;
   category?: string;
+  alternateTitles?: string[];
 }): Promise<{ streams: string[]; tracks: ResolvedSubtitleTrack[]; backdrop?: string }> {
-  const { type, season, episode, title, category } = params;
+  const { type, season, episode, title, category, alternateTitles = [] } = params;
   const { cleanImdbId, cleanTmdbId } = sanitizeIds(params.imdbId, params.tmdbId);
 
   let effectiveTmdbId = cleanTmdbId;
@@ -2969,7 +3242,7 @@ async function extractFullHlsStreamsWithFailover(params: {
   if (preferBroadcastSources) {
     const [dmStreams, archStreams, moviesApiRes] = await Promise.all([
       extractDailymotionHlsStreams({ title, type: effectiveType, episode, category }),
-      extractArchiveOrgMp4Streams({ title, type: effectiveType }),
+      extractArchiveOrgMp4Streams({ title, type: effectiveType, alternateTitles }),
       effectiveTmdbId
         ? extractMoviesApiStreams(effectiveType, effectiveTmdbId, season, episode)
         : Promise.resolve({ streams: [], tracks: [] })
@@ -3003,14 +3276,14 @@ async function extractFullHlsStreamsWithFailover(params: {
   }
 
   // Fallback stage for any catalog movie/series not indexed on VidSpark/MoviesAPI:
-  // Query Dailymotion HLS + Archive.org MP4 + VidSrc in parallel once (< 4.5s)
+  // Query Dailymotion HLS + Archive.org MP4 + VidSrc in parallel
   const [dmFallback, archFallback, vidsrcFallback] = await Promise.all([
     preferBroadcastSources
       ? Promise.resolve([] as string[])
       : extractDailymotionHlsStreams({ title, type: effectiveType, episode, category }),
     preferBroadcastSources
       ? Promise.resolve([] as string[])
-      : extractArchiveOrgMp4Streams({ title, type: effectiveType }),
+      : extractArchiveOrgMp4Streams({ title, type: effectiveType, alternateTitles }),
     Date.now() >= vidsrcOutageUntil && (effectiveTmdbId || effectiveImdbId)
       ? extractDecryptedVidSrcStreams(effectiveType, effectiveTmdbId || effectiveImdbId, season, episode)
       : Promise.resolve({ streams: [] as string[], backdrop: undefined })
@@ -3501,7 +3774,7 @@ async function resolveStreamForRequest(params: {
     return livePayload;
   }
 
-  const cacheKey = `v10:${type}:${streamKeyId}:${season}:${episode}:${title}`;
+  const cacheKey = `v11:${type}:${streamKeyId}:${season}:${episode}:${title}`;
   const cached = streamResolveCache.get(cacheKey);
   if (
     cached &&
@@ -3516,6 +3789,7 @@ async function resolveStreamForRequest(params: {
     inflight = (async (): Promise<ResolvedStreamPayload> => {
       let bestTmdbId = cleanTmdbId;
       let bestImdbId = cleanImdbId;
+      let effectiveType: 'movie' | 'tv' = type;
       if (!bestTmdbId || !bestImdbId) {
         const canonical = await resolveCanonicalIds({
           title,
@@ -3525,34 +3799,39 @@ async function resolveStreamForRequest(params: {
         });
         bestTmdbId = canonical.tmdbId || cleanTmdbId;
         bestImdbId = canonical.imdbId || cleanImdbId;
+        effectiveType = canonical.resolvedType || type;
       }
 
-      const [extractResult, openSubTracks, tmdbLangInfo] = await Promise.all([
+      const tmdbLangInfo = bestTmdbId
+        ? await getTmdbLanguageInfo(effectiveType, bestTmdbId)
+        : {
+            originalLanguage:
+              category === 'pakistani'
+                ? { code: 'ur', name: 'Urdu', nativeName: 'اردو' }
+                : category === 'bollywood' || category === 'indian_serial'
+                ? { code: 'hi', name: 'Hindi', nativeName: 'हिन्दी' }
+                : category === 'anime'
+                ? { code: 'ja', name: 'Japanese', nativeName: '日本語' }
+                : category === 'kdrama'
+                ? { code: 'ko', name: 'Korean', nativeName: '한국어' }
+                : { code: 'en', name: 'English', nativeName: 'English' },
+            localizedTitles: {} as Record<string, string>,
+            alternateTitles: [] as string[],
+            releaseYear: undefined as string | undefined
+          };
+
+      const [extractResult, openSubTracks] = await Promise.all([
         extractFullHlsStreamsWithFailover({
-          type,
+          type: effectiveType,
           imdbId: bestImdbId,
           tmdbId: bestTmdbId,
           season,
           episode,
           title,
-          category
+          category,
+          alternateTitles: tmdbLangInfo.alternateTitles
         }),
-        bestImdbId ? fetchOpenSubtitlesTracks(type, bestImdbId, season, episode) : Promise.resolve([]),
-        bestTmdbId
-          ? getTmdbLanguageInfo(type, bestTmdbId)
-          : Promise.resolve({
-              originalLanguage:
-                category === 'pakistani'
-                  ? { code: 'ur', name: 'Urdu', nativeName: 'اردو' }
-                  : category === 'bollywood' || category === 'indian_serial'
-                  ? { code: 'hi', name: 'Hindi', nativeName: 'हिन्दी' }
-                  : category === 'anime'
-                  ? { code: 'ja', name: 'Japanese', nativeName: '日本語' }
-                  : category === 'kdrama'
-                  ? { code: 'ko', name: 'Korean', nativeName: '한국어' }
-                  : { code: 'en', name: 'English', nativeName: 'English' },
-              localizedTitles: {} as Record<string, string>
-            })
+        bestImdbId ? fetchOpenSubtitlesTracks(effectiveType, bestImdbId, season, episode) : Promise.resolve([])
       ]);
 
       // Merge subtitle tracks without duplicates, preferring VidSpark p9fx synced tracks first
@@ -3573,10 +3852,25 @@ async function resolveStreamForRequest(params: {
             const headRes = await fetchWithTimeout(
               rawUrl,
               { method: 'HEAD', redirect: 'follow', headers: getUpstreamStreamHeaders(rawUrl) },
-              3200
+              4200
             );
             if (headRes.ok) {
               return { proxiedUrl: `/api/mp4-proxy?url=${encodeURIComponent(rawUrl)}` };
+            }
+            if (headRes.status === 405 || headRes.status === 403) {
+              const rangeRes = await fetchWithTimeout(
+                rawUrl,
+                {
+                  method: 'GET',
+                  redirect: 'follow',
+                  headers: { ...getUpstreamStreamHeaders(rawUrl), Range: 'bytes=0-1' }
+                },
+                4200
+              );
+              rangeRes.body?.cancel().catch(() => {});
+              if (rangeRes.ok || rangeRes.status === 206) {
+                return { proxiedUrl: `/api/mp4-proxy?url=${encodeURIComponent(rawUrl)}` };
+              }
             }
             return null;
           }
@@ -3589,7 +3883,7 @@ async function resolveStreamForRequest(params: {
           const res = await fetchWithTimeout(
             stamped,
             { headers: getUpstreamStreamHeaders(stamped) },
-            3200
+            3600
           );
           if (res.ok) {
             const contentType = (res.headers.get('content-type') || '').toLowerCase();
@@ -3611,7 +3905,7 @@ async function resolveStreamForRequest(params: {
       };
 
       const verifiedResults = await Promise.all(
-        extractResult.streams.slice(0, 5).map((rawUrl) => verifyCandidateStream(rawUrl))
+        extractResult.streams.slice(0, 6).map((rawUrl) => verifyCandidateStream(rawUrl))
       );
 
       let proxiedStreams = verifiedResults
@@ -3619,45 +3913,89 @@ async function resolveStreamForRequest(params: {
         .filter((u): u is string => Boolean(u));
       let primaryRewritten = verifiedResults.find((r) => Boolean(r?.rewritten))?.rewritten;
 
-      // Single secondary mirror check only if primary verified streams yielded nothing
       const extraVerifiedForAudio: Array<{ proxiedUrl: string; rewritten?: string; rawM3u8?: string }> = verifiedResults.filter(
         (r): r is { proxiedUrl: string; rewritten?: string; rawM3u8?: string } => Boolean(r)
       );
+      const rescuedDubTracks: ResolvedDubTrack[] = [];
 
+      // Multi-source rescue when Stage 1 mirrors return 403/timeout/empty:
+      // check VidSpark 'vjej', CastleTV multi-audio HLS, Dailymotion HLS, Archive.org MP4, and VidSrc in parallel
       if (proxiedStreams.length === 0) {
         const rescueUrls: string[] = [];
-        if (bestTmdbId && /^\d{1,9}$/.test(bestTmdbId)) {
-          const vjejResp = await fetchVidSparkSource(type, bestTmdbId, season, episode, 'vjej');
-          for (const src of vjejResp?.sources || []) {
-            if (typeof src?.url === 'string' && /^https?:\/\//i.test(src.url) && !src.url.includes('/dash-mpd')) {
-              const unwrapped = unwrapVidSparkProxyUrl(src.url);
-              registerVidSparkHost(unwrapped);
-              if (!extractResult.streams.includes(unwrapped) && !rescueUrls.includes(unwrapped)) {
-                rescueUrls.push(unwrapped);
-              }
+        const [vjejResp, castleRescueTracks, dmRescue, archRescue, vidsrcRescue] = await Promise.all([
+          bestTmdbId && /^\d{1,9}$/.test(bestTmdbId)
+            ? fetchVidSparkSource(effectiveType, bestTmdbId, season, episode, 'vjej')
+            : Promise.resolve(null),
+          extractCastleTvDubTracks({
+            title,
+            type: effectiveType,
+            season,
+            episode,
+            originalLanguageCode: tmdbLangInfo.originalLanguage.code,
+            releaseYear: tmdbLangInfo.releaseYear,
+            alternateTitles: tmdbLangInfo.alternateTitles
+          }),
+          extractDailymotionHlsStreams({ title, type: effectiveType, episode, category }),
+          extractArchiveOrgMp4Streams({ title, type: effectiveType, alternateTitles: tmdbLangInfo.alternateTitles }),
+          Date.now() >= vidsrcOutageUntil && (bestTmdbId || bestImdbId)
+            ? extractDecryptedVidSrcStreams(effectiveType, bestTmdbId || bestImdbId, season, episode)
+            : Promise.resolve({ streams: [] as string[], backdrop: undefined })
+        ]);
+
+        for (const src of vjejResp?.sources || []) {
+          if (typeof src?.url === 'string' && /^https?:\/\//i.test(src.url) && !src.url.includes('/dash-mpd')) {
+            const unwrapped = unwrapVidSparkProxyUrl(src.url);
+            registerVidSparkHost(unwrapped);
+            if (!extractResult.streams.includes(unwrapped) && !rescueUrls.includes(unwrapped)) {
+              rescueUrls.push(unwrapped);
+            }
+            if (src.url !== unwrapped) {
+              registerVidSparkHost(src.url);
+              registerHostHeaderOverride(src.url, VIDSPARK_ORIGIN, `${VIDSPARK_ORIGIN}/`);
+              if (!rescueUrls.includes(src.url)) rescueUrls.push(src.url);
             }
           }
         }
-        if (rescueUrls.length > 0) {
-          const rescueVerified = await Promise.all(
-            rescueUrls.slice(0, 4).map((u) => verifyCandidateStream(u))
-          );
-          for (const item of rescueVerified) {
-            if (item) extraVerifiedForAudio.push(item);
+        for (const extraRaw of [...dmRescue, ...archRescue, ...vidsrcRescue.streams]) {
+          if (!extractResult.streams.includes(extraRaw) && !rescueUrls.includes(extraRaw)) {
+            rescueUrls.push(extraRaw);
           }
-          proxiedStreams = rescueVerified
-            .map((r) => r?.proxiedUrl)
-            .filter((u): u is string => Boolean(u));
-          primaryRewritten = rescueVerified.find((r) => Boolean(r?.rewritten))?.rewritten;
+        }
+
+        const rescueVerified =
+          rescueUrls.length > 0
+            ? await Promise.all(rescueUrls.slice(0, 6).map((u) => verifyCandidateStream(u)))
+            : [];
+        for (const item of rescueVerified) {
+          if (item) extraVerifiedForAudio.push(item);
+        }
+        proxiedStreams = rescueVerified
+          .map((r) => r?.proxiedUrl)
+          .filter((u): u is string => Boolean(u));
+        primaryRewritten = rescueVerified.find((r) => Boolean(r?.rewritten))?.rewritten;
+
+        if (castleRescueTracks.length > 0) {
+          rescuedDubTracks.push(...castleRescueTracks);
+          const orderedCastleUrls = [
+            ...castleRescueTracks.filter((t) => t.isOriginal && t.streamUrl).map((t) => t.streamUrl!),
+            ...castleRescueTracks.filter((t) => !t.isOriginal && t.lang === 'en' && t.streamUrl).map((t) => t.streamUrl!),
+            ...castleRescueTracks.filter((t) => !t.isOriginal && t.lang === 'hi' && t.streamUrl).map((t) => t.streamUrl!),
+            ...castleRescueTracks.map((t) => t.streamUrl).filter((u): u is string => Boolean(u))
+          ];
+          for (const cu of orderedCastleUrls) {
+            if (!proxiedStreams.includes(cu)) {
+              proxiedStreams.push(cu);
+            }
+          }
         }
       }
 
-      // Collect any embedded multi-audio tracks (#EXT-X-MEDIA:TYPE=AUDIO) + cached dub catalog entries
+      // Collect any embedded multi-audio tracks (#EXT-X-MEDIA:TYPE=AUDIO) + cached/rescued dub catalog entries
       const initialDubTracks: ResolvedDubTrack[] = [];
       const seenDubIds = new Set<string>();
       extraVerifiedForAudio.forEach((vr, mirrorIdx) => {
         if (!vr.rawM3u8) return;
-        const audioRenditions = parseHlsAudioRenditions(vr.rawM3u8);
+        const audioRenditions = parseHlsAudioRenditions(vr.rawM3u8, tmdbLangInfo.originalLanguage);
         for (const ar of audioRenditions) {
           const id = `hls-audio:${mirrorIdx}:${ar.index}:${ar.lang}`;
           if (seenDubIds.has(id)) continue;
@@ -3678,6 +4016,13 @@ async function resolveStreamForRequest(params: {
         }
       });
 
+      for (const dt of rescuedDubTracks) {
+        if (!seenDubIds.has(dt.id)) {
+          seenDubIds.add(dt.id);
+          initialDubTracks.push(dt);
+        }
+      }
+
       if (proxiedStreams.length > 0 && initialDubTracks.length === 0) {
         const origMeta = tmdbLangInfo.originalLanguage;
         initialDubTracks.push({
@@ -3693,7 +4038,7 @@ async function resolveStreamForRequest(params: {
         });
       }
 
-      const dubCacheKey = `dubs:v2:${type}:${bestTmdbId || title.toLowerCase().trim()}:${season}:${episode}:${title.toLowerCase().trim()}`;
+      const dubCacheKey = `dubs:v3:${effectiveType}:${bestTmdbId || title.toLowerCase().trim()}:${season}:${episode}:${title.toLowerCase().trim()}`;
       const cachedDubs = dubCatalogCache.get(dubCacheKey);
       if (cachedDubs && Date.now() - cachedDubs.timestamp < 30 * 60 * 1000) {
         for (const dt of cachedDubs.dubTracks) {
@@ -4154,7 +4499,7 @@ async function startServer() {
    */
   app.get('/api/hls-proxy', async (req, res) => {
     const targetUrl = String(req.query.url || '');
-    if (!targetUrl || !/^https?:\/\//i.test(targetUrl)) {
+    if (!targetUrl || !isPublicHttpUrl(targetUrl)) {
       res.status(400).send('Invalid URL');
       return;
     }
@@ -4295,7 +4640,7 @@ async function startServer() {
   // Same-origin byte-range streaming proxy for Archive.org and direct .mp4 files
   app.get('/api/mp4-proxy', async (req, res) => {
     const targetUrl = String(req.query.url || '');
-    if (!targetUrl || !/^https?:\/\//i.test(targetUrl)) {
+    if (!targetUrl || !isPublicHttpUrl(targetUrl)) {
       res.status(400).send('Invalid URL');
       return;
     }
@@ -4414,7 +4759,7 @@ async function startServer() {
   // Proxies upstream .srt/.vtt subtitle files into CORS-clean WebVTT for <track> tags
   app.get('/api/subtitle-proxy', async (req, res) => {
     const targetUrl = String(req.query.url || '').trim();
-    if (!targetUrl || !/^https?:\/\//i.test(targetUrl)) {
+    if (!targetUrl || !isPublicHttpUrl(targetUrl)) {
       res.status(400).send('Invalid subtitle URL');
       return;
     }

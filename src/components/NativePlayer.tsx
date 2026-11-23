@@ -15,6 +15,7 @@ import {
   Server
 } from 'lucide-react';
 import { MediaItem, Episode } from '../types/media';
+import { EXTERNAL_METADATA_ENDPOINTS } from '../ha/endpointRegistry';
 
 interface NativePlayerProps {
   media: MediaItem;
@@ -23,13 +24,8 @@ interface NativePlayerProps {
   hasNextEpisode?: boolean;
 }
 
-// High-speed CDN video stream mirrors with verified 200 OK headers
-const STREAM_MIRRORS = [
-  'https://vjs.zencdn.net/v/oceans.mp4',
-  'https://media.w3.org/2010/05/sintel/trailer.mp4',
-  'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4',
-  'https://media.w3.org/2010/05/bunny/trailer.mp4'
-];
+// High-speed CDN video stream mirrors resolved from centralized EndpointRegistry
+const STREAM_MIRRORS = EXTERNAL_METADATA_ENDPOINTS.fallbackMp4Mirrors;
 
 export const NativePlayer: React.FC<NativePlayerProps> = ({
   media,

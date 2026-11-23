@@ -14,6 +14,11 @@
  */
 
 import { MediaItem, Season, Episode } from '../types/media';
+import {
+  API_PATHS,
+  EXTERNAL_METADATA_ENDPOINTS,
+  endpointRegistry
+} from '../ha/endpointRegistry';
 
 const TMDB_API_KEYS: readonly string[] = [
   'e9e9d8da18ae29fc430845952232787c',
@@ -22,35 +27,35 @@ const TMDB_API_KEYS: readonly string[] = [
   'b5f48483b3d4f107386051787c944883'
 ];
 
-const TMDB_BASE = 'https://api.themoviedb.org/3';
-const CINEMETA_BASE = 'https://v3-cinemeta.strem.io';
-const TMDB_IMG_BASE = 'https://image.tmdb.org/t/p';
+const TMDB_BASE = EXTERNAL_METADATA_ENDPOINTS.tmdbApiBases[0];
+const CINEMETA_BASE = EXTERNAL_METADATA_ENDPOINTS.cinemetaBases[0];
+const TMDB_IMG_BASE = EXTERNAL_METADATA_ENDPOINTS.tmdbImageBases[0];
 
 // High-reliability Verified 200 OK TMDB Cinema Backdrops/Posters for deterministic fallback
 export const VERIFIED_CINEMA_BACKDROPS: readonly string[] = [
-  'https://image.tmdb.org/t/p/w1280/nb3xI8XI3w4pMVZ38VijbsyBqP4.jpg',
-  'https://image.tmdb.org/t/p/w1280/dqK9Hag1054tghRQSqLSfrkvQnA.jpg',
-  'https://image.tmdb.org/t/p/w1280/8ZTVqvKDQ8emSGUEMjsS4yHAwrp.jpg',
-  'https://image.tmdb.org/t/p/w1280/4HodYYKEIsGOdinkGi2Ucz6X9i0.jpg',
-  'https://image.tmdb.org/t/p/w1280/56v2KjBlU4XaOv9rVYEQypROD7P.jpg',
-  'https://image.tmdb.org/t/p/w1280/tsRy63Mu5cu8etL1X7ZLyf7UP1M.jpg',
-  'https://image.tmdb.org/t/p/w1280/eZ239CUp1d6OryZEBPnO2n87gMG.jpg',
-  'https://image.tmdb.org/t/p/w1280/by8z9Fe8y7p4jo2YlW2SZDnptyT.jpg',
-  'https://image.tmdb.org/t/p/w1280/i0Y0wP8H6SRgjr6QmuwbtQbS24D.jpg',
-  'https://image.tmdb.org/t/p/w1280/pUIsEL8JyeIFrvgNU8i6Zb6kSd1.jpg'
+  `${TMDB_IMG_BASE}/w1280/nb3xI8XI3w4pMVZ38VijbsyBqP4.jpg`,
+  `${TMDB_IMG_BASE}/w1280/dqK9Hag1054tghRQSqLSfrkvQnA.jpg`,
+  `${TMDB_IMG_BASE}/w1280/8ZTVqvKDQ8emSGUEMjsS4yHAwrp.jpg`,
+  `${TMDB_IMG_BASE}/w1280/4HodYYKEIsGOdinkGi2Ucz6X9i0.jpg`,
+  `${TMDB_IMG_BASE}/w1280/56v2KjBlU4XaOv9rVYEQypROD7P.jpg`,
+  `${TMDB_IMG_BASE}/w1280/tsRy63Mu5cu8etL1X7ZLyf7UP1M.jpg`,
+  `${TMDB_IMG_BASE}/w1280/eZ239CUp1d6OryZEBPnO2n87gMG.jpg`,
+  `${TMDB_IMG_BASE}/w1280/by8z9Fe8y7p4jo2YlW2SZDnptyT.jpg`,
+  `${TMDB_IMG_BASE}/w1280/i0Y0wP8H6SRgjr6QmuwbtQbS24D.jpg`,
+  `${TMDB_IMG_BASE}/w1280/pUIsEL8JyeIFrvgNU8i6Zb6kSd1.jpg`
 ];
 
 export const VERIFIED_CINEMA_POSTERS: readonly string[] = [
-  'https://image.tmdb.org/t/p/w500/1pdfLvkbY9ohJlCjQH2CZjjYVvJ.jpg',
-  'https://image.tmdb.org/t/p/w500/8cdWjvZQUExUUTzyp4t6EDMubfO.jpg',
-  'https://image.tmdb.org/t/p/w500/8Gxv8gSFCU0XGDykEGv7zR1n2ua.jpg',
-  'https://image.tmdb.org/t/p/w500/gEU2QniE6E77NI6lCU6MxlNBvIx.jpg',
-  'https://image.tmdb.org/t/p/w500/qJ2tW6WMUDux911r6m7haRef0WH.jpg',
-  'https://image.tmdb.org/t/p/w500/oYuLEt3zVCKq57qu2F8dT7NIa6f.jpg',
-  'https://image.tmdb.org/t/p/w500/8Vt6mWEReuy4Of61Lnj5Xj704m8.jpg',
-  'https://image.tmdb.org/t/p/w500/49WJfeN0moxb9IPfGn8AIqMGskD.jpg',
-  'https://image.tmdb.org/t/p/w500/ztkUQFLlC19CCMYHW9o1zWhJRNq.jpg',
-  'https://image.tmdb.org/t/p/w500/6izwz7rsy95ARzTR3poZ8H6c5pp.jpg'
+  `${TMDB_IMG_BASE}/w500/1pdfLvkbY9ohJlCjQH2CZjjYVvJ.jpg`,
+  `${TMDB_IMG_BASE}/w500/8cdWjvZQUExUUTzyp4t6EDMubfO.jpg`,
+  `${TMDB_IMG_BASE}/w500/8Gxv8gSFCU0XGDykEGv7zR1n2ua.jpg`,
+  `${TMDB_IMG_BASE}/w500/gEU2QniE6E77NI6lCU6MxlNBvIx.jpg`,
+  `${TMDB_IMG_BASE}/w500/qJ2tW6WMUDux911r6m7haRef0WH.jpg`,
+  `${TMDB_IMG_BASE}/w500/oYuLEt3zVCKq57qu2F8dT7NIa6f.jpg`,
+  `${TMDB_IMG_BASE}/w500/8Vt6mWEReuy4Of61Lnj5Xj704m8.jpg`,
+  `${TMDB_IMG_BASE}/w500/49WJfeN0moxb9IPfGn8AIqMGskD.jpg`,
+  `${TMDB_IMG_BASE}/w500/ztkUQFLlC19CCMYHW9o1zWhJRNq.jpg`,
+  `${TMDB_IMG_BASE}/w500/6izwz7rsy95ARzTR3poZ8H6c5pp.jpg`
 ];
 
 const seasonCache = new Map<string, Season[]>();
@@ -59,8 +64,8 @@ const artworkCache = new Map<string, { poster?: string; backdrop?: string }>();
 
 /**
  * Converts a TMDB or external image URL to the requested HD resolution size ('w300' | 'w500' | 'w780' | 'w1280' | 'original')
- * and routes it through our same-origin `/api/img` CDN proxy so thumbnails load instantaneously
- * even when an ISP blocks or throttles `image.tmdb.org`.
+ * and routes it through our decoupled Media CDN / active mirror image proxy so thumbnails load instantaneously
+ * even when an ISP blocks or throttles `image.tmdb.org` or the primary domain.
  */
 export function getOptimizedImageUrl(
   url: string | undefined,
@@ -68,16 +73,18 @@ export function getOptimizedImageUrl(
 ): string {
   const raw = url && url.trim().length > 0 ? url.trim() : VERIFIED_CINEMA_BACKDROPS[0];
   if (raw.startsWith('/api/')) {
-    return raw;
+    return endpointRegistry.resolveMediaAssetUrl(raw);
   }
   let sized = raw;
-  if (raw.includes('image.tmdb.org/t/p/')) {
+  if (raw.includes('/t/p/')) {
     sized = raw.replace(/\/t\/p\/(w\d+|original)\//, `/t/p/${size}/`);
   } else if (raw.startsWith('/') && !raw.startsWith('/assets/')) {
     sized = `${TMDB_IMG_BASE}/${size}${raw}`;
   }
   if (sized.startsWith('http://') || sized.startsWith('https://')) {
-    return `/api/img?url=${encodeURIComponent(sized)}`;
+    return endpointRegistry.resolveMediaAssetUrl(
+      `${API_PATHS.imageProxy}?url=${encodeURIComponent(sized)}`
+    );
   }
   return sized;
 }
@@ -105,13 +112,14 @@ export function getResponsiveSrcSet(
     return undefined;
   }
 
-  const sizes =
-    kind === 'hero'
-      ? ([['w780', 780], ['w1280', 1280], ['original', 1920]] as const)
-      : ([['w500', 500], ['w780', 780], ['w1280', 1280]] as const);
+  if (kind === 'hero') {
+    return ([['w780', '780w'], ['w1280', '1280w'], ['original', '1920w']] as const)
+      .map(([size, descriptor]) => `${getOptimizedImageUrl(sourceUrl, size)} ${descriptor}`)
+      .join(', ');
+  }
 
-  return sizes
-    .map(([size, width]) => `${getOptimizedImageUrl(sourceUrl, size)} ${width}w`)
+  return ([['w500', '1x'], ['w780', '2x']] as const)
+    .map(([size, descriptor]) => `${getOptimizedImageUrl(sourceUrl, size)} ${descriptor}`)
     .join(', ');
 }
 

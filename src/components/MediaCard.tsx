@@ -38,14 +38,6 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
     : media.poster_path || media.backdrop_path;
   const artworkKind = isLandscape ? 'backdrop' : 'poster';
   const artworkSize = 'w500';
-  const artworkSizes =
-    rank !== undefined
-      ? '80px'
-      : layout === 'grid'
-        ? '(min-resolution: 2dppx) 220px, (max-width: 767px) 45vw, 20vw'
-        : layout === 'featured'
-          ? '(min-resolution: 2dppx) 320px, (max-width: 767px) 286px, 316px'
-          : '(min-resolution: 2dppx) 260px, (max-width: 767px) 200px, 220px';
   const artworkFallbacks = isLandscape ? VERIFIED_CINEMA_BACKDROPS : VERIFIED_CINEMA_POSTERS;
   const nextPosterSrc = getOptimizedImageUrl(artworkPath, artworkSize);
   const [posterSrc, setPosterSrc] = useState<string>(nextPosterSrc);
@@ -55,8 +47,10 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
   const imageIdentity = `${media.id}:${artworkPath || ''}`;
   const imageIdentityRef = useRef(imageIdentity);
   imageIdentityRef.current = imageIdentity;
+  const failedUrlsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
+    failedUrlsRef.current.clear();
     setPosterSrc((prev) => (prev === nextPosterSrc ? prev : nextPosterSrc));
     setAttemptedLiveResolve(false);
     setFallbackAttempts(0);
@@ -64,6 +58,9 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
   }, [media.id, nextPosterSrc]);
 
   const handlePosterError = () => {
+    if (posterSrc) {
+      failedUrlsRef.current.add(posterSrc);
+    }
     const seed = Number(media.tmdbId) || media.title.length;
     const firstFallbackIndex = Math.abs(seed) % artworkFallbacks.length;
 
@@ -74,8 +71,14 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
       const requestIdentity = imageIdentity;
       void resolveLiveArtworkForMedia(media).then((resolved) => {
         const resolvedArtwork = isLandscape ? resolved.backdrop || resolved.poster : resolved.poster || resolved.backdrop;
-        if (imageIdentityRef.current === requestIdentity && resolvedArtwork) {
-          setPosterSrc(getOptimizedImageUrl(resolvedArtwork, artworkSize));
+        const candidateUrl = resolvedArtwork ? getOptimizedImageUrl(resolvedArtwork, artworkSize) : '';
+        if (
+          imageIdentityRef.current === requestIdentity &&
+          candidateUrl &&
+          candidateUrl !== nextPosterSrc &&
+          !failedUrlsRef.current.has(candidateUrl)
+        ) {
+          setPosterSrc(candidateUrl);
         }
       });
       return;
@@ -143,7 +146,6 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
           <img
             src={posterSrc}
             srcSet={getResponsiveSrcSet(posterSrc, artworkKind)}
-            sizes={artworkSizes}
             alt={media.title}
             onLoad={() => {
               setIsImageFailed(false);

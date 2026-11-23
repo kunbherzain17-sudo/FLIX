@@ -51,3 +51,22 @@ test('browser session handoff keys survive a page reload', async ({ page }) => {
   expect(state.activeTab).toBe('movies');
   expect(state.searchQuery).toBe('matrix');
 });
+
+test('app boots cleanly without TypeError when window.fetch is getter-only', async ({ page }) => {
+  const pageErrors: string[] = [];
+  page.on('pageerror', (err) => pageErrors.push(err.message));
+
+  await page.addInitScript(() => {
+    const orig = window.fetch.bind(window);
+    Object.defineProperty(window, 'fetch', {
+      get: () => orig,
+      configurable: true,
+      enumerable: true,
+    });
+  });
+
+  await page.goto('/');
+  await expect(page.locator('.flix-hero')).toBeVisible();
+  const appErrors = pageErrors.filter((msg) => !msg.includes('WebSocket closed without opened'));
+  expect(appErrors).toEqual([]);
+});
