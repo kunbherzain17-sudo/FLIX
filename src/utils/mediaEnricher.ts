@@ -70,7 +70,7 @@ const artworkCache = new Map<string, { poster?: string; backdrop?: string }>();
  */
 export function getOptimizedImageUrl(
   url: string | undefined,
-  size: 'w300' | 'w500' | 'w780' | 'w1280' | 'original' = 'w780'
+  size: 'w185' | 'w300' | 'w342' | 'w500' | 'w780' | 'w1280' | 'original' = 'w780'
 ): string {
   const raw = url && url.trim().length > 0 ? url.trim() : VERIFIED_CINEMA_BACKDROPS[0];
   if (raw.startsWith('/api/')) {
@@ -119,7 +119,12 @@ export function getResponsiveSrcSet(
       .join(', ');
   }
 
-  return ([['w500', '1x'], ['w780', '2x']] as const)
+  const responsiveSizes =
+    kind === 'poster'
+      ? ([['w185', '185w'], ['w342', '342w'], ['w500', '500w'], ['w780', '780w']] as const)
+      : ([['w300', '300w'], ['w500', '500w'], ['w780', '780w'], ['w1280', '1280w']] as const);
+
+  return responsiveSizes
     .map(([size, descriptor]) => `${getOptimizedImageUrl(sourceUrl, size)} ${descriptor}`)
     .join(', ');
 }

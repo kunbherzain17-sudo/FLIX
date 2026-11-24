@@ -4371,11 +4371,15 @@ async function startServer() {
    * Same-origin HD Image Proxy (/api/img?url=...)
    * - Bypasses ISP blocks or rate-limiting on image.tmdb.org in South Asia / globally
    * - Caches up to 250 images in memory with 7-day immutable HTTP caching
-   * - Automatically retries via wsrv.nl CDN mirror and falls back to verified cinema artwork on 404
+   * - Automatically retries via wsrv.nl CDN mirror and returns 404 if the image is unavailable
    */
   app.get('/api/img', async (req, res) => {
     const rawUrl = String(req.query.url || '').trim();
-    const targetUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : FALLBACK_CINEMA_IMAGE_URL;
+    if (!/^https?:\/\//i.test(rawUrl)) {
+      res.status(400).end();
+      return;
+    }
+    const targetUrl = rawUrl;
 
     res.setHeader('Access-Control-Allow-Origin', '*');
 
@@ -4422,15 +4426,7 @@ async function startServer() {
           cacheImageBuffer(targetUrl, resCandidate.buf, resCandidate.ct);
           return resCandidate;
         }
-        const cachedFallback = imageBufferCache.get(FALLBACK_CINEMA_IMAGE_URL);
-        if (cachedFallback) {
-          return { buf: cachedFallback.buffer, ct: cachedFallback.contentType };
-        }
-        const fallbackCandidate = await fetchImageCandidate(FALLBACK_CINEMA_IMAGE_URL);
-        if (fallbackCandidate) {
-          cacheImageBuffer(FALLBACK_CINEMA_IMAGE_URL, fallbackCandidate.buf, fallbackCandidate.ct);
-        }
-        return fallbackCandidate;
+        return null;
       })().finally(() => {
         inflightImageRequests.delete(targetUrl);
       });

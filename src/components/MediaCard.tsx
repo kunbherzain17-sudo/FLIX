@@ -11,6 +11,7 @@ interface MediaCardProps {
   media: MediaItem;
   rank?: number;
   layout?: 'row' | 'grid' | 'featured';
+  eager?: boolean;
   onPlay: (item: MediaItem) => void;
   onMoreInfo: (item: MediaItem) => void;
   isWatchlisted: boolean;
@@ -23,6 +24,7 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
   media,
   rank,
   layout = 'row',
+  eager = false,
   onPlay,
   onMoreInfo,
   isWatchlisted,
@@ -36,6 +38,14 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
     : media.poster_path || media.backdrop_path;
   const artworkKind = isLandscape ? 'backdrop' : 'poster';
   const artworkSize = 'w500';
+  const imageSizes =
+    rank !== undefined
+      ? '68px'
+      : layout === 'row'
+        ? '(max-width: 640px) 164px, 180px'
+        : layout === 'featured'
+          ? '(max-width: 640px) 286px, 316px'
+          : '(max-width: 640px) 45vw, (max-width: 1024px) 24vw, 18vw';
   const nextPosterSrc = artworkPath ? getOptimizedImageUrl(artworkPath, artworkSize) : '';
   const [posterSrc, setPosterSrc] = useState<string>(nextPosterSrc);
   const [attemptedLiveResolve, setAttemptedLiveResolve] = useState<boolean>(false);
@@ -129,6 +139,7 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
           <img
             src={posterSrc}
             srcSet={getResponsiveSrcSet(posterSrc, artworkKind)}
+            sizes={imageSizes}
             alt={media.title}
             onLoad={() => {
               setIsImageFailed(false);
@@ -137,7 +148,8 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
             className={`h-full w-full object-cover hd-thumbnail text-transparent transition-transform duration-300 group-hover:scale-[1.03] ${
               isImageFailed ? 'hidden' : 'opacity-100'
             }`}
-            loading={layout === 'grid' ? 'lazy' : 'eager'}
+            loading={eager ? 'eager' : 'lazy'}
+            fetchPriority={eager ? 'high' : 'auto'}
             decoding="async"
           />
         </button>
@@ -252,6 +264,7 @@ export const MediaCard = React.memo(
     prev.media.title === next.media.title &&
     prev.media.poster_path === next.media.poster_path &&
     prev.media.backdrop_path === next.media.backdrop_path &&
+    prev.eager === next.eager &&
     prev.media.catalogStatus === next.media.catalogStatus &&
     prev.media.catalogNote === next.media.catalogNote &&
     prev.rank === next.rank &&

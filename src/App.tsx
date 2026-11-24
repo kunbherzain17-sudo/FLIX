@@ -10,10 +10,6 @@ import { HeroBanner } from './components/HeroBanner';
 import { MediaRow } from './components/MediaRow';
 import { MediaCard } from './components/MediaCard';
 import { PersonalizedMediaRow } from './components/PersonalizedMediaRow';
-import { VideoPlayerModal } from './components/VideoPlayerModal';
-import { DetailModal } from './components/DetailModal';
-import { TrailerModal } from './components/TrailerModal';
-import { OttModal } from './components/OttModal';
 import { getOttPlatformById } from './data/ottPlatforms';
 import { Toast, ToastMessage } from './components/Toast';
 import { MediaItem } from './types/media';
@@ -23,6 +19,19 @@ import { isLiveChannel } from './utils/mediaFilters';
 import { getSearchTitleRelevance, rankSearchResults } from './utils/mediaSearch';
 import { API_PATHS, endpointRegistry } from './ha/endpointRegistry';
 import { haFetch } from './ha/failoverNetwork';
+
+const VideoPlayerModal = React.lazy(() =>
+  import('./components/VideoPlayerModal').then((module) => ({ default: module.VideoPlayerModal }))
+);
+const DetailModal = React.lazy(() =>
+  import('./components/DetailModal').then((module) => ({ default: module.DetailModal }))
+);
+const TrailerModal = React.lazy(() =>
+  import('./components/TrailerModal').then((module) => ({ default: module.TrailerModal }))
+);
+const OttModal = React.lazy(() =>
+  import('./components/OttModal').then((module) => ({ default: module.OttModal }))
+);
 
 const ALPHABET = ['ALL', '#', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z'];
 
@@ -873,6 +882,7 @@ export default function App() {
                     <MediaCard
                       media={bestSearchMatch}
                       layout="grid"
+                      eager
                       onPlay={handlePlayMedia}
                       onMoreInfo={setSelectedMediaForDetail}
                       isWatchlisted={isInWatchlist(bestSearchMatch.id)}
@@ -1476,58 +1486,68 @@ export default function App() {
 
       {/* Global Video Streaming Modal Overlay */}
       {selectedMediaForPlay && (
-        <VideoPlayerModal
-          media={selectedMediaForPlay}
-          onClose={() => setSelectedMediaForPlay(null)}
-          onNotify={addToast}
-        />
+        <React.Suspense fallback={<div className="fixed inset-0 z-[200] bg-black/90" aria-busy="true" />}>
+          <VideoPlayerModal
+            media={selectedMediaForPlay}
+            onClose={() => setSelectedMediaForPlay(null)}
+            onNotify={addToast}
+          />
+        </React.Suspense>
       )}
 
       {/* Media Detail & More Info Modal */}
       {selectedMediaForDetail && (
-        <DetailModal
-          media={selectedMediaForDetail}
-          onClose={() => setSelectedMediaForDetail(null)}
-          onPlay={handlePlayMedia}
-          onWatchTrailer={handleWatchTrailer}
-          isWatchlisted={isInWatchlist(selectedMediaForDetail.id)}
-          onToggleWatchlist={handleWatchlistToggle}
-          isLiked={isLiked(selectedMediaForDetail.id)}
-          onToggleLike={handleLikeToggle}
-          similarItems={modalSimilarItems}
-          onSelectSimilar={setSelectedMediaForDetail}
-          onNotify={addToast}
-        />
+        <React.Suspense fallback={<div className="fixed inset-0 z-[200] bg-black/90" aria-busy="true" />}>
+          <DetailModal
+            media={selectedMediaForDetail}
+            onClose={() => setSelectedMediaForDetail(null)}
+            onPlay={handlePlayMedia}
+            onWatchTrailer={handleWatchTrailer}
+            isWatchlisted={isInWatchlist(selectedMediaForDetail.id)}
+            onToggleWatchlist={handleWatchlistToggle}
+            isLiked={isLiked(selectedMediaForDetail.id)}
+            onToggleLike={handleLikeToggle}
+            similarItems={modalSimilarItems}
+            onSelectSimilar={setSelectedMediaForDetail}
+            onNotify={addToast}
+          />
+        </React.Suspense>
       )}
 
       {selectedTrailer && (
-        <TrailerModal
-          media={selectedTrailer.media}
-          trailerKey={selectedTrailer.key}
-          onClose={() => setSelectedTrailer(null)}
-          onViewed={handleTrailerViewed}
-        />
+        <React.Suspense fallback={<div className="fixed inset-0 z-[200] bg-black/90" aria-busy="true" />}>
+          <TrailerModal
+            media={selectedTrailer.media}
+            trailerKey={selectedTrailer.key}
+            onClose={() => setSelectedTrailer(null)}
+            onViewed={handleTrailerViewed}
+          />
+        </React.Suspense>
       )}
 
       {/* 45+ OTT Platforms Browser Modal matching User Screenshots 1-4 */}
-      <OttModal
-        isOpen={isOttModalOpen}
-        onClose={() => setIsOttModalOpen(false)}
-        selectedPlatformId={selectedOttPlatformId}
-        onSelectPlatform={(platformId) => {
-          setSelectedOttPlatformId(platformId);
-          if (platformId) {
-            const p = getOttPlatformById(platformId);
-            if (p) {
-              addToast({
-                title: `Selected ${p.name}`,
-                description: `Catalog filtered for ${p.name} titles.`,
-                type: 'success'
-              });
-            }
-          }
-        }}
-      />
+      {isOttModalOpen && (
+        <React.Suspense fallback={<div className="fixed inset-0 z-[200] bg-black/90" aria-busy="true" />}>
+          <OttModal
+            isOpen={isOttModalOpen}
+            onClose={() => setIsOttModalOpen(false)}
+            selectedPlatformId={selectedOttPlatformId}
+            onSelectPlatform={(platformId) => {
+              setSelectedOttPlatformId(platformId);
+              if (platformId) {
+                const p = getOttPlatformById(platformId);
+                if (p) {
+                  addToast({
+                    title: `Selected ${p.name}`,
+                    description: `Catalog filtered for ${p.name} titles.`,
+                    type: 'success'
+                  });
+                }
+              }
+            }}
+          />
+        </React.Suspense>
+      )}
 
       {/* Toast Notification Container */}
       <Toast toasts={toasts} onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))} />

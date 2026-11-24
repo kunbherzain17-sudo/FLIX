@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { dailyShuffle, getDailySeed } from '../src/utils/dailyRotation';
-import { resolveLiveArtworkForMedia } from '../src/utils/mediaEnricher';
+import { getResponsiveSrcSet, resolveLiveArtworkForMedia } from '../src/utils/mediaEnricher';
 import { MediaItem } from '../src/types/media';
 import {
   areSearchTitlesEquivalent,
@@ -38,6 +38,16 @@ test('search title relevance prioritizes exact and whole-word matches', () => {
   expect(results[0].title).toBe('Dark');
   expect(areSearchTitlesEquivalent('Qué pasó con Jackie?', 'Que paso con Jackie')).toBe(true);
   expect(areSearchTitlesEquivalent('Jackeline Cach', 'Qué pasó con Jackie')).toBe(false);
+});
+
+test('poster srcsets use width candidates suited to modern responsive image loading', () => {
+  const srcSet = getResponsiveSrcSet('https://image.tmdb.org/t/p/w500/poster.jpg', 'poster');
+
+  expect(srcSet).toContain('185w');
+  expect(srcSet).toContain('342w');
+  expect(srcSet).toContain('500w');
+  expect(srcSet).toContain('780w');
+  expect(srcSet).not.toContain('1x');
 });
 
 test('artwork lookup ignores unrelated titles and returns no misleading fallback', async () => {
