@@ -14,6 +14,7 @@
  */
 
 import { MediaItem, Season, Episode } from '../types/media';
+import { areSearchTitlesEquivalent } from './mediaSearch';
 import {
   API_PATHS,
   EXTERNAL_METADATA_ENDPOINTS,
@@ -425,7 +426,12 @@ export async function resolveLiveArtworkForMedia(
     if (media.tmdbId && media.tmdbId > 0 && media.tmdbId < 90000000) {
       const endpoint = media.media_type === 'movie' ? `/movie/${media.tmdbId}` : `/tv/${media.tmdbId}`;
       const data = await fetchTmdb(endpoint);
-      if (data && (data.poster_path || data.backdrop_path)) {
+      const resolvedTitle = media.media_type === 'movie' ? data?.title : data?.name;
+      if (
+        data &&
+        areSearchTitlesEquivalent(media.title, String(resolvedTitle || '')) &&
+        (data.poster_path || data.backdrop_path)
+      ) {
         const resolved = {
           poster: data.poster_path ? `${TMDB_IMG_BASE}/w500${data.poster_path}` : undefined,
           backdrop: data.backdrop_path ? `${TMDB_IMG_BASE}/w1280${data.backdrop_path}` : undefined
@@ -436,13 +442,18 @@ export async function resolveLiveArtworkForMedia(
     }
 
     const searchData = await fetchTmdb(
-      `/search/multi?query=${encodeURIComponent(media.title)}&page=1`
+      `/search/${media.media_type}?query=${encodeURIComponent(media.title)}&page=1`
     );
-    const first = searchData?.results?.[0];
-    if (first && (first.poster_path || first.backdrop_path)) {
+    const match = Array.isArray(searchData?.results)
+      ? searchData.results.find((result: any) => {
+          const title = media.media_type === 'movie' ? result?.title : result?.name;
+          return areSearchTitlesEquivalent(media.title, String(title || ''));
+        })
+      : undefined;
+    if (match && (match.poster_path || match.backdrop_path)) {
       const resolved = {
-        poster: first.poster_path ? `${TMDB_IMG_BASE}/w500${first.poster_path}` : undefined,
-        backdrop: first.backdrop_path ? `${TMDB_IMG_BASE}/w1280${first.backdrop_path}` : undefined
+        poster: match.poster_path ? `${TMDB_IMG_BASE}/w500${match.poster_path}` : undefined,
+        backdrop: match.backdrop_path ? `${TMDB_IMG_BASE}/w1280${match.backdrop_path}` : undefined
       };
       artworkCache.set(key, resolved);
       return resolved;
@@ -451,11 +462,7 @@ export async function resolveLiveArtworkForMedia(
     // Ignore network error
   }
 
-  const seed = Number(media.tmdbId) || media.title.length;
-  const fallback = {
-    poster: VERIFIED_CINEMA_POSTERS[Math.abs(seed) % VERIFIED_CINEMA_POSTERS.length],
-    backdrop: VERIFIED_CINEMA_BACKDROPS[Math.abs(seed) % VERIFIED_CINEMA_BACKDROPS.length]
-  };
-  artworkCache.set(key, fallback);
-  return fallback;
+  const unavailable = {};
+  artworkCache.set(key, unavailable);
+  return unavailable;
 }

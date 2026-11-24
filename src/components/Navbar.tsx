@@ -202,6 +202,19 @@ const NavbarComponent: React.FC<NavbarProps> = ({
     }
   };
 
+  const handleNavigation = (tab: NavTab) => {
+    searchInputRef.current?.blur();
+    setIsSearchOpen(false);
+    onSelectTab(tab);
+  };
+
+  const handleSearchSubmit = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    searchInputRef.current?.blur();
+    setIsSearchOpen(false);
+  };
+
   return (
     <>
       <header
@@ -213,7 +226,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
           {/* Brand */}
           <div className="flex items-center">
             <button
-              onClick={() => onSelectTab('home')}
+              onClick={() => handleNavigation('home')}
               className="flex items-center group text-left focus:outline-none cursor-pointer shrink-0"
               aria-label="FLIX home"
             >
@@ -253,9 +266,11 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                 <input
                   ref={searchInputRef}
                   type="text"
+                  enterKeyHint="search"
                   value={searchQuery}
                   onFocus={() => setIsSearchOpen(true)}
                   onChange={(e) => onSearchChange(e.target.value)}
+                  onKeyDown={handleSearchSubmit}
                   placeholder="Search movies & series..."
                   aria-label="Search movies and series"
                   className={`w-full bg-transparent border-none text-xs sm:text-[13px] text-white placeholder-[#808080] px-2.5 focus:outline-none ${
@@ -408,7 +423,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                               key={item.id}
                               type="button"
                               onClick={() => {
-                                onSelectTab(item.id);
+                                handleNavigation(item.id);
                                 setIsExploreOpen(false);
                                 setIsProfileOpen(false);
                               }}
@@ -442,7 +457,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                     )}
                     <button
                       onClick={() => {
-                        onSelectTab('mylist');
+                        handleNavigation('mylist');
                         setIsProfileOpen(false);
                       }}
                       className="w-full text-left px-4 py-2 hover:bg-white/10 text-[#e5e5e5] hover:text-white flex items-center gap-2.5 transition-colors cursor-pointer"
@@ -452,7 +467,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                     </button>
                     <button
                       onClick={() => {
-                        onSelectTab('myflix');
+                        handleNavigation('myflix');
                         setIsProfileOpen(false);
                       }}
                       className="w-full text-left px-4 py-2 hover:bg-white/10 text-[#e5e5e5] hover:text-white flex items-center gap-2.5 cursor-pointer"
@@ -507,7 +522,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                 <button
                   key={item.id}
                   onClick={() => {
-                    onSelectTab(item.id);
+                    handleNavigation(item.id);
                   }}
                   aria-current={isActive ? 'page' : undefined}
                   className={`flix-nav-link h-full rounded-[8px] px-4 text-[13px] transition-colors cursor-pointer ${
@@ -541,7 +556,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
             <button
               key={item.id}
               type="button"
-              onClick={() => onSelectTab(item.id)}
+              onClick={() => handleNavigation(item.id)}
               aria-current={isActive ? 'page' : undefined}
               className={`flex min-w-0 flex-col items-center justify-center gap-1 text-[10px] font-semibold ${
                 isActive ? 'text-[#a8c4ff]' : 'text-[#a5a5b0]'

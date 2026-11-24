@@ -20,8 +20,9 @@ import { useState, useEffect, useCallback, useMemo, useRef, startTransition } fr
 import { MediaItem, CategorySection } from '../types/media';
 import { MOCK_MEDIA_CATALOG } from '../data/mockCatalog';
 import { SOUTH_ASIA_CATALOG } from '../data/southAsiaCatalog';
-import { dailyShuffle, getDailySeed } from '../utils/dailyRotation';
+import { dailyShuffle } from '../utils/dailyRotation';
 import { isLiveChannel } from '../utils/mediaFilters';
+import { rankSearchResults } from '../utils/mediaSearch';
 import {
   TMDB_GENRE_MAP,
   calculateBayesianRating,
@@ -52,7 +53,7 @@ export interface UseTrendingMediaReturn {
   heroItem: MediaItem | null;
   heroIndex: number;
   heroCount: number;
-  dailySeed: number;
+  refreshSeed: number;
   setHeroIndex: (idx: number) => void;
   nextHero: () => void;
   prevHero: () => void;
@@ -1089,28 +1090,15 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
   const [totalSources, setTotalSources] = useState<number>(0);
   const [errors, setErrors] = useState<SourceError[]>([]);
   const [heroIndex, setHeroIndex] = useState<number>(0);
-  const [dailySeed, setDailySeed] = useState<number>(() => getDailySeed());
+  const [refreshSeed] = useState<number>(
+    () => Date.now() + Math.floor(Math.random() * 0x100000000)
+  );
   const [searchQuery, setSearchQuery] = useState<string>(() => {
     try { return sessionStorage.getItem('flix_search_query') || ''; } catch { return ''; }
   });
   const [liveSearchedItems, setLiveSearchedItems] = useState<MediaItem[]>([]);
   const [reloadToken, setReloadToken] = useState<number>(0);
   const isFetchingRef = useRef<boolean>(false);
-
-  useEffect(() => {
-    let timer = 0;
-    const scheduleNextDay = () => {
-      const now = new Date();
-      const nextDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-      timer = window.setTimeout(() => {
-        setDailySeed(getDailySeed());
-        scheduleNextDay();
-      }, nextDay.getTime() - now.getTime() + 50);
-    };
-
-    scheduleNextDay();
-    return () => window.clearTimeout(timer);
-  }, []);
 
   // Watchlist persisted in localStorage
   const [watchlist, setWatchlist] = useState<(number | string)[]>(() => {
@@ -1377,8 +1365,8 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
           right.vote_average - left.vote_average
       )
       .slice(0, 25);
-    return dailyShuffle(candidates, dailySeed, 'featured').slice(0, 5);
-  }, [dailySeed, items]);
+    return dailyShuffle(candidates, refreshSeed, 'featured').slice(0, 5);
+  }, [refreshSeed, items]);
 
   const currentHero = useMemo(() => {
     if (heroCandidates.length === 0) return items[0] || null;
@@ -1626,7 +1614,7 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
       }
     }
 
-    return mergedResults.slice(0, 120);
+    return rankSearchResults(mergedResults, query).slice(0, 120);
   }, [items, searchQuery, liveSearchedItems]);
 
   const refetch = useCallback(() => {
@@ -1647,7 +1635,7 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
     heroItem: currentHero,
     heroIndex,
     heroCount: heroCandidates.length,
-    dailySeed,
+    refreshSeed,
     setHeroIndex,
     nextHero,
     prevHero,

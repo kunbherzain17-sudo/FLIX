@@ -4,9 +4,7 @@ import { MediaItem } from '../types/media';
 import {
   resolveLiveArtworkForMedia,
   getOptimizedImageUrl,
-  getResponsiveSrcSet,
-  VERIFIED_CINEMA_POSTERS,
-  VERIFIED_CINEMA_BACKDROPS
+  getResponsiveSrcSet
 } from '../utils/mediaEnricher';
 
 interface MediaCardProps {
@@ -38,13 +36,11 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
     : media.poster_path || media.backdrop_path;
   const artworkKind = isLandscape ? 'backdrop' : 'poster';
   const artworkSize = 'w500';
-  const artworkFallbacks = isLandscape ? VERIFIED_CINEMA_BACKDROPS : VERIFIED_CINEMA_POSTERS;
-  const nextPosterSrc = getOptimizedImageUrl(artworkPath, artworkSize);
+  const nextPosterSrc = artworkPath ? getOptimizedImageUrl(artworkPath, artworkSize) : '';
   const [posterSrc, setPosterSrc] = useState<string>(nextPosterSrc);
   const [attemptedLiveResolve, setAttemptedLiveResolve] = useState<boolean>(false);
-  const [fallbackAttempts, setFallbackAttempts] = useState<number>(0);
-  const [isImageFailed, setIsImageFailed] = useState<boolean>(false);
-  const imageIdentity = `${media.id}:${artworkPath || ''}`;
+  const [isImageFailed, setIsImageFailed] = useState<boolean>(!nextPosterSrc);
+  const imageIdentity = `${media.media_type}:${media.id}:${media.tmdbId}:${artworkPath || ''}`;
   const imageIdentityRef = useRef(imageIdentity);
   imageIdentityRef.current = imageIdentity;
   const failedUrlsRef = useRef<Set<string>>(new Set());
@@ -53,45 +49,31 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
     failedUrlsRef.current.clear();
     setPosterSrc((prev) => (prev === nextPosterSrc ? prev : nextPosterSrc));
     setAttemptedLiveResolve(false);
-    setFallbackAttempts(0);
-    setIsImageFailed(false);
-  }, [media.id, nextPosterSrc]);
+    setIsImageFailed(!nextPosterSrc);
+  }, [imageIdentity, nextPosterSrc]);
 
   const handlePosterError = () => {
     if (posterSrc) {
       failedUrlsRef.current.add(posterSrc);
     }
-    const seed = Number(media.tmdbId) || media.title.length;
-    const firstFallbackIndex = Math.abs(seed) % artworkFallbacks.length;
+    setIsImageFailed(true);
+    if (attemptedLiveResolve) return;
 
-    if (!attemptedLiveResolve) {
-      setAttemptedLiveResolve(true);
-      setFallbackAttempts(1);
-      setPosterSrc(getOptimizedImageUrl(artworkFallbacks[firstFallbackIndex], artworkSize));
-      const requestIdentity = imageIdentity;
-      void resolveLiveArtworkForMedia(media).then((resolved) => {
-        const resolvedArtwork = isLandscape ? resolved.backdrop || resolved.poster : resolved.poster || resolved.backdrop;
-        const candidateUrl = resolvedArtwork ? getOptimizedImageUrl(resolvedArtwork, artworkSize) : '';
-        if (
-          imageIdentityRef.current === requestIdentity &&
-          candidateUrl &&
-          candidateUrl !== nextPosterSrc &&
-          !failedUrlsRef.current.has(candidateUrl)
-        ) {
-          setPosterSrc(candidateUrl);
-        }
-      });
-      return;
-    }
-
-    if (fallbackAttempts >= artworkFallbacks.length) {
-      setIsImageFailed(true);
-      return;
-    }
-
-    const nextFallbackIndex = (firstFallbackIndex + fallbackAttempts) % artworkFallbacks.length;
-    setFallbackAttempts((attempts) => attempts + 1);
-    setPosterSrc(getOptimizedImageUrl(artworkFallbacks[nextFallbackIndex], artworkSize));
+    setAttemptedLiveResolve(true);
+    const requestIdentity = imageIdentity;
+    void resolveLiveArtworkForMedia(media).then((resolved) => {
+      const resolvedArtwork = isLandscape ? resolved.backdrop || resolved.poster : resolved.poster || resolved.backdrop;
+      const candidateUrl = resolvedArtwork ? getOptimizedImageUrl(resolvedArtwork, artworkSize) : '';
+      if (
+        imageIdentityRef.current === requestIdentity &&
+        candidateUrl &&
+        candidateUrl !== nextPosterSrc &&
+        !failedUrlsRef.current.has(candidateUrl)
+      ) {
+        setPosterSrc(candidateUrl);
+        setIsImageFailed(false);
+      }
+    });
   };
 
   const handlePlay = (e?: React.MouseEvent) => {
@@ -139,9 +121,10 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
         )}
         <button
           type="button"
-          onClick={() => onMoreInfo(media)}
+          onClick={(event) => handlePlay(event)}
           className="absolute inset-0 z-10 w-full cursor-pointer focus-visible:outline-offset-[-3px]"
-          aria-label={`More details about ${media.title}`}
+          aria-label={`Start playback for ${media.title}`}
+          data-testid="media-card-poster"
         >
           <img
             src={posterSrc}
@@ -165,7 +148,10 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
           </span>
         )}
 
-        <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center gap-2 bg-black/45 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+        <div
+          onClick={(event) => handlePlay(event)}
+          className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center gap-2 bg-black/45 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
+        >
           <button
             type="button"
             onClick={(event) => handlePlay(event)}
@@ -261,6 +247,9 @@ export const MediaCard = React.memo(
   MediaCardComponent,
   (prev, next) =>
     prev.media.id === next.media.id &&
+    prev.media.media_type === next.media.media_type &&
+    prev.media.tmdbId === next.media.tmdbId &&
+    prev.media.title === next.media.title &&
     prev.media.poster_path === next.media.poster_path &&
     prev.media.backdrop_path === next.media.backdrop_path &&
     prev.media.catalogStatus === next.media.catalogStatus &&

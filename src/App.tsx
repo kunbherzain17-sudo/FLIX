@@ -20,6 +20,7 @@ import { MediaItem } from './types/media';
 import { Search, Heart, Flame, Trophy, Film, Sparkles, Clapperboard } from 'lucide-react';
 import { dailyShuffle } from './utils/dailyRotation';
 import { isLiveChannel } from './utils/mediaFilters';
+import { getSearchTitleRelevance, rankSearchResults } from './utils/mediaSearch';
 import { API_PATHS, endpointRegistry } from './ha/endpointRegistry';
 import { haFetch } from './ha/failoverNetwork';
 
@@ -88,7 +89,7 @@ export default function App() {
     heroItem,
     heroIndex,
     heroCount,
-    dailySeed,
+    refreshSeed,
     setHeroIndex,
     nextHero,
     prevHero,
@@ -244,7 +245,10 @@ export default function App() {
     });
   }, [toggleLike, addToast]);
 
-  const viewItems = allItems.filter((item) => !isLiveChannel(item));
+  const viewItems = useMemo(
+    () => dailyShuffle(allItems.filter((item) => !isLiveChannel(item)), refreshSeed, 'catalog-refresh'),
+    [allItems, refreshSeed]
+  );
   const visibleCategories = categories;
   const historyItems = useMemo(() => {
     const itemsByKey = new Map(viewItems.map((item) => [getMediaKey(item), item]));
@@ -455,36 +459,41 @@ export default function App() {
 
   // Filtered search results
   const filteredSearchResults = useMemo(() => {
-    if (searchTypeFilter === 'all') return searchResults;
-    if (searchTypeFilter === 'movie') return searchResults.filter((i) => i.media_type === 'movie');
-    if (searchTypeFilter === 'tv') return searchResults.filter((i) => i.media_type === 'tv' && !i.isLive);
-    if (searchTypeFilter === 'sports')
-      return searchResults.filter(
+    let results = searchResults;
+    if (searchTypeFilter === 'movie') {
+      results = results.filter((item) => item.media_type === 'movie');
+    } else if (searchTypeFilter === 'tv') {
+      results = results.filter((item) => item.media_type === 'tv' && !item.isLive);
+    } else if (searchTypeFilter === 'sports') {
+      results = results.filter(
         (i) => i.category === 'sports' || i.genres.some((g) => ['Sports', 'Cricket', 'Kabaddi', 'Football'].includes(g))
       );
-    if (searchTypeFilter === 'anime')
-      return searchResults.filter((i) =>
+    } else if (searchTypeFilter === 'anime') {
+      results = results.filter((i) =>
         i.genres.some((g) => g.toLowerCase().includes('anime') || g.toLowerCase().includes('animation'))
       );
-    if (searchTypeFilter === 'kdrama')
-      return searchResults.filter((i) =>
+    } else if (searchTypeFilter === 'kdrama') {
+      results = results.filter((i) =>
         i.genres.some((g) => g.toLowerCase().includes('drama') || g.toLowerCase().includes('k-drama'))
       );
-    if (searchTypeFilter === 'bollywood')
-      return searchResults.filter(
+    } else if (searchTypeFilter === 'bollywood') {
+      results = results.filter(
         (i) =>
           i.genres.some((g) => ['bollywood', 'indian drama', 'south indian', 'punjabi'].includes(g.toLowerCase())) ||
           i.category === 'bollywood'
       );
-    if (searchTypeFilter === 'pakistani')
-      return searchResults.filter(
+    } else if (searchTypeFilter === 'pakistani') {
+      results = results.filter(
         (i) =>
           i.genres.some((g) => g.toLowerCase().includes('pakistani')) ||
           i.category === 'pakistani' ||
           i.channelCountry === 'PK'
       );
-    return searchResults;
-  }, [searchResults, searchTypeFilter]);
+    }
+    return rankSearchResults(results, searchQuery);
+  }, [searchResults, searchTypeFilter, searchQuery]);
+  const bestSearchMatch = filteredSearchResults[0] || null;
+  const additionalSearchResults = filteredSearchResults.slice(1);
 
   const homeCategories = useMemo(() => {
     const top10 = visibleCategories.find((category) => category.id === 'top_10');
@@ -547,7 +556,7 @@ export default function App() {
     );
     const rotatingNewReleases = dailyShuffle(
       newReleases.filter((item) => !pinnedCatalogKeys.has(`${item.media_type}:${item.id}`)),
-      dailySeed,
+      refreshSeed,
       'new-releases'
     );
     return [
@@ -555,7 +564,7 @@ export default function App() {
         ? [{
             ...top10,
             title: 'Top 10 today',
-            items: dailyShuffle(top10Pool, dailySeed, 'top-10')
+            items: dailyShuffle(top10Pool, refreshSeed, 'top-10')
               .slice(0, 10)
               .sort(
                 (left, right) =>
@@ -567,12 +576,12 @@ export default function App() {
       {
         id: 'popular_movies',
         title: 'Popular movies',
-        items: dailyShuffle(popularMovies, dailySeed, 'popular-movies')
+        items: dailyShuffle(popularMovies, refreshSeed, 'popular-movies')
       },
       {
         id: 'top_rated_series',
         title: 'Top rated series',
-        items: dailyShuffle(topRatedSeries, dailySeed, 'top-rated-series')
+        items: dailyShuffle(topRatedSeries, refreshSeed, 'top-rated-series')
       },
       {
         id: 'new_releases',
@@ -580,7 +589,7 @@ export default function App() {
         items: [...pinnedCatalogUpdates, ...rotatingNewReleases]
       }
     ];
-  }, [dailySeed, visibleCategories, viewItems]);
+  }, [refreshSeed, visibleCategories, viewItems]);
 
   const recommendationSeed = useMemo(() => {
     if (watchHistory[0]) return watchHistory[0];
@@ -592,8 +601,8 @@ export default function App() {
           right.vote_average - left.vote_average
       )
       .slice(0, 30);
-    return dailyShuffle(seedCandidates, dailySeed, 'recommendation-seed')[0] || null;
-  }, [dailySeed, viewItems, watchHistory]);
+    return dailyShuffle(seedCandidates, refreshSeed, 'recommendation-seed')[0] || null;
+  }, [refreshSeed, viewItems, watchHistory]);
   const recommendationItems = useMemo(() => {
     if (!recommendationSeed) return [];
     return viewItems
@@ -617,8 +626,8 @@ export default function App() {
   }, [viewItems, recommendationSeed]);
 
   const dailyRecommendationItems = useMemo(
-    () => dailyShuffle(recommendationItems, dailySeed, 'personalized').slice(0, 12),
-    [dailySeed, recommendationItems]
+    () => dailyShuffle(recommendationItems, refreshSeed, 'personalized').slice(0, 12),
+    [refreshSeed, recommendationItems]
   );
 
   const catalogUpdateItems = useMemo(
@@ -687,6 +696,12 @@ export default function App() {
     searchTypeFilter
   ]);
 
+  useEffect(() => {
+    if (searchQuery.trim() && window.scrollY > 0) {
+      window.scrollTo(0, 0);
+    }
+  }, [searchQuery, searchTypeFilter]);
+
   // Automatic bottom sentinel IntersectionObserver for seamless infinite scroll
   useEffect(() => {
     if (activeTab === 'home') return;
@@ -719,6 +734,8 @@ export default function App() {
 
   const handleSelectTab = useCallback((tab: NavTab) => {
     setActiveTab(tab);
+    setSearchQuery('');
+    setSearchTypeFilter('all');
     setSelectedGenreFilter('All');
     setSubHubFilter('All');
     setSelectedLetterFilter('ALL');
@@ -734,7 +751,10 @@ export default function App() {
         activeTab={activeTab}
         onSelectTab={handleSelectTab}
         searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
+        onSearchChange={(query) => {
+          setSearchQuery(query);
+          setSearchTypeFilter('all');
+        }}
         watchlistCount={watchlist.length}
         onPlayMedia={handlePlayMedia}
         onShowDetails={setSelectedMediaForDetail}
@@ -842,23 +862,87 @@ export default function App() {
               </div>
             </div>
 
-            {filteredSearchResults.length > 0 ? (
-              <div className="flix-grid grid gap-3 sm:gap-4 lg:gap-5 pt-6">
-                {filteredSearchResults.slice(0, visibleGridCount).map((item) => (
-                  <div key={item.id} className="w-full min-w-0">
+            {bestSearchMatch ? (
+              <>
+                <section
+                  data-testid="search-best-match"
+                  aria-label="Best search match"
+                  className="mt-6 flex flex-col gap-4 rounded-xl border border-[#8b2947] bg-gradient-to-r from-[#241019] to-[#10131c] p-4 sm:flex-row sm:gap-6 sm:p-5"
+                >
+                  <div className="w-32 shrink-0 sm:w-40">
                     <MediaCard
-                      media={item}
+                      media={bestSearchMatch}
                       layout="grid"
                       onPlay={handlePlayMedia}
                       onMoreInfo={setSelectedMediaForDetail}
-                      isWatchlisted={isInWatchlist(item.id)}
+                      isWatchlisted={isInWatchlist(bestSearchMatch.id)}
                       onToggleWatchlist={handleWatchlistToggle}
-                      isLiked={isLiked(item.id)}
+                      isLiked={isLiked(bestSearchMatch.id)}
                       onToggleLike={handleLikeToggle}
                     />
                   </div>
-                ))}
-              </div>
+                  <div className="flex min-w-0 flex-col items-start justify-center gap-2">
+                    <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#ff809f]">
+                      {getSearchTitleRelevance(bestSearchMatch.title, searchQuery) >= 800
+                        ? 'Exact title match'
+                        : 'Best match'}
+                    </p>
+                    <h2 className="text-2xl font-bold text-white sm:text-3xl">
+                      {bestSearchMatch.title}
+                    </h2>
+                    <p className="text-xs font-semibold text-[#c8bdc2]">
+                      {bestSearchMatch.media_type === 'tv' ? 'Series' : 'Movie'}
+                      {' · '}
+                      {(bestSearchMatch.release_date || bestSearchMatch.first_air_date || '').slice(0, 4) || 'Year unknown'}
+                      {' · '}
+                      ★ {bestSearchMatch.vote_average.toFixed(1)}
+                    </p>
+                    <p className="line-clamp-3 max-w-3xl text-sm leading-6 text-[#c8c2c7]">
+                      {bestSearchMatch.overview || 'Open the title for more details.'}
+                    </p>
+                    <div className="mt-1 flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handlePlayMedia(bestSearchMatch)}
+                        className="rounded-md bg-[#e50914] px-5 py-2 text-sm font-bold text-white transition-colors hover:bg-[#b81d24]"
+                      >
+                        Play
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedMediaForDetail(bestSearchMatch)}
+                        className="rounded-md border border-white/20 bg-white/10 px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-white/20"
+                      >
+                        More info
+                      </button>
+                    </div>
+                  </div>
+                </section>
+
+                {additionalSearchResults.length > 0 && (
+                  <section className="pt-6">
+                    <h2 className="mb-3 text-sm font-bold uppercase tracking-wider text-[#b3b3b3]">
+                      More results
+                    </h2>
+                    <div className="flix-grid grid gap-3 sm:gap-4 lg:gap-5">
+                      {additionalSearchResults.slice(0, visibleGridCount - 1).map((item) => (
+                        <div key={`${item.media_type}:${item.id}`} className="w-full min-w-0">
+                          <MediaCard
+                            media={item}
+                            layout="grid"
+                            onPlay={handlePlayMedia}
+                            onMoreInfo={setSelectedMediaForDetail}
+                            isWatchlisted={isInWatchlist(item.id)}
+                            onToggleWatchlist={handleWatchlistToggle}
+                            isLiked={isLiked(item.id)}
+                            onToggleLike={handleLikeToggle}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                )}
+              </>
             ) : (
               <div className="py-20 text-center space-y-4">
                 <p className="text-[#808080] text-sm">

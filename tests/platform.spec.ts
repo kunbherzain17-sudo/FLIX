@@ -319,7 +319,7 @@ test.describe('FLIX streaming platform', () => {
 
     const popularCard = await firstPopularMediaCard(page);
     await popularCard
-      .getByRole('button', { name: /More details about/ })
+      .getByRole('button', { name: 'More details' })
       .evaluate((button) => {
         if (!(button instanceof HTMLButtonElement)) throw new Error('Media detail control is not a button.');
         button.click();
@@ -445,6 +445,9 @@ test.describe('FLIX streaming platform', () => {
   });
 
   test('should search titles and stars in the catalog', async ({ page }) => {
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+
     // Open search
     const searchButton = page.locator('button[aria-label="Search titles"]').first();
     await searchButton.click();
@@ -452,10 +455,22 @@ test.describe('FLIX streaming platform', () => {
     // Type query for Bollywood title
     const searchInput = page.locator('input[placeholder*="Search"]');
     await searchInput.fill('RRR');
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
 
     // Expect search results grid to show RRR
     await expect(page.locator('h1:has-text("Search Results for \\"RRR\\"")')).toBeVisible();
     await expect(page.locator('text=RRR (Rise Roar Revolt)').first()).toBeVisible();
+    await expect(page.locator('[data-testid="search-best-match"] img')).toHaveAttribute(
+      'alt',
+      'RRR (Rise Roar Revolt)'
+    );
+
+    await searchInput.press('Enter');
+    await expect(searchInput).toBeHidden();
+    await expect(page.locator('h1:has-text("Search Results for \\"RRR\\"")')).toBeVisible();
+    await searchButton.click();
+    await expect(searchInput).toBeVisible();
+    await expect(searchInput).toHaveValue('RRR');
 
     // Type query for Anime title
     await searchInput.fill('Titan');
@@ -464,6 +479,19 @@ test.describe('FLIX streaming platform', () => {
     // Clear search
     await page.locator('button:has-text("Clear Search")').click();
     await expect(page.getByRole('heading', { name: 'Top 10 today' })).toBeVisible();
+  });
+
+  test('selecting a navigation tab exits search without using Clear Search', async ({ page }) => {
+    await page.getByRole('button', { name: 'Search titles' }).click();
+    await page.getByRole('textbox', { name: 'Search movies and series' }).fill('RRR');
+    await expect(page.getByTestId('search-best-match')).toBeVisible();
+
+    await page.locator('nav[aria-label="Primary Navigation"]')
+      .getByRole('button', { name: 'Movies', exact: true })
+      .click();
+
+    await expect(page.getByRole('heading', { name: 'Movies', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Search Results for/ })).toHaveCount(0);
   });
 
   test('should test player controls, source selection, and playback speed', async ({ page }) => {
@@ -491,7 +519,10 @@ test.describe('FLIX streaming platform', () => {
     );
 
     const popularCard = await firstPopularMediaCard(page);
-    await popularCard.getByRole('button', { name: /^Play/ }).click();
+    const posterFrame = popularCard.locator('.media-card-frame');
+    const posterBounds = await posterFrame.boundingBox();
+    if (!posterBounds) throw new Error('Popular movie thumbnail is not visible.');
+    await page.mouse.click(posterBounds.x + 8, posterBounds.y + 8);
 
     // Expect native HTML5 player modal to be open with zero iframes
     const modal = page.getByTestId('video-player-modal');
