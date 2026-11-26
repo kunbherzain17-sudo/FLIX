@@ -38,7 +38,7 @@ const MediaRowComponent: React.FC<MediaRowProps> = ({
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(true);
   const [isNearViewport, setIsNearViewport] = useState(eager);
-  const [visibleCount, setVisibleCount] = useState(12);
+  const [visibleCount, setVisibleCount] = useState(8);
 
   const checkScroll = useCallback(() => {
     if (rowRef.current) {
@@ -68,7 +68,7 @@ const MediaRowComponent: React.FC<MediaRowProps> = ({
         setIsNearViewport(true);
         observer.disconnect();
       },
-      { rootMargin: '900px 0px' }
+      { rootMargin: '500px 0px' }
     );
     observer.observe(section);
     return () => observer.disconnect();
@@ -153,7 +153,7 @@ const MediaRowComponent: React.FC<MediaRowProps> = ({
                   key={`${item.media_type}:${item.id}`}
                   media={item}
                   layout="row"
-                  eager={eager}
+                  eager={eager && index < 4}
                   rank={isTop10 ? index + 1 : undefined}
                   onPlay={onPlay}
                   onMoreInfo={onMoreInfo}

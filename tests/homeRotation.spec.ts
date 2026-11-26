@@ -50,6 +50,15 @@ test('poster srcsets use width candidates suited to modern responsive image load
   expect(srcSet).not.toContain('1x');
 });
 
+test('hero srcsets include smaller and high-resolution responsive candidates', () => {
+  const srcSet = getResponsiveSrcSet('https://image.tmdb.org/t/p/original/backdrop.jpg', 'hero');
+
+  expect(srcSet).toContain('500w');
+  expect(srcSet).toContain('780w');
+  expect(srcSet).toContain('1280w');
+  expect(srcSet).toContain('1920w');
+});
+
 test('artwork lookup ignores unrelated titles and returns no misleading fallback', async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () =>

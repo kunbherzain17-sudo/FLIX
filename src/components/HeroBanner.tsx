@@ -108,7 +108,7 @@ export const HeroBannerComponent: React.FC<HeroBannerProps> = ({
             heroSrc || getOptimizedImageUrl(media.backdrop_path || media.poster_path, 'original'),
             'hero'
           )}
-          sizes="100vw"
+          sizes="(min-width: 1920px) 100vw, (min-width: 640px) 1280px, 100vw"
           alt={media.title}
           fetchPriority="high"
           decoding="async"

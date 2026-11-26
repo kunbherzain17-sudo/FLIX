@@ -20,10 +20,28 @@ import { getSearchTitleRelevance, rankSearchResults } from './utils/mediaSearch'
 import { API_PATHS, endpointRegistry } from './ha/endpointRegistry';
 import { haFetch } from './ha/failoverNetwork';
 
-import { VideoPlayerModal } from './components/VideoPlayerModal';
-import { DetailModal } from './components/DetailModal';
-import { TrailerModal } from './components/TrailerModal';
-import { OttModal } from './components/OttModal';
+const VideoPlayerModal = React.lazy(() =>
+  import('./components/VideoPlayerModal').then((module) => ({ default: module.VideoPlayerModal }))
+);
+const DetailModal = React.lazy(() =>
+  import('./components/DetailModal').then((module) => ({ default: module.DetailModal }))
+);
+const TrailerModal = React.lazy(() =>
+  import('./components/TrailerModal').then((module) => ({ default: module.TrailerModal }))
+);
+const OttModal = React.lazy(() =>
+  import('./components/OttModal').then((module) => ({ default: module.OttModal }))
+);
+
+const ModalLoadingFallback = () => (
+  <div
+    className="fixed inset-0 z-[200] flex items-center justify-center bg-black/90"
+    role="status"
+    aria-label="Loading"
+  >
+    <span className="h-9 w-9 animate-spin rounded-full border-2 border-white/20 border-t-[#e50914]" />
+  </div>
+);
 
 const ALPHABET = ['ALL', '#', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z'];
 
@@ -1276,7 +1294,7 @@ export default function App() {
                         subtitle={category.subtitle}
                         items={category.items}
                         isTop10={category.isTop10}
-                        eager={idx < 4}
+                        eager={idx === 0}
                         onSeeAll={
                           category.id === 'popular_movies'
                             ? () => setActiveTab('movies')
@@ -1478,59 +1496,67 @@ export default function App() {
 
       {/* Global Video Streaming Modal Overlay */}
       {selectedMediaForPlay && (
-        <VideoPlayerModal
-          media={selectedMediaForPlay}
-          onClose={() => setSelectedMediaForPlay(null)}
-          onNotify={addToast}
-        />
+        <React.Suspense fallback={<ModalLoadingFallback />}>
+          <VideoPlayerModal
+            media={selectedMediaForPlay}
+            onClose={() => setSelectedMediaForPlay(null)}
+            onNotify={addToast}
+          />
+        </React.Suspense>
       )}
 
       {/* Media Detail & More Info Modal */}
       {selectedMediaForDetail && (
-        <DetailModal
-          media={selectedMediaForDetail}
-          onClose={() => setSelectedMediaForDetail(null)}
-          onPlay={handlePlayMedia}
-          onWatchTrailer={handleWatchTrailer}
-          isWatchlisted={isInWatchlist(selectedMediaForDetail.id)}
-          onToggleWatchlist={handleWatchlistToggle}
-          isLiked={isLiked(selectedMediaForDetail.id)}
-          onToggleLike={handleLikeToggle}
-          similarItems={modalSimilarItems}
-          onSelectSimilar={setSelectedMediaForDetail}
-          onNotify={addToast}
-        />
+        <React.Suspense fallback={<ModalLoadingFallback />}>
+          <DetailModal
+            media={selectedMediaForDetail}
+            onClose={() => setSelectedMediaForDetail(null)}
+            onPlay={handlePlayMedia}
+            onWatchTrailer={handleWatchTrailer}
+            isWatchlisted={isInWatchlist(selectedMediaForDetail.id)}
+            onToggleWatchlist={handleWatchlistToggle}
+            isLiked={isLiked(selectedMediaForDetail.id)}
+            onToggleLike={handleLikeToggle}
+            similarItems={modalSimilarItems}
+            onSelectSimilar={setSelectedMediaForDetail}
+            onNotify={addToast}
+          />
+        </React.Suspense>
       )}
 
       {selectedTrailer && (
-        <TrailerModal
-          media={selectedTrailer.media}
-          trailerKey={selectedTrailer.key}
-          onClose={() => setSelectedTrailer(null)}
-          onViewed={handleTrailerViewed}
-        />
+        <React.Suspense fallback={<ModalLoadingFallback />}>
+          <TrailerModal
+            media={selectedTrailer.media}
+            trailerKey={selectedTrailer.key}
+            onClose={() => setSelectedTrailer(null)}
+            onViewed={handleTrailerViewed}
+          />
+        </React.Suspense>
       )}
 
       {/* 45+ OTT Platforms Browser Modal matching User Screenshots 1-4 */}
       {isOttModalOpen && (
-        <OttModal
-          isOpen={isOttModalOpen}
-          onClose={() => setIsOttModalOpen(false)}
-          selectedPlatformId={selectedOttPlatformId}
-          onSelectPlatform={(platformId) => {
-            setSelectedOttPlatformId(platformId);
-            if (platformId) {
-              const p = getOttPlatformById(platformId);
-              if (p) {
-                addToast({
-                  title: `Selected ${p.name}`,
-                  description: `Catalog filtered for ${p.name} titles.`,
-                  type: 'success'
-                });
+        <React.Suspense fallback={<ModalLoadingFallback />}>
+          <OttModal
+            isOpen={isOttModalOpen}
+            onClose={() => setIsOttModalOpen(false)}
+            selectedPlatformId={selectedOttPlatformId}
+            onSelectPlatform={(platformId) => {
+              setSelectedOttPlatformId(platformId);
+              if (platformId) {
+                const p = getOttPlatformById(platformId);
+                if (p) {
+                  addToast({
+                    title: `Selected ${p.name}`,
+                    description: `Catalog filtered for ${p.name} titles.`,
+                    type: 'success'
+                  });
+                }
               }
-            }
-          }}
-        />
+            }}
+          />
+        </React.Suspense>
       )}
 
       {/* Toast Notification Container */}

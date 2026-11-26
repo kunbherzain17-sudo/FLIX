@@ -114,7 +114,7 @@ export function getResponsiveSrcSet(
   }
 
   if (kind === 'hero') {
-    return ([['w780', '780w'], ['w1280', '1280w'], ['original', '1920w']] as const)
+    return ([['w500', '500w'], ['w780', '780w'], ['w1280', '1280w'], ['original', '1920w']] as const)
       .map(([size, descriptor]) => `${getOptimizedImageUrl(sourceUrl, size)} ${descriptor}`)
       .join(', ');
   }

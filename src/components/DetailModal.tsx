@@ -162,7 +162,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
           <img
             src={detailBackdrop}
             srcSet={getResponsiveSrcSet(detailBackdrop, 'hero')}
-            sizes="100vw"
+            sizes="(min-width: 1920px) 100vw, (min-width: 640px) 1280px, 100vw"
             alt={media.title}
             onError={() => {
               const posterFallback = media.poster_path

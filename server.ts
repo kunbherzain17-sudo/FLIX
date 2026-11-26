@@ -1,4 +1,5 @@
 import express from 'express';
+import compression from 'compression';
 import { createDecipheriv, createHash, randomBytes } from 'crypto';
 import fs from 'fs';
 import path from 'path';
@@ -4284,6 +4285,7 @@ async function startServer() {
   const app = express();
   app.disable('x-powered-by');
   app.disable('trust proxy');
+  app.use(compression());
 
   const opaqueNodeId = process.env.NODE_ID && /^[a-zA-Z0-9-]{1,32}$/.test(process.env.NODE_ID)
     ? process.env.NODE_ID
@@ -6242,6 +6244,10 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(__dirname, 'dist');
+    app.use(
+      '/assets',
+      express.static(path.join(distPath, 'assets'), { maxAge: '1y', immutable: true })
+    );
     app.use(express.static(distPath));
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));

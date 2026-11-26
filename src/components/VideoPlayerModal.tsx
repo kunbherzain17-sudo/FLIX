@@ -868,7 +868,6 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         startFragPrefetch: true,
         capLevelToPlayerSize: false,
         startLevel: -1,
-        abrEwmaDefaultEstimate: 12000000,
         abrBandWidthFactor: 0.92,
         abrBandWidthUpFactor: 0.85,
         maxBufferLength: isLiveChannel ? 14 : 20,

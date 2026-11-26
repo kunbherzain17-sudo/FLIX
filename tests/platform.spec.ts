@@ -95,6 +95,10 @@ test.describe('FLIX streaming platform', () => {
     await expect(page.getByRole('button', { name: 'Next Page', exact: true }).last()).toBeVisible();
     await expect(searchInput).toBeHidden();
     await expect(page.locator('.flix-top10-card')).toHaveCount(10);
+    const popularRow = page
+      .locator('.flix-media-row')
+      .filter({ has: page.getByRole('heading', { name: 'Popular movies', exact: true }) });
+    await expect(popularRow.locator('article')).toHaveCount(8);
 
     await page.setViewportSize({ width: 920, height: 538 });
     const heroGeometry = await page.evaluate(() => {
@@ -122,9 +126,12 @@ test.describe('FLIX streaming platform', () => {
     const mediaCards = page.locator('.media-card-frame');
     await expect.poll(() => mediaCards.count()).toBeGreaterThan(0);
     expect(await mediaCards.count()).toBeLessThan(200);
+    const firstHomeRow = page.locator('.flix-home-feed .flix-media-row').first();
+    await expect(firstHomeRow.locator('img[loading="eager"]')).toHaveCount(4);
+    await expect(page.locator('.flix-home-feed img[loading="eager"]')).toHaveCount(4);
   });
 
-  test('should eagerly load every rendered home-row thumbnail and recover failed artwork', async ({ page }) => {
+  test('should prioritize first-home-row posters and recover failed artwork', async ({ page }) => {
     const homeRow = page
       .locator('.flix-media-row')
       .filter({ has: page.getByRole('heading', { name: 'Popular movies', exact: true }) });
@@ -151,8 +158,13 @@ test.describe('FLIX streaming platform', () => {
     await page.reload();
 
     await expect.poll(() => homeImages.count()).toBeGreaterThan(0);
+    const eagerTopImages = page
+      .locator('.flix-home-feed .flix-media-row')
+      .first()
+      .locator('img[loading="eager"]');
+    await expect(eagerTopImages).toHaveCount(4);
     await expect.poll(() =>
-      homeImages.evaluateAll((images) =>
+      eagerTopImages.evaluateAll((images) =>
         images.every(
           (image) =>
             image instanceof HTMLImageElement &&
@@ -162,6 +174,7 @@ test.describe('FLIX streaming platform', () => {
         )
       )
     ).toBe(true);
+    await expect(homeImages.first()).toHaveAttribute('loading', 'lazy');
     expect(
       await homeImages.evaluateAll(
         (images, failedSource) =>
