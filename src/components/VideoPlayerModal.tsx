@@ -324,9 +324,39 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const mediaSourceAttachedRef = useRef<boolean>(false);
   const triedServersRef = useRef<Set<PlayerServer>>(new Set());
   const pendingResumeTimeRef = useRef<number>(0);
+  const playbackTimeRef = useRef<number>(0);
+  const preferredDubLangRef = useRef<string | null>(null);
   const pendingAudioTrackIndexRef = useRef<number | null>(null);
   const hasBufferedMediaRef = useRef<boolean>(false);
   const selectedQualityHeightRef = useRef<number | null>(null);
+  const activeMediaItemKeyRef = useRef<string>('');
+
+  const captureResumeTimestamp = useCallback((): number => {
+    const livePos = videoRef.current?.currentTime;
+    const validLive = typeof livePos === 'number' && Number.isFinite(livePos) && livePos > 0 ? livePos : 0;
+    const best = Math.max(validLive, playbackTimeRef.current, pendingResumeTimeRef.current);
+    return Number.isFinite(best) && best > 0.25 ? best : 0;
+  }, []);
+
+  const applyPendingResumeSeek = useCallback((video: HTMLVideoElement | null): boolean => {
+    if (!video) return false;
+    const target = pendingResumeTimeRef.current;
+    if (!(target > 0.25)) return false;
+    const dur = video.duration;
+    if (!Number.isFinite(dur) || dur <= 0) return false;
+
+    const maxSeek = dur > 2 ? dur - 1.5 : Math.max(0, dur * 0.9);
+    const clamped = Math.max(0, Math.min(target, maxSeek));
+    try {
+      video.currentTime = clamped;
+    } catch {
+      return false;
+    }
+    playbackTimeRef.current = clamped;
+    setPlaybackTime(clamped);
+    pendingResumeTimeRef.current = 0;
+    return true;
+  }, []);
 
   const normalizeServerId = (srv: PlayerServer): PlayerServer => {
     if (srv === 'vidsrc_pm' || srv === 'vidsrc_xyz') return 'nitro';
@@ -446,11 +476,15 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     };
   }, [externalSubtitles, syncPlayerOptions]);
 
-  // Reset state cleanly when opening a new media item
+  // Reset state cleanly only when opening a genuinely different media item
   useEffect(() => {
     if (!media) return;
+    const nextMediaKey = `${media.media_type}:${media.id}:${media.tmdbId}`;
+    activeMediaItemKeyRef.current = nextMediaKey;
     triedServersRef.current = new Set();
     pendingResumeTimeRef.current = 0;
+    playbackTimeRef.current = 0;
+    preferredDubLangRef.current = null;
     pendingAudioTrackIndexRef.current = null;
     hasBufferedMediaRef.current = false;
     selectedQualityHeightRef.current = null;
@@ -526,6 +560,13 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         return;
       }
 
+      const resumePos = captureResumeTimestamp();
+      if (resumePos > 0.25) {
+        pendingResumeTimeRef.current = resumePos;
+        playbackTimeRef.current = resumePos;
+        setPlaybackTime(resumePos);
+      }
+
       const nextLabel = SERVER_LABELS[nextServer] || nextServer;
       setLoadingStatusText(`Auto-switching to ${nextLabel}...`);
       setStreamError(null);
@@ -540,7 +581,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         type: 'info'
       });
     },
-    [autoServerSwitch, currentServer, onNotify]
+    [autoServerSwitch, captureResumeTimestamp, currentServer, onNotify]
   );
 
   // Resolve direct .m3u8 / .mp4 streams from backend /api/resolve-stream
@@ -607,16 +648,34 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               .filter((u): u is string => typeof u === 'string' && u.length > 0)
           )
         );
-        const effectiveStreamUrls = resolvedUrls.length > 0 ? resolvedUrls : playableFallbackUrls;
+        let effectiveStreamUrls = resolvedUrls.length > 0 ? resolvedUrls : playableFallbackUrls;
 
         setExternalSubtitles(subs);
+        const wantedLang =
+          preferredDubLangRef.current || (currentServer === 'vidhindi' ? 'hi' : null);
+
         if (initialDubs.length > 0) {
           setDubTracks(initialDubs);
+          const preferredMatch = wantedLang
+            ? initialDubs.find((d) => d.lang === wantedLang && (Boolean(d.streamUrl) || typeof d.audioTrackIndex === 'number'))
+            : undefined;
           const defaultDub =
+            preferredMatch ||
             initialDubs.find((d) => d.streamUrl === effectiveStreamUrls[0]) ||
             initialDubs.find((d) => d.isOriginal) ||
             initialDubs[0];
-          if (defaultDub) setActiveDubId(defaultDub.id);
+          if (defaultDub) {
+            setActiveDubId(defaultDub.id);
+            if (typeof defaultDub.audioTrackIndex === 'number') {
+              pendingAudioTrackIndexRef.current = defaultDub.audioTrackIndex;
+            }
+            if (defaultDub.streamUrl && effectiveStreamUrls[0] !== defaultDub.streamUrl) {
+              effectiveStreamUrls = [
+                defaultDub.streamUrl,
+                ...effectiveStreamUrls.filter((u) => u !== defaultDub.streamUrl)
+              ];
+            }
+          }
         }
 
         if (effectiveStreamUrls.length === 0) {
@@ -653,14 +712,58 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                   }))
                 : [];
               if (discovered.length > 0) {
-                setDubTracks((prev) => {
-                  const map = new Map<string, DubLanguageTrack>();
-                  for (const item of [...prev, ...discovered]) {
-                    if (!map.has(item.id)) map.set(item.id, item);
+                const mergedMap = new Map<string, DubLanguageTrack>();
+                for (const item of [...initialDubs, ...discovered]) {
+                  if (!mergedMap.has(item.id)) mergedMap.set(item.id, item);
+                }
+                const mergedList = Array.from(mergedMap.values());
+                setDubTracks(mergedList);
+
+                const activeLangWanted =
+                  preferredDubLangRef.current || (currentServer === 'vidhindi' ? 'hi' : null);
+                if (activeLangWanted) {
+                  const matchedTrack = mergedList.find(
+                    (d) =>
+                      d.lang === activeLangWanted &&
+                      (Boolean(d.streamUrl) || typeof d.audioTrackIndex === 'number')
+                  );
+                  if (matchedTrack) {
+                    const currentActiveUrl = effectiveStreamUrls[0] || '';
+                    if (
+                      matchedTrack.sourceType === 'hls-audio' &&
+                      typeof matchedTrack.audioTrackIndex === 'number' &&
+                      (!matchedTrack.streamUrl || matchedTrack.streamUrl === currentActiveUrl)
+                    ) {
+                      pendingAudioTrackIndexRef.current = matchedTrack.audioTrackIndex;
+                      if (
+                        hlsRef.current &&
+                        matchedTrack.audioTrackIndex < (hlsRef.current.audioTracks?.length || 0)
+                      ) {
+                        hlsRef.current.audioTrack = matchedTrack.audioTrackIndex;
+                      }
+                      setActiveDubId(matchedTrack.id);
+                    } else if (matchedTrack.streamUrl && matchedTrack.streamUrl !== currentActiveUrl) {
+                      const resumeNow = captureResumeTimestamp();
+                      if (resumeNow > 0.25) {
+                        pendingResumeTimeRef.current = resumeNow;
+                        playbackTimeRef.current = resumeNow;
+                        setPlaybackTime(resumeNow);
+                      }
+                      pendingAudioTrackIndexRef.current =
+                        typeof matchedTrack.audioTrackIndex === 'number'
+                          ? matchedTrack.audioTrackIndex
+                          : null;
+                      setActiveDubId(matchedTrack.id);
+                      setStreamLinks((prev) => [
+                        matchedTrack.streamUrl!,
+                        ...prev.filter((u) => u !== matchedTrack.streamUrl)
+                      ]);
+                      setActiveStreamIndex(0);
+                    }
                   }
-                  return Array.from(map.values());
-                });
-                setActiveDubId((prevId) => prevId || discovered[0]?.id || null);
+                } else {
+                  setActiveDubId((prevId) => prevId || discovered[0]?.id || null);
+                }
               }
             })
             .catch(() => {})
@@ -678,7 +781,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     return () => {
       controller.abort();
     };
-  }, [media, currentServer, selectedSeason, selectedEpisode, resolveNonce, triggerAutoServerFailover]);
+  }, [media, currentServer, selectedSeason, selectedEpisode, resolveNonce, captureResumeTimestamp, triggerAutoServerFailover]);
 
   // Mount active direct stream (.m3u8 via Hls.js or .mp4 via native <video>) with mirror retry & fast chunk preloading
   useEffect(() => {
@@ -765,7 +868,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         startFragPrefetch: true,
         capLevelToPlayerSize: false,
         startLevel: -1,
-        abrEwmaDefaultEstimate: 5000000,
+        abrEwmaDefaultEstimate: 12000000,
         abrBandWidthFactor: 0.92,
         abrBandWidthUpFactor: 0.85,
         maxBufferLength: isLiveChannel ? 14 : 20,
@@ -809,16 +912,15 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           if (matchedIdx >= 0) {
             hls.autoLevelCapping = matchedIdx;
             hls.currentLevel = matchedIdx;
+            hls.nextLevel = matchedIdx;
+            hls.loadLevel = matchedIdx;
           }
         }
         if (pendingAudioTrackIndexRef.current !== null && hls.audioTracks && hls.audioTracks.length > pendingAudioTrackIndexRef.current) {
           hls.audioTrack = pendingAudioTrackIndexRef.current;
           pendingAudioTrackIndexRef.current = null;
         }
-        if (pendingResumeTimeRef.current > 2 && Number.isFinite(video.duration) && pendingResumeTimeRef.current < video.duration - 2) {
-          video.currentTime = pendingResumeTimeRef.current;
-          pendingResumeTimeRef.current = 0;
-        }
+        applyPendingResumeSeek(video);
         markReady();
         startPlaybackSafe();
       });
@@ -826,6 +928,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         if (cancelled) return;
         if ((data?.details?.fragments?.length || 0) > 0 || Number(data?.details?.totalduration || 0) > 0) {
           hasBufferedMediaRef.current = true;
+          applyPendingResumeSeek(video);
           syncPlayerOptions();
         }
       });
@@ -840,6 +943,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, syncPlayerOptions);
       hls.on(Hls.Events.FRAG_BUFFERED, () => {
         hasBufferedMediaRef.current = true;
+        applyPendingResumeSeek(video);
         if (!started && video.readyState >= 2) {
           markReady();
         } else {
@@ -878,10 +982,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       video.load();
       const onLoadedData = () => {
         clearTimeout(stallWatchdog);
-        if (pendingResumeTimeRef.current > 2 && Number.isFinite(video.duration) && pendingResumeTimeRef.current < video.duration - 2) {
-          video.currentTime = pendingResumeTimeRef.current;
-          pendingResumeTimeRef.current = 0;
-        }
+        applyPendingResumeSeek(video);
         markReady();
         startPlaybackSafe();
       };
@@ -890,12 +991,14 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         advanceMirrorOrFailover('Direct video source failed to load.');
       };
       video.addEventListener('loadeddata', onLoadedData, { once: true });
+      video.addEventListener('canplay', onLoadedData, { once: true });
       video.addEventListener('error', onNativeError, { once: true });
 
       return () => {
         cancelled = true;
         clearTimeout(stallWatchdog);
         video.removeEventListener('loadeddata', onLoadedData);
+        video.removeEventListener('canplay', onLoadedData);
         video.removeEventListener('error', onNativeError);
       };
     }
@@ -912,7 +1015,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         hlsRef.current = null;
       }
     };
-  }, [media, streamLinks, activeStreamIndex, currentServer, playbackSpeed, syncPlayerOptions, triggerAutoServerFailover]);
+  }, [media, streamLinks, activeStreamIndex, currentServer, playbackSpeed, applyPendingResumeSeek, syncPlayerOptions, triggerAutoServerFailover]);
 
   const handleTogglePlayPause = useCallback(() => {
     const video = videoRef.current;
@@ -962,6 +1065,15 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       setAutoServerSwitch(false);
       triedServersRef.current = new Set([normalizeServerId(server)]);
     }
+    const resumePos = captureResumeTimestamp();
+    if (resumePos > 0.25) {
+      pendingResumeTimeRef.current = resumePos;
+      playbackTimeRef.current = resumePos;
+      setPlaybackTime(resumePos);
+    }
+    if (server === 'vidhindi') {
+      preferredDubLangRef.current = 'hi';
+    }
     setCurrentServer(server);
     hasBufferedMediaRef.current = false;
     setPlayerOptions(EMPTY_PLAYER_OPTIONS);
@@ -973,8 +1085,6 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     setStreamLinks([]);
     setActiveStreamIndex(0);
     setStreamError(null);
-    setPlaybackTime(0);
-    setPlaybackDuration(0);
     setIsStreamLoading(true);
     setLoadingStatusText(`Switching to ${SERVER_LABELS[server] || server}...`);
     setIsPlaying(true);
@@ -983,7 +1093,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     const label = SERVER_LABELS[server] || server;
     onNotify?.({
       title: `Switched to Server: ${label}`,
-      description: 'Loading direct HLS stream from selected server.',
+      description: resumePos > 1
+        ? `Resuming at ${Math.floor(resumePos / 60)}:${String(Math.floor(resumePos % 60)).padStart(2, '0')} on selected server.`
+        : 'Loading direct HLS stream from selected server.',
       type: 'success'
     });
   };
@@ -997,12 +1109,16 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       if (targetHeight === null) {
         hls.autoLevelCapping = -1;
         hls.currentLevel = -1;
+        hls.nextLevel = -1;
+        hls.loadLevel = -1;
         hls.config.maxBufferLength = isLiveChannel ? 14 : 20;
       } else {
         const matchedIdx = resolveClosestHlsLevel(hls.levels || [], targetHeight);
         if (matchedIdx >= 0) {
           hls.autoLevelCapping = matchedIdx;
           hls.currentLevel = matchedIdx;
+          hls.nextLevel = matchedIdx;
+          hls.loadLevel = matchedIdx;
         }
         hls.config.maxBufferLength = targetHeight <= 480 ? 12 : targetHeight >= 1080 ? 30 : 20;
       }
@@ -1089,6 +1205,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const handleDubTrackSelect = (dub: DubLanguageTrack) => {
     const activeUrl = streamLinks[activeStreamIndex] || '';
     setActiveDubId(dub.id);
+    preferredDubLangRef.current = dub.lang;
 
     // Case 1: Embedded multi-audio track on currently active HLS stream
     if (
@@ -1110,20 +1227,24 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
     // Case 2: Switch seamlessly to the dubbed HLS / MP4 stream while preserving playback timestamp
     if (dub.streamUrl) {
-      const currentPos = videoRef.current?.currentTime || 0;
-      pendingResumeTimeRef.current = Number.isFinite(currentPos) ? currentPos : 0;
+      const currentPos = captureResumeTimestamp();
+      if (currentPos > 0.25) {
+        pendingResumeTimeRef.current = currentPos;
+        playbackTimeRef.current = currentPos;
+        setPlaybackTime(currentPos);
+      }
       pendingAudioTrackIndexRef.current =
         typeof dub.audioTrackIndex === 'number' ? dub.audioTrackIndex : null;
 
-      const existingIdx = streamLinks.indexOf(dub.streamUrl);
-      if (existingIdx >= 0) {
-        setActiveStreamIndex(existingIdx);
-      } else {
-        setStreamLinks((prev) => [dub.streamUrl!, ...prev]);
+      if (dub.streamUrl !== activeUrl) {
+        setStreamLinks((prev) => [
+          dub.streamUrl!,
+          ...prev.filter((u) => u !== dub.streamUrl)
+        ]);
         setActiveStreamIndex(0);
+        setIsStreamLoading(true);
+        setLoadingStatusText(`Loading ${dub.languageName} audio stream...`);
       }
-      setIsStreamLoading(true);
-      setLoadingStatusText(`Loading ${dub.languageName} audio stream...`);
       onNotify?.({
         title: `Dub Language: ${dub.languageName}`,
         description: `Switching playback to ${dub.label}`,
@@ -1240,6 +1361,8 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const handleTriggerNextEpisode = useCallback(() => {
     const nextEp = selectedEpisode + 1;
     triedServersRef.current = new Set();
+    pendingResumeTimeRef.current = 0;
+    playbackTimeRef.current = 0;
     setSelectedEpisode(nextEp);
     setPlayerOptions(EMPTY_PLAYER_OPTIONS);
     setDubTracks([]);
@@ -1354,6 +1477,8 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
   const handleSeasonPick = async (sNum: number) => {
     triedServersRef.current = new Set();
+    pendingResumeTimeRef.current = 0;
+    playbackTimeRef.current = 0;
     setSelectedSeason(sNum);
     setSelectedEpisode(1);
     setPlayerOptions(EMPTY_PLAYER_OPTIONS);
@@ -1716,17 +1841,34 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               }}
               onPause={() => setIsPlaying(false)}
               onLoadedMetadata={() => {
-                if (videoRef.current && Number.isFinite(videoRef.current.duration)) {
-                  setPlaybackDuration(videoRef.current.duration);
+                if (videoRef.current) {
+                  if (Number.isFinite(videoRef.current.duration) && videoRef.current.duration > 0) {
+                    setPlaybackDuration(videoRef.current.duration);
+                  }
+                  applyPendingResumeSeek(videoRef.current);
                 }
                 syncPlayerOptions();
               }}
+              onDurationChange={() => {
+                if (videoRef.current) {
+                  if (Number.isFinite(videoRef.current.duration) && videoRef.current.duration > 0) {
+                    setPlaybackDuration(videoRef.current.duration);
+                  }
+                  applyPendingResumeSeek(videoRef.current);
+                }
+              }}
               onTimeUpdate={() => {
                 if (!videoRef.current) return;
-                if (Number.isFinite(videoRef.current.currentTime)) {
-                  setPlaybackTime(videoRef.current.currentTime);
+                const t = videoRef.current.currentTime;
+                if (Number.isFinite(t)) {
+                  if (t > 0.25 && pendingResumeTimeRef.current === 0) {
+                    playbackTimeRef.current = t;
+                  }
+                  if (pendingResumeTimeRef.current === 0 || t > 0.25) {
+                    setPlaybackTime(t);
+                  }
                 }
-                if (Number.isFinite(videoRef.current.duration)) {
+                if (Number.isFinite(videoRef.current.duration) && videoRef.current.duration > 0) {
                   setPlaybackDuration(videoRef.current.duration);
                 }
               }}
@@ -2039,6 +2181,8 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                       key={ep.episode_number}
                       onClick={() => {
                         triedServersRef.current = new Set();
+                        pendingResumeTimeRef.current = 0;
+                        playbackTimeRef.current = 0;
                         setSelectedEpisode(ep.episode_number);
                         setPlayerOptions(EMPTY_PLAYER_OPTIONS);
                         setStreamLinks([]);
@@ -2068,10 +2212,12 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                               media.backdrop_path || media.poster_path,
                               'w780'
                             );
-                            if (target.src !== fallback) {
+                            if (fallback && target.src !== fallback && !target.dataset.epPrimaryFallback) {
+                              target.dataset.epPrimaryFallback = '1';
                               target.src = fallback;
-                            } else {
-                              target.src = VERIFIED_CINEMA_BACKDROPS[0];
+                            } else if (!target.dataset.epDefaultFallback) {
+                              target.dataset.epDefaultFallback = '1';
+                              target.src = getOptimizedImageUrl(VERIFIED_CINEMA_BACKDROPS[0], 'w780');
                             }
                           }}
                           className="w-full h-full object-cover hd-thumbnail filter brightness-90 group-hover:brightness-110 transition-all"
@@ -2553,3 +2699,5 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     </div>
   );
 };
+
+export default VideoPlayerModal;

@@ -315,8 +315,20 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                         className="w-full p-3 hover:bg-white/10 cursor-pointer flex gap-3 items-center transition-colors text-left"
                       >
                         <img
-                          src={getOptimizedImageUrl(item.poster_path, 'w300')}
+                          src={getOptimizedImageUrl(item.poster_path || item.backdrop_path, 'w300')}
                           alt={item.title}
+                          onError={(e) => {
+                            const target = e.currentTarget;
+                            const altSrc = item.backdrop_path
+                              ? getOptimizedImageUrl(item.backdrop_path, 'w300')
+                              : '';
+                            if (altSrc && !target.dataset.navFallback && target.src !== altSrc) {
+                              target.dataset.navFallback = '1';
+                              target.src = altSrc;
+                            } else {
+                              target.style.visibility = 'hidden';
+                            }
+                          }}
                           className="w-11 h-16 object-cover rounded-[2px] bg-[#2f2f2f] shrink-0 text-transparent"
                           loading="lazy"
                         />

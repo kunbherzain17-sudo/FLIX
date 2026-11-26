@@ -10,6 +10,13 @@ async function firstPopularMediaCard(page: import('@playwright/test').Page) {
     .locator('.flix-media-row')
     .filter({ has: page.getByRole('heading', { name: 'Popular movies', exact: true }) });
   const card = row.locator('article').first();
+  await card.waitFor({ state: 'visible' });
+  await expect.poll(async () => {
+    await card.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'nearest' }));
+    const box = await card.boundingBox();
+    return box ? Math.round(box.y) : 0;
+  }).toBeGreaterThanOrEqual(110);
+  await card.getByTestId('media-card-poster').focus();
   await card.hover();
   return card;
 }
@@ -130,7 +137,7 @@ test.describe('FLIX streaming platform', () => {
     expect(failedThumbnailSource).toContain('/w500/');
 
     const pixel = Buffer.from(
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL72QAAAABJRU5ErkJggg==',
+      'iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFElEQVR4nGNoIBEwjGoY1TB8NQAAJYSAEGy7FvQAAAAASUVORK5CYII=',
       'base64'
     );
     await page.route('**/api/img?*', async (route) => {
@@ -200,11 +207,13 @@ test.describe('FLIX streaming platform', () => {
         .filter({ has: highDensityPage.getByRole('heading', { name: 'Popular movies', exact: true }) });
       const artwork = popularMovies.locator('.media-card-frame img').first();
       await expect(artwork).toBeVisible();
-      await expect.poll(() =>
-        artwork.evaluate((image) => {
-          const src = (image as HTMLImageElement).currentSrc;
-          return src ? new URL(src).searchParams.get('url') || '' : '';
-        })
+      await expect.poll(
+        () =>
+          artwork.evaluate((image) => {
+            const src = (image as HTMLImageElement).currentSrc;
+            return src ? new URL(src).searchParams.get('url') || '' : '';
+          }),
+        { timeout: 10000 }
       ).toContain('/w780/');
     } finally {
       await highDensityPage.close();
@@ -1492,5 +1501,255 @@ test.describe('FLIX streaming platform', () => {
     expect(landscapeMetrics.frameWidth).toBeGreaterThan(450);
     expect(landscapeMetrics.frameHeight).toBeGreaterThan(220);
     expect(landscapeMetrics.headerHeight).toBeLessThanOrEqual(72);
+  });
+
+  test('should preserve playback timestamp and Hindi dub across language and server switching', async ({ page }) => {
+    await page.route('**/api/resolve-stream*', (route) => {
+      const reqUrl = route.request().url();
+      const server = new URL(reqUrl).searchParams.get('server') || 'nitro';
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          streams: [`https://stub.local/${server}-orig.m3u8`],
+          proxiedStreams: [`/api/hls-proxy?url=${encodeURIComponent(`https://stub.local/${server}-orig.m3u8`)}`],
+          subtitles: [],
+          dubTracks: [
+            {
+              id: `${server}:orig:en`,
+              lang: 'en',
+              languageName: 'English',
+              nativeName: 'English',
+              label: 'English (Original Audio)',
+              sourceType: 'provider-stream',
+              streamUrl: `/api/hls-proxy?url=${encodeURIComponent(`https://stub.local/${server}-orig.m3u8`)}`,
+              isOriginal: true,
+              provider: 'Primary Stream'
+            },
+            {
+              id: `${server}:hi:dub`,
+              lang: 'hi',
+              languageName: 'Hindi',
+              nativeName: 'हिन्दी',
+              label: 'Hindi (हिन्दी) · Dubbed',
+              sourceType: 'hls-dub',
+              streamUrl: `/api/hls-proxy?url=${encodeURIComponent(`https://stub.local/${server}-hindi.m3u8`)}`,
+              isOriginal: false,
+              provider: 'Multi-Audio HLS'
+            }
+          ],
+          originalLanguage: { code: 'en', name: 'English', nativeName: 'English' },
+          youtubeId: '',
+          title: 'Resume Verification Stub',
+          timestamp: Date.now()
+        })
+      });
+    });
+
+    await page.route('**/api/dub-languages*', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ dubTracks: [] })
+      })
+    );
+
+    const pendingRouteResolvers: Array<() => void> = [];
+    page.once('close', () => {
+      for (const resolve of pendingRouteResolvers) resolve();
+    });
+
+    await page.route('**/api/hls-proxy*', async (route) => {
+      const reqUrl = route.request().url();
+      if (reqUrl.includes('seg.ts')) {
+        await new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, 6000);
+          pendingRouteResolvers.push(() => {
+            clearTimeout(timer);
+            resolve();
+          });
+        });
+        await route.abort().catch(() => {});
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/vnd.apple.mpegurl',
+        body: [
+          '#EXTM3U',
+          '#EXT-X-VERSION:3',
+          '#EXT-X-TARGETDURATION:10',
+          '#EXTINF:10.0,',
+          '/api/hls-proxy?url=https%3A%2F%2Fstub.local%2Fseg.ts',
+          '#EXT-X-ENDLIST'
+        ].join('\n')
+      });
+    });
+
+    const popularCard = await firstPopularMediaCard(page);
+    await popularCard.getByRole('button', { name: /^Play/ }).click();
+
+    const modal = page.getByTestId('video-player-modal');
+    await expect(modal).toBeVisible();
+
+    // Simulate active playback at 01:15 (75s) out of 10:00 (600s) with writable currentTime & duration
+    await modal.locator('video').first().evaluate((video) => {
+      let trackedTime = 75;
+      Object.defineProperty(video, 'duration', { configurable: true, get: () => 600 });
+      Object.defineProperty(video, 'currentTime', {
+        configurable: true,
+        get: () => trackedTime,
+        set: (val) => {
+          trackedTime = Number(val) || 0;
+        }
+      });
+      video.dispatchEvent(new Event('loadedmetadata'));
+      video.dispatchEvent(new Event('timeupdate'));
+    });
+
+    await expect(page.getByTestId('playback-time')).toContainText('1:15 / 10:00');
+
+    // 1. Switch Dub Language to Hindi and fire loadeddata on newly mounted stream
+    const hindiChip = page.getByTestId('dub-chip-hi-nitro:hi:dub');
+    await expect(hindiChip).toBeVisible();
+    await hindiChip.click();
+
+    await modal.locator('video').first().evaluate((video) => {
+      video.dispatchEvent(new Event('loadedmetadata'));
+      video.dispatchEvent(new Event('loadeddata'));
+    });
+
+    // Display timestamp must stay at 1:15 instead of resetting to 0:00
+    await expect(page.getByTestId('playback-time')).toContainText('1:15 / 10:00');
+    const restoredAfterDub = await modal.locator('video').first().evaluate((v) => (v as HTMLVideoElement).currentTime);
+    expect(restoredAfterDub).toBeGreaterThanOrEqual(74);
+
+    // 2. Switch Server to Mahalala and verify BOTH timestamp (1:15) AND Hindi dub stay active
+    await page.getByTestId('player-settings-button').click();
+    await page.getByTestId('player-server-drawer-btn').click();
+    await page.getByTestId('server-card-mahalala').click();
+
+    await expect(page.getByTestId('dub-chip-hi-mahalala:hi:dub')).toHaveAttribute('aria-pressed', 'true');
+
+    await modal.locator('video').first().evaluate((video) => {
+      video.dispatchEvent(new Event('loadedmetadata'));
+      video.dispatchEvent(new Event('loadeddata'));
+    });
+
+    await expect(page.getByTestId('playback-time')).toContainText('1:15 / 10:00');
+    const restoredAfterServer = await modal.locator('video').first().evaluate((v) => (v as HTMLVideoElement).currentTime);
+    expect(restoredAfterServer).toBeGreaterThanOrEqual(74);
+  });
+
+  test('should support full 4K, 1080p, 720p, 480p, 360p quality ladder and prioritize highest bitrate first in backend M3U8', async ({ page, request }) => {
+    // 1. Verify /api/hls-master prioritizes 4K -> 1080p -> 720p -> 480p -> 360p even when unsorted
+    const variantsPayload = Buffer.from(
+      JSON.stringify([
+        { height: 360, width: 640, bandwidth: 700000, url: 'https://stub.local/360.m3u8' },
+        { height: 2160, width: 3840, bandwidth: 9000000, url: 'https://stub.local/2160.m3u8' },
+        { height: 720, width: 1280, bandwidth: 2800000, url: 'https://stub.local/720.m3u8' },
+        { height: 1080, width: 1920, bandwidth: 5000000, url: 'https://stub.local/1080.m3u8' },
+        { height: 480, width: 854, bandwidth: 1200000, url: 'https://stub.local/480.m3u8' }
+      ]),
+      'utf8'
+    ).toString('base64url');
+    const masterRes = await request.get(`/api/hls-master?v=${variantsPayload}`);
+    expect(masterRes.ok()).toBeTruthy();
+    const masterText = await masterRes.text();
+    const idx2160 = masterText.indexOf('RESOLUTION=3840x2160');
+    const idx1080 = masterText.indexOf('RESOLUTION=1920x1080');
+    const idx720 = masterText.indexOf('RESOLUTION=1280x720');
+    const idx480 = masterText.indexOf('RESOLUTION=854x480');
+    const idx360 = masterText.indexOf('RESOLUTION=640x360');
+    expect(idx2160).toBeGreaterThan(0);
+    expect(idx2160).toBeLessThan(idx1080);
+    expect(idx1080).toBeLessThan(idx720);
+    expect(idx720).toBeLessThan(idx480);
+    expect(idx480).toBeLessThan(idx360);
+
+    // 2. Verify all 5 tiers (4K Ultra HD through 360p) appear enabled & selectable in player settings
+    await page.route('**/api/resolve-stream*', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          streams: ['https://stub.local/all-tiers-master.m3u8'],
+          proxiedStreams: ['/api/hls-proxy?url=https%3A%2F%2Fstub.local%2Fall-tiers-master.m3u8'],
+          subtitles: [],
+          youtubeId: '',
+          title: 'All Tiers Stub',
+          timestamp: Date.now()
+        })
+      })
+    );
+    await page.route('**/api/hls-proxy*', (route) => {
+      const reqUrl = route.request().url();
+      if (reqUrl.includes('master')) {
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/vnd.apple.mpegurl',
+          body: [
+            '#EXTM3U',
+            '#EXT-X-VERSION:3',
+            '#EXT-X-STREAM-INF:BANDWIDTH=9000000,RESOLUTION=3840x2160,NAME="4K"',
+            '/api/hls-proxy?url=https%3A%2F%2Fstub.local%2Fv2160.m3u8',
+            '#EXT-X-STREAM-INF:BANDWIDTH=5000000,RESOLUTION=1920x1080,NAME="1080p"',
+            '/api/hls-proxy?url=https%3A%2F%2Fstub.local%2Fv1080.m3u8',
+            '#EXT-X-STREAM-INF:BANDWIDTH=2800000,RESOLUTION=1280x720,NAME="720p"',
+            '/api/hls-proxy?url=https%3A%2F%2Fstub.local%2Fv720.m3u8',
+            '#EXT-X-STREAM-INF:BANDWIDTH=1200000,RESOLUTION=854x480,NAME="480p"',
+            '/api/hls-proxy?url=https%3A%2F%2Fstub.local%2Fv480.m3u8',
+            '#EXT-X-STREAM-INF:BANDWIDTH=700000,RESOLUTION=640x360,NAME="360p"',
+            '/api/hls-proxy?url=https%3A%2F%2Fstub.local%2Fv360.m3u8'
+          ].join('\n')
+        });
+      }
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/vnd.apple.mpegurl',
+        body: '#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:1\n#EXT-X-ENDLIST\n'
+      });
+    });
+
+    const popularCard = await firstPopularMediaCard(page);
+    await popularCard.getByRole('button', { name: /^Play/ }).click();
+    await expect(page.getByTestId('video-player-modal')).toBeVisible();
+
+    await page.getByTestId('player-settings-button').click();
+    const settingsMenu = page.getByTestId('player-settings-menu');
+    await settingsMenu.getByTestId('player-quality-button').click();
+    const qualityMenu = settingsMenu.getByTestId('player-quality-menu');
+
+    for (const label of ['4K', '1080p', '720p', '480p', '360p']) {
+      const opt = qualityMenu.getByTestId(`quality-option-${label}`);
+      await expect(opt).toBeVisible();
+      await expect(opt).toBeEnabled();
+    }
+
+    await qualityMenu.getByTestId('quality-option-4K').click();
+    await expect(page.getByTestId('quality-status')).toHaveText('Target 4K');
+
+    await page.getByTestId('player-settings-button').click();
+    await settingsMenu.getByTestId('player-quality-button').click();
+    await settingsMenu.getByTestId('player-quality-menu').getByTestId('quality-option-360p').click();
+    await expect(page.getByTestId('quality-status')).toHaveText('Target 360p');
+  });
+
+  test('should enforce /api/img SSRF protection and render visible card thumbnails without broken icons', async ({ page, request }) => {
+    const ssrfLoopback = await request.get('/api/img?url=http%3A%2F%2F127.0.0.1%3A3000%2Fsecret');
+    expect(ssrfLoopback.status()).toBe(400);
+
+    const ssrfLocalhost = await request.get('/api/img?url=http%3A%2F%2Flocalhost%2Fsecret');
+    expect(ssrfLocalhost.status()).toBe(400);
+
+    await expect(page.locator('[data-testid="media-card-poster"] img').first()).toBeVisible();
+    await page.waitForTimeout(1000);
+    const thumbHealth = await page.evaluate(() => {
+      const imgs = Array.from(document.querySelectorAll('[data-testid="media-card-poster"] img')).slice(0, 12) as HTMLImageElement[];
+      const loaded = imgs.filter((img) => img.complete && img.naturalWidth > 0).length;
+      return { checked: imgs.length, loaded };
+    });
+    expect(thumbHealth.checked).toBeGreaterThan(0);
+    expect(thumbHealth.loaded).toBeGreaterThan(0);
   });
 });

@@ -286,6 +286,12 @@
 
 .flix-media-row {
   contain: layout style;
+  scroll-margin-top: 96px;
+}
+
+.flix-media-row article,
+.media-card-frame {
+  scroll-margin-top: 96px;
 }
 
 ::selection {

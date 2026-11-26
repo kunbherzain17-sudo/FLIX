@@ -42,7 +42,7 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
     rank !== undefined
       ? '68px'
       : layout === 'row'
-        ? '(max-width: 640px) 164px, 180px'
+        ? '(max-width: 640px) 164px, 220px'
         : layout === 'featured'
           ? '(max-width: 640px) 286px, 316px'
           : '(max-width: 640px) 45vw, (max-width: 1024px) 24vw, 18vw';
@@ -66,22 +66,36 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
     if (posterSrc) {
       failedUrlsRef.current.add(posterSrc);
     }
+    const altOwnArtwork = isLandscape ? media.poster_path : media.backdrop_path;
+    const altOwnUrl = altOwnArtwork ? getOptimizedImageUrl(altOwnArtwork, artworkSize) : '';
+    if (altOwnUrl && altOwnUrl !== posterSrc && !failedUrlsRef.current.has(altOwnUrl)) {
+      setPosterSrc(altOwnUrl);
+      setIsImageFailed(false);
+      return;
+    }
+
     setIsImageFailed(true);
     if (attemptedLiveResolve) return;
 
     setAttemptedLiveResolve(true);
     const requestIdentity = imageIdentity;
     void resolveLiveArtworkForMedia(media).then((resolved) => {
-      const resolvedArtwork = isLandscape ? resolved.backdrop || resolved.poster : resolved.poster || resolved.backdrop;
-      const candidateUrl = resolvedArtwork ? getOptimizedImageUrl(resolvedArtwork, artworkSize) : '';
-      if (
-        imageIdentityRef.current === requestIdentity &&
-        candidateUrl &&
-        candidateUrl !== nextPosterSrc &&
-        !failedUrlsRef.current.has(candidateUrl)
-      ) {
-        setPosterSrc(candidateUrl);
-        setIsImageFailed(false);
+      const candidates = isLandscape
+        ? [resolved.backdrop, resolved.poster]
+        : [resolved.poster, resolved.backdrop];
+      for (const art of candidates) {
+        if (!art) continue;
+        const candidateUrl = getOptimizedImageUrl(art, artworkSize);
+        if (
+          imageIdentityRef.current === requestIdentity &&
+          candidateUrl &&
+          candidateUrl !== nextPosterSrc &&
+          !failedUrlsRef.current.has(candidateUrl)
+        ) {
+          setPosterSrc(candidateUrl);
+          setIsImageFailed(false);
+          return;
+        }
       }
     });
   };

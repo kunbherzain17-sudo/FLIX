@@ -122,7 +122,7 @@ export function getResponsiveSrcSet(
   const responsiveSizes =
     kind === 'poster'
       ? ([['w185', '185w'], ['w342', '342w'], ['w500', '500w'], ['w780', '780w']] as const)
-      : ([['w300', '300w'], ['w500', '500w'], ['w780', '780w'], ['w1280', '1280w']] as const);
+      : ([['w500', '500w'], ['w780', '780w'], ['w1280', '1280w']] as const);
 
   return responsiveSizes
     .map(([size, descriptor]) => `${getOptimizedImageUrl(sourceUrl, size)} ${descriptor}`)

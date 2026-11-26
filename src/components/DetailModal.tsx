@@ -382,12 +382,22 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                           decoding="async"
                           onError={(e) => {
                             const target = e.currentTarget;
-                            const fallback = getOptimizedImageUrl(
-                              media.backdrop_path || media.poster_path || VERIFIED_CINEMA_BACKDROPS[0],
+                            const primaryFallback = getOptimizedImageUrl(
+                              media.backdrop_path || media.poster_path,
                               'w500'
                             );
-                            if (target.src !== fallback) {
-                              target.src = fallback;
+                            if (
+                              primaryFallback &&
+                              !target.dataset.epFallbackTried &&
+                              target.src !== primaryFallback
+                            ) {
+                              target.dataset.epFallbackTried = '1';
+                              target.src = primaryFallback;
+                            } else if (!target.dataset.epDefaultTried) {
+                              target.dataset.epDefaultTried = '1';
+                              target.src = getOptimizedImageUrl(VERIFIED_CINEMA_BACKDROPS[0], 'w500');
+                            } else {
+                              target.style.visibility = 'hidden';
                             }
                           }}
                           className="w-full h-full object-cover"
@@ -429,12 +439,21 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                         alt={item.title}
                         onError={(e) => {
                           const target = e.currentTarget;
-                          const fallback = getOptimizedImageUrl(
-                            item.poster_path || VERIFIED_CINEMA_BACKDROPS[0],
-                            'w500'
-                          );
-                          if (target.src !== fallback) {
-                            target.src = fallback;
+                          const posterFallback = item.poster_path
+                            ? getOptimizedImageUrl(item.poster_path, 'w500')
+                            : '';
+                          if (
+                            posterFallback &&
+                            !target.dataset.simFallbackTried &&
+                            target.src !== posterFallback
+                          ) {
+                            target.dataset.simFallbackTried = '1';
+                            target.src = posterFallback;
+                          } else if (!target.dataset.simDefaultTried) {
+                            target.dataset.simDefaultTried = '1';
+                            target.src = getOptimizedImageUrl(VERIFIED_CINEMA_BACKDROPS[0], 'w500');
+                          } else {
+                            target.style.visibility = 'hidden';
                           }
                         }}
                         className="w-full h-full object-cover"
