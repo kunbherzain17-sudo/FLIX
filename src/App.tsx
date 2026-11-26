@@ -19,6 +19,7 @@ import { isLiveChannel } from './utils/mediaFilters';
 import { getSearchTitleRelevance, rankSearchResults } from './utils/mediaSearch';
 import { API_PATHS, endpointRegistry } from './ha/endpointRegistry';
 import { haFetch } from './ha/failoverNetwork';
+import { RECOMMENDATION_MARKETS } from './utils/regionalRecommendations';
 
 const VideoPlayerModal = React.lazy(() =>
   import('./components/VideoPlayerModal').then((module) => ({ default: module.VideoPlayerModal }))
@@ -47,6 +48,10 @@ const ALPHABET = ['ALL', '#', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 
 
 function getMediaKey(item: MediaItem): string {
   return `${item.media_type}:${item.id}`;
+}
+
+function getPopularityRank(item: MediaItem): number {
+  return item.popularity || item.vote_average * Math.log10(item.vote_count + 10);
 }
 
 function readMediaHistory(storageKey: string): MediaItem[] {
@@ -123,7 +128,9 @@ export default function App() {
     toggleWatchlist,
     isInWatchlist,
     isLiked,
-    toggleLike
+    toggleLike,
+    recommendationMarket,
+    setRecommendationMarket
   } = useTrendingMedia();
 
   const [activeTab, setActiveTab] = useState<NavTab>(() => {
@@ -516,14 +523,39 @@ export default function App() {
 
   const homeCategories = useMemo(() => {
     const top10 = visibleCategories.find((category) => category.id === 'top_10');
-    const top10Pool = viewItems
-      .filter((item) => !item.isLive && item.catalogStatus !== 'coming-soon')
+    const isEligibleForTop10 = (item: MediaItem) =>
+      !item.isLive && item.catalogStatus !== 'coming-soon';
+    const marketItems = viewItems
+      .filter(
+        (item) =>
+          recommendationMarket.code !== 'GLOBAL' &&
+          isEligibleForTop10(item) &&
+          item.recommendationMarkets?.includes(recommendationMarket.code)
+      )
+      .sort((left, right) => getPopularityRank(right) - getPopularityRank(left));
+    const marketItemKeys = new Set(marketItems.map(getMediaKey));
+    const globalTop10Items = viewItems
+      .filter(
+        (item) =>
+          isEligibleForTop10(item) &&
+          !marketItemKeys.has(getMediaKey(item)) &&
+          (recommendationMarket.code === 'GLOBAL' ||
+            ((!item.recommendationMarkets?.length ||
+              item.recommendationMarkets.includes(recommendationMarket.code)) &&
+              (recommendationMarket.code === 'PK' ||
+                (item.category !== 'pakistani' && item.channelCountry !== 'PK'))))
+      )
       .sort(
         (left, right) =>
-          right.vote_average * right.match_score -
-          left.vote_average * left.match_score
+          recommendationMarket.code === 'GLOBAL'
+            ? right.vote_average * right.match_score - left.vote_average * left.match_score
+            : getPopularityRank(right) - getPopularityRank(left)
       )
       .slice(0, 60);
+    const top10Pool =
+      recommendationMarket.code === 'GLOBAL'
+        ? globalTop10Items
+        : [...marketItems, ...globalTop10Items].slice(0, 60);
     const popularMovies = viewItems
       .filter((item) => item.media_type === 'movie' && !item.isLive && item.catalogStatus !== 'coming-soon')
       .sort(
@@ -538,6 +570,19 @@ export default function App() {
           item.media_type === 'tv' &&
           !item.isLive &&
           item.category !== 'anime' &&
+          item.catalogStatus !== 'coming-soon'
+      )
+      .sort(
+        (left, right) =>
+          right.vote_average * Math.log10(right.vote_count + 10) -
+          left.vote_average * Math.log10(left.vote_count + 10)
+      )
+      .slice(0, 60);
+    const regionalItems = viewItems
+      .filter(
+        (item) =>
+          item.recommendationMarkets?.includes(recommendationMarket.code) &&
+          !item.isLive &&
           item.catalogStatus !== 'coming-soon'
       )
       .sort(
@@ -582,14 +627,28 @@ export default function App() {
       ...(top10
         ? [{
             ...top10,
-            title: 'Top 10 today',
-            items: dailyShuffle(top10Pool, refreshSeed, 'top-10')
-              .slice(0, 10)
-              .sort(
-                (left, right) =>
-                  right.vote_average * right.match_score -
-                  left.vote_average * left.match_score
-              )
+            title:
+              recommendationMarket.code === 'GLOBAL'
+                ? 'Top 10 today'
+                : `Top 10 in ${recommendationMarket.name} today`,
+            items:
+              recommendationMarket.code === 'GLOBAL'
+                ? dailyShuffle(top10Pool, refreshSeed, 'top-10')
+                    .slice(0, 10)
+                    .sort(
+                      (left, right) =>
+                        right.vote_average * right.match_score -
+                        left.vote_average * left.match_score
+                    )
+                : top10Pool.slice(0, 10)
+          }]
+        : []),
+      ...(regionalItems.length > 0
+        ? [{
+            id: 'regional_recommendations',
+            title: `Popular in ${recommendationMarket.name}`,
+            subtitle: 'Stories from your region, ranked by popularity',
+            items: regionalItems
           }]
         : []),
       {
@@ -608,7 +667,7 @@ export default function App() {
         items: [...pinnedCatalogUpdates, ...rotatingNewReleases]
       }
     ];
-  }, [refreshSeed, visibleCategories, viewItems]);
+  }, [refreshSeed, visibleCategories, viewItems, recommendationMarket]);
 
   const recommendationSeed = useMemo(() => {
     if (watchHistory[0]) return watchHistory[0];
@@ -1287,6 +1346,24 @@ export default function App() {
             <div className={activeTab === 'home' ? 'flix-home-feed relative z-20' : 'relative z-20'}>
               {activeTab === 'home' ? (
                 <>
+                  <div className="flix-page-gutter mb-4 flex items-center justify-end gap-2">
+                    <label htmlFor="flix-recommendation-market" className="text-xs text-[#8f95a4]">
+                      Recommendations for
+                    </label>
+                    <select
+                      id="flix-recommendation-market"
+                      aria-label="Recommendation region"
+                      value={recommendationMarket.code}
+                      onChange={(event) => setRecommendationMarket(event.target.value)}
+                      className="max-w-[155px] rounded border border-white/10 bg-[#11151d] px-2 py-1.5 text-xs text-[#d7dbe4] outline-none focus-visible:border-[#e50914] sm:max-w-none"
+                    >
+                      {RECOMMENDATION_MARKETS.map((market) => (
+                        <option key={market.code} value={market.code}>
+                          {market.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                   {homeCategories.map((category, idx) => (
                     <React.Fragment key={category.id}>
                       <MediaRow

@@ -28,6 +28,11 @@ import {
   calculateBayesianRating,
   calculatePersonalizedMatchScore
 } from '../utils/netflixMath';
+import {
+  detectRecommendationMarket,
+  RecommendationMarket,
+  RECOMMENDATION_MARKETS
+} from '../utils/regionalRecommendations';
 
 /* -------------------------------------------------------------------------- */
 /*  Public Types & Categories                                                 */
@@ -77,6 +82,8 @@ export interface UseTrendingMediaReturn {
   toggleLike: (id: number | string) => void;
   isLiked: (id: number | string) => boolean;
   userFavoriteGenres: string[];
+  recommendationMarket: RecommendationMarket;
+  setRecommendationMarket: (marketCode: string) => void;
   totalCatalogEstimate: number;
 }
 
@@ -242,6 +249,7 @@ function mergeMediaItems(existing: MediaItem, incoming: MediaItem): MediaItem {
     category: existing.category || incoming.category,
     vote_average: Math.max(existing.vote_average, incoming.vote_average),
     vote_count: Math.max(existing.vote_count, incoming.vote_count),
+    popularity: Math.max(existing.popularity || 0, incoming.popularity || 0),
     match_score: Math.max(existing.match_score, incoming.match_score),
     catalogStatus:
       incoming.catalogStatus === 'new-episode' || existing.catalogStatus === 'new-episode'
@@ -258,7 +266,10 @@ function mergeMediaItems(existing: MediaItem, incoming: MediaItem): MediaItem {
         ? existing.liveStreamUrls
         : incoming.liveStreamUrls,
     channelCountry: existing.channelCountry || incoming.channelCountry,
-    channelGroup: existing.channelGroup || incoming.channelGroup
+    channelGroup: existing.channelGroup || incoming.channelGroup,
+    recommendationMarkets: Array.from(
+      new Set([...(existing.recommendationMarkets || []), ...(incoming.recommendationMarkets || [])])
+    )
   };
 }
 
@@ -344,6 +355,7 @@ interface TmdbParseOptions {
   forcedCategory?: MediaItem['category'];
   extraGenres?: string[];
   badge?: string;
+  recommendationMarket?: string;
   userFavoriteGenres: string[];
 }
 
@@ -437,7 +449,9 @@ function parseTmdbResults(json: any, opts: TmdbParseOptions): MediaItem[] {
       first_air_date: raw.first_air_date || raw.release_date,
       vote_average: bayesianVote,
       vote_count: voteCnt,
+      popularity: Number(raw.popularity) || 0,
       original_language: lang || undefined,
+      recommendationMarkets: opts.recommendationMarket ? [opts.recommendationMarket] : undefined,
       genres,
       runtime: isMovie ? '2h 12m' : 'Multi-Season',
       age_rating: raw.adult ? '18+' : '16+',
@@ -667,7 +681,11 @@ async function runBoundedPool(
 /*  Source Builder (TMDB Multi-Region + Cinemeta 19 Genres + Kitsu Anime)     */
 /* -------------------------------------------------------------------------- */
 
-function buildBatchSources(batchNumber: number, userFavoriteGenres: string[]): CatalogTaskSource[] {
+function buildBatchSources(
+  batchNumber: number,
+  userFavoriteGenres: string[],
+  recommendationMarket: RecommendationMarket
+): CatalogTaskSource[] {
   const sources: CatalogTaskSource[] = [];
   const p1 = (batchNumber - 1) * 2 + 1;
   const p2 = p1 + 1;
@@ -693,6 +711,46 @@ function buildBatchSources(batchNumber: number, userFavoriteGenres: string[]): C
   }
 
   const todayStr = new Date().toISOString().slice(0, 10);
+
+  if (recommendationMarket.code !== 'GLOBAL') {
+    for (const mediaType of ['movie', 'tv'] as const) {
+      sources.push({
+        id: `tmdb:market:${recommendationMarket.code}:${mediaType}:${batchNumber}`,
+        provider: 'tmdb',
+        tier: batchNumber === 1 ? 0 : 1,
+        execute: async () => {
+          const dateFilter =
+            mediaType === 'movie'
+              ? `primary_release_date.lte=${todayStr}&vote_count.gte=5`
+              : `first_air_date.lte=${todayStr}&vote_count.gte=1`;
+          const json = await fetchTmdbWithKeyFailover(
+            `/discover/${mediaType}?with_origin_country=${recommendationMarket.code}&${dateFilter}&sort_by=popularity.desc&page=${batchNumber}`
+          );
+          return parseTmdbResults(json, {
+            forcedMediaType: mediaType,
+            recommendationMarket: recommendationMarket.code,
+            userFavoriteGenres
+          });
+        }
+      });
+    }
+
+    sources.push({
+      id: `tmdb:market:${recommendationMarket.code}:regional-releases:${batchNumber}`,
+      provider: 'tmdb',
+      tier: batchNumber === 1 ? 0 : 1,
+      execute: async () => {
+        const json = await fetchTmdbWithKeyFailover(
+          `/discover/movie?region=${recommendationMarket.code}&primary_release_date.lte=${todayStr}&vote_count.gte=5&sort_by=popularity.desc&page=${batchNumber}`
+        );
+        return parseTmdbResults(json, {
+          forcedMediaType: 'movie',
+          recommendationMarket: recommendationMarket.code,
+          userFavoriteGenres
+        });
+      }
+    });
+  }
 
   // 1. TMDB Worldwide Trending & Blockbusters
   for (const page of [p1, p2]) {
@@ -1099,6 +1157,29 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
   const [liveSearchedItems, setLiveSearchedItems] = useState<MediaItem[]>([]);
   const [reloadToken, setReloadToken] = useState<number>(0);
   const isFetchingRef = useRef<boolean>(false);
+  const [recommendationMarket, setRecommendationMarketState] = useState<RecommendationMarket>(() => {
+    try {
+      const savedCode = localStorage.getItem('flix_recommendation_market');
+      const savedMarket = RECOMMENDATION_MARKETS.find((market) => market.code === savedCode);
+      if (savedMarket) return savedMarket;
+    } catch {}
+
+    const detected = detectRecommendationMarket(
+      typeof navigator === 'undefined' ? [] : Array.from(navigator.languages || [navigator.language]),
+      typeof Intl === 'undefined' ? '' : Intl.DateTimeFormat().resolvedOptions().timeZone
+    );
+    return detected || RECOMMENDATION_MARKETS[0]!;
+  });
+
+  const setRecommendationMarket = useCallback((marketCode: string) => {
+    const market = RECOMMENDATION_MARKETS.find((option) => option.code === marketCode);
+    if (!market) return;
+    setRecommendationMarketState(market);
+    setBatchPage(0);
+    try {
+      localStorage.setItem('flix_recommendation_market', market.code);
+    } catch {}
+  }, []);
 
   // Watchlist persisted in localStorage
   const [watchlist, setWatchlist] = useState<(number | string)[]>(() => {
@@ -1183,7 +1264,7 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
   useEffect(() => {
     let cancelled = false;
     const sourceBatch = Math.max(1, batchPage);
-    const allSources = buildBatchSources(sourceBatch, userFavoriteGenres);
+    const allSources = buildBatchSources(sourceBatch, userFavoriteGenres, recommendationMarket);
     const sources = batchPage === 0
       ? allSources.filter((source) => source.tier === 0)
       : batchPage === 1
@@ -1288,7 +1369,7 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
       cancelled = true;
       if (flushTimer !== undefined) clearTimeout(flushTimer);
     };
-  }, [batchPage, reloadToken]);
+  }, [batchPage, reloadToken, recommendationMarket]);
 
   // Smooth infinite catalog ingestion when requested or scrolled near bottom
   const lastLoadMoreRef = useRef<number>(0);
@@ -1350,23 +1431,61 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
   // Featured Hero Banner Candidates
   // Featured Hero Banner Candidates (exclude unreleased Coming Soon titles)
   const heroCandidates = useMemo(() => {
-    const candidates = items
+    const isEligibleHero = (item: MediaItem) =>
+      !item.isLive &&
+      item.catalogStatus !== 'coming-soon' &&
+      item.backdrop_path &&
+      !item.backdrop_path.includes('images.unsplash.com');
+    const marketItems =
+      recommendationMarket.code === 'GLOBAL'
+        ? []
+        : items
+            .filter(
+              (item) =>
+                isEligibleHero(item) &&
+                item.recommendationMarkets?.includes(recommendationMarket.code)
+            )
+            .sort(
+              (left, right) =>
+                (right.popularity || right.vote_average * Math.log10(right.vote_count + 10)) -
+                (left.popularity || left.vote_average * Math.log10(left.vote_count + 10))
+            );
+    const globalItems = items
       .filter(
         (item) =>
-          !item.isLive &&
-          item.catalogStatus !== 'coming-soon' &&
-          item.backdrop_path &&
-          !item.backdrop_path.includes('images.unsplash.com') &&
-          item.match_score >= 95
+          isEligibleHero(item) &&
+          item.match_score >= 95 &&
+          (recommendationMarket.code === 'GLOBAL' ||
+            ((!item.recommendationMarkets?.length ||
+              item.recommendationMarkets.includes(recommendationMarket.code)) &&
+              (recommendationMarket.code === 'PK' ||
+                (item.category !== 'pakistani' && item.channelCountry !== 'PK'))))
       )
       .sort(
         (left, right) =>
-          right.match_score - left.match_score ||
-          right.vote_average - left.vote_average
+          (right.popularity || right.vote_average * Math.log10(right.vote_count + 10)) -
+          (left.popularity || left.vote_average * Math.log10(left.vote_count + 10)) ||
+          right.match_score - left.match_score
       )
       .slice(0, 25);
-    return dailyShuffle(candidates, refreshSeed, 'featured').slice(0, 5);
-  }, [refreshSeed, items]);
+    if (recommendationMarket.code === 'GLOBAL') {
+      return dailyShuffle(globalItems, refreshSeed, 'featured').slice(0, 5);
+    }
+
+    const featuredMarketItems = dailyShuffle(
+      marketItems,
+      refreshSeed,
+      `featured:${recommendationMarket.code}`
+    ).slice(0, 5);
+    const marketItemKeys = new Set(marketItems.map((item) => `${item.media_type}:${item.id}`));
+    const fallbackCount = Math.max(0, 5 - featuredMarketItems.length);
+    const featuredFallbackItems = dailyShuffle(
+      globalItems.filter((item) => !marketItemKeys.has(`${item.media_type}:${item.id}`)),
+      refreshSeed,
+      `featured-fallback:${recommendationMarket.code}`
+    ).slice(0, fallbackCount);
+    return [...featuredMarketItems, ...featuredFallbackItems];
+  }, [refreshSeed, items, recommendationMarket]);
 
   const currentHero = useMemo(() => {
     if (heroCandidates.length === 0) return items[0] || null;
@@ -1659,6 +1778,8 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
     toggleLike,
     isLiked,
     userFavoriteGenres,
+    recommendationMarket,
+    setRecommendationMarket,
     totalCatalogEstimate: 42500
   };
 }

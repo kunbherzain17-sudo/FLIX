@@ -7,6 +7,13 @@ import {
   getSearchTitleRelevance,
   rankSearchResults
 } from '../src/utils/mediaSearch';
+import { detectRecommendationMarket } from '../src/utils/regionalRecommendations';
+
+test('regional recommendations prefer the browser time zone and support locale fallback', () => {
+  expect(detectRecommendationMarket(['en-US'], 'Asia/Jakarta')?.code).toBe('ID');
+  expect(detectRecommendationMarket(['ur-PK'], 'Etc/UTC')?.code).toBe('PK');
+  expect(detectRecommendationMarket(['en'], 'Etc/UTC')).toBeUndefined();
+});
 
 test('daily curation stays stable for a day and changes on the next', () => {
   const candidates = Array.from({ length: 60 }, (_, index) => index);
@@ -102,6 +109,78 @@ test('artwork lookup ignores unrelated titles and returns no misleading fallback
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test('home feed recommends titles for the selected region and remembers the selection', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('flix_recommendation_market')) {
+      localStorage.setItem('flix_recommendation_market', 'ID');
+    }
+  });
+  await page.route('https://api.themoviedb.org/3/**', async (route) => {
+    const url = new URL(route.request().url());
+    const market =
+      url.searchParams.get('with_origin_country') || url.searchParams.get('region');
+    if (!market) {
+      await route.fulfill({ json: { results: [] } });
+      return;
+    }
+
+    const isMovie = url.pathname.endsWith('/movie');
+    await route.fulfill({
+      json: {
+        results: [
+          {
+            id: market === 'ID' ? 910001 : 920001,
+            title: isMovie ? `${market} Market Film` : undefined,
+            name: isMovie ? undefined : `${market} Market Series`,
+            original_language: market === 'ID' ? 'id' : 'ur',
+            poster_path: '/market-poster.jpg',
+            backdrop_path: '/market-backdrop.jpg',
+            release_date: '2024-01-01',
+            first_air_date: '2024-01-01',
+            vote_average: 7.8,
+            vote_count: 1000,
+            popularity: 750,
+            genre_ids: [18]
+          }
+        ]
+      }
+    });
+  });
+  await page.route('**/api/catalog/updates', (route) =>
+    route.fulfill({ json: { comingSoon: [], newEpisodes: [] } })
+  );
+  await page.goto('/');
+
+  const regionSelect = page.getByRole('combobox', { name: 'Recommendation region' });
+  await expect(regionSelect).toHaveValue('ID');
+  await expect(page.getByRole('heading', { name: 'Popular in Indonesia' })).toBeVisible({
+    timeout: 20000
+  });
+  const top10 = page
+    .locator('.flix-media-row')
+    .filter({ has: page.getByRole('heading', { name: 'Top 10 in Indonesia today' }) });
+  await expect(top10.getByRole('button', { name: 'Start playback for ID Market Film' })).toBeVisible();
+  await expect(
+    top10.getByRole('button', { name: 'Start playback for Kabhi Main Kabhi Tum' })
+  ).toHaveCount(0);
+  await expect
+    .poll(() =>
+      page.locator('.flix-hero-title').evaluate((heading) => {
+        const logo = heading.querySelector('img');
+        return logo?.getAttribute('alt') || heading.textContent?.trim() || '';
+      })
+    )
+    .toContain('ID Market');
+
+  await regionSelect.selectOption('PK');
+  await expect(page.getByRole('heading', { name: 'Top 10 in Pakistan today' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Popular in Pakistan' })).toBeVisible({
+    timeout: 20000
+  });
+  await page.reload();
+  await expect(regionSelect).toHaveValue('PK');
 });
 
 test('hero carousel advances automatically and can be paused', async ({ page }) => {

@@ -27,7 +27,9 @@ export interface MediaItem {
   first_air_date?: string;
   vote_average: number;
   vote_count: number;
+  popularity?: number;
   original_language?: string;
+  recommendationMarkets?: string[];
   genres: string[];
   runtime?: string;
   age_rating: string;
