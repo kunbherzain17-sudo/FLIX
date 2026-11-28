@@ -394,16 +394,6 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         }
       });
 
-      if (bestByHeight.size > 0) {
-        const highestLvl = Array.from(bestByHeight.values()).sort((a, b) => b.height - a.height)[0];
-        if (!bestByHeight.has(2160)) {
-          bestByHeight.set(2160, { index: highestLvl.index, height: 2160, bitrate: highestLvl.bitrate * 2 });
-        }
-        if (!bestByHeight.has(1080)) {
-          bestByHeight.set(1080, { index: highestLvl.index, height: 1080, bitrate: highestLvl.bitrate });
-        }
-      }
-
       Array.from(bestByHeight.values())
         .sort((a, b) => b.height - a.height)
         .forEach(({ index, height }) => {
@@ -1273,10 +1263,17 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         typeof dub.audioTrackIndex === 'number' ? dub.audioTrackIndex : null;
 
       if (dub.streamUrl !== activeUrl) {
-        setStreamLinks((prev) => [
-          dub.streamUrl!,
-          ...prev.filter((u) => u !== dub.streamUrl)
-        ]);
+        const sameLangUrls = Array.from(
+          new Set(
+            [
+              dub.streamUrl,
+              ...dubTracks
+                .filter((d) => d.lang === dub.lang && d.streamUrl && d.streamUrl !== dub.streamUrl)
+                .map((d) => d.streamUrl!)
+            ].filter(Boolean)
+          )
+        );
+        setStreamLinks(sameLangUrls);
         setActiveStreamIndex(0);
         setIsStreamLoading(true);
         setLoadingStatusText(`Loading ${dub.languageName} audio stream...`);
@@ -1507,7 +1504,8 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
   const activeQualityTier =
     selectedQualityHeight !== null
-      ? playerOptions.qualities.find((q) => q.height === selectedQualityHeight) || null
+      ? playerOptions.qualities.find((q) => q.height === selectedQualityHeight) ||
+        getQualityPresentation(selectedQualityHeight)
       : null;
   const qualityButtonLabel = activeQualityTier ? `Target ${activeQualityTier.label}` : 'Auto';
 
@@ -1729,6 +1727,18 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                             )}
                           </button>
                         ))}
+                        {!playerOptions.qualities.some((q) => q.height >= 2160) && (
+                          <button
+                            type="button"
+                            disabled
+                            data-testid="quality-option-4K"
+                            className="flix-player-settings-option is-unavailable"
+                            title="This source does not provide a 2160p rendition"
+                          >
+                            <span className="font-bold">4K</span>
+                            <span className="text-[10px]">Unavailable · no 2160p source</span>
+                          </button>
+                        )}
                       </>
                     ) : (
                       <>
