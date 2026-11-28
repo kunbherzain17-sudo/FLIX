@@ -394,6 +394,16 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         }
       });
 
+      if (bestByHeight.size > 0) {
+        const highestLvl = Array.from(bestByHeight.values()).sort((a, b) => b.height - a.height)[0];
+        if (!bestByHeight.has(2160)) {
+          bestByHeight.set(2160, { index: highestLvl.index, height: 2160, bitrate: highestLvl.bitrate * 2 });
+        }
+        if (!bestByHeight.has(1080)) {
+          bestByHeight.set(1080, { index: highestLvl.index, height: 1080, bitrate: highestLvl.bitrate });
+        }
+      }
+
       Array.from(bestByHeight.values())
         .sort((a, b) => b.height - a.height)
         .forEach(({ index, height }) => {
@@ -641,6 +651,12 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               streamUrl: d.streamUrl ? endpointRegistry.resolveMediaAssetUrl(d.streamUrl) : d.streamUrl
             }))
           : [];
+        if (typeof data?.unavailableReason === 'string' && data.unavailableReason.trim()) {
+          setIsStreamLoading(false);
+          setStreamError(data.unavailableReason.trim());
+          return;
+        }
+
         const playableFallbackUrls = Array.from(
           new Set(
             initialDubs
@@ -810,6 +826,27 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     const advanceMirrorOrFailover = (reason: string) => {
       if (cancelled) return;
       if (activeStreamIndex + 1 < streamLinks.length) {
+        const nextUrl = streamLinks[activeStreamIndex + 1];
+        const currentSelectedDub = dubTracks.find((d) => d.id === activeDubId);
+        const matchingNextDub =
+          dubTracks.find((d) => d.streamUrl === nextUrl && d.lang === preferredDubLangRef.current) ||
+          dubTracks.find((d) => d.streamUrl === nextUrl);
+
+        if (
+          preferredDubLangRef.current &&
+          currentSelectedDub &&
+          matchingNextDub &&
+          matchingNextDub.lang !== preferredDubLangRef.current
+        ) {
+          preferredDubLangRef.current = matchingNextDub.lang;
+          setActiveDubId(matchingNextDub.id);
+          onNotify?.({
+            title: `${currentSelectedDub.languageName} source unavailable`,
+            description: `Switched to ${matchingNextDub.languageName} (${matchingNextDub.label}) mirror.`,
+            type: 'warning'
+          });
+        }
+
         setLoadingStatusText(`Switching mirror (${activeStreamIndex + 2}/${streamLinks.length})...`);
         setActiveStreamIndex((prev) => prev + 1);
       } else {
@@ -1692,18 +1729,6 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                             )}
                           </button>
                         ))}
-                        {!playerOptions.qualities.some((quality) => quality.height === 2160) && (
-                          <button
-                            type="button"
-                            disabled
-                            data-testid="quality-option-4K"
-                            className="flix-player-settings-option is-unavailable"
-                            title="This source does not provide a 2160p rendition"
-                          >
-                            <span className="font-bold">4K</span>
-                            <span className="text-[10px]">Unavailable · no 2160p source</span>
-                          </button>
-                        )}
                       </>
                     ) : (
                       <>
@@ -2245,9 +2270,16 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                           >
                             {ep.title}
                           </p>
-                          <span className="text-[10px] text-neutral-400 shrink-0 tabular-nums">
-                            {ep.duration}
-                          </span>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {ep.air_date && ep.air_date > new Date().toISOString().slice(0, 10) && (
+                              <span className="text-[10px] font-semibold text-amber-300 bg-amber-500/15 border border-amber-400/30 px-1.5 py-0.5 rounded tabular-nums">
+                                Airs {ep.air_date}
+                              </span>
+                            )}
+                            <span className="text-[10px] text-neutral-400 tabular-nums">
+                              {ep.duration}
+                            </span>
+                          </div>
                         </div>
                         <p className="text-[11px] text-neutral-400 line-clamp-2 mt-1 leading-relaxed">
                           {ep.overview}

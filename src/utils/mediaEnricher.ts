@@ -301,6 +301,7 @@ export async function fetchAllSeasonsForMedia(media: MediaItem): Promise<Season[
                       title: ep.name || `Episode ${ep.episode_number}`,
                       duration: ep.runtime ? `${ep.runtime}m` : '45m',
                       overview: ep.overview || `${media.title} — Season ${sNum}, Episode ${ep.episode_number}`,
+                      air_date: typeof ep.air_date === 'string' && ep.air_date ? ep.air_date : undefined,
                       thumbnail: ep.still_path
                         ? `${TMDB_IMG_BASE}/w500${ep.still_path}`
                         : media.backdrop_path
@@ -407,6 +408,7 @@ export async function fetchSeasonEpisodesOnDemand(
         title: ep.name || `Episode ${ep.episode_number}`,
         duration: ep.runtime ? `${ep.runtime}m` : '45m',
         overview: ep.overview || `${fallbackTitle} — Season ${seasonNumber}, Episode ${ep.episode_number}`,
+        air_date: typeof ep.air_date === 'string' && ep.air_date ? ep.air_date : undefined,
         thumbnail: ep.still_path ? `${TMDB_IMG_BASE}/w500${ep.still_path}` : fallbackBackdrop
       }));
       seasonEpisodesCache.set(key, eps);
@@ -440,6 +442,33 @@ export async function resolveLiveArtworkForMedia(
         const resolved = {
           poster: data.poster_path ? `${TMDB_IMG_BASE}/w500${data.poster_path}` : undefined,
           backdrop: data.backdrop_path ? `${TMDB_IMG_BASE}/w1280${data.backdrop_path}` : undefined
+        };
+        artworkCache.set(key, resolved);
+        return resolved;
+      }
+    }
+
+    const hasDistinctImdb = Boolean(
+      media.imdbId &&
+        /^tt\d{6,10}$/.test(media.imdbId) &&
+        media.imdbId !== `tt${media.tmdbId}` &&
+        !/^tt9\d{7,}$/.test(media.imdbId)
+    );
+    if (hasDistinctImdb) {
+      const findData = await fetchTmdb(`/find/${encodeURIComponent(media.imdbId)}?external_source=imdb_id`);
+      const findHit =
+        media.media_type === 'movie'
+          ? findData?.movie_results?.[0] || findData?.tv_results?.[0]
+          : findData?.tv_results?.[0] || findData?.movie_results?.[0];
+      const findTitle = findHit?.title || findHit?.name;
+      if (
+        findHit &&
+        areSearchTitlesEquivalent(media.title, String(findTitle || '')) &&
+        (findHit.poster_path || findHit.backdrop_path)
+      ) {
+        const resolved = {
+          poster: findHit.poster_path ? `${TMDB_IMG_BASE}/w500${findHit.poster_path}` : undefined,
+          backdrop: findHit.backdrop_path ? `${TMDB_IMG_BASE}/w1280${findHit.backdrop_path}` : undefined
         };
         artworkCache.set(key, resolved);
         return resolved;

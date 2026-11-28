@@ -221,17 +221,21 @@ function mergeMediaItems(existing: MediaItem, incoming: MediaItem): MediaItem {
 
   const combinedGenres = Array.from(new Set([...existing.genres, ...incoming.genres]));
 
-  const isFallBackBackdrop = (url: string) => url.includes('images.unsplash.com');
+  const isWeakImg = (url: string) =>
+    !url || url.includes('images.unsplash.com') || url.includes('images.metahub.space');
   const backdrop_path =
-    existing.backdrop_path && !isFallBackBackdrop(existing.backdrop_path)
+    existing.backdrop_path && !isWeakImg(existing.backdrop_path)
       ? existing.backdrop_path
-      : incoming.backdrop_path || existing.backdrop_path;
+      : incoming.backdrop_path && !isWeakImg(incoming.backdrop_path)
+      ? incoming.backdrop_path
+      : existing.backdrop_path || incoming.backdrop_path;
 
-  const isFallBackPoster = (url: string) => url.includes('images.unsplash.com');
   const poster_path =
-    existing.poster_path && !isFallBackPoster(existing.poster_path)
+    existing.poster_path && !isWeakImg(existing.poster_path)
       ? existing.poster_path
-      : incoming.poster_path || existing.poster_path;
+      : incoming.poster_path && !isWeakImg(incoming.poster_path)
+      ? incoming.poster_path
+      : existing.poster_path || incoming.poster_path;
 
   const overview =
     (existing.overview?.length || 0) >= (incoming.overview?.length || 0)
@@ -476,6 +480,7 @@ interface StremioParseOptions {
   forcedCategory?: MediaItem['category'];
   extraGenres?: string[];
   badge?: string;
+  allowUnrated?: boolean;
   userFavoriteGenres: string[];
 }
 
@@ -490,6 +495,13 @@ function parseStremioMetas(json: any, opts: StremioParseOptions): MediaItem[] {
     const rawId = String(raw.id || raw.imdb_id || '').trim();
     const title = String(raw.name || '').trim();
     if (!rawId || !title) continue;
+
+    const rawRating = Number.parseFloat(String(raw.imdbRating || '0'));
+    const hasUsefulOverview =
+      typeof raw.description === 'string' && raw.description.trim().length > 20;
+    if (!opts.allowUnrated && !(rawRating >= 4.0) && !hasUsefulOverview) {
+      continue;
+    }
 
     const imdbId = rawId.startsWith('tt')
       ? rawId
@@ -523,7 +535,7 @@ function parseStremioMetas(json: any, opts: StremioParseOptions): MediaItem[] {
       ])
     ).slice(0, 4);
 
-    const voteAvg = Number.parseFloat(String(raw.imdbRating || '7.6')) || 7.6;
+    const voteAvg = rawRating > 0 ? rawRating : 7.6;
     const voteCnt = 1200;
     const bayesianVote = calculateBayesianRating(voteAvg, voteCnt);
     const matchScore = calculatePersonalizedMatchScore(
@@ -1398,11 +1410,25 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
         fetchWithTimeout(
           `${CINEMETA_BASE}/catalog/movie/top/search=${encoded}.json`,
           4500
-        ).then((json) => parseStremioMetas(json, { forcedMediaType: 'movie', badge: 'Global Index', userFavoriteGenres })),
+        ).then((json) =>
+          parseStremioMetas(json, {
+            forcedMediaType: 'movie',
+            badge: 'Global Index',
+            allowUnrated: true,
+            userFavoriteGenres
+          })
+        ),
         fetchWithTimeout(
           `${CINEMETA_BASE}/catalog/series/top/search=${encoded}.json`,
           4500
-        ).then((json) => parseStremioMetas(json, { forcedMediaType: 'tv', badge: 'Global Index', userFavoriteGenres }))
+        ).then((json) =>
+          parseStremioMetas(json, {
+            forcedMediaType: 'tv',
+            badge: 'Global Index',
+            allowUnrated: true,
+            userFavoriteGenres
+          })
+        )
       ];
 
       const settled = await Promise.allSettled(searchTasks);

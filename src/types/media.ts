@@ -3,6 +3,7 @@ export interface Episode {
   title: string;
   duration: string;
   overview: string;
+  air_date?: string;
   thumbnail?: string;
   still_path?: string;
   video_url?: string;
