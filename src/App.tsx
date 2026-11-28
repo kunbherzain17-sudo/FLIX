@@ -21,18 +21,10 @@ import { API_PATHS, endpointRegistry } from './ha/endpointRegistry';
 import { haFetch } from './ha/failoverNetwork';
 import { RECOMMENDATION_MARKETS } from './utils/regionalRecommendations';
 
-const VideoPlayerModal = React.lazy(() =>
-  import('./components/VideoPlayerModal').then((module) => ({ default: module.VideoPlayerModal }))
-);
-const DetailModal = React.lazy(() =>
-  import('./components/DetailModal').then((module) => ({ default: module.DetailModal }))
-);
-const TrailerModal = React.lazy(() =>
-  import('./components/TrailerModal').then((module) => ({ default: module.TrailerModal }))
-);
-const OttModal = React.lazy(() =>
-  import('./components/OttModal').then((module) => ({ default: module.OttModal }))
-);
+import VideoPlayerModal from './components/VideoPlayerModal';
+import { DetailModal } from './components/DetailModal';
+import { TrailerModal } from './components/TrailerModal';
+import { OttModal } from './components/OttModal';
 
 const ModalLoadingFallback = () => (
   <div

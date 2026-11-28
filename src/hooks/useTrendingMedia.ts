@@ -118,29 +118,55 @@ const STORAGE_KEY = 'flix_enterprise_catalog_v12_clean';
 const STORAGE_MAX_AGE_MS = 30 * 60 * 1000;
 const STORAGE_MAX_ITEMS = 400;
 
+export const VERIFIED_CINEMA_BACKDROPS: readonly string[] = [
+  `${TMDB_IMG_BASE}/w1280/nb3xI8XI3w4pMVZ38VijbsyBqP4.jpg`,
+  `${TMDB_IMG_BASE}/w1280/dqK9Hag1054tghRQSqLSfrkvQnA.jpg`,
+  `${TMDB_IMG_BASE}/w1280/8ZTVqvKDQ8emSGUEMjsS4yHAwrp.jpg`,
+  `${TMDB_IMG_BASE}/w1280/4HodYYKEIsGOdinkGi2Ucz6X9i0.jpg`,
+  `${TMDB_IMG_BASE}/w1280/56v2KjBlU4XaOv9rVYEQypROD7P.jpg`,
+  `${TMDB_IMG_BASE}/w1280/tsRy63Mu5cu8etL1X7ZLyf7UP1M.jpg`,
+  `${TMDB_IMG_BASE}/w1280/eZ239CUp1d6OryZEBPnO2n87gMG.jpg`,
+  `${TMDB_IMG_BASE}/w1280/by8z9Fe8y7p4jo2YlW2SZDnptyT.jpg`,
+  `${TMDB_IMG_BASE}/w1280/i0Y0wP8H6SRgjr6QmuwbtQbS24D.jpg`,
+  `${TMDB_IMG_BASE}/w1280/pUIsEL8JyeIFrvgNU8i6Zb6kSd1.jpg`
+];
+
+export const VERIFIED_CINEMA_POSTERS: readonly string[] = [
+  `${TMDB_IMG_BASE}/w500/1pdfLvkbY9ohJlCjQH2CZjjYVvJ.jpg`,
+  `${TMDB_IMG_BASE}/w500/8cdWjvZQUExUUTzyp4t6EDMubfO.jpg`,
+  `${TMDB_IMG_BASE}/w500/8Gxv8gSFCU0XGDykEGv7zR1n2ua.jpg`,
+  `${TMDB_IMG_BASE}/w500/gEU2QniE6E77NI6lCU6MxlNBvIx.jpg`,
+  `${TMDB_IMG_BASE}/w500/qJ2tW6WMUDux911r6m7haRef0WH.jpg`,
+  `${TMDB_IMG_BASE}/w500/oYuLEt3zVCKq57qu2F8dT7NIa6f.jpg`,
+  `${TMDB_IMG_BASE}/w500/8Vt6mWEReuy4Of61Lnj5Xj704m8.jpg`,
+  `${TMDB_IMG_BASE}/w500/49WJfeN0moxb9IPfGn8AIqMGskD.jpg`,
+  `${TMDB_IMG_BASE}/w500/ztkUQFLlC19CCMYHW9o1zWhJRNq.jpg`,
+  `${TMDB_IMG_BASE}/w500/6izwz7rsy95ARzTR3poZ8H6c5pp.jpg`
+];
+
 export function getVerifiedImageUrl(
   path: string | null | undefined,
   type: 'poster' | 'backdrop',
-  _seed: number = 0
+  seed: number = 0
 ): string {
   if (path && typeof path === 'string' && path.trim().length > 0) {
     const clean = path.trim();
-    if (clean.includes('images.unsplash.com')) {
-      return '';
-    }
-    if (clean.startsWith('http://') || clean.startsWith('https://')) {
-      return clean;
-    }
-    if (clean.startsWith('/')) {
-      if (clean.startsWith('/api/') || clean.startsWith('/assets/')) {
+    if (!clean.includes('images.unsplash.com') && !clean.includes('images.metahub.space')) {
+      if (clean.startsWith('http://') || clean.startsWith('https://')) {
         return clean;
       }
-      return type === 'poster'
-        ? `${TMDB_IMG_BASE}/w500${clean}`
-        : `${TMDB_IMG_BASE}/w1280${clean}`;
+      if (clean.startsWith('/')) {
+        if (clean.startsWith('/api/') || clean.startsWith('/assets/')) {
+          return clean;
+        }
+        return type === 'poster'
+          ? `${TMDB_IMG_BASE}/w500${clean}`
+          : `${TMDB_IMG_BASE}/w1280${clean}`;
+      }
     }
   }
-  return '';
+  const fallbackList = type === 'poster' ? VERIFIED_CINEMA_POSTERS : VERIFIED_CINEMA_BACKDROPS;
+  return fallbackList[Math.abs(seed) % fallbackList.length];
 }
 
 /* Curated Pakistani, Indian, and sports titles live in ../data/southAsiaCatalog */

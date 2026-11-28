@@ -60,7 +60,22 @@
           }, true);
         } catch(e) {}
       })();
-    </script>
+    <style>
+      * {
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+        text-rendering: optimizeLegibility;
+      }
+      body {
+        transform: translate3d(0, 0, 0);
+        backface-visibility: hidden;
+        perspective: 1000px;
+        scroll-behavior: smooth;
+      }
+      img {
+        content-visibility: auto;
+      }
+    </style>
   </head>
   <body class="bg-black text-white antialiased selection:bg-[#801d37] selection:text-white overflow-x-hidden">
     <div id="root"></div>
