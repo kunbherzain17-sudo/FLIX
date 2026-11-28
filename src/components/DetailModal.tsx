@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { X, Play, Plus, Check, ThumbsUp, Share2, Layers, Clapperboard, Tv } from 'lucide-react';
+import { X, Play, Plus, Check, ThumbsUp, Share2, Layers, Clapperboard, Tv, Film } from 'lucide-react';
 import { MediaItem, Season } from '../types/media';
 import { getOttPlatformById } from '../data/ottPlatforms';
 import {
@@ -8,7 +8,7 @@ import {
   buildFallbackSeasons,
   getOptimizedImageUrl,
   getResponsiveSrcSet,
-  VERIFIED_CINEMA_BACKDROPS
+  resolveLiveArtworkForMedia
 } from '../utils/mediaEnricher';
 
 interface DetailModalProps {
@@ -39,6 +39,8 @@ export const DetailModal: React.FC<DetailModalProps> = ({
   onNotify
 }) => {
   const [backdropSrc, setBackdropSrc] = useState<string>('');
+  const [backdropFailed, setBackdropFailed] = useState<boolean>(false);
+  const [attemptedBackdropResolve, setAttemptedBackdropResolve] = useState<boolean>(false);
   const [seasons, setSeasons] = useState<Season[]>([]);
   const [selectedSeasonNum, setSelectedSeasonNum] = useState<number>(1);
   const [isLoadingSeasons, setIsLoadingSeasons] = useState<boolean>(false);
@@ -53,7 +55,10 @@ export const DetailModal: React.FC<DetailModalProps> = ({
 
   useEffect(() => {
     if (!media) return;
-    setBackdropSrc(getOptimizedImageUrl(media.backdrop_path || media.poster_path, 'w1280'));
+    const initialBackdrop = getOptimizedImageUrl(media.backdrop_path || media.poster_path, 'w1280');
+    setBackdropSrc(initialBackdrop);
+    setBackdropFailed(!initialBackdrop);
+    setAttemptedBackdropResolve(false);
 
     if (media.media_type === 'tv') {
       let cancelled = false;
@@ -159,29 +164,41 @@ export const DetailModal: React.FC<DetailModalProps> = ({
 
         {/* Hero Banner in Modal Blending Seamlessly into #181818 */}
         <div className="flix-detail-hero relative min-h-[250px] aspect-video sm:aspect-[16/9] max-h-[440px] w-full overflow-hidden bg-[#141414]">
-          <img
-            src={detailBackdrop}
-            srcSet={getResponsiveSrcSet(detailBackdrop, 'hero')}
-            sizes="(min-width: 1920px) 100vw, (min-width: 640px) 1280px, 100vw"
-            alt={media.title}
-            onError={() => {
-              const posterFallback = media.poster_path
-                ? getOptimizedImageUrl(media.poster_path, 'w780')
-                : '';
-              if (posterFallback && backdropSrc !== posterFallback) {
-                setBackdropSrc(posterFallback);
-              } else {
-                const seed = Number(media.tmdbId) || media.title.length;
-                setBackdropSrc(
-                  getOptimizedImageUrl(
-                    VERIFIED_CINEMA_BACKDROPS[Math.abs(seed) % VERIFIED_CINEMA_BACKDROPS.length],
-                    'w1280'
-                  )
-                );
-              }
-            }}
-            className="w-full h-full object-cover hd-thumbnail"
-          />
+          {!backdropFailed && detailBackdrop && (
+            <img
+              key={`${media.id}:${detailBackdrop}`}
+              src={detailBackdrop}
+              srcSet={getResponsiveSrcSet(detailBackdrop, 'hero')}
+              sizes="(min-width: 1920px) 100vw, (min-width: 640px) 1280px, 100vw"
+              alt={media.title}
+              onLoad={() => setBackdropFailed(false)}
+              onError={() => {
+                const posterFallback = media.poster_path
+                  ? getOptimizedImageUrl(media.poster_path, 'w780')
+                  : '';
+                if (posterFallback && backdropSrc !== posterFallback) {
+                  setBackdropSrc(posterFallback);
+                  return;
+                }
+                if (!attemptedBackdropResolve) {
+                  setAttemptedBackdropResolve(true);
+                  void resolveLiveArtworkForMedia(media).then((resolved) => {
+                    const candidate = resolved.backdrop || resolved.poster;
+                    const resolvedUrl = candidate ? getOptimizedImageUrl(candidate, 'w1280') : '';
+                    if (resolvedUrl && resolvedUrl !== backdropSrc) {
+                      setBackdropSrc(resolvedUrl);
+                      setBackdropFailed(false);
+                    } else {
+                      setBackdropFailed(true);
+                    }
+                  });
+                  return;
+                }
+                setBackdropFailed(true);
+              }}
+              className="w-full h-full object-cover hd-thumbnail text-transparent"
+            />
+          )}
 
           <div className="absolute inset-0 bg-gradient-to-t from-black via-black/55 to-transparent" />
           <div className="absolute inset-0 bg-gradient-to-r from-black/85 via-transparent to-transparent" />
@@ -353,9 +370,14 @@ export const DetailModal: React.FC<DetailModalProps> = ({
               </div>
 
               <div className="divide-y divide-[#404040] max-h-80 overflow-y-auto pr-1">
-                {(activeSeason?.episodes || []).map((ep) => (
+                {(activeSeason?.episodes || []).map((ep) => {
+                  const epThumb = getOptimizedImageUrl(
+                    ep.thumbnail || ep.still_path || media.backdrop_path || media.poster_path,
+                    'w500'
+                  );
+                  return (
                   <div
-                    key={ep.episode_number}
+                    key={`${selectedSeasonNum}:${ep.episode_number}`}
                     onClick={() => {
                       onClose();
                       onPlay({
@@ -371,37 +393,36 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                       <span className="text-lg font-bold text-[#d2d2d2] w-6 text-center shrink-0">
                         {ep.episode_number}
                       </span>
-                      <div className="relative w-28 sm:w-32 aspect-video rounded-[4px] overflow-hidden bg-[#141414] shrink-0">
-                        <img
-                          src={getOptimizedImageUrl(
-                            ep.thumbnail || ep.still_path || media.backdrop_path || media.poster_path,
-                            'w500'
-                          )}
-                          alt={ep.title}
-                          loading="lazy"
-                          decoding="async"
-                          onError={(e) => {
-                            const target = e.currentTarget;
-                            const primaryFallback = getOptimizedImageUrl(
-                              media.backdrop_path || media.poster_path,
-                              'w500'
-                            );
-                            if (
-                              primaryFallback &&
-                              !target.dataset.epFallbackTried &&
-                              target.src !== primaryFallback
-                            ) {
-                              target.dataset.epFallbackTried = '1';
-                              target.src = primaryFallback;
-                            } else if (!target.dataset.epDefaultTried) {
-                              target.dataset.epDefaultTried = '1';
-                              target.src = getOptimizedImageUrl(VERIFIED_CINEMA_BACKDROPS[0], 'w500');
-                            } else {
-                              target.style.visibility = 'hidden';
-                            }
-                          }}
-                          className="w-full h-full object-cover"
-                        />
+                      <div className="relative w-28 sm:w-32 aspect-video rounded-[4px] overflow-hidden bg-[#141414] shrink-0 flex items-center justify-center">
+                        <Film className="w-5 h-5 text-[#5a5a68]" aria-hidden="true" />
+                        {epThumb && (
+                          <img
+                            key={`${media.id}:${selectedSeasonNum}:${ep.episode_number}:${epThumb}`}
+                            src={epThumb}
+                            alt={ep.title}
+                            loading="lazy"
+                            decoding="async"
+                            onError={(e) => {
+                              const target = e.currentTarget;
+                              const primaryFallback = getOptimizedImageUrl(
+                                media.backdrop_path || media.poster_path,
+                                'w500'
+                              );
+                              if (
+                                primaryFallback &&
+                                !target.dataset.epFallbackTried &&
+                                target.src !== primaryFallback
+                              ) {
+                                target.dataset.epFallbackTried = '1';
+                                target.srcset = '';
+                                target.src = primaryFallback;
+                              } else {
+                                target.style.display = 'none';
+                              }
+                            }}
+                            className="absolute inset-0 w-full h-full object-cover text-transparent"
+                          />
+                        )}
                         <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
                           <div className="w-9 h-9 rounded-full bg-black/75 border border-white flex items-center justify-center text-white">
                             <Play className="w-4 h-4 fill-current ml-0.5" />
@@ -417,7 +438,8 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                     </div>
                     <span className="text-xs text-[#d2d2d2] shrink-0 tabular-nums">{ep.duration}</span>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
@@ -427,37 +449,41 @@ export const DetailModal: React.FC<DetailModalProps> = ({
             <div className="pt-5 border-t border-white/10">
               <h3 className="text-lg font-bold text-white mb-4">More Like This</h3>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3.5">
-                {similarItems.slice(0, 6).map((item) => (
+                {similarItems.slice(0, 6).map((item) => {
+                  const simThumb = getOptimizedImageUrl(item.backdrop_path || item.poster_path, 'w500');
+                  return (
                   <div
-                    key={item.id}
+                    key={`${item.media_type}:${item.id}`}
                     onClick={() => onSelectSimilar(item)}
                     className="bg-[#2f2f2f] rounded-[4px] overflow-hidden cursor-pointer group transition-all hover:bg-[#383838]"
                   >
-                    <div className="relative aspect-video bg-[#141414]">
-                      <img
-                        src={getOptimizedImageUrl(item.backdrop_path || item.poster_path, 'w500')}
-                        alt={item.title}
-                        onError={(e) => {
-                          const target = e.currentTarget;
-                          const posterFallback = item.poster_path
-                            ? getOptimizedImageUrl(item.poster_path, 'w500')
-                            : '';
-                          if (
-                            posterFallback &&
-                            !target.dataset.simFallbackTried &&
-                            target.src !== posterFallback
-                          ) {
-                            target.dataset.simFallbackTried = '1';
-                            target.src = posterFallback;
-                          } else if (!target.dataset.simDefaultTried) {
-                            target.dataset.simDefaultTried = '1';
-                            target.src = getOptimizedImageUrl(VERIFIED_CINEMA_BACKDROPS[0], 'w500');
-                          } else {
-                            target.style.visibility = 'hidden';
-                          }
-                        }}
-                        className="w-full h-full object-cover"
-                      />
+                    <div className="relative aspect-video bg-[#141414] flex items-center justify-center">
+                      <Film className="w-6 h-6 text-[#5a5a68]" aria-hidden="true" />
+                      {simThumb && (
+                        <img
+                          key={`${item.id}:${simThumb}`}
+                          src={simThumb}
+                          alt={item.title}
+                          onError={(e) => {
+                            const target = e.currentTarget;
+                            const posterFallback = item.poster_path
+                              ? getOptimizedImageUrl(item.poster_path, 'w500')
+                              : '';
+                            if (
+                              posterFallback &&
+                              !target.dataset.simFallbackTried &&
+                              target.src !== posterFallback
+                            ) {
+                              target.dataset.simFallbackTried = '1';
+                              target.srcset = '';
+                              target.src = posterFallback;
+                            } else {
+                              target.style.display = 'none';
+                            }
+                          }}
+                          className="absolute inset-0 w-full h-full object-cover text-transparent"
+                        />
+                      )}
                       <span className="absolute top-2 left-2 flix-kicker-mark">✦</span>
                       <span className="absolute top-2 right-2 text-[10px] font-semibold text-white bg-black/70 px-1.5 py-0.5 rounded-[2px]">
                         {item.runtime}
@@ -474,7 +500,8 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                       <p className="text-[11px] text-[#d2d2d2] line-clamp-2">{item.overview}</p>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}

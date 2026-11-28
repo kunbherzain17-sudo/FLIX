@@ -72,10 +72,21 @@ export function getOptimizedImageUrl(
   url: string | undefined,
   size: 'w185' | 'w300' | 'w342' | 'w500' | 'w780' | 'w1280' | 'original' = 'w780'
 ): string {
-  const raw = url && url.trim().length > 0 ? url.trim() : VERIFIED_CINEMA_BACKDROPS[0];
-  if (raw.startsWith('/api/')) {
+  if (!url || !url.trim()) {
+    return '';
+  }
+  let raw = url.trim();
+
+  // If already proxied via /api/img?url=, extract the original underlying URL so we don't double proxy
+  const proxyMatch = raw.match(/\/api\/img\?url=([^&]+)/);
+  if (proxyMatch && proxyMatch[1]) {
+    try {
+      raw = decodeURIComponent(proxyMatch[1]);
+    } catch {}
+  } else if (raw.startsWith('/api/')) {
     return endpointRegistry.resolveMediaAssetUrl(raw);
   }
+
   let sized = raw;
   if (raw.includes('/t/p/')) {
     sized = raw.replace(/\/t\/p\/(w\d+|original)\//, `/t/p/${size}/`);
@@ -187,7 +198,7 @@ export function buildFallbackSeasons(media: MediaItem): Season[] {
         title: `Episode ${e}`,
         duration: media.category === 'anime' ? '24m' : '48m',
         overview: 'No episode synopsis available.',
-        thumbnail: media.backdrop_path || VERIFIED_CINEMA_BACKDROPS[e % VERIFIED_CINEMA_BACKDROPS.length]
+        thumbnail: media.backdrop_path || media.poster_path || ''
       });
     }
     seasons.push({
@@ -235,7 +246,7 @@ export async function fetchAllSeasonsForMedia(media: MediaItem): Promise<Season[
             title: v.name || v.title || `Episode ${eNum}`,
             duration: data?.meta?.runtime || '45m',
             overview: v.overview || v.description || `${media.title} S${sNum}:E${eNum}`,
-            thumbnail: v.thumbnail || media.backdrop_path
+            thumbnail: v.thumbnail || media.backdrop_path || media.poster_path || ''
           });
         }
 
@@ -268,8 +279,22 @@ export async function fetchAllSeasonsForMedia(media: MediaItem): Promise<Season[
       try {
         const cleanTitle = media.title.replace(/\s*\(.*?\)\s*/g, '').trim();
         const sRes = await fetchTmdb(`/search/tv?query=${encodeURIComponent(cleanTitle)}&page=1`);
-        if (sRes?.results?.[0]?.id) {
-          resolvedTmdbId = Number(sRes.results[0].id);
+        const results = Array.isArray(sRes?.results) ? sRes.results : [];
+        const targetYear = (media.first_air_date || media.release_date || '').slice(0, 4);
+        const exactMatch =
+          results.find((r: any) => {
+            const candidateTitle = String(r?.name || r?.original_name || '');
+            const candidateYear = String(r?.first_air_date || '').slice(0, 4);
+            return (
+              areSearchTitlesEquivalent(cleanTitle, candidateTitle) &&
+              (!targetYear || !candidateYear || targetYear === candidateYear)
+            );
+          }) ||
+          results.find((r: any) =>
+            areSearchTitlesEquivalent(cleanTitle, String(r?.name || r?.original_name || ''))
+          );
+        if (exactMatch?.id) {
+          resolvedTmdbId = Number(exactMatch.id);
         }
       } catch {
         // Ignore
@@ -304,7 +329,7 @@ export async function fetchAllSeasonsForMedia(media: MediaItem): Promise<Season[
                       air_date: typeof ep.air_date === 'string' && ep.air_date ? ep.air_date : undefined,
                       thumbnail: ep.still_path
                         ? `${TMDB_IMG_BASE}/w500${ep.still_path}`
-                        : media.backdrop_path
+                        : media.backdrop_path || media.poster_path || ''
                     }));
                     seasonEpisodesCache.set(`${resolvedTmdbId}:${sNum}`, eps);
                     return {
@@ -328,7 +353,7 @@ export async function fetchAllSeasonsForMedia(media: MediaItem): Promise<Season[
                 title: `Episode ${i + 1}`,
                 duration: '45m',
                 overview: `${media.title} — Season ${sNum}, Episode ${i + 1}.`,
-                thumbnail: media.backdrop_path
+                thumbnail: media.backdrop_path || media.poster_path || ''
               }));
 
               return {
@@ -420,31 +445,79 @@ export async function fetchSeasonEpisodesOnDemand(
   return null;
 }
 
+function extractTmdbFilePath(url: string | undefined): string {
+  if (!url) return '';
+  let decoded = url;
+  const proxyMatch = url.match(/[?&]url=([^&]+)/);
+  if (proxyMatch?.[1]) {
+    try {
+      decoded = decodeURIComponent(proxyMatch[1]);
+    } catch {}
+  }
+  const pathMatch = decoded.match(/\/t\/p\/[^/]+(\/[^?&#]+)/);
+  return pathMatch ? pathMatch[1] : '';
+}
+
 /**
  * Resolves live TMDB poster & backdrop URLs if an image ever fails to load in the browser.
  */
 export async function resolveLiveArtworkForMedia(
   media: MediaItem
 ): Promise<{ poster?: string; backdrop?: string }> {
-  const key = `${media.media_type}:${media.tmdbId || media.title}`;
+  const key = `${media.media_type}:${media.tmdbId || media.title}:${media.poster_path || ''}:${media.backdrop_path || ''}`;
   if (artworkCache.has(key)) return artworkCache.get(key)!;
+
+  const currentPosterPath = extractTmdbFilePath(media.poster_path);
+  const currentBackdropPath = extractTmdbFilePath(media.backdrop_path);
+  const isTitleMatch = (data: any) => {
+    const title = String((media.media_type === 'movie' ? data?.title : data?.name) || '');
+    const orig = String((media.media_type === 'movie' ? data?.original_title : data?.original_name) || '');
+    return (
+      (title && areSearchTitlesEquivalent(media.title, title)) ||
+      (orig && areSearchTitlesEquivalent(media.title, orig)) ||
+      Boolean(media.imdbId && data?.imdb_id && data.imdb_id === media.imdbId)
+    );
+  };
 
   try {
     if (media.tmdbId && media.tmdbId > 0 && media.tmdbId < 90000000) {
       const endpoint = media.media_type === 'movie' ? `/movie/${media.tmdbId}` : `/tv/${media.tmdbId}`;
       const data = await fetchTmdb(endpoint);
-      const resolvedTitle = media.media_type === 'movie' ? data?.title : data?.name;
-      if (
-        data &&
-        areSearchTitlesEquivalent(media.title, String(resolvedTitle || '')) &&
-        (data.poster_path || data.backdrop_path)
-      ) {
-        const resolved = {
-          poster: data.poster_path ? `${TMDB_IMG_BASE}/w500${data.poster_path}` : undefined,
-          backdrop: data.backdrop_path ? `${TMDB_IMG_BASE}/w1280${data.backdrop_path}` : undefined
-        };
-        artworkCache.set(key, resolved);
-        return resolved;
+      if (data && isTitleMatch(data)) {
+        let posterPath: string | undefined = data.poster_path || undefined;
+        let backdropPath: string | undefined = data.backdrop_path || undefined;
+
+        if (
+          (!posterPath || posterPath === currentPosterPath) ||
+          (!backdropPath || backdropPath === currentBackdropPath)
+        ) {
+          try {
+            const imagesData = await fetchTmdb(`${endpoint}/images`);
+            const altPoster = Array.isArray(imagesData?.posters)
+              ? imagesData.posters.find((p: any) => p?.file_path && p.file_path !== currentPosterPath)?.file_path
+              : undefined;
+            const altBackdrop = Array.isArray(imagesData?.backdrops)
+              ? imagesData.backdrops.find((b: any) => b?.file_path && b.file_path !== currentBackdropPath)?.file_path
+              : undefined;
+            if ((!posterPath || posterPath === currentPosterPath) && altPoster) {
+              posterPath = altPoster;
+            }
+            if ((!backdropPath || backdropPath === currentBackdropPath) && altBackdrop) {
+              backdropPath = altBackdrop;
+            }
+          } catch {
+            // Optional /images lookup failed; keep primary TMDB response paths
+          }
+        }
+
+        if (posterPath || backdropPath) {
+          const resolved = {
+            poster: posterPath ? `${TMDB_IMG_BASE}/w500${posterPath}` : undefined,
+            backdrop: backdropPath ? `${TMDB_IMG_BASE}/w1280${backdropPath}` : undefined
+          };
+          artworkCache.set(key, resolved);
+          return resolved;
+        }
       }
     }
 
@@ -460,10 +533,12 @@ export async function resolveLiveArtworkForMedia(
         media.media_type === 'movie'
           ? findData?.movie_results?.[0] || findData?.tv_results?.[0]
           : findData?.tv_results?.[0] || findData?.movie_results?.[0];
-      const findTitle = findHit?.title || findHit?.name;
+      const findTitle = String(findHit?.title || findHit?.name || '');
+      const findOrig = String(findHit?.original_title || findHit?.original_name || '');
       if (
         findHit &&
-        areSearchTitlesEquivalent(media.title, String(findTitle || '')) &&
+        (areSearchTitlesEquivalent(media.title, findTitle) ||
+          (findOrig && areSearchTitlesEquivalent(media.title, findOrig))) &&
         (findHit.poster_path || findHit.backdrop_path)
       ) {
         const resolved = {
@@ -475,15 +550,31 @@ export async function resolveLiveArtworkForMedia(
       }
     }
 
+    const cleanSearchTitle = media.title.replace(/\s*\(.*?\)\s*/g, '').trim() || media.title;
     const searchData = await fetchTmdb(
-      `/search/${media.media_type}?query=${encodeURIComponent(media.title)}&page=1`
+      `/search/${media.media_type}?query=${encodeURIComponent(cleanSearchTitle)}&page=1`
     );
-    const match = Array.isArray(searchData?.results)
-      ? searchData.results.find((result: any) => {
-          const title = media.media_type === 'movie' ? result?.title : result?.name;
-          return areSearchTitlesEquivalent(media.title, String(title || ''));
-        })
-      : undefined;
+    const targetYear = (media.release_date || media.first_air_date || '').slice(0, 4);
+    const results = Array.isArray(searchData?.results) ? searchData.results : [];
+    const match =
+      results.find((result: any) => {
+        const title = String((media.media_type === 'movie' ? result?.title : result?.name) || '');
+        const orig = String((media.media_type === 'movie' ? result?.original_title : result?.original_name) || '');
+        const candYear = String(result?.release_date || result?.first_air_date || '').slice(0, 4);
+        return (
+          (areSearchTitlesEquivalent(cleanSearchTitle, title) ||
+            (orig && areSearchTitlesEquivalent(cleanSearchTitle, orig))) &&
+          (!targetYear || !candYear || targetYear === candYear)
+        );
+      }) ||
+      results.find((result: any) => {
+        const title = String((media.media_type === 'movie' ? result?.title : result?.name) || '');
+        const orig = String((media.media_type === 'movie' ? result?.original_title : result?.original_name) || '');
+        return (
+          areSearchTitlesEquivalent(cleanSearchTitle, title) ||
+          (orig && areSearchTitlesEquivalent(cleanSearchTitle, orig))
+        );
+      });
     if (match && (match.poster_path || match.backdrop_path)) {
       const resolved = {
         poster: match.poster_path ? `${TMDB_IMG_BASE}/w500${match.poster_path}` : undefined,

@@ -62,12 +62,39 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
     setIsImageFailed(!nextPosterSrc);
   }, [imageIdentity, nextPosterSrc]);
 
+  useEffect(() => {
+    if (nextPosterSrc || attemptedLiveResolve) return;
+    setAttemptedLiveResolve(true);
+    const requestIdentity = imageIdentity;
+    void resolveLiveArtworkForMedia(media).then((resolved) => {
+      const candidates = isLandscape
+        ? [resolved.backdrop, resolved.poster]
+        : [resolved.poster, resolved.backdrop];
+      for (const art of candidates) {
+        if (!art) continue;
+        const candidateUrl = getOptimizedImageUrl(art, artworkSize);
+        if (
+          imageIdentityRef.current === requestIdentity &&
+          candidateUrl &&
+          !failedUrlsRef.current.has(candidateUrl)
+        ) {
+          setPosterSrc(candidateUrl);
+          setIsImageFailed(false);
+          return;
+        }
+      }
+    });
+  }, [nextPosterSrc, attemptedLiveResolve, imageIdentity, media, isLandscape, artworkSize]);
+
   const handlePosterError = () => {
     if (posterSrc) {
       failedUrlsRef.current.add(posterSrc);
     }
     const altOwnArtwork = isLandscape ? media.poster_path : media.backdrop_path;
-    const altOwnUrl = altOwnArtwork ? getOptimizedImageUrl(altOwnArtwork, artworkSize) : '';
+    const altOwnUrl =
+      altOwnArtwork && altOwnArtwork !== artworkPath
+        ? getOptimizedImageUrl(altOwnArtwork, artworkSize)
+        : '';
     if (altOwnUrl && altOwnUrl !== posterSrc && !failedUrlsRef.current.has(altOwnUrl)) {
       setPosterSrc(altOwnUrl);
       setIsImageFailed(false);
@@ -150,22 +177,28 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
           aria-label={`Start playback for ${media.title}`}
           data-testid="media-card-poster"
         >
-          <img
-            src={posterSrc}
-            srcSet={getResponsiveSrcSet(posterSrc, artworkKind)}
-            sizes={imageSizes}
-            alt={media.title}
-            onLoad={() => {
-              setIsImageFailed(false);
-            }}
-            onError={handlePosterError}
-            className={`h-full w-full object-cover hd-thumbnail text-transparent transition-transform duration-300 group-hover:scale-[1.03] ${
-              isImageFailed ? 'hidden' : 'opacity-100'
-            }`}
-            loading={eager ? 'eager' : 'lazy'}
-            fetchPriority={eager ? 'high' : 'auto'}
-            decoding="async"
-          />
+          {posterSrc && (
+            <img
+              src={posterSrc}
+              srcSet={getResponsiveSrcSet(posterSrc, artworkKind)}
+              sizes={imageSizes}
+              alt={media.title}
+              onLoad={() => {
+                setIsImageFailed(false);
+              }}
+              onError={handlePosterError}
+              className={`h-full w-full object-cover ${
+                isLandscape && (!media.backdrop_path || media.backdrop_path === media.poster_path)
+                  ? 'object-[center_20%]'
+                  : ''
+              } hd-thumbnail text-transparent transition-transform duration-300 group-hover:scale-[1.03] ${
+                isImageFailed ? 'opacity-0 pointer-events-none' : 'opacity-100'
+              }`}
+              loading={eager ? 'eager' : 'lazy'}
+              fetchPriority={eager ? 'high' : 'auto'}
+              decoding="async"
+            />
+          )}
         </button>
 
         {bottomRibbonLabel && (

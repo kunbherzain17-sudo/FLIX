@@ -4,7 +4,7 @@ import { MediaItem } from '../types/media';
 import {
   getOptimizedImageUrl,
   getResponsiveSrcSet,
-  VERIFIED_CINEMA_BACKDROPS
+  resolveLiveArtworkForMedia
 } from '../utils/mediaEnricher';
 import { API_PATHS, endpointRegistry } from '../ha/endpointRegistry';
 import { haFetch } from '../ha/failoverNetwork';
@@ -42,11 +42,16 @@ export const HeroBannerComponent: React.FC<HeroBannerProps> = ({
 }) => {
   const [heroSrc, setHeroSrc] = useState<string>('');
   const [heroLogoSrc, setHeroLogoSrc] = useState<string>('');
+  const [heroFailed, setHeroFailed] = useState<boolean>(false);
+  const [attemptedHeroResolve, setAttemptedHeroResolve] = useState<boolean>(false);
 
   useEffect(() => {
     if (!media) return;
-    setHeroSrc(getOptimizedImageUrl(media.backdrop_path || media.poster_path, 'original'));
+    const initial = getOptimizedImageUrl(media.backdrop_path || media.poster_path, 'original');
+    setHeroSrc(initial);
     setHeroLogoSrc('');
+    setHeroFailed(!initial);
+    setAttemptedHeroResolve(false);
 
     if (!Number.isSafeInteger(media.tmdbId) || media.tmdbId <= 0 || media.tmdbId >= 90000000) {
       return;
@@ -102,28 +107,46 @@ export const HeroBannerComponent: React.FC<HeroBannerProps> = ({
   return (
     <section className="flix-hero relative w-full overflow-hidden select-none bg-black">
       <div className="absolute inset-0 z-0">
-        <img
-          src={heroSrc || getOptimizedImageUrl(media.backdrop_path || media.poster_path, 'original')}
-          srcSet={getResponsiveSrcSet(
-            heroSrc || getOptimizedImageUrl(media.backdrop_path || media.poster_path, 'original'),
-            'hero'
-          )}
-          sizes="(min-width: 1920px) 100vw, (min-width: 640px) 1280px, 100vw"
-          alt={media.title}
-          fetchPriority="high"
-          decoding="async"
-          onError={() => {
-            const posterFallback = media.poster_path
-              ? getOptimizedImageUrl(media.poster_path, 'w780')
-              : '';
-            if (posterFallback && heroSrc !== posterFallback) {
-              setHeroSrc(posterFallback);
-            } else {
-              setHeroSrc(getOptimizedImageUrl(VERIFIED_CINEMA_BACKDROPS[0], 'original'));
-            }
-          }}
-          className="relative z-10 h-full w-full object-cover object-center hd-thumbnail text-transparent"
-        />
+        {!heroFailed && (heroSrc || media.backdrop_path || media.poster_path) && (
+          <img
+            key={`${media.id}:${heroSrc}`}
+            src={heroSrc || getOptimizedImageUrl(media.backdrop_path || media.poster_path, 'original')}
+            srcSet={getResponsiveSrcSet(
+              heroSrc || getOptimizedImageUrl(media.backdrop_path || media.poster_path, 'original'),
+              'hero'
+            )}
+            sizes="(min-width: 1920px) 100vw, (min-width: 640px) 1280px, 100vw"
+            alt={media.title}
+            fetchPriority="high"
+            decoding="async"
+            onLoad={() => setHeroFailed(false)}
+            onError={() => {
+              const posterFallback = media.poster_path
+                ? getOptimizedImageUrl(media.poster_path, 'w780')
+                : '';
+              if (posterFallback && heroSrc !== posterFallback) {
+                setHeroSrc(posterFallback);
+                return;
+              }
+              if (!attemptedHeroResolve) {
+                setAttemptedHeroResolve(true);
+                void resolveLiveArtworkForMedia(media).then((resolved) => {
+                  const candidate = resolved.backdrop || resolved.poster;
+                  const resolvedUrl = candidate ? getOptimizedImageUrl(candidate, 'original') : '';
+                  if (resolvedUrl && resolvedUrl !== heroSrc) {
+                    setHeroSrc(resolvedUrl);
+                    setHeroFailed(false);
+                  } else {
+                    setHeroFailed(true);
+                  }
+                });
+                return;
+              }
+              setHeroFailed(true);
+            }}
+            className="relative z-10 h-full w-full object-cover object-center hd-thumbnail text-transparent"
+          />
+        )}
 
         <div className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-r from-black via-black/65 to-transparent md:w-[78%]" />
         <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-56 bg-gradient-to-t from-black via-black/70 to-transparent" />

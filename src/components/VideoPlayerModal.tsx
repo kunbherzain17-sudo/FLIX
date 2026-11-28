@@ -2222,30 +2222,34 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                       }`}
                     >
                       <div className="relative w-28 sm:w-32 aspect-video rounded-md overflow-hidden bg-neutral-950 shrink-0 border border-white/10">
-                        <img
-                          src={epThumb}
-                          srcSet={getResponsiveSrcSet(epThumb, 'backdrop')}
-                          sizes="128px"
-                          alt={ep.title}
-                          loading="lazy"
-                          decoding="async"
-                          referrerPolicy="no-referrer"
-                          onError={(e) => {
-                            const target = e.currentTarget;
-                            const fallback = getOptimizedImageUrl(
-                              media.backdrop_path || media.poster_path,
-                              'w780'
-                            );
-                            if (fallback && target.src !== fallback && !target.dataset.epPrimaryFallback) {
-                              target.dataset.epPrimaryFallback = '1';
-                              target.src = fallback;
-                            } else if (!target.dataset.epDefaultFallback) {
-                              target.dataset.epDefaultFallback = '1';
-                              target.src = getOptimizedImageUrl(VERIFIED_CINEMA_BACKDROPS[0], 'w780');
-                            }
-                          }}
-                          className="w-full h-full object-cover hd-thumbnail filter brightness-90 group-hover:brightness-110 transition-all"
-                        />
+                        {epThumb && (
+                          <img
+                            key={`${media.id}:${selectedSeason}:${ep.episode_number}:${epThumb}`}
+                            src={epThumb}
+                            srcSet={getResponsiveSrcSet(epThumb, 'backdrop')}
+                            sizes="128px"
+                            alt={ep.title}
+                            loading="lazy"
+                            decoding="async"
+                            referrerPolicy="no-referrer"
+                            onError={(e) => {
+                              const target = e.currentTarget;
+                              const fallback = getOptimizedImageUrl(
+                                media.backdrop_path || media.poster_path,
+                                'w780'
+                              );
+                              if (fallback && target.src !== fallback && !target.dataset.epPrimaryFallback) {
+                                target.dataset.epPrimaryFallback = '1';
+                                const fallbackSrcSet = getResponsiveSrcSet(fallback, 'backdrop');
+                                target.srcset = fallbackSrcSet || '';
+                                target.src = fallback;
+                              } else {
+                                target.style.display = 'none';
+                              }
+                            }}
+                            className="w-full h-full object-cover hd-thumbnail text-transparent filter brightness-90 group-hover:brightness-110 transition-all"
+                          />
+                        )}
                         <div className="absolute inset-0 bg-black/35 flex items-center justify-center">
                           <div
                             className={`w-7 h-7 rounded-full flex items-center justify-center ${

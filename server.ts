@@ -5695,7 +5695,7 @@ async function startServer() {
    * - Caches up to 250 images in memory with 7-day immutable HTTP caching
    * - Automatically retries via wsrv.nl CDN mirror and returns 404 if the image is unavailable
    */
-  const MAX_CONCURRENT_IMG_FETCHES = 12;
+  const MAX_CONCURRENT_IMG_FETCHES = 24;
   let activeImgFetches = 0;
   const imgFetchWaiters: Array<() => void> = [];
   const acquireImgSlot = async () => {

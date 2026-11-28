@@ -37,7 +37,6 @@ const MediaRowComponent: React.FC<MediaRowProps> = ({
   const rafRef = useRef<number | null>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(true);
-  const [isNearViewport, setIsNearViewport] = useState(eager);
   const [visibleCount, setVisibleCount] = useState(8);
 
   const checkScroll = useCallback(() => {
@@ -51,35 +50,10 @@ const MediaRowComponent: React.FC<MediaRowProps> = ({
   }, []);
 
   useEffect(() => {
-    if (eager) {
-      setIsNearViewport(true);
-      return;
-    }
-    const section = sectionRef.current;
-    if (!section) return;
-    if (!('IntersectionObserver' in window)) {
-      setIsNearViewport(true);
-      return;
-    }
-
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (!entry?.isIntersecting) return;
-        setIsNearViewport(true);
-        observer.disconnect();
-      },
-      { rootMargin: '500px 0px' }
-    );
-    observer.observe(section);
-    return () => observer.disconnect();
-  }, [eager]);
-
-  useEffect(() => {
-    if (!isNearViewport) return;
     checkScroll();
     window.addEventListener('resize', checkScroll, { passive: true });
     return () => window.removeEventListener('resize', checkScroll);
-  }, [isNearViewport, items.length, visibleCount, checkScroll]);
+  }, [items.length, visibleCount, checkScroll]);
 
   const handleScroll = (direction: 'left' | 'right') => {
     if (rowRef.current) {
@@ -94,9 +68,7 @@ const MediaRowComponent: React.FC<MediaRowProps> = ({
   };
 
   if (!items || items.length === 0) return null;
-  const displayedItems = isNearViewport
-    ? items.slice(0, isTop10 ? items.length : visibleCount)
-    : [];
+  const displayedItems = items.slice(0, isTop10 ? items.length : visibleCount);
 
   return (
     <section ref={sectionRef} className="flix-media-row relative group/row">
@@ -147,34 +119,21 @@ const MediaRowComponent: React.FC<MediaRowProps> = ({
           }}
           className="flix-row-track flex items-start gap-4 overflow-x-auto overscroll-x-contain no-scrollbar py-1"
         >
-          {isNearViewport
-            ? displayedItems.map((item, index) => (
-                <MediaCard
-                  key={`${item.media_type}:${item.id}`}
-                  media={item}
-                  layout="row"
-                  eager={eager && index < 4}
-                  rank={isTop10 ? index + 1 : undefined}
-                  onPlay={onPlay}
-                  onMoreInfo={onMoreInfo}
-                  isWatchlisted={isInWatchlist(item.id)}
-                  onToggleWatchlist={onToggleWatchlist}
-                  isLiked={isLiked(item.id)}
-                  onToggleLike={onToggleLike}
-                />
-              ))
-            : Array.from({ length: 6 }).map((_, idx) => (
-                <div
-                  key={idx}
-                  className={`flex-none py-1 ${isTop10 ? 'w-[100px]' : 'w-[200px]'}`}
-                >
-                  <div
-                    className={`w-full rounded-[4px] bg-[#0b0e15] ${
-                      isTop10 ? 'aspect-[2/3]' : 'aspect-video'
-                    }`}
-                  />
-                </div>
-              ))}
+          {displayedItems.map((item, index) => (
+            <MediaCard
+              key={`${item.media_type}:${item.id}`}
+              media={item}
+              layout="row"
+              eager={eager && index < 4}
+              rank={isTop10 ? index + 1 : undefined}
+              onPlay={onPlay}
+              onMoreInfo={onMoreInfo}
+              isWatchlisted={isInWatchlist(item.id)}
+              onToggleWatchlist={onToggleWatchlist}
+              isLiked={isLiked(item.id)}
+              onToggleLike={onToggleLike}
+            />
+          ))}
         </div>
 
         {/* Right Scroll Paddle */}

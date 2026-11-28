@@ -1108,7 +1108,7 @@ export default function App() {
             {tabFilteredItems.length > 0 ? (
               <div className="flix-grid grid gap-3 sm:gap-4 lg:gap-5 pt-6">
                 {tabFilteredItems.slice(0, visibleGridCount).map((item) => (
-                  <div key={item.id} className="w-full min-w-0">
+                  <div key={`${item.media_type}:${item.id}`} className="w-full min-w-0">
                     <MediaCard
                       media={item}
                       layout="grid"
@@ -1175,7 +1175,7 @@ export default function App() {
             {/* Grid of titles */}
             <div className="flix-grid grid gap-3 sm:gap-4 lg:gap-5 pt-6">
               {tabFilteredItems.slice(0, visibleGridCount).map((item) => (
-                <div key={item.id} className="w-full min-w-0">
+                <div key={`${item.media_type}:${item.id}`} className="w-full min-w-0">
                   <MediaCard
                     media={item}
                     layout="grid"
@@ -1492,7 +1492,7 @@ export default function App() {
                     <div className="flix-grid grid gap-x-5 gap-y-8">
                       {tabFilteredItems.slice(0, visibleGridCount).map((item) => (
                         <MediaCard
-                          key={item.id}
+                          key={`${item.media_type}:${item.id}`}
                           media={item}
                           layout="grid"
                           onPlay={handlePlayMedia}
@@ -1514,7 +1514,7 @@ export default function App() {
                 <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-12 pt-4">
                   <div className="flix-grid grid gap-3 sm:gap-4 lg:gap-5">
                     {tabFilteredItems.slice(0, visibleGridCount).map((item) => (
-                      <div key={item.id} className="w-full min-w-0">
+                      <div key={`${item.media_type}:${item.id}`} className="w-full min-w-0">
                         <MediaCard
                           media={item}
                           layout="grid"

@@ -114,7 +114,7 @@ const FETCH_TIMEOUT_MS = 6500;
 const FETCH_RETRIES = 1;
 const FLUSH_INTERVAL_MS = 240;
 const DEFAULT_TTL_MS = 20 * 60 * 1000;
-const STORAGE_KEY = 'flix_enterprise_catalog_v12_clean';
+const STORAGE_KEY = 'flix_enterprise_catalog_v13_clean';
 const STORAGE_MAX_AGE_MS = 30 * 60 * 1000;
 const STORAGE_MAX_ITEMS = 400;
 
@@ -147,11 +147,11 @@ export const VERIFIED_CINEMA_POSTERS: readonly string[] = [
 export function getVerifiedImageUrl(
   path: string | null | undefined,
   type: 'poster' | 'backdrop',
-  seed: number = 0
+  _seed: number = 0
 ): string {
   if (path && typeof path === 'string' && path.trim().length > 0) {
     const clean = path.trim();
-    if (!clean.includes('images.unsplash.com') && !clean.includes('images.metahub.space')) {
+    if (!clean.includes('images.unsplash.com')) {
       if (clean.startsWith('http://') || clean.startsWith('https://')) {
         return clean;
       }
@@ -165,8 +165,7 @@ export function getVerifiedImageUrl(
       }
     }
   }
-  const fallbackList = type === 'poster' ? VERIFIED_CINEMA_POSTERS : VERIFIED_CINEMA_BACKDROPS;
-  return fallbackList[Math.abs(seed) % fallbackList.length];
+  return '';
 }
 
 /* Curated Pakistani, Indian, and sports titles live in ../data/southAsiaCatalog */
@@ -248,16 +247,40 @@ function mergeMediaItems(existing: MediaItem, incoming: MediaItem): MediaItem {
   const combinedGenres = Array.from(new Set([...existing.genres, ...incoming.genres]));
 
   const isWeakImg = (url: string) =>
-    !url || url.includes('images.unsplash.com') || url.includes('images.metahub.space');
+    !url || url.includes('images.unsplash.com');
+  const isMetahubImg = (url: string) => /images\.metahub\.space/i.test(url);
+  const existingHasRealDistinctBackdrop =
+    Boolean(existing.backdrop_path) &&
+    !isWeakImg(existing.backdrop_path) &&
+    existing.backdrop_path !== existing.poster_path &&
+    !isMetahubImg(existing.backdrop_path);
+  const incomingHasRealDistinctBackdrop =
+    Boolean(incoming.backdrop_path) &&
+    !isWeakImg(incoming.backdrop_path) &&
+    incoming.backdrop_path !== incoming.poster_path &&
+    !isMetahubImg(incoming.backdrop_path);
+
   const backdrop_path =
-    existing.backdrop_path && !isWeakImg(existing.backdrop_path)
+    existingHasRealDistinctBackdrop
+      ? existing.backdrop_path
+      : incomingHasRealDistinctBackdrop
+      ? incoming.backdrop_path
+      : existing.backdrop_path && !isWeakImg(existing.backdrop_path) && !isMetahubImg(existing.backdrop_path)
+      ? existing.backdrop_path
+      : incoming.backdrop_path && !isWeakImg(incoming.backdrop_path) && !isMetahubImg(incoming.backdrop_path)
+      ? incoming.backdrop_path
+      : existing.backdrop_path && !isWeakImg(existing.backdrop_path)
       ? existing.backdrop_path
       : incoming.backdrop_path && !isWeakImg(incoming.backdrop_path)
       ? incoming.backdrop_path
       : existing.backdrop_path || incoming.backdrop_path;
 
   const poster_path =
-    existing.poster_path && !isWeakImg(existing.poster_path)
+    existing.poster_path && !isWeakImg(existing.poster_path) && !isMetahubImg(existing.poster_path)
+      ? existing.poster_path
+      : incoming.poster_path && !isWeakImg(incoming.poster_path) && !isMetahubImg(incoming.poster_path)
+      ? incoming.poster_path
+      : existing.poster_path && !isWeakImg(existing.poster_path)
       ? existing.poster_path
       : incoming.poster_path && !isWeakImg(incoming.poster_path)
       ? incoming.poster_path
@@ -1201,12 +1224,7 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
       const savedMarket = RECOMMENDATION_MARKETS.find((market) => market.code === savedCode);
       if (savedMarket) return savedMarket;
     } catch {}
-
-    const detected = detectRecommendationMarket(
-      typeof navigator === 'undefined' ? [] : Array.from(navigator.languages || [navigator.language]),
-      typeof Intl === 'undefined' ? '' : Intl.DateTimeFormat().resolvedOptions().timeZone
-    );
-    return detected || RECOMMENDATION_MARKETS[0]!;
+    return RECOMMENDATION_MARKETS[0]!;
   });
 
   const setRecommendationMarket = useCallback((marketCode: string) => {

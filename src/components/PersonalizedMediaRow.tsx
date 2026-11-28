@@ -45,7 +45,7 @@ export const PersonalizedMediaRow: React.FC<PersonalizedMediaRowProps> = ({
       />
       {items.map((item) => (
         <MediaCard
-          key={item.id}
+          key={`${item.media_type}:${item.id}`}
           media={item}
           layout="row"
           onPlay={onPlay}
