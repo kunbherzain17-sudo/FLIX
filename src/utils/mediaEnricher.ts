@@ -521,35 +521,6 @@ export async function resolveLiveArtworkForMedia(
       }
     }
 
-    const hasDistinctImdb = Boolean(
-      media.imdbId &&
-        /^tt\d{6,10}$/.test(media.imdbId) &&
-        media.imdbId !== `tt${media.tmdbId}` &&
-        !/^tt9\d{7,}$/.test(media.imdbId)
-    );
-    if (hasDistinctImdb) {
-      const findData = await fetchTmdb(`/find/${encodeURIComponent(media.imdbId)}?external_source=imdb_id`);
-      const findHit =
-        media.media_type === 'movie'
-          ? findData?.movie_results?.[0] || findData?.tv_results?.[0]
-          : findData?.tv_results?.[0] || findData?.movie_results?.[0];
-      const findTitle = String(findHit?.title || findHit?.name || '');
-      const findOrig = String(findHit?.original_title || findHit?.original_name || '');
-      if (
-        findHit &&
-        (areSearchTitlesEquivalent(media.title, findTitle) ||
-          (findOrig && areSearchTitlesEquivalent(media.title, findOrig))) &&
-        (findHit.poster_path || findHit.backdrop_path)
-      ) {
-        const resolved = {
-          poster: findHit.poster_path ? `${TMDB_IMG_BASE}/w500${findHit.poster_path}` : undefined,
-          backdrop: findHit.backdrop_path ? `${TMDB_IMG_BASE}/w1280${findHit.backdrop_path}` : undefined
-        };
-        artworkCache.set(key, resolved);
-        return resolved;
-      }
-    }
-
     const cleanSearchTitle = media.title.replace(/\s*\(.*?\)\s*/g, '').trim() || media.title;
     const searchData = await fetchTmdb(
       `/search/${media.media_type}?query=${encodeURIComponent(cleanSearchTitle)}&page=1`

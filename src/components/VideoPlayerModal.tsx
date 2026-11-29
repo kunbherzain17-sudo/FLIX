@@ -317,6 +317,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const [isLoadingSeasons, setIsLoadingSeasons] = useState<boolean>(false);
 
   const playerContainerRef = useRef<HTMLDivElement>(null);
+  const playerModalRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const hlsRef = useRef<Hls | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
@@ -1546,8 +1547,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
   return (
     <div
+      ref={playerModalRef}
       data-testid="video-player-modal"
-      className="flix-player-modal fixed inset-0 z-50 bg-black flex flex-col overflow-y-auto animate-fade-in"
+      className="flix-player-modal fixed inset-0 z-50 h-dvh max-h-dvh min-h-0 bg-black flex flex-col overflow-y-auto overscroll-y-contain animate-fade-in"
       role="dialog"
       aria-modal="true"
     >
@@ -2226,7 +2228,19 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                         setPlaybackDuration(0);
                         setIsStreamLoading(true);
                         setNextEpisodeCountdown(null);
+                        setShowEpisodeDrawer(false);
+                        playerModalRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
                       }}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault();
+                          event.currentTarget.click();
+                        }
+                      }}
+                      role="button"
+                      tabIndex={0}
+                      aria-pressed={isCurrent}
+                      aria-label={`Play ${ep.title}, episode ${ep.episode_number}`}
                       className={`flix-player-episode-option p-3 rounded-lg border transition-all cursor-pointer flex items-center gap-3.5 group ${
                         isCurrent ? 'is-current' : ''
                       }`}

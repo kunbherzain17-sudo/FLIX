@@ -674,6 +674,33 @@ test.describe('FLIX streaming platform', () => {
     await episodesButton.click();
     await expect(episodesButton).toHaveAttribute('aria-expanded', 'false');
     await expect(episodePicker).toBeHidden();
+
+    await episodesButton.click();
+    const episodeOptions = episodePicker.locator('.flix-player-episode-option');
+    expect(await episodeOptions.count()).toBeGreaterThan(1);
+    await episodeOptions.nth(1).click();
+
+    await expect(episodePicker).toBeHidden();
+    await expect(modal.getByTestId('player-settings-button')).toBeVisible();
+    await expect(modal.getByTestId('audio-subs-toolbar-button')).toHaveCount(0);
+    await expect(modal.getByTestId('player-info-button')).toHaveCount(0);
+    await expect
+      .poll(() => modal.evaluate((element) => element.scrollTop))
+      .toBeLessThan(5);
+
+    const modalBounds = await modal.evaluate((element) => {
+      const bounds = element.getBoundingClientRect();
+      return {
+        top: Math.round(bounds.top),
+        bottom: Math.round(bounds.bottom),
+        viewportHeight: window.innerHeight,
+        clientHeight: element.clientHeight,
+        scrollHeight: element.scrollHeight
+      };
+    });
+    expect(modalBounds.top).toBe(0);
+    expect(modalBounds.bottom).toBe(modalBounds.viewportHeight);
+    expect(modalBounds.scrollHeight).toBeGreaterThan(modalBounds.clientHeight);
   });
 
   test('should open Detail Modal with more information and recommendations', async ({ page }) => {
