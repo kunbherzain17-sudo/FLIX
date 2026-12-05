@@ -1,5 +1,5 @@
 import { MediaItem } from '../types/media';
-import { getSearchTitleRelevance } from './mediaSearch';
+import { getSearchTitleRelevance, evaluateItemSearch } from './mediaSearch';
 
 export type SearchSortMode = 'relevance' | 'top_rated' | 'newest' | 'popular';
 
@@ -63,11 +63,7 @@ export function addRecentSearchTerm(existing: readonly string[], term: string): 
 }
 
 function getSearchPopularity(item: MediaItem): number {
-  return item.popularity || item.vote_average * Math.log10(item.vote_count + 10);
-}
-
-function calculateTitleRelevance(title: string, query: string): number {
-  return getSearchTitleRelevance(title, query);
+  return item.popularity || item.vote_average * Math.log10((item.vote_count || 1) + 10);
 }
 
 export function filterAndSortSearchItems(
@@ -95,12 +91,10 @@ export function filterAndSortSearchItems(
       if (!hasGenre) return false;
     }
 
-    // Query match
+    // Query match with fuzzy multi-field evaluation
     if (cleanQuery) {
-      const titleMatch = item.title.toLowerCase().includes(cleanQuery);
-      const overviewMatch = item.overview?.toLowerCase().includes(cleanQuery);
-      const genreMatch = item.genres.some((g) => g.toLowerCase().includes(cleanQuery));
-      return Boolean(titleMatch || overviewMatch || genreMatch);
+      const evaluation = evaluateItemSearch(item, cleanQuery);
+      return evaluation.matches;
     }
 
     return true;
@@ -109,9 +103,9 @@ export function filterAndSortSearchItems(
   // Sort
   if (sort === 'relevance' && cleanQuery) {
     results = [...results].sort((a, b) => {
-      const relA = calculateTitleRelevance(a.title, cleanQuery);
-      const relB = calculateTitleRelevance(b.title, cleanQuery);
-      if (relB !== relA) return relB - relA;
+      const scoreA = evaluateItemSearch(a, cleanQuery).score;
+      const scoreB = evaluateItemSearch(b, cleanQuery).score;
+      if (scoreB !== scoreA) return scoreB - scoreA;
       return getSearchPopularity(b) - getSearchPopularity(a);
     });
   } else if (sort === 'top_rated') {

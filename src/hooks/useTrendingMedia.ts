@@ -23,7 +23,7 @@ import { SOUTH_ASIA_CATALOG } from '../data/southAsiaCatalog';
 import { dailyShuffle } from '../utils/dailyRotation';
 import { selectHollywoodHeroCandidates } from '../utils/heroFilter';
 import { isLiveChannel } from '../utils/mediaFilters';
-import { rankSearchResults } from '../utils/mediaSearch';
+import { rankSearchResults, evaluateItemSearch } from '../utils/mediaSearch';
 import {
   TMDB_GENRE_MAP,
   calculateBayesianRating,
@@ -1721,10 +1721,9 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
     const query = searchQuery.toLowerCase().trim();
     if (!query) return [];
 
-    const tokens = query.split(/\s+/).filter(Boolean);
     const localFiltered = items.filter((item) => {
-      const haystack = `${item.title} ${item.genres.join(' ')} ${(item.cast || []).join(' ')} ${item.director || ''} ${item.channelGroup || ''} ${item.channelCountry || ''} ${item.overview || ''}`.toLowerCase();
-      return tokens.every((t) => haystack.includes(t));
+      const evaluation = evaluateItemSearch(item, query);
+      return evaluation.matches;
     });
 
     const seenKeys = new Set(localFiltered.map((i) => getTitleYearKey(i)));

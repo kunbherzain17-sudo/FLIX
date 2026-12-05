@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { X, Monitor, PlayCircle, Subtitles, UserRound } from 'lucide-react';
+import { PWAInstallButton } from './PWAInstallButton';
 
 export interface StardustySettings {
   ambienceGlow: boolean;
@@ -338,6 +339,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     onChange={(e) => handleProfileSave(e.target.value)}
                     className="w-full rounded-xl border border-[#801d37]/50 bg-[#16060b] px-4 py-2.5 text-sm text-[#f8f4f5] focus:outline-none focus:border-[#d78a9e]"
                   />
+                </div>
+                <div className="pt-4 border-t border-[#801d37]/25">
+                  <h3 className="text-sm font-bold text-[#f8f4f5] mb-1">Install App (PWA)</h3>
+                  <p className="text-xs text-[#b69da5] mb-3">
+                    Install Stardusty to launch in fullscreen and stream smoothly.
+                  </p>
+                  <PWAInstallButton variant="pill" onInstalled={() => onClose()} />
                 </div>
               </div>
             )}

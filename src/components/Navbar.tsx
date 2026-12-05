@@ -17,6 +17,7 @@ import {
 import { MediaItem } from '../types/media';
 import { getOptimizedImageUrl } from '../utils/mediaEnricher';
 import { StardustyLogo } from './StardustyLogo';
+import { PWAInstallButton } from './PWAInstallButton';
 
 export type NavTab =
   | 'home'
@@ -288,7 +289,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
           {/* Hairline divider inside desktop floating pill */}
           <span className="flix-pill-divider hidden md:block" aria-hidden="true" />
 
-          {/* Right: Search, Profile, Notifications */}
+          {/* Right: Search, Notifications, Profile */}
           <div
             ref={toolsContainerRef}
             className="flix-header-tools relative flex items-center gap-1.5 sm:gap-2 shrink-0"
@@ -303,6 +304,92 @@ const NavbarComponent: React.FC<NavbarProps> = ({
               >
                 <Search className="w-[17px] h-[17px]" />
               </button>
+            </div>
+
+            {/* Notification Bell Icon with live unread counter (SweetFox pill layout) */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !isNotificationsOpen;
+                  setIsNotificationsOpen(next);
+                  setIsProfileOpen(false);
+                  setIsExploreOpen(false);
+                  if (next) markNotificationsRead();
+                }}
+                aria-label="Notifications"
+                className="relative grid h-9 w-9 place-items-center rounded-full text-[#f8f4f5] transition-colors hover:bg-white/10 hover:text-white cursor-pointer"
+              >
+                <Bell className="h-[17px] w-[17px]" aria-hidden="true" />
+                {unreadNotificationCount > 0 && (
+                  <span className="absolute right-0.5 top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#861e3b] px-1 text-[9px] font-extrabold text-white ring-2 ring-[#080205]">
+                    {unreadNotificationCount}
+                  </span>
+                )}
+              </button>
+
+              {isNotificationsOpen && (
+                <div className="flix-notification-menu absolute right-0 mt-3 w-72 sm:w-80 max-w-[calc(100vw-1.5rem)] bg-[#0b0307]/96 backdrop-blur-2xl border border-[#801d37]/50 border-t-2 border-t-[#d78a9e] rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.92)] py-2 z-50 text-xs animate-fade-in">
+                  <div className="px-4 py-2.5 border-b border-[#801d37]/30 flex items-center justify-between">
+                    <span className="font-bold text-[#f8f4f5] tracking-wide">Stardusty Updates</span>
+                    <span className="text-[10px] text-[#b69da5]">New releases & episodes</span>
+                  </div>
+                  <div className="max-h-72 overflow-y-auto divide-y divide-[#801d37]/20">
+                    {notifications.map((item) => (
+                      <button
+                        type="button"
+                        key={getNotificationKey(item)}
+                        data-testid={`notification-${item.catalogStatus}-${item.id}`}
+                        onClick={() => {
+                          if (item.catalogStatus === 'coming-soon') {
+                            onShowDetails(item);
+                          } else {
+                            onPlayMedia(item);
+                          }
+                          setIsNotificationsOpen(false);
+                        }}
+                        className="w-full p-3 hover:bg-[#2a0a15] cursor-pointer flex gap-3 items-center transition-colors text-left"
+                      >
+                        <img
+                          key={`${getNotificationKey(item)}:${item.poster_path || item.backdrop_path}`}
+                          src={getOptimizedImageUrl(item.poster_path || item.backdrop_path, 'w780')}
+                          alt={item.title}
+                          onError={(e) => {
+                            const target = e.currentTarget;
+                            const altSrc = item.backdrop_path
+                              ? getOptimizedImageUrl(item.backdrop_path, 'w780')
+                              : '';
+                            if (altSrc && !target.dataset.navFallback && target.src !== altSrc) {
+                              target.dataset.navFallback = '1';
+                              target.src = altSrc;
+                            } else {
+                              target.style.opacity = '0';
+                            }
+                          }}
+                          className="w-11 h-16 object-cover rounded-lg bg-[#16060b] shrink-0 text-transparent"
+                          loading="lazy"
+                        />
+                        <div className="flex-1 min-w-0">
+                          <p className="font-semibold text-[#f8f4f5] truncate">{item.title}</p>
+                          <p className="text-[11px] text-[#b69da5] truncate mt-0.5">
+                            {item.genres.slice(0, 2).join(' · ')}
+                          </p>
+                          <span className="inline-block text-[10px] text-[#d78a9e] font-bold uppercase tracking-wider mt-1">
+                            {item.catalogStatus === 'new-episode'
+                              ? item.catalogNote || 'New episode'
+                              : 'Coming soon'}
+                          </span>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                  {notifications.length === 0 && (
+                    <p className="px-4 py-6 text-center text-[#8d727b]">
+                      No new title updates right now.
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* User Profile Menu (adjacent <=10px to Search button) */}
@@ -456,6 +543,10 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                         </span>
                       )}
                     </button>
+                    <PWAInstallButton
+                      variant="menu-item"
+                      onInstalled={() => setIsProfileOpen(false)}
+                    />
                     {onOpenSettings && (
                       <button
                         type="button"
@@ -481,92 +572,6 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                       <span>Close Menu</span>
                     </button>
                   </div>
-                </div>
-              )}
-            </div>
-
-            {/* Notification Bell Icon with live unread counter (SweetFox pill layout) */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => {
-                  const next = !isNotificationsOpen;
-                  setIsNotificationsOpen(next);
-                  setIsProfileOpen(false);
-                  setIsExploreOpen(false);
-                  if (next) markNotificationsRead();
-                }}
-                aria-label="Updates and notifications"
-                className="relative grid h-9 w-9 place-items-center rounded-full text-[#f8f4f5] transition-colors hover:bg-white/10 hover:text-white cursor-pointer"
-              >
-                <Bell className="h-[17px] w-[17px]" aria-hidden="true" />
-                {unreadNotificationCount > 0 && (
-                  <span className="absolute right-0.5 top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#861e3b] px-1 text-[9px] font-extrabold text-white ring-2 ring-[#080205]">
-                    {unreadNotificationCount}
-                  </span>
-                )}
-              </button>
-
-              {isNotificationsOpen && (
-                <div className="flix-notification-menu absolute right-0 mt-3 w-72 sm:w-80 max-w-[calc(100vw-1.5rem)] bg-[#0b0307]/96 backdrop-blur-2xl border border-[#801d37]/50 border-t-2 border-t-[#d78a9e] rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.92)] py-2 z-50 text-xs animate-fade-in">
-                  <div className="px-4 py-2.5 border-b border-[#801d37]/30 flex items-center justify-between">
-                    <span className="font-bold text-[#f8f4f5] tracking-wide">Stardusty Updates</span>
-                    <span className="text-[10px] text-[#b69da5]">New releases & episodes</span>
-                  </div>
-                  <div className="max-h-72 overflow-y-auto divide-y divide-[#801d37]/20">
-                    {notifications.map((item) => (
-                      <button
-                        type="button"
-                        key={getNotificationKey(item)}
-                        data-testid={`notification-${item.catalogStatus}-${item.id}`}
-                        onClick={() => {
-                          if (item.catalogStatus === 'coming-soon') {
-                            onShowDetails(item);
-                          } else {
-                            onPlayMedia(item);
-                          }
-                          setIsNotificationsOpen(false);
-                        }}
-                        className="w-full p-3 hover:bg-[#2a0a15] cursor-pointer flex gap-3 items-center transition-colors text-left"
-                      >
-                        <img
-                          key={`${getNotificationKey(item)}:${item.poster_path || item.backdrop_path}`}
-                          src={getOptimizedImageUrl(item.poster_path || item.backdrop_path, 'w780')}
-                          alt={item.title}
-                          onError={(e) => {
-                            const target = e.currentTarget;
-                            const altSrc = item.backdrop_path
-                              ? getOptimizedImageUrl(item.backdrop_path, 'w780')
-                              : '';
-                            if (altSrc && !target.dataset.navFallback && target.src !== altSrc) {
-                              target.dataset.navFallback = '1';
-                              target.src = altSrc;
-                            } else {
-                              target.style.opacity = '0';
-                            }
-                          }}
-                          className="w-11 h-16 object-cover rounded-lg bg-[#16060b] shrink-0 text-transparent"
-                          loading="lazy"
-                        />
-                        <div className="flex-1 min-w-0">
-                          <p className="font-semibold text-[#f8f4f5] truncate">{item.title}</p>
-                          <p className="text-[11px] text-[#b69da5] truncate mt-0.5">
-                            {item.genres.slice(0, 2).join(' · ')}
-                          </p>
-                          <span className="inline-block text-[10px] text-[#d78a9e] font-bold uppercase tracking-wider mt-1">
-                            {item.catalogStatus === 'new-episode'
-                              ? item.catalogNote || 'New episode'
-                              : 'Coming soon'}
-                          </span>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                  {notifications.length === 0 && (
-                    <p className="px-4 py-6 text-center text-[#8d727b]">
-                      No new title updates right now.
-                    </p>
-                  )}
                 </div>
               )}
             </div>

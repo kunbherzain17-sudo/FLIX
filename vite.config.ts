@@ -11,23 +11,35 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['favicon.ico', 'apple-touch-icon.png'],
+        includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icon.svg', 'pwa-192x192.png', 'pwa-512x512.png'],
         manifest: {
           id: '/',
-          name: 'Stardusty',
+          name: 'Stardusty — Stream Movies & Series',
           short_name: 'Stardusty',
-          description: 'Stardusty movie and series streaming platform',
-          theme_color: '#000000',
+          description: 'Stream 4K movies, top-rated series, anime, Bollywood, and Pakistani dramas in crisp HD.',
+          theme_color: '#080205',
           background_color: '#000000',
           display: 'standalone',
           start_url: '/',
           scope: '/',
           icons: [
             {
-              src: '/assets/aistudio/sojBrU_a2038fef.png',
-              sizes: '192x192 512x512',
+              src: '/pwa-192x192.png',
+              sizes: '192x192',
               type: 'image/png',
-              purpose: 'any maskable'
+              purpose: 'any'
+            },
+            {
+              src: '/pwa-512x512.png',
+              sizes: '512x512',
+              type: 'image/png',
+              purpose: 'any'
+            },
+            {
+              src: '/pwa-maskable-512x512.png',
+              sizes: '512x512',
+              type: 'image/png',
+              purpose: 'maskable'
             }
           ]
         },
@@ -36,6 +48,7 @@ export default defineConfig(() => {
           type: 'module'
         },
         workbox: {
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024
         }
       })

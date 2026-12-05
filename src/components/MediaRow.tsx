@@ -17,6 +17,7 @@ interface MediaRowProps {
   onToggleWatchlist: (id: number | string) => void;
   isLiked: (id: number | string) => boolean;
   onToggleLike: (id: number | string) => void;
+  onShare?: (item: MediaItem) => void;
 }
 
 const MediaRowComponent: React.FC<MediaRowProps> = ({
@@ -32,7 +33,8 @@ const MediaRowComponent: React.FC<MediaRowProps> = ({
   isInWatchlist,
   onToggleWatchlist,
   isLiked,
-  onToggleLike
+  onToggleLike,
+  onShare
 }) => {
   const sectionRef = useRef<HTMLElement>(null);
   const rowRef = useRef<HTMLDivElement>(null);
@@ -136,6 +138,7 @@ const MediaRowComponent: React.FC<MediaRowProps> = ({
               onToggleWatchlist={onToggleWatchlist}
               isLiked={isLiked(item.id)}
               onToggleLike={onToggleLike}
+              onShare={onShare}
             />
           ))}
         </div>

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Play, Pause, Info, Plus, Check, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Play, Pause, Info, Plus, Check, ChevronLeft, ChevronRight, Share2 } from 'lucide-react';
 import { MediaItem } from '../types/media';
 import {
   getOptimizedImageUrl,
@@ -8,6 +8,7 @@ import {
 } from '../utils/mediaEnricher';
 import { API_PATHS, endpointRegistry } from '../ha/endpointRegistry';
 import { haFetch } from '../ha/failoverNetwork';
+import { shareMedia } from '../utils/mediaSharing';
 
 interface HeroBannerProps {
   media: MediaItem | null;
@@ -23,6 +24,7 @@ interface HeroBannerProps {
   onToggleAutoAdvance: () => void;
   isWatchlisted: boolean;
   onToggleWatchlist: (id: number | string) => void;
+  onShare?: (item: MediaItem) => void;
 }
 
 export const HeroBannerComponent: React.FC<HeroBannerProps> = ({
@@ -38,7 +40,8 @@ export const HeroBannerComponent: React.FC<HeroBannerProps> = ({
   isAutoAdvancePaused,
   onToggleAutoAdvance,
   isWatchlisted,
-  onToggleWatchlist
+  onToggleWatchlist,
+  onShare
 }) => {
   const [heroSrc, setHeroSrc] = useState<string>('');
   const [heroLogoSrc, setHeroLogoSrc] = useState<string>('');
@@ -202,6 +205,22 @@ export const HeroBannerComponent: React.FC<HeroBannerProps> = ({
                 ) : (
                   <Plus className="h-[18px] w-[18px]" />
                 )}
+              </button>
+
+              <button
+                type="button"
+                onClick={async () => {
+                  if (onShare) {
+                    onShare(media);
+                  } else {
+                    await shareMedia(media);
+                  }
+                }}
+                className="flix-hero-list grid h-12 w-12 shrink-0 place-items-center rounded-full text-white transition-all cursor-pointer"
+                aria-label={`Share ${media.title}`}
+                title={`Share ${media.title} with friends`}
+              >
+                <Share2 className="h-[18px] w-[18px]" />
               </button>
             </div>
 

@@ -24,6 +24,7 @@ import {
 } from '../utils/mediaEnricher';
 import { API_PATHS, endpointRegistry } from '../ha/endpointRegistry';
 import { haFetch } from '../ha/failoverNetwork';
+import { shareMedia } from '../utils/mediaSharing';
 
 interface DetailModalProps {
   media: MediaItem | null;
@@ -199,12 +200,14 @@ export const DetailModal: React.FC<DetailModalProps> = ({
   const ottId = media.ott_platform || media.ott_platforms?.[0];
   const ott = ottId ? getOttPlatformById(ottId) : undefined;
 
-  const handleShare = () => {
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(window.location.href);
+  const handleShare = async () => {
+    const res = await shareMedia(media, {
+      season: media.media_type === 'tv' ? selectedSeasonNum : undefined
+    });
+    if (res.success) {
       onNotify?.({
-        title: 'Link Copied',
-        description: `Ready to share ${media.title}`,
+        title: res.method === 'native' ? 'Shared' : 'Link Copied',
+        description: `Link to stream ${media.title} copied! Send to friends.`,
         type: 'success'
       });
     }

@@ -1595,7 +1595,7 @@ export default function App() {
                       className="inline-flex items-center gap-2 rounded-full border border-[#801d37]/50 bg-[#16060b] px-7 py-3 text-sm font-semibold text-[#f8f4f5] transition-colors hover:bg-[#3a0c1a] hover:text-white cursor-pointer"
                     >
                       <Sparkles className="h-4 w-4 text-[#d78a9e]" />
-                      Next Page
+                      Discover
                     </button>
                   </div>
                 </>
@@ -1605,7 +1605,7 @@ export default function App() {
                     <div className="flix-catalog-heading">
                       <h1 className="flix-display text-[#f8f4f5]">
                         {activeTab === 'nextpage'
-                          ? 'Next Page'
+                          ? 'Discover'
                           : activeTab === 'movies'
                             ? 'Movies'
                             : 'Series'}

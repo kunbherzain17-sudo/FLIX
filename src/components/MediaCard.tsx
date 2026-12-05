@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Play, Plus, Check, ThumbsUp, MoreHorizontal, Film } from 'lucide-react';
+import { Play, Plus, Check, ThumbsUp, MoreHorizontal, Film, Share2 } from 'lucide-react';
 import { MediaItem } from '../types/media';
 import {
   resolveLiveArtworkForMedia,
   getOptimizedImageUrl,
   getResponsiveSrcSet
 } from '../utils/mediaEnricher';
+import { shareMedia } from '../utils/mediaSharing';
 
 interface MediaCardProps {
   media: MediaItem;
@@ -18,6 +19,7 @@ interface MediaCardProps {
   onToggleWatchlist: (id: number | string) => void;
   isLiked: boolean;
   onToggleLike: (id: number | string) => void;
+  onShare?: (item: MediaItem) => void;
 }
 
 const MediaCardComponent: React.FC<MediaCardProps> = ({
@@ -30,7 +32,8 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
   isWatchlisted,
   onToggleWatchlist,
   isLiked,
-  onToggleLike
+  onToggleLike,
+  onShare
 }) => {
   // SweetFox uses crisp 16:9 landscape artwork across Top 10, shelf rows, search results, and browse grids
   const isLandscape = true;
@@ -270,6 +273,22 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
                 aria-label="More details"
               >
                 <MoreHorizontal className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={async (event) => {
+                  event.stopPropagation();
+                  if (onShare) {
+                    onShare(media);
+                  } else {
+                    await shareMedia(media);
+                  }
+                }}
+                className="grid h-8 w-8 place-items-center rounded-full border border-white/20 bg-black/75 text-white backdrop-blur-md transition-colors hover:bg-[#68172e] cursor-pointer"
+                aria-label={`Share ${media.title}`}
+                title={`Share ${media.title}`}
+              >
+                <Share2 className="h-3.5 w-3.5" />
               </button>
             </div>
           </div>

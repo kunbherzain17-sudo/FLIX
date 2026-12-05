@@ -34,6 +34,7 @@ interface SearchExperienceProps {
   onToggleWatchlist: (id: number | string) => void;
   isLiked: (id: number | string) => boolean;
   onToggleLike: (id: number | string) => void;
+  onShare?: (item: MediaItem) => void;
 }
 
 export const SearchExperience: React.FC<SearchExperienceProps> = ({
@@ -61,7 +62,8 @@ export const SearchExperience: React.FC<SearchExperienceProps> = ({
   isInWatchlist,
   onToggleWatchlist,
   isLiked,
-  onToggleLike
+  onToggleLike,
+  onShare
 }) => {
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -292,6 +294,7 @@ export const SearchExperience: React.FC<SearchExperienceProps> = ({
                     onToggleWatchlist={onToggleWatchlist}
                     isLiked={isLiked(item.id)}
                     onToggleLike={onToggleLike}
+                    onShare={onShare}
                   />
                 </div>
               ))}
@@ -327,6 +330,7 @@ export const SearchExperience: React.FC<SearchExperienceProps> = ({
                   onToggleWatchlist={onToggleWatchlist}
                   isLiked={isLiked(item.id)}
                   onToggleLike={onToggleLike}
+                  onShare={onShare}
                 />
               </div>
             ))}

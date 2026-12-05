@@ -160,7 +160,7 @@ test('home feed recommends titles for the selected region and remembers the sele
     timeout: 20000
   });
   const top10 = page
-    .locator('.flix-media-row')
+    .locator('.sf-hero-top10, .flix-media-row')
     .filter({ has: page.getByRole('heading', { name: 'Top 10 in Indonesia today' }) });
   await expect(top10.getByRole('button', { name: 'Start playback for ID Market Film' })).toBeVisible();
   await expect(
@@ -215,11 +215,16 @@ test('search and profile controls sit close together in the header', async ({ pa
   await expect(search).toBeVisible();
   await expect(profile).toBeVisible();
 
-  const gap = await page.evaluate(() => {
+  const spacing = await page.evaluate(() => {
     const searchButton = document.querySelector('[aria-label="Search titles"]');
+    const notifyButton = document.querySelector('[aria-label="Notifications"]');
     const profileButton = document.querySelector('[aria-label="Account profile"]');
-    if (!searchButton || !profileButton) throw new Error('Header controls are missing.');
-    return profileButton.getBoundingClientRect().left - searchButton.getBoundingClientRect().right;
+    if (!searchButton || !notifyButton || !profileButton) throw new Error('Header controls are missing.');
+    return {
+      searchToNotify: notifyButton.getBoundingClientRect().left - searchButton.getBoundingClientRect().right,
+      notifyToProfile: profileButton.getBoundingClientRect().left - notifyButton.getBoundingClientRect().right
+    };
   });
-  expect(gap).toBeLessThanOrEqual(10);
+  expect(spacing.searchToNotify).toBeLessThanOrEqual(12);
+  expect(spacing.notifyToProfile).toBeLessThanOrEqual(12);
 });
