@@ -85,7 +85,7 @@ export const HeroBannerComponent: React.FC<HeroBannerProps> = ({
       })
       .catch((error: unknown) => {
         if (!controller.signal.aborted) {
-          console.warn('FLIX title logo unavailable; using the title text instead.', error);
+          console.warn('Stardusty title logo unavailable; using the title text instead.', error);
         }
       });
 
@@ -115,14 +115,14 @@ export const HeroBannerComponent: React.FC<HeroBannerProps> = ({
               heroSrc || getOptimizedImageUrl(media.backdrop_path || media.poster_path, 'original'),
               'hero'
             )}
-            sizes="(min-width: 1920px) 100vw, (min-width: 640px) 1280px, 100vw"
+            sizes="(min-width: 1024px) 3840px, 100vw"
             alt={media.title}
             fetchPriority="high"
             decoding="async"
             onLoad={() => setHeroFailed(false)}
             onError={() => {
               const posterFallback = media.poster_path
-                ? getOptimizedImageUrl(media.poster_path, 'w780')
+                ? getOptimizedImageUrl(media.poster_path, 'original')
                 : '';
               if (posterFallback && heroSrc !== posterFallback) {
                 setHeroSrc(posterFallback);
@@ -162,7 +162,7 @@ export const HeroBannerComponent: React.FC<HeroBannerProps> = ({
                 alt={media.title}
                 decoding="async"
                 onError={() => {
-                  console.warn(`FLIX title logo failed to load for "${media.title}".`);
+                  console.warn(`Stardusty title logo failed to load for "${media.title}".`);
                   setHeroLogoSrc('');
                 }}
               />

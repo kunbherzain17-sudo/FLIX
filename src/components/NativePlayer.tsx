@@ -349,9 +349,9 @@ export const NativePlayer: React.FC<NativePlayerProps> = ({
         }`}
       >
         <div className="flex items-center gap-2">
-          <span className="flix-wordmark text-sm tracking-[0.1em]">
-            <span className="flix-symbol h-6 w-6 rounded-md text-[0.65rem]">F</span>
-            <span>FLIX</span>
+          <span className="flix-wordmark text-sm">
+            <span className="flix-symbol h-6 w-6 rounded-md text-[0.65rem]">S</span>
+            <span>Stardusty</span>
           </span>
           <span className="text-xs text-neutral-400 font-bold">·</span>
           <span className="text-xs text-white font-semibold truncate max-w-xs sm:max-w-md">

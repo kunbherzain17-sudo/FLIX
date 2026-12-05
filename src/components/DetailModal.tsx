@@ -55,7 +55,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
 
   useEffect(() => {
     if (!media) return;
-    const initialBackdrop = getOptimizedImageUrl(media.backdrop_path || media.poster_path, 'w1280');
+    const initialBackdrop = getOptimizedImageUrl(media.backdrop_path || media.poster_path, 'original');
     setBackdropSrc(initialBackdrop);
     setBackdropFailed(!initialBackdrop);
     setAttemptedBackdropResolve(false);
@@ -112,7 +112,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
 
   const isMovie = media.media_type === 'movie';
   const detailBackdrop =
-    backdropSrc || getOptimizedImageUrl(media.backdrop_path || media.poster_path, 'w1280');
+    backdropSrc || getOptimizedImageUrl(media.backdrop_path || media.poster_path, 'original');
   const activeSeason =
     seasons.find((s) => s.season_number === selectedSeasonNum) || seasons[0];
   const releaseDate = media.release_date || media.first_air_date;
@@ -169,7 +169,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
               key={`${media.id}:${detailBackdrop}`}
               src={detailBackdrop}
               srcSet={getResponsiveSrcSet(detailBackdrop, 'hero')}
-              sizes="(min-width: 1920px) 100vw, (min-width: 640px) 1280px, 100vw"
+              sizes="(min-width: 1024px) 3840px, 100vw"
               alt={media.title}
               onLoad={() => setBackdropFailed(false)}
               onError={() => {
@@ -184,7 +184,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                   setAttemptedBackdropResolve(true);
                   void resolveLiveArtworkForMedia(media).then((resolved) => {
                     const candidate = resolved.backdrop || resolved.poster;
-                    const resolvedUrl = candidate ? getOptimizedImageUrl(candidate, 'w1280') : '';
+                    const resolvedUrl = candidate ? getOptimizedImageUrl(candidate, 'original') : '';
                     if (resolvedUrl && resolvedUrl !== backdropSrc) {
                       setBackdropSrc(resolvedUrl);
                       setBackdropFailed(false);
@@ -373,7 +373,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                 {(activeSeason?.episodes || []).map((ep) => {
                   const epThumb = getOptimizedImageUrl(
                     ep.thumbnail || ep.still_path || media.backdrop_path || media.poster_path,
-                    'w500'
+                    'w1280'
                   );
                   return (
                   <div
@@ -406,7 +406,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                               const target = e.currentTarget;
                               const primaryFallback = getOptimizedImageUrl(
                                 media.backdrop_path || media.poster_path,
-                                'w500'
+                                'w1280'
                               );
                               if (
                                 primaryFallback &&
@@ -450,7 +450,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
               <h3 className="text-lg font-bold text-white mb-4">More Like This</h3>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3.5">
                 {similarItems.slice(0, 6).map((item) => {
-                  const simThumb = getOptimizedImageUrl(item.backdrop_path || item.poster_path, 'w500');
+                  const simThumb = getOptimizedImageUrl(item.backdrop_path || item.poster_path, 'w1280');
                   return (
                   <div
                     key={`${item.media_type}:${item.id}`}
@@ -467,7 +467,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                           onError={(e) => {
                             const target = e.currentTarget;
                             const posterFallback = item.poster_path
-                              ? getOptimizedImageUrl(item.poster_path, 'w500')
+                              ? getOptimizedImageUrl(item.poster_path, 'w780')
                               : '';
                             if (
                               posterFallback &&

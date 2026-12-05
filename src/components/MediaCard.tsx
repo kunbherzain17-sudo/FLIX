@@ -37,15 +37,15 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
     ? media.backdrop_path || media.poster_path
     : media.poster_path || media.backdrop_path;
   const artworkKind = isLandscape ? 'backdrop' : 'poster';
-  const artworkSize = 'w500';
+  const artworkSize = isLandscape ? 'w1280' : 'w780';
   const imageSizes =
     rank !== undefined
-      ? '68px'
+      ? '160px'
       : layout === 'row'
-        ? '(max-width: 640px) 164px, 220px'
+        ? '(max-width: 640px) 360px, 780px'
         : layout === 'featured'
-          ? '(max-width: 640px) 286px, 316px'
-          : '(max-width: 640px) 45vw, (max-width: 1024px) 24vw, 18vw';
+          ? '(max-width: 640px) 572px, 1280px'
+          : '(max-width: 640px) 50vw, 480px';
   const nextPosterSrc = artworkPath ? getOptimizedImageUrl(artworkPath, artworkSize) : '';
   const [posterSrc, setPosterSrc] = useState<string>(nextPosterSrc);
   const [attemptedLiveResolve, setAttemptedLiveResolve] = useState<boolean>(false);

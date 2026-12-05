@@ -4,9 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#000000" />
-    <title>FLIX — Discover your next favorite</title>
+    <title>Stardusty — Discover your next favorite</title>
     <meta name="description" content="Discover movies and series, explore new releases, and save favorites to your list." />
-    <meta property="og:title" content="FLIX — Discover your next favorite" />
+    <meta property="og:title" content="Stardusty — Discover your next favorite" />
     <meta property="og:description" content="Discover movies and series, explore new releases, and save favorites to your list." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
@@ -15,13 +15,14 @@
     <link rel="preconnect" href="https://image.tmdb.org" crossorigin>
     <link rel="preconnect" href="https://api.themoviedb.org" crossorigin>
     <link rel="preconnect" href="https://v3-cinemeta.strem.io" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Marcellus&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Marcellus&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+    <noscript><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Marcellus&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet"></noscript>
     <script>
       (function() {
         try {
-          // FLIX Global Zero-Ad Protection: Block unwanted popups and external ad tabs
+          // Stardusty Global Zero-Ad Protection: Block unwanted popups and external ad tabs
           window.open = function(url) {
-            console.warn('[FLIX ZERO-AD SHIELD] Intercepted unauthorized window.open popup:', url);
+            console.warn('[Stardusty ZERO-AD SHIELD] Intercepted unauthorized window.open popup:', url);
             return null;
           };
           window.alert = function() { return null; };
@@ -51,7 +52,7 @@
                 if (isAd) {
                   e.preventDefault();
                   e.stopPropagation();
-                  console.warn('[FLIX ZERO-AD SHIELD] Intercepted ad redirect:', href);
+                  console.warn('[Stardusty ZERO-AD SHIELD] Intercepted ad redirect:', href);
                   return false;
                 }
               }

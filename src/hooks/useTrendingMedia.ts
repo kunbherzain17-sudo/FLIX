@@ -21,6 +21,7 @@ import { MediaItem, CategorySection } from '../types/media';
 import { MOCK_MEDIA_CATALOG } from '../data/mockCatalog';
 import { SOUTH_ASIA_CATALOG } from '../data/southAsiaCatalog';
 import { dailyShuffle } from '../utils/dailyRotation';
+import { selectHollywoodHeroCandidates } from '../utils/heroFilter';
 import { isLiveChannel } from '../utils/mediaFilters';
 import { rankSearchResults } from '../utils/mediaSearch';
 import {
@@ -134,7 +135,7 @@ export function getVerifiedImageUrl(
     if (clean.startsWith('/')) {
       if (clean.startsWith('/api/') || clean.startsWith('/assets/')) return clean;
       return type === 'poster'
-        ? `${TMDB_IMG_BASE}/w500${clean}`
+        ? `${TMDB_IMG_BASE}/w780${clean}`
         : `${TMDB_IMG_BASE}/w1280${clean}`;
     }
   }
@@ -790,7 +791,7 @@ function buildBatchSources(
       execute: async () => {
         const json = await fetchTmdbWithKeyFailover(`/trending/all/week?page=${page}`);
         return parseTmdbResults(json, {
-          badge: page === 1 ? 'Trending FLIX' : undefined,
+          badge: page === 1 ? 'Trending Stardusty' : undefined,
           userFavoriteGenres
         });
       }
@@ -1466,64 +1467,30 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
     };
   }, [searchQuery, userFavoriteGenres]);
 
-  // Featured Hero Banner Candidates
-  // Featured Hero Banner Candidates (exclude unreleased Coming Soon titles)
+  // Featured Hero Banner Candidates: strictly Hollywood English-language blockbusters & flagship series
+  const stableHeroSelectionRef = useRef<{ seed: number; keys: string[] }>({ seed: -1, keys: [] });
   const heroCandidates = useMemo(() => {
-    const isEligibleHero = (item: MediaItem) =>
-      !item.isLive &&
-      item.catalogStatus !== 'coming-soon' &&
-      item.backdrop_path &&
-      !item.backdrop_path.includes('images.unsplash.com');
-    const marketItems =
-      recommendationMarket.code === 'GLOBAL'
-        ? []
-        : items
-            .filter(
-              (item) =>
-                isEligibleHero(item) &&
-                item.recommendationMarkets?.includes(recommendationMarket.code)
-            )
-            .sort(
-              (left, right) =>
-                (right.popularity || right.vote_average * Math.log10(right.vote_count + 10)) -
-                (left.popularity || left.vote_average * Math.log10(left.vote_count + 10))
-            );
-    const globalItems = items
-      .filter(
-        (item) =>
-          isEligibleHero(item) &&
-          item.match_score >= 95 &&
-          (recommendationMarket.code === 'GLOBAL' ||
-            ((!item.recommendationMarkets?.length ||
-              item.recommendationMarkets.includes(recommendationMarket.code)) &&
-              (recommendationMarket.code === 'PK' ||
-                (item.category !== 'pakistani' && item.channelCountry !== 'PK'))))
-      )
-      .sort(
-        (left, right) =>
-          (right.popularity || right.vote_average * Math.log10(right.vote_count + 10)) -
-          (left.popularity || left.vote_average * Math.log10(left.vote_count + 10)) ||
-          right.match_score - left.match_score
-      )
-      .slice(0, 25);
-    if (recommendationMarket.code === 'GLOBAL') {
-      return dailyShuffle(globalItems, refreshSeed, 'featured').slice(0, 5);
+    const selected = selectHollywoodHeroCandidates(items, refreshSeed, dailyShuffle, 5);
+    if (
+      stableHeroSelectionRef.current.seed === refreshSeed &&
+      stableHeroSelectionRef.current.keys.length >= 5
+    ) {
+      const byKey = new Map(items.map((item) => [`${item.media_type}:${item.id}`, item]));
+      const locked = stableHeroSelectionRef.current.keys
+        .map((key) => byKey.get(key))
+        .filter((item): item is MediaItem => Boolean(item));
+      if (locked.length >= 5) {
+        return locked;
+      }
     }
-
-    const featuredMarketItems = dailyShuffle(
-      marketItems,
-      refreshSeed,
-      `featured:${recommendationMarket.code}`
-    ).slice(0, 5);
-    const marketItemKeys = new Set(marketItems.map((item) => `${item.media_type}:${item.id}`));
-    const fallbackCount = Math.max(0, 5 - featuredMarketItems.length);
-    const featuredFallbackItems = dailyShuffle(
-      globalItems.filter((item) => !marketItemKeys.has(`${item.media_type}:${item.id}`)),
-      refreshSeed,
-      `featured-fallback:${recommendationMarket.code}`
-    ).slice(0, fallbackCount);
-    return [...featuredMarketItems, ...featuredFallbackItems];
-  }, [refreshSeed, items, recommendationMarket]);
+    if (selected.length >= 5) {
+      stableHeroSelectionRef.current = {
+        seed: refreshSeed,
+        keys: selected.map((item) => `${item.media_type}:${item.id}`)
+      };
+    }
+    return selected;
+  }, [refreshSeed, items]);
 
   const currentHero = useMemo(() => {
     if (heroCandidates.length === 0) return items[0] || null;
@@ -1681,12 +1648,12 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
       },
       {
         id: 'top_movies',
-        title: 'Popular Movies on FLIX',
+        title: 'Popular Movies on Stardusty',
         items: topMovies.slice(0, 80)
       },
       {
         id: 'award_winning',
-        title: 'Only on FLIX · Critics’ Picks',
+        title: 'Only on Stardusty · Critics’ Picks',
         items: awardWinning.slice(0, 80)
       }
     ];
@@ -1725,12 +1692,12 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
             id: `catalog_discover_${rowIdx}`,
             title:
               rowIdx === 1
-                ? 'New on FLIX · Global Premieres'
+                ? 'New on Stardusty · Global Premieres'
                 : rowIdx === 2
                   ? 'Suspenseful TV Shows & Late-Night Cinema'
                   : rowIdx === 3
                     ? 'International Favorites & Cult Classics'
-                    : `Popular on FLIX · Collection ${rowIdx}`,
+                    : `Popular on Stardusty · Collection ${rowIdx}`,
             items: slice
           });
           rowIdx += 1;

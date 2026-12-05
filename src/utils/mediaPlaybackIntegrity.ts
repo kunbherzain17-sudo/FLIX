@@ -68,3 +68,48 @@ export function getDistinctHlsVariants(variants: HlsVariant[]): HlsVariant[] {
   }
   return Array.from(byHeight.values()).sort((a, b) => b.height - a.height);
 }
+
+export function inferHlsLevelHeight(level: {
+  height?: number;
+  name?: string;
+  attrs?: { RESOLUTION?: string };
+}): number {
+  if (Number(level?.height) > 0) return Number(level.height);
+  const resAttr = String(level?.attrs?.RESOLUTION || '');
+  const resMatch = resAttr.match(/x(\d{3,4})/i);
+  if (resMatch) return Number(resMatch[1]);
+  const nameMatch = String(level?.name || '').match(/(\d{3,4})/);
+  if (nameMatch) {
+    const parsed = Number(nameMatch[1]);
+    if (parsed === 380) return 360;
+    if (parsed >= 144 && parsed <= 4320) return parsed;
+  }
+  return 0;
+}
+
+export function pickBestInitialHlsLevel(
+  levels: ReadonlyArray<{
+    height?: number;
+    bitrate?: number;
+    name?: string;
+    attrs?: { RESOLUTION?: string };
+  }>
+): number {
+  if (!levels || levels.length === 0) return -1;
+  let bestIndex = -1;
+  let bestHeight = -1;
+  let bestBitrate = -1;
+
+  for (let i = 0; i < levels.length; i++) {
+    const height = inferHlsLevelHeight(levels[i]);
+    const bitrate = Number(levels[i]?.bitrate) || 0;
+    if (height > bestHeight || (height === bestHeight && bitrate > bestBitrate)) {
+      bestHeight = height;
+      bestBitrate = bitrate;
+      bestIndex = i;
+    }
+  }
+
+  return bestIndex;
+}
+

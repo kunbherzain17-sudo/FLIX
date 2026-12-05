@@ -21,9 +21,9 @@ async function firstPopularMediaCard(page: import('@playwright/test').Page) {
   return card;
 }
 
-test.describe('FLIX streaming platform', () => {
+test.describe('Stardusty streaming platform', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
   });
 
   test('should open OTT platforms from Explore options', async ({ page }) => {
@@ -36,12 +36,12 @@ test.describe('FLIX streaming platform', () => {
     await expect(page.getByText('Crunchyroll').first()).toBeVisible();
   });
 
-  test('should load the Nova-style homepage shelves with FLIX branding', async ({ page }) => {
+  test('should load the Nova-style homepage shelves with Stardusty branding', async ({ page }) => {
     // Check page title
-    await expect(page).toHaveTitle(/FLIX — Discover your next favorite/);
+    await expect(page).toHaveTitle(/Stardusty — Discover your next favorite/);
 
-    // Check the FLIX brand mark
-    const brand = page.locator('text=FLIX').first();
+    // Check the Stardusty brand mark
+    const brand = page.locator('text=Stardusty').first();
     await expect(brand).toBeVisible();
 
     // Check navigation links
@@ -139,9 +139,9 @@ test.describe('FLIX streaming platform', () => {
     await expect.poll(() => homeImages.count()).toBeGreaterThan(0);
     const failedThumbnailSource = await homeImages.first().evaluate((image) => {
       if (!(image instanceof HTMLImageElement)) throw new Error('Home-row artwork is not an image.');
-      return new URL(image.src).searchParams.get('url');
+      return new URL(image.currentSrc || image.src).searchParams.get('url');
     });
-    expect(failedThumbnailSource).toContain('/w500/');
+    expect(failedThumbnailSource).toMatch(/\/w(?:780|1280)\//);
 
     const pixel = Buffer.from(
       'iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFElEQVR4nGNoIBEwjGoY1TB8NQAAJYSAEGy7FvQAAAAASUVORK5CYII=',
@@ -181,7 +181,7 @@ test.describe('FLIX streaming platform', () => {
           images.some(
             (image) =>
               image instanceof HTMLImageElement &&
-              new URL(image.src).searchParams.get('url') === failedSource
+              new URL(image.currentSrc || image.src).searchParams.get('url') === failedSource
           ),
         failedThumbnailSource
       )
@@ -227,7 +227,7 @@ test.describe('FLIX streaming platform', () => {
             return src ? new URL(src).searchParams.get('url') || '' : '';
           }),
         { timeout: 10000 }
-      ).toContain('/w780/');
+      ).toMatch(/\/(?:w780|w1280|original)\//);
     } finally {
       await highDensityPage.close();
     }
@@ -303,23 +303,23 @@ test.describe('FLIX streaming platform', () => {
     expect(landscapeSize).toEqual({ width: 180, height: 101 });
   });
 
-  test('should save a profile name and show My FLIX activity sections', async ({ page }) => {
+  test('should save a profile name and show My Stardusty activity sections', async ({ page }) => {
     await page.getByRole('button', { name: 'Account profile' }).click();
-    await page.getByLabel('Profile name').fill('Zayn FLIX');
+    await page.getByLabel('Profile name').fill('Zayn Stardusty');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByRole('status')).toContainText('saved');
     await expect
       .poll(() => page.evaluate(() => localStorage.getItem('flix_profile_name')))
-      .toBe('Zayn FLIX');
+      .toBe('Zayn Stardusty');
     await page.reload();
     await page.getByRole('button', { name: 'Account profile' }).click();
-    await expect(page.getByLabel('Profile name')).toHaveValue('Zayn FLIX');
+    await expect(page.getByLabel('Profile name')).toHaveValue('Zayn Stardusty');
     await page
       .locator('header')
-      .getByRole('button', { name: 'My FLIX', exact: true })
+      .getByRole('button', { name: 'My Stardusty', exact: true })
       .last()
       .click();
-    await expect(page.getByRole('heading', { name: 'My FLIX' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'My Stardusty' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Continue Watching' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Trailers You’ve Watched' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Watch It Again' })).toBeVisible();
@@ -327,7 +327,7 @@ test.describe('FLIX streaming platform', () => {
     await expect(page.locator('header button:has-text("Kids")')).toHaveCount(0);
   });
 
-  test('should open official trailers and add opened trailers to My FLIX history', async ({ page }) => {
+  test('should open official trailers and add opened trailers to My Stardusty history', async ({ page }) => {
     await page.route('**/api/trailer?**', (route) =>
       route.fulfill({
         status: 200,
@@ -353,7 +353,7 @@ test.describe('FLIX streaming platform', () => {
     await page.getByRole('button', { name: 'Close trailer' }).click();
 
     await page.getByRole('button', { name: 'Account profile' }).click();
-    await page.getByRole('button', { name: 'My FLIX', exact: true }).click();
+    await page.getByRole('button', { name: 'My Stardusty', exact: true }).click();
     if (title) {
       await expect(page.getByText(title, { exact: true }).first()).toBeVisible();
     }
@@ -418,7 +418,7 @@ test.describe('FLIX streaming platform', () => {
       .filter({ has: page.getByRole('heading', { name: 'New releases', exact: true }) });
     await expect(newReleases).toBeVisible({ timeout: 15000 });
     await newReleases.scrollIntoViewIfNeeded();
-    await expect(newReleases.getByText('Catalog Update Upcoming Film')).toBeVisible();
+    await expect(newReleases.getByRole('button', { name: 'Catalog Update Upcoming Film', exact: true })).toBeVisible();
     await expect(page.locator('.flix-home-feed .flix-media-row h2')).toHaveCount(4);
   });
 
@@ -630,7 +630,7 @@ test.describe('FLIX streaming platform', () => {
       )
       .toBeGreaterThan(0);
     await page.getByRole('button', { name: 'Account profile' }).click();
-    await page.getByRole('button', { name: 'My FLIX', exact: true }).click();
+    await page.getByRole('button', { name: 'My Stardusty', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Continue Watching' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Watch It Again' })).toBeVisible();
   });
@@ -961,13 +961,13 @@ test.describe('FLIX streaming platform', () => {
     const newReleases = page
       .locator('.flix-media-row')
       .filter({ has: page.getByRole('heading', { name: 'New releases', exact: true }) });
-    await expect(newReleases.getByText('FLIX Upcoming Notification Test')).toBeVisible({
+    await expect(newReleases.getByRole('button', { name: 'FLIX Upcoming Notification Test', exact: true })).toBeVisible({
       timeout: 15000
     });
 
     await page.getByRole('button', { name: 'Account profile' }).click();
     await page.getByRole('button', { name: 'View notifications' }).click();
-    await expect(page.getByText('FLIX Updates')).toBeVisible();
+    await expect(page.getByText('Stardusty Updates')).toBeVisible();
     await expect(page.getByTestId('notification-new-episode-880012')).toContainText('S2 E4');
     await page.getByTestId('notification-coming-soon-880011').click();
     await expect(page.getByRole('dialog')).toBeVisible();
@@ -977,7 +977,7 @@ test.describe('FLIX streaming platform', () => {
   test('should initialize real playback in native HLS player without third-party iframes', async ({ page }) => {
     await page.goto('/api/embed?type=movie&tmdbId=693134&title=Dune%3A%20Part%20Two');
 
-    // Status pill is visible with FLIX branding and ZERO third-party iframes
+    // Status pill is visible with Stardusty branding and ZERO third-party iframes
     await expect(page.locator('#status-pill')).toBeVisible();
     await expect(page.locator('iframe')).toHaveCount(0);
 

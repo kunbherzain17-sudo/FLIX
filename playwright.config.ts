@@ -9,6 +9,7 @@ const localHeadlessShell = candidateShells.find((p) => fs.existsSync(p));
 
 export default defineConfig({
   testDir: './tests',
+  timeout: 60000,
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: 0,

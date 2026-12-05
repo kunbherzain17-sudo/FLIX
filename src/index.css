@@ -70,14 +70,14 @@
 .flix-wordmark {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
-  color: #f8f4f5;
-  font-family: 'Marcellus', Georgia, serif;
-  font-size: 2.15rem;
-  font-weight: 400;
-  letter-spacing: 0.2em;
+  gap: 0.45rem;
+  color: #ffffff;
+  font-family: 'Plus Jakarta Sans', 'Manrope', system-ui, sans-serif;
+  font-size: 1.85rem;
+  font-weight: 800;
+  letter-spacing: -0.035em;
   line-height: 1;
-  text-shadow: 0 0 28px rgba(128, 29, 55, 0.3);
+  text-shadow: none;
 }
 
 .flix-symbol {
@@ -89,9 +89,9 @@
   background: var(--flix-accent);
   box-shadow: none;
   color: var(--flix-bg);
-  font-family: 'Marcellus', Georgia, serif;
+  font-family: 'Plus Jakarta Sans', 'Manrope', system-ui, sans-serif;
   font-size: 0.95rem;
-  font-weight: 700;
+  font-weight: 800;
   letter-spacing: 0;
   line-height: 1;
 }

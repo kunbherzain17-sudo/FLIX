@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { MediaItem, Episode, Season } from '../types/media';
 import {
+  buildFallbackSeasons,
   fetchAllSeasonsForMedia,
   fetchSeasonEpisodesOnDemand,
   getOptimizedImageUrl,
@@ -38,6 +39,7 @@ import {
   getBrowserOrigin
 } from '../ha/endpointRegistry';
 import { haFetchJson } from '../ha/failoverNetwork';
+import { pickBestInitialHlsLevel } from '../utils/mediaPlaybackIntegrity';
 
 interface VideoPlayerModalProps {
   media: MediaItem | null;
@@ -508,11 +510,18 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     setIsPlaying(true);
     setNextEpisodeCountdown(null);
 
-    if (media.seasons && media.seasons.length > 0) {
-      setResolvedSeasons(media.seasons);
-      const targetSeasonNum = media.initialSeason || media.seasons[0].season_number;
+    const initialSeasons =
+      media.seasons && media.seasons.length > 0 && media.seasons.some((s) => s.episodes.length > 1)
+        ? media.seasons
+        : media.media_type === 'tv' && !media.isLive
+          ? buildFallbackSeasons(media)
+          : media.seasons || [];
+
+    if (initialSeasons.length > 0) {
+      setResolvedSeasons(initialSeasons);
+      const targetSeasonNum = media.initialSeason || initialSeasons[0].season_number;
       const targetSeason =
-        media.seasons.find((s) => s.season_number === targetSeasonNum) || media.seasons[0];
+        initialSeasons.find((s) => s.season_number === targetSeasonNum) || initialSeasons[0];
       setSelectedSeason(targetSeason.season_number);
       if (media.initialEpisode) {
         setSelectedEpisode(media.initialEpisode);
@@ -896,6 +905,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         startFragPrefetch: true,
         capLevelToPlayerSize: false,
         startLevel: -1,
+        abrEwmaDefaultEstimate: isLiveChannel ? 12_000_000 : 22_000_000,
         abrBandWidthFactor: 0.92,
         abrBandWidthUpFactor: 0.85,
         maxBufferLength: isLiveChannel ? 14 : 20,
@@ -941,6 +951,12 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             hls.currentLevel = matchedIdx;
             hls.nextLevel = matchedIdx;
             hls.loadLevel = matchedIdx;
+          }
+        } else if (hls.levels && hls.levels.length > 1) {
+          const bestLevel = pickBestInitialHlsLevel(hls.levels);
+          if (bestLevel >= 0) {
+            hls.startLevel = bestLevel;
+            hls.loadLevel = bestLevel;
           }
         }
         if (pendingAudioTrackIndexRef.current !== null && hls.audioTracks && hls.audioTracks.length > pendingAudioTrackIndexRef.current) {
@@ -1567,7 +1583,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           </button>
 
           <div className="min-w-0 flex-1 flex flex-wrap sm:flex-nowrap items-baseline gap-2">
-            <span className="flix-wordmark text-lg sm:text-xl shrink-0">FLIX</span>
+            <span className="flix-wordmark text-lg sm:text-xl shrink-0">Stardusty</span>
             {isLiveMedia && (
               <span
                 data-testid="player-live-badge"
@@ -1758,6 +1774,37 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                           This source has no selectable quality variants.
                         </p>
                       </>
+                    )}
+                    {streamLinks.length > 1 && (
+                      <div className="mt-1 border-t border-white/10 pt-2">
+                        <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-neutral-400">
+                          Stream mirror ({activeStreamIndex + 1}/{streamLinks.length})
+                        </p>
+                        {streamLinks.slice(0, 6).map((_, idx) => (
+                          <button
+                            type="button"
+                            key={idx}
+                            onClick={() => {
+                              const pos = captureResumeTimestamp();
+                              if (pos > 0.25) {
+                                pendingResumeTimeRef.current = pos;
+                                playbackTimeRef.current = pos;
+                                setPlaybackTime(pos);
+                              }
+                              setActiveStreamIndex(idx);
+                              setShowQualityMenu(false);
+                              setShowSettingsMenu(false);
+                            }}
+                            data-testid={`mirror-option-${idx + 1}`}
+                            className="flix-player-settings-option"
+                          >
+                            <span>Mirror {idx + 1}</span>
+                            {activeStreamIndex === idx && (
+                              <Check className="w-3.5 h-3.5 text-[#E50914]" />
+                            )}
+                          </button>
+                        ))}
+                      </div>
                     )}
                   </div>
                 )}

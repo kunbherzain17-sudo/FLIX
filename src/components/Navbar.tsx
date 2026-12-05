@@ -128,7 +128,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
     try {
       localStorage.setItem('flix_read_notifications', JSON.stringify(readNotificationIds));
     } catch {
-      console.warn('[FLIX] Could not save notification read state in this browser.');
+      console.warn('[Stardusty] Could not save notification read state in this browser.');
     }
   }, [readNotificationIds]);
 
@@ -228,10 +228,10 @@ const NavbarComponent: React.FC<NavbarProps> = ({
             <button
               onClick={() => handleNavigation('home')}
               className="flex items-center group text-left focus:outline-none cursor-pointer shrink-0"
-              aria-label="FLIX home"
+              aria-label="Stardusty home"
             >
               <span className="flix-wordmark group-hover:opacity-95 transition-opacity">
-                FLIX
+                Stardusty
               </span>
             </button>
           </div>
@@ -295,7 +295,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
               {isNotificationsOpen && (
                 <div className="flix-notification-menu absolute right-0 mt-2 w-72 sm:w-80 max-w-[calc(100vw-1.5rem)] bg-[#141414]/96 border border-white/15 border-t-2 border-t-[#e5e5e5] rounded-[4px] shadow-[0_16px_40px_rgba(0,0,0,0.9)] py-2 z-50 text-xs animate-fade-in">
                   <div className="px-4 py-2 border-b border-white/10 flex items-center justify-between">
-                    <span className="font-bold text-white tracking-wide">FLIX Updates</span>
+                    <span className="font-bold text-white tracking-wide">Stardusty Updates</span>
                     <span className="text-[10px] text-[#b3b3b3]">New releases & episodes</span>
                   </div>
                   <div className="max-h-72 overflow-y-auto divide-y divide-white/10">
@@ -316,12 +316,12 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                       >
                         <img
                           key={`${getNotificationKey(item)}:${item.poster_path || item.backdrop_path}`}
-                          src={getOptimizedImageUrl(item.poster_path || item.backdrop_path, 'w300')}
+                          src={getOptimizedImageUrl(item.poster_path || item.backdrop_path, 'w780')}
                           alt={item.title}
                           onError={(e) => {
                             const target = e.currentTarget;
                             const altSrc = item.backdrop_path
-                              ? getOptimizedImageUrl(item.backdrop_path, 'w300')
+                              ? getOptimizedImageUrl(item.backdrop_path, 'w780')
                               : '';
                             if (altSrc && !target.dataset.navFallback && target.src !== altSrc) {
                               target.dataset.navFallback = '1';
@@ -486,7 +486,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                       className="w-full text-left px-4 py-2 hover:bg-white/10 text-[#e5e5e5] hover:text-white flex items-center gap-2.5 cursor-pointer"
                     >
                       <Heart className="w-4 h-4 text-[#E50914]" />
-                      <span>My FLIX</span>
+                      <span>My Stardusty</span>
                     </button>
                     <button
                       type="button"

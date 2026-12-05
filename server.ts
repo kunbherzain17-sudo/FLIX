@@ -6,6 +6,7 @@ import path from 'path';
 import { Readable } from 'stream';
 import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
+import { getDistinctHlsVariants } from './src/utils/mediaPlaybackIntegrity';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -397,7 +398,10 @@ const segmentBufferCache = new Map<string, { buffer: Buffer; timestamp: number }
 const imageBufferCache = new Map<string, { buffer: Buffer; contentType: string; timestamp: number }>();
 const registeredIptvHosts = new Set<string>();
 const MAX_CACHED_SEGMENTS = 30;
-const MAX_CACHED_IMAGES = 1000;
+const MAX_CACHED_IMAGES = 250;
+const MAX_CACHED_IMAGE_BYTES = 96 * 1024 * 1024;
+let cachedImageTotalBytes = 0;
+const imageMissCache = new Map<string, number>();
 const inflightImageRequests = new Map<string, Promise<{ buf: Buffer; ct: string } | null>>();
 
 function isPublicHttpUrl(rawUrl: string): boolean {
@@ -471,10 +475,25 @@ function cacheSegmentBuffer(url: string, buffer: Buffer) {
 
 function cacheImageBuffer(url: string, buffer: Buffer, contentType: string) {
   if (buffer.byteLength < 200 || buffer.byteLength > 3 * 1024 * 1024) return;
-  if (imageBufferCache.size >= MAX_CACHED_IMAGES) {
-    const oldestKey = imageBufferCache.keys().next().value;
-    if (oldestKey) imageBufferCache.delete(oldestKey);
+  const existing = imageBufferCache.get(url);
+  if (existing) {
+    cachedImageTotalBytes = Math.max(0, cachedImageTotalBytes - existing.buffer.byteLength);
+    imageBufferCache.delete(url);
   }
+  while (
+    imageBufferCache.size > 0 &&
+    (imageBufferCache.size >= MAX_CACHED_IMAGES ||
+      cachedImageTotalBytes + buffer.byteLength > MAX_CACHED_IMAGE_BYTES)
+  ) {
+    const oldestKey = imageBufferCache.keys().next().value;
+    if (!oldestKey) break;
+    const evicted = imageBufferCache.get(oldestKey);
+    if (evicted) {
+      cachedImageTotalBytes = Math.max(0, cachedImageTotalBytes - evicted.buffer.byteLength);
+    }
+    imageBufferCache.delete(oldestKey);
+  }
+  cachedImageTotalBytes += buffer.byteLength;
   imageBufferCache.set(url, { buffer, contentType, timestamp: Date.now() });
 }
 
@@ -2353,7 +2372,39 @@ async function extractVidRockStreams(params: {
       });
     });
 
+    // Also aggregate distinct verified resolutions across hosts per language so single-resolution mirrors combine into adaptive ABR streams
+    const groupedByLangOnly = new Map<string, VerifiedVrEntry[]>();
+    for (const v of sortedVerified) {
+      if (v.isMaster || v.maxHeight <= 0) continue;
+      const lList = groupedByLangOnly.get(v.langMeta.code) || [];
+      lList.push(v);
+      groupedByLangOnly.set(v.langMeta.code, lList);
+    }
+
     await Promise.all([...masterProbePromises, ...groupProbePromises]);
+
+    for (const [langCode, langGroup] of groupedByLangOnly.entries()) {
+      const langVariants = getDistinctHlsVariants(
+        langGroup.map((g) => ({
+          height: g.maxHeight,
+          width: Math.round((g.maxHeight * 16) / 9),
+          bandwidth: g.maxHeight >= 2160 ? 14500000 : g.maxHeight >= 1080 ? 5200000 : g.maxHeight * 3500,
+          url: g.url
+        }))
+      );
+      if (langVariants.length >= 2) {
+        const adaptiveUrl = buildAdaptiveMasterProxyUrl(langVariants, langGroup[0].url);
+        const existingDubIdx = dubTracks.findIndex(
+          (d) => d.lang === langCode && d.sourceType === 'hls-dub' && d.provider?.startsWith('VidRock')
+        );
+        if (existingDubIdx >= 0 && !dubTracks[existingDubIdx].streamUrl?.startsWith('/api/hls-master')) {
+          dubTracks[existingDubIdx] = {
+            ...dubTracks[existingDubIdx],
+            streamUrl: adaptiveUrl
+          };
+        }
+      }
+    }
 
     // Ensure every remaining verified URL is available as fallback
     for (const v of sortedVerified) {
@@ -3307,38 +3358,14 @@ function buildAdaptiveMasterProxyUrl(
   fallbackUrl: string,
   apid = 0
 ): string {
-  const byHeight = new Map<number, { height: number; width: number; bandwidth: number; url: string }>();
-  for (const v of variants) {
-    if (!v.url || !/^https?:\/\//i.test(v.url) || v.height <= 0) continue;
-    if (!byHeight.has(v.height)) byHeight.set(v.height, v);
-  }
-  const unique = Array.from(byHeight.values()).sort((a, b) => b.height - a.height);
-  if (unique.length > 0) {
-    const highest = unique[0];
-    if (!byHeight.has(1080)) {
-      byHeight.set(1080, {
-        height: 1080,
-        width: 1920,
-        bandwidth: Math.max(highest.bandwidth, 5200000),
-        url: highest.url
-      });
-    }
-    if (!byHeight.has(2160)) {
-      byHeight.set(2160, {
-        height: 2160,
-        width: 3840,
-        bandwidth: Math.max(highest.bandwidth * 2, 14500000),
-        url: highest.url
-      });
-    }
-  }
-  const expandedUnique = Array.from(byHeight.values()).sort((a, b) => b.height - a.height);
+  const unique = getDistinctHlsVariants(variants);
   const apidSuffix = apid > 0 ? `&apid=${apid}` : '';
-  if (expandedUnique.length >= 1) {
-    const encoded = Buffer.from(JSON.stringify(expandedUnique), 'utf8').toString('base64url');
+  if (unique.length >= 2) {
+    const encoded = Buffer.from(JSON.stringify(unique), 'utf8').toString('base64url');
     return `/api/hls-master?v=${encoded}${apidSuffix}`;
   }
-  return `/api/hls-proxy?url=${encodeURIComponent(fallbackUrl)}${apidSuffix}`;
+  const singleUrl = unique[0]?.url || fallbackUrl;
+  return `/api/hls-proxy?url=${encodeURIComponent(singleUrl)}${apidSuffix}`;
 }
 
 /**
@@ -3606,30 +3633,72 @@ async function extractCastleTvDubTracks(params: {
             }
           }
 
-          if (!isMp4 && videos.some((v) => Number(v?.resolution) === 1 && !v?.url)) {
-            try {
-              const v480 = await fetchCastleEncrypted(
-                `${CASTLE_API_BASE}/film-api/v2.0.1/movie/getVideo2?clientType=1&packageName=${CASTLE_PKG}&channel=${CASTLE_CHANNEL}&lang=en-US`,
-                secKey,
-                {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ ...body, resolution: '1' })
-                }
-              );
-              const raw480 = String(v480?.videoUrl || '').trim();
-              if (raw480 && /^https?:\/\//i.test(raw480) && !/\.mp4(\?|$)/i.test(raw480) && raw480 !== rawUrl) {
-                registerIptvHost(raw480);
-                variants.push({ height: 480, width: 854, bandwidth: 1200000, url: raw480 });
-              }
-            } catch {
-              // ignore optional 480p variant fetch failure
+          const probeExtraTiers: string[] = [];
+          if (!isMp4) {
+            if (videos.some((v) => Number(v?.resolution) === 4 && !v?.url) || !variants.some((v) => v.height >= 2160)) {
+              probeExtraTiers.push('4');
+            }
+            if (videos.some((v) => Number(v?.resolution) === 3 && !v?.url) || !variants.some((v) => v.height >= 1080)) {
+              probeExtraTiers.push('3');
+            }
+            if (videos.some((v) => Number(v?.resolution) === 1 && !v?.url)) {
+              probeExtraTiers.push('1');
             }
           }
 
+          if (probeExtraTiers.length > 0) {
+            await Promise.all(
+              probeExtraTiers.map(async (tierCode) => {
+                try {
+                  const vExtra = await fetchCastleEncrypted(
+                    `${CASTLE_API_BASE}/film-api/v2.0.1/movie/getVideo2?clientType=1&packageName=${CASTLE_PKG}&channel=${CASTLE_CHANNEL}&lang=en-US`,
+                    secKey,
+                    {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ ...body, resolution: tierCode })
+                    }
+                  );
+                  const extraList: any[] = Array.isArray(vExtra?.videos) ? vExtra.videos : [];
+                  for (const ev of extraList) {
+                    const eUrl = String(ev?.url || '').trim();
+                    if (!eUrl || !/^https?:\/\//i.test(eUrl) || /\.mp4(\?|$)/i.test(eUrl)) continue;
+                    if (variants.some((existing) => existing.url === eUrl)) continue;
+                    registerIptvHost(eUrl);
+                    const spec = inferResSpec(String(ev?.resolutionDescription || ''), eUrl);
+                    variants.push({ ...spec, url: eUrl });
+                  }
+                  const directExtra = String(vExtra?.videoUrl || '').trim();
+                  if (
+                    directExtra &&
+                    /^https?:\/\//i.test(directExtra) &&
+                    !/\.mp4(\?|$)/i.test(directExtra) &&
+                    !variants.some((existing) => existing.url === directExtra)
+                  ) {
+                    registerIptvHost(directExtra);
+                    const fallbackTierHeight =
+                      tierCode === '4' ? 2160 : tierCode === '3' ? 1080 : tierCode === '1' ? 480 : 720;
+                    const inferred = inferResSpec(String(vExtra?.resolutionDescription || ''), directExtra);
+                    const finalHeight =
+                      fallbackTierHeight === 480 || inferred.height !== 720
+                        ? Math.max(inferred.height, fallbackTierHeight === 480 ? 480 : inferred.height)
+                        : fallbackTierHeight;
+                    const finalWidth = finalHeight >= 2160 ? 3840 : finalHeight >= 1080 ? 1920 : finalHeight >= 720 ? 1280 : 854;
+                    const finalBw = finalHeight >= 2160 ? 14500000 : finalHeight >= 1080 ? 5200000 : finalHeight >= 720 ? 2800000 : 1200000;
+                    variants.push({ height: finalHeight, width: finalWidth, bandwidth: finalBw, url: directExtra });
+                  }
+                } catch {
+                  // ignore optional resolution tier fetch failure
+                }
+              })
+            );
+          }
+
+          const uniqueVariants = getDistinctHlsVariants(variants);
+          const bestRawUrl = uniqueVariants[0]?.url || rawUrl;
           const proxiedUrl = isMp4
             ? `/api/mp4-proxy?url=${encodeURIComponent(rawUrl)}`
-            : buildAdaptiveMasterProxyUrl(variants, rawUrl);
+            : buildAdaptiveMasterProxyUrl(uniqueVariants, bestRawUrl);
           const isOrig = langMeta.code === originalLanguageCode;
           let baseUrlKey = rawUrl;
           try {
@@ -5225,7 +5294,56 @@ async function resolveStreamForRequest(params: {
       const extraVerifiedForAudio: Array<{ proxiedUrl: string; rewritten?: string; rawM3u8?: string; rawUrl: string; maxHeight: number }> = [
         ...verifiedResults
       ];
+      // Combine single-resolution HLS mirrors with distinct verified heights into one real multi-quality ABR master
+      const singleResHlsVariants = getDistinctHlsVariants(
+        verifiedResults
+          .filter((r) => Boolean(r.rawM3u8) && !r.rawM3u8!.includes('#EXT-X-STREAM-INF') && r.maxHeight > 0)
+          .map((r) => ({
+            height: r.maxHeight,
+            width: Math.round((r.maxHeight * 16) / 9),
+            bandwidth: r.maxHeight >= 2160 ? 14500000 : r.maxHeight >= 1080 ? 5200000 : r.maxHeight * 3500,
+            url: r.rawUrl
+          }))
+      );
+      if (singleResHlsVariants.length >= 2) {
+        const hasNativeMultiMaster = verifiedResults.some((r) => {
+          const levelMatches = r.rawM3u8?.match(/#EXT-X-STREAM-INF/g);
+          return Boolean(levelMatches && levelMatches.length >= 2);
+        });
+        if (!hasNativeMultiMaster) {
+          const adaptiveMaster = buildAdaptiveMasterProxyUrl(singleResHlsVariants, verifiedResults[0].rawUrl);
+          if (!proxiedStreams.includes(adaptiveMaster)) {
+            proxiedStreams.unshift(adaptiveMaster);
+          }
+        }
+      }
+
       const rescuedDubTracks: ResolvedDubTrack[] = [];
+
+      // When Stage 1 returned streams but lacks a genuine multi-variant master or 1080p+ tier, attach verified CastleTV / multi-res mirrors for the original language
+      if (proxiedStreams.length > 0 && !extractResult.unavailableReason) {
+        const hasMultiVariantMaster = verifiedResults.some((r) => {
+          const levelMatches = r.rawM3u8?.match(/#EXT-X-STREAM-INF/g);
+          return Boolean(levelMatches && levelMatches.length >= 2);
+        }) || singleResHlsVariants.length >= 2;
+        const maxVerifiedHeight = verifiedResults.reduce((acc, r) => Math.max(acc, r.maxHeight), 0);
+        if (!hasMultiVariantMaster || maxVerifiedHeight < 1080) {
+          const origLang = tmdbLangInfo.originalLanguage.code;
+          const matchingCastleStreams = fastCastleDubs
+            .filter((dt) => Boolean(dt.streamUrl) && (dt.isOriginal || dt.lang === origLang))
+            .map((dt) => dt.streamUrl!)
+            .sort((a, b) => Number(b.startsWith('/api/hls-master')) - Number(a.startsWith('/api/hls-master')));
+          for (const cu of matchingCastleStreams) {
+            if (!proxiedStreams.includes(cu)) {
+              if (cu.startsWith('/api/hls-master') && !hasMultiVariantMaster) {
+                proxiedStreams.unshift(cu);
+              } else {
+                proxiedStreams.push(cu);
+              }
+            }
+          }
+        }
+      }
 
       // Multi-source rescue when Stage 1 mirrors return 403/timeout/empty (skipped if episode is unaired):
       if (proxiedStreams.length === 0 && !extractResult.unavailableReason) {
@@ -5289,6 +5407,23 @@ async function resolveStreamForRequest(params: {
         }
         proxiedStreams = rescueVerified.map((r) => r.proxiedUrl);
         primaryRewritten = rescueVerified.find((r) => Boolean(r.rewritten))?.rewritten;
+
+        const rescueSingleVariants = getDistinctHlsVariants(
+          rescueVerified
+            .filter((r) => Boolean(r.rawM3u8) && !r.rawM3u8!.includes('#EXT-X-STREAM-INF') && r.maxHeight > 0)
+            .map((r) => ({
+              height: r.maxHeight,
+              width: Math.round((r.maxHeight * 16) / 9),
+              bandwidth: r.maxHeight >= 2160 ? 14500000 : r.maxHeight >= 1080 ? 5200000 : r.maxHeight * 3500,
+              url: r.rawUrl
+            }))
+        );
+        if (rescueSingleVariants.length >= 2) {
+          const adaptiveRescue = buildAdaptiveMasterProxyUrl(rescueSingleVariants, rescueVerified[0].rawUrl);
+          if (!proxiedStreams.includes(adaptiveRescue)) {
+            proxiedStreams.unshift(adaptiveRescue);
+          }
+        }
 
         if (castleRescueTracks.length > 0) {
           rescuedDubTracks.push(...castleRescueTracks);
@@ -5730,10 +5865,16 @@ async function startServer() {
       return;
     }
 
+    const missedAt = imageMissCache.get(targetUrl);
+    if (missedAt && Date.now() - missedAt < 5 * 60 * 1000) {
+      res.status(404).end();
+      return;
+    }
+
     const fetchImageCandidate = async (
       candidateUrl: string,
-      timeoutMs = 4800
-    ): Promise<{ buf: Buffer; ct: string } | null> => {
+      timeoutMs = 3800
+    ): Promise<{ buf: Buffer; ct: string; notFound?: boolean } | null> => {
       await acquireImgSlot();
       try {
         const r = await fetchWithTimeout(
@@ -5746,6 +5887,7 @@ async function startServer() {
           },
           timeoutMs
         );
+        if (r.status === 404 || r.status === 410) return { buf: Buffer.alloc(0), ct: '', notFound: true };
         if (!r.ok) return null;
         const ct = r.headers.get('content-type') || 'image/jpeg';
         if (!ct.startsWith('image/')) return null;
@@ -5761,11 +5903,37 @@ async function startServer() {
     };
 
     const isMetahubUrl = /images\.metahub\.space/i.test(targetUrl);
+    const effectiveTargetUrl = isMetahubUrl
+      ? targetUrl.replace(
+          /(https?:\/\/images\.metahub\.space\/[^/]+\/)(?:small|medium)\//i,
+          '$1large/'
+        )
+      : /(?:i\.ytimg\.com|img\.youtube\.com)\/vi\//i.test(targetUrl)
+      ? targetUrl.replace(
+          /\/(?:hqdefault|mqdefault|sddefault|default)\.(jpg|webp)(\?.*)?$/i,
+          '/maxresdefault.$1$2'
+        )
+      : targetUrl;
 
     let pending = inflightImageRequests.get(targetUrl);
     if (!pending) {
       pending = (async () => {
-        let resCandidate = await fetchImageCandidate(targetUrl, isMetahubUrl ? 2200 : 4800);
+        const primaryAttempt = await fetchImageCandidate(effectiveTargetUrl, isMetahubUrl ? 2200 : 3800);
+        let resCandidate = primaryAttempt && !primaryAttempt.notFound ? primaryAttempt : null;
+        const primaryNotFound = Boolean(primaryAttempt?.notFound);
+
+        if (!resCandidate && /(?:i\.ytimg\.com|img\.youtube\.com)\/vi\//i.test(effectiveTargetUrl)) {
+          for (const ytSize of ['sddefault', 'hqdefault']) {
+            const ytFallback = effectiveTargetUrl.replace(/\/maxresdefault\.(jpg|webp)/i, `/${ytSize}.$1`);
+            if (ytFallback !== effectiveTargetUrl) {
+              const attempt = await fetchImageCandidate(ytFallback, 2600);
+              if (attempt && !attempt.notFound) {
+                resCandidate = attempt;
+                break;
+              }
+            }
+          }
+        }
 
         if (!resCandidate && isMetahubUrl) {
           const imdbMatch = targetUrl.match(/\/(poster|background)\/[^/]+\/(tt\d{6,10})\//i);
@@ -5781,12 +5949,13 @@ async function startServer() {
                 artKind === 'background' && tmdbHit.backdrop_path
                   ? `https://image.tmdb.org/t/p/w1280${tmdbHit.backdrop_path}`
                   : tmdbHit.poster_path
-                  ? `https://image.tmdb.org/t/p/w500${tmdbHit.poster_path}`
+                  ? `https://image.tmdb.org/t/p/w780${tmdbHit.poster_path}`
                   : tmdbHit.backdrop_path
                   ? `https://image.tmdb.org/t/p/w1280${tmdbHit.backdrop_path}`
                   : '';
               if (tmdbArtUrl) {
-                resCandidate = await fetchImageCandidate(tmdbArtUrl, 4500);
+                const attempt = await fetchImageCandidate(tmdbArtUrl, 3600);
+                if (attempt && !attempt.notFound) resCandidate = attempt;
               }
             }
           }
@@ -5794,27 +5963,49 @@ async function startServer() {
             cacheImageBuffer(targetUrl, resCandidate.buf, resCandidate.ct);
             return resCandidate;
           }
+          if (imageMissCache.size > 500) imageMissCache.clear();
+          imageMissCache.set(targetUrl, Date.now());
           return null;
         }
 
-        if (!resCandidate) {
-          await new Promise((r) => setTimeout(r, 150 + Math.floor(Math.random() * 120)));
-          resCandidate = await fetchImageCandidate(targetUrl);
+        if (!resCandidate && !primaryNotFound) {
+          const mirrorUrls = [
+            `https://wsrv.nl/?url=${encodeURIComponent(effectiveTargetUrl)}`,
+            `https://images.weserv.nl/?url=${encodeURIComponent(effectiveTargetUrl)}`
+          ];
+          try {
+            resCandidate = await Promise.any(
+              mirrorUrls.map(async (mirrorUrl) => {
+                const attempt = await fetchImageCandidate(mirrorUrl, 2500);
+                if (attempt && !attempt.notFound) return attempt;
+                throw new Error('Mirror miss');
+              })
+            );
+          } catch {
+            // Both mirrors missed or timed out
+          }
         }
-        if (!resCandidate) {
-          resCandidate = await fetchImageCandidate(`https://wsrv.nl/?url=${encodeURIComponent(targetUrl)}`);
-        }
-        if (!resCandidate) {
-          resCandidate = await fetchImageCandidate(`https://images.weserv.nl/?url=${encodeURIComponent(targetUrl)}`);
-        }
-        if (!resCandidate && /image\.tmdb\.org\/t\/p\/(original|w1280|w780)\//i.test(targetUrl)) {
-          const downgraded = targetUrl.replace(/\/t\/p\/(?:original|w1280|w780)\//i, '/t/p/w500/');
-          resCandidate = await fetchImageCandidate(downgraded);
+        if (!resCandidate && /image\.tmdb\.org\/t\/p\/(original|w1280|w780)\//i.test(effectiveTargetUrl)) {
+          const stepDowns = effectiveTargetUrl.includes('/t/p/original/')
+            ? ['w1280', 'w780', 'w500']
+            : effectiveTargetUrl.includes('/t/p/w1280/')
+            ? ['w780', 'w500']
+            : ['w500'];
+          for (const nextSize of stepDowns) {
+            const downgraded = effectiveTargetUrl.replace(/\/t\/p\/(?:original|w1280|w780)\//i, `/t/p/${nextSize}/`);
+            const attempt = await fetchImageCandidate(downgraded, 2400);
+            if (attempt && !attempt.notFound) {
+              resCandidate = attempt;
+              break;
+            }
+          }
         }
         if (resCandidate) {
           cacheImageBuffer(targetUrl, resCandidate.buf, resCandidate.ct);
           return resCandidate;
         }
+        if (imageMissCache.size > 500) imageMissCache.clear();
+        imageMissCache.set(targetUrl, Date.now());
         return null;
       })().finally(() => {
         inflightImageRequests.delete(targetUrl);
@@ -6461,7 +6652,7 @@ async function startServer() {
             configurable: false,
             writable: false,
             value: function(url) {
-              console.info('[FLIX ZERO-AD SHIELD] Neutralized ad popup:', url);
+              console.info('[Stardusty ZERO-AD SHIELD] Neutralized ad popup:', url);
               return null;
             }
           });
@@ -6479,7 +6670,7 @@ async function startServer() {
             var href = this.getAttribute('href') || '';
             var target = this.getAttribute('target') || '';
             if (target === '_blank' || (/ad|pop|track|click|bet|casino|traffic/i.test(href))) {
-              console.info('[FLIX ZERO-AD SHIELD] Blocked programmatic anchor click:', href);
+              console.info('[Stardusty ZERO-AD SHIELD] Blocked programmatic anchor click:', href);
               return;
             }
             return origAnchorClick.apply(this, arguments);
@@ -6500,7 +6691,7 @@ async function startServer() {
               e.preventDefault();
               e.stopPropagation();
               e.stopImmediatePropagation();
-              console.info('[FLIX ZERO-AD SHIELD] Intercepted ad link:', href);
+              console.info('[Stardusty ZERO-AD SHIELD] Intercepted ad link:', href);
               return false;
             }
           }
@@ -6627,7 +6818,7 @@ async function startServer() {
       <button id="btn-retry-stream" class="retry-btn" type="button">Retry Stream</button>
     </div>
     <div id="status-pill">
-      <span id="status-badge">FLIX 1080p</span>
+      <span id="status-badge">Stardusty 1080p</span>
       <span id="zero-ad-badge" style="background:rgba(70,211,105,0.22);color:#46d369;border:1px solid rgba(70,211,105,0.45);font-size:9px;font-weight:800;padding:2px 6px;border-radius:4px;letter-spacing:0.04em;">NATIVE HLS</span>
       <span id="status-text">Loading stream...</span>
     </div>
@@ -7192,7 +7383,7 @@ async function startServer() {
           multiembed: 'MultiEmbed 1080p',
           autoembed: 'AutoEmbed 1080p'
         };
-        var badge = serverLabels[CFG.server] || 'FLIX 1080p';
+        var badge = serverLabels[CFG.server] || 'Stardusty 1080p';
         setStatus(badge, 'Loading ' + CFG.title + '...', false);
         highlightButton('hls-' + index);
 
@@ -7206,7 +7397,7 @@ async function startServer() {
             startFragPrefetch: true,
             capLevelToPlayerSize: false,
             startLevel: -1,
-            abrEwmaDefaultEstimate: 5000000,
+            abrEwmaDefaultEstimate: 22000000,
             abrBandWidthFactor: 0.92,
             abrBandWidthUpFactor: 0.85,
             maxBufferLength: 20,
@@ -7260,6 +7451,21 @@ async function startServer() {
           }, 11000);
 
           hls.on(Hls.Events.MANIFEST_PARSED, function() {
+            if (hls.levels && hls.levels.length > 1) {
+              var bestIdx = -1;
+              var bestH = -1;
+              for (var li = 0; li < hls.levels.length; li++) {
+                var lh = Number(hls.levels[li] && hls.levels[li].height) || 0;
+                if (lh > bestH) {
+                  bestH = lh;
+                  bestIdx = li;
+                }
+              }
+              if (bestIdx >= 0) {
+                hls.startLevel = bestIdx;
+                hls.loadLevel = bestIdx;
+              }
+            }
             hideLoadingBackdrop();
             postPlayerOptions();
             startVideoPlayback();
@@ -7361,7 +7567,7 @@ async function startServer() {
           }
         }, 8500);
 
-        setStatus('FLIX 1080p', 'Securing direct 1080p HLS stream...', false);
+        setStatus('Stardusty 1080p', 'Securing direct 1080p HLS stream...', false);
         var resolveUrl = '/api/resolve-stream?type=' + encodeURIComponent(CFG.type) +
           '&imdbId=' + encodeURIComponent(CFG.imdbId || '') +
           '&tmdbId=' + encodeURIComponent(CFG.tmdbId || '') +

@@ -9,7 +9,7 @@
  * Real-Time Media Asset & Season/Episode Enricher:
  * - Resolves full TV Series metadata (all seasons + all episodes with titles, overviews, durations, and stills)
  *   via TMDB TV APIs and Cinemeta Stremio Meta API (`https://v3-cinemeta.strem.io/meta/series/{imdbId}.json`).
- * - Resolves verified HD w500 posters & w1280 backdrops for any title whose initial URL fails or is missing.
+ * - Resolves verified HD w780 posters & w1280/original backdrops for any title whose initial URL fails or is missing.
  * - Guarantees every series has complete, navigable multi-season and episode lists.
  */
 
@@ -47,16 +47,16 @@ export const VERIFIED_CINEMA_BACKDROPS: readonly string[] = [
 ];
 
 export const VERIFIED_CINEMA_POSTERS: readonly string[] = [
-  `${TMDB_IMG_BASE}/w500/1pdfLvkbY9ohJlCjQH2CZjjYVvJ.jpg`,
-  `${TMDB_IMG_BASE}/w500/8cdWjvZQUExUUTzyp4t6EDMubfO.jpg`,
-  `${TMDB_IMG_BASE}/w500/8Gxv8gSFCU0XGDykEGv7zR1n2ua.jpg`,
-  `${TMDB_IMG_BASE}/w500/gEU2QniE6E77NI6lCU6MxlNBvIx.jpg`,
-  `${TMDB_IMG_BASE}/w500/qJ2tW6WMUDux911r6m7haRef0WH.jpg`,
-  `${TMDB_IMG_BASE}/w500/oYuLEt3zVCKq57qu2F8dT7NIa6f.jpg`,
-  `${TMDB_IMG_BASE}/w500/8Vt6mWEReuy4Of61Lnj5Xj704m8.jpg`,
-  `${TMDB_IMG_BASE}/w500/49WJfeN0moxb9IPfGn8AIqMGskD.jpg`,
-  `${TMDB_IMG_BASE}/w500/ztkUQFLlC19CCMYHW9o1zWhJRNq.jpg`,
-  `${TMDB_IMG_BASE}/w500/6izwz7rsy95ARzTR3poZ8H6c5pp.jpg`
+  `${TMDB_IMG_BASE}/w780/1pdfLvkbY9ohJlCjQH2CZjjYVvJ.jpg`,
+  `${TMDB_IMG_BASE}/w780/8cdWjvZQUExUUTzyp4t6EDMubfO.jpg`,
+  `${TMDB_IMG_BASE}/w780/8Gxv8gSFCU0XGDykEGv7zR1n2ua.jpg`,
+  `${TMDB_IMG_BASE}/w780/gEU2QniE6E77NI6lCU6MxlNBvIx.jpg`,
+  `${TMDB_IMG_BASE}/w780/qJ2tW6WMUDux911r6m7haRef0WH.jpg`,
+  `${TMDB_IMG_BASE}/w780/oYuLEt3zVCKq57qu2F8dT7NIa6f.jpg`,
+  `${TMDB_IMG_BASE}/w780/8Vt6mWEReuy4Of61Lnj5Xj704m8.jpg`,
+  `${TMDB_IMG_BASE}/w780/49WJfeN0moxb9IPfGn8AIqMGskD.jpg`,
+  `${TMDB_IMG_BASE}/w780/ztkUQFLlC19CCMYHW9o1zWhJRNq.jpg`,
+  `${TMDB_IMG_BASE}/w780/6izwz7rsy95ARzTR3poZ8H6c5pp.jpg`
 ];
 
 const seasonCache = new Map<string, Season[]>();
@@ -70,7 +70,7 @@ const artworkCache = new Map<string, { poster?: string; backdrop?: string }>();
  */
 export function getOptimizedImageUrl(
   url: string | undefined,
-  size: 'w185' | 'w300' | 'w342' | 'w500' | 'w780' | 'w1280' | 'original' = 'w780'
+  size: 'w185' | 'w300' | 'w342' | 'w500' | 'w780' | 'w1280' | 'original' = 'w1280'
 ): string {
   if (!url || !url.trim()) {
     return '';
@@ -90,6 +90,16 @@ export function getOptimizedImageUrl(
   let sized = raw;
   if (raw.includes('/t/p/')) {
     sized = raw.replace(/\/t\/p\/(w\d+|original)\//, `/t/p/${size}/`);
+  } else if (/images\.metahub\.space/i.test(raw)) {
+    sized = raw.replace(
+      /(https?:\/\/images\.metahub\.space\/[^/]+\/)(?:small|medium)\//i,
+      '$1large/'
+    );
+  } else if (/(?:i\.ytimg\.com|img\.youtube\.com)\/vi\//i.test(raw)) {
+    sized = raw.replace(
+      /\/(?:hqdefault|mqdefault|sddefault|default)\.(jpg|webp)(\?.*)?$/i,
+      '/maxresdefault.$1$2'
+    );
   } else if (raw.startsWith('/') && !raw.startsWith('/assets/')) {
     sized = `${TMDB_IMG_BASE}/${size}${raw}`;
   }
@@ -102,8 +112,8 @@ export function getOptimizedImageUrl(
 }
 
 /**
- * Builds same-origin resolution candidates so the browser can choose a sharper image at higher
- * device pixel ratios without sending image requests directly to TMDB.
+ * Builds same-origin crisp HD/4K resolution candidates so the browser selects sharp artwork
+ * across standard and high-DPI displays without loading blurry low-res thumbnails.
  */
 export function getResponsiveSrcSet(
   url: string | undefined,
@@ -112,7 +122,7 @@ export function getResponsiveSrcSet(
   if (!url?.trim()) return undefined;
 
   let sourceUrl = url.trim();
-  const parsedUrl = new URL(sourceUrl, 'https://flix.invalid');
+  const parsedUrl = new URL(sourceUrl, 'https://stardusty.invalid');
   if (parsedUrl.pathname === '/api/img') {
     sourceUrl = parsedUrl.searchParams.get('url') || sourceUrl;
   }
@@ -125,15 +135,15 @@ export function getResponsiveSrcSet(
   }
 
   if (kind === 'hero') {
-    return ([['w500', '500w'], ['w780', '780w'], ['w1280', '1280w'], ['original', '1920w']] as const)
+    return ([['w1280', '1280w'], ['original', '3840w']] as const)
       .map(([size, descriptor]) => `${getOptimizedImageUrl(sourceUrl, size)} ${descriptor}`)
       .join(', ');
   }
 
   const responsiveSizes =
     kind === 'poster'
-      ? ([['w185', '185w'], ['w342', '342w'], ['w500', '500w'], ['w780', '780w']] as const)
-      : ([['w500', '500w'], ['w780', '780w'], ['w1280', '1280w']] as const);
+      ? ([['w780', '780w'], ['original', '1500w']] as const)
+      : ([['w780', '780w'], ['w1280', '1280w'], ['original', '1920w']] as const);
 
   return responsiveSizes
     .map(([size, descriptor]) => `${getOptimizedImageUrl(sourceUrl, size)} ${descriptor}`)
@@ -328,7 +338,7 @@ export async function fetchAllSeasonsForMedia(media: MediaItem): Promise<Season[
                       overview: ep.overview || `${media.title} — Season ${sNum}, Episode ${ep.episode_number}`,
                       air_date: typeof ep.air_date === 'string' && ep.air_date ? ep.air_date : undefined,
                       thumbnail: ep.still_path
-                        ? `${TMDB_IMG_BASE}/w500${ep.still_path}`
+                        ? `${TMDB_IMG_BASE}/w1280${ep.still_path}`
                         : media.backdrop_path || media.poster_path || ''
                     }));
                     seasonEpisodesCache.set(`${resolvedTmdbId}:${sNum}`, eps);
@@ -434,7 +444,7 @@ export async function fetchSeasonEpisodesOnDemand(
         duration: ep.runtime ? `${ep.runtime}m` : '45m',
         overview: ep.overview || `${fallbackTitle} — Season ${seasonNumber}, Episode ${ep.episode_number}`,
         air_date: typeof ep.air_date === 'string' && ep.air_date ? ep.air_date : undefined,
-        thumbnail: ep.still_path ? `${TMDB_IMG_BASE}/w500${ep.still_path}` : fallbackBackdrop
+        thumbnail: ep.still_path ? `${TMDB_IMG_BASE}/w1280${ep.still_path}` : fallbackBackdrop
       }));
       seasonEpisodesCache.set(key, eps);
       return eps;
@@ -512,7 +522,7 @@ export async function resolveLiveArtworkForMedia(
 
         if (posterPath || backdropPath) {
           const resolved = {
-            poster: posterPath ? `${TMDB_IMG_BASE}/w500${posterPath}` : undefined,
+            poster: posterPath ? `${TMDB_IMG_BASE}/w780${posterPath}` : undefined,
             backdrop: backdropPath ? `${TMDB_IMG_BASE}/w1280${backdropPath}` : undefined
           };
           artworkCache.set(key, resolved);
@@ -548,7 +558,7 @@ export async function resolveLiveArtworkForMedia(
       });
     if (match && (match.poster_path || match.backdrop_path)) {
       const resolved = {
-        poster: match.poster_path ? `${TMDB_IMG_BASE}/w500${match.poster_path}` : undefined,
+        poster: match.poster_path ? `${TMDB_IMG_BASE}/w780${match.poster_path}` : undefined,
         backdrop: match.backdrop_path ? `${TMDB_IMG_BASE}/w1280${match.backdrop_path}` : undefined
       };
       artworkCache.set(key, resolved);

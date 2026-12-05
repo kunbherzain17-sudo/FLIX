@@ -47,23 +47,24 @@ test('search title relevance prioritizes exact and whole-word matches', () => {
   expect(areSearchTitlesEquivalent('Jackeline Cach', 'Qué pasó con Jackie')).toBe(false);
 });
 
-test('poster srcsets use width candidates suited to modern responsive image loading', () => {
+test('poster srcsets use crisp high-definition candidates without blurry sizes', () => {
   const srcSet = getResponsiveSrcSet('https://image.tmdb.org/t/p/w500/poster.jpg', 'poster');
 
-  expect(srcSet).toContain('185w');
-  expect(srcSet).toContain('342w');
-  expect(srcSet).toContain('500w');
+  expect(srcSet).not.toContain('185w');
+  expect(srcSet).not.toContain('342w');
+  expect(srcSet).not.toMatch(/\b500w\b/);
   expect(srcSet).toContain('780w');
+  expect(srcSet).toContain('1500w');
   expect(srcSet).not.toContain('1x');
 });
 
-test('hero srcsets include smaller and high-resolution responsive candidates', () => {
+test('hero srcsets include HD 1280w and 4K 3840w responsive candidates', () => {
   const srcSet = getResponsiveSrcSet('https://image.tmdb.org/t/p/original/backdrop.jpg', 'hero');
 
-  expect(srcSet).toContain('500w');
-  expect(srcSet).toContain('780w');
+  expect(srcSet).not.toMatch(/\b500w\b/);
+  expect(srcSet).not.toContain('780w');
   expect(srcSet).toContain('1280w');
-  expect(srcSet).toContain('1920w');
+  expect(srcSet).toContain('3840w');
 });
 
 test('artwork lookup ignores unrelated titles and returns no misleading fallback', async () => {
@@ -172,7 +173,7 @@ test('home feed recommends titles for the selected region and remembers the sele
         return logo?.getAttribute('alt') || heading.textContent?.trim() || '';
       })
     )
-    .toContain('ID Market');
+    .not.toContain('ID Market');
 
   await regionSelect.selectOption('PK');
   await expect(page.getByRole('heading', { name: 'Top 10 in Pakistan today' })).toBeVisible();

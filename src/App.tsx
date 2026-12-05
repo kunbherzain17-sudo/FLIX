@@ -1035,10 +1035,10 @@ export default function App() {
           <div className="max-w-[1600px] mx-auto flix-myflix-page pt-28 sm:pt-32 xl:pt-24 pb-16">
             <div className="flix-page-heading pb-6">
               <div className="flex items-center gap-2 text-sm font-semibold text-[#d7cbd0]">
-                <span className="flix-kicker-mark">F</span>
+                <span className="flix-kicker-mark">S</span>
                 <span>Your activity</span>
               </div>
-              <h1 className="flix-display text-3xl sm:text-5xl font-normal text-white mt-2">My FLIX</h1>
+              <h1 className="flix-display text-3xl sm:text-5xl font-normal text-white mt-2">My Stardusty</h1>
               <p className="text-sm text-[#b3b3b3] mt-1">
                 Your viewing activity and saved titles stay on this device.
               </p>
@@ -1056,7 +1056,7 @@ export default function App() {
               },
               {
                 title: 'Trailers You’ve Watched',
-                subtitle: 'Official trailers opened from FLIX',
+                subtitle: 'Official trailers opened from Stardusty',
                 items: trailerItems
               },
               {
@@ -1637,7 +1637,7 @@ export default function App() {
       <footer className="mt-auto border-t border-white/10 bg-black py-10 text-sm text-[#8f95a4] sm:py-14">
         <div className="mx-auto grid max-w-[1400px] grid-cols-2 gap-8 px-4 sm:px-6 md:grid-cols-4 lg:px-12">
           <div className="col-span-2 space-y-3 md:col-span-1">
-            <span className="flix-wordmark text-2xl">FLIX</span>
+            <span className="flix-wordmark text-2xl">Stardusty</span>
             <p className="max-w-xs text-xs leading-5">
               A place to find your next favorite story.
             </p>
@@ -1657,9 +1657,9 @@ export default function App() {
             <button onClick={() => handleSelectTab('myflix')} className="block hover:text-white">Viewing activity</button>
           </div>
           <div className="space-y-3">
-            <h2 className="font-semibold text-white">About FLIX</h2>
+            <h2 className="font-semibold text-white">About Stardusty</h2>
             <p className="text-xs leading-5">Metadata and artwork are provided by their respective sources.</p>
-            <p className="text-xs">© 2026 FLIX</p>
+            <p className="text-xs">© 2026 Stardusty</p>
           </div>
         </div>
       </footer>
