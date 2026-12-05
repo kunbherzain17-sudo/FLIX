@@ -36,8 +36,11 @@ export type NavTab =
 interface NavbarProps {
   activeTab: NavTab;
   onSelectTab: (tab: NavTab) => void;
-  searchQuery: string;
-  onSearchChange: (q: string) => void;
+  searchQuery?: string;
+  onSearchChange?: (q: string) => void;
+  isSearchOpen?: boolean;
+  onOpenSearch?: () => void;
+  onCloseSearch?: () => void;
   watchlistCount: number;
   onPlayMedia: (item: MediaItem) => void;
   onShowDetails: (item: MediaItem) => void;
@@ -51,7 +54,7 @@ const PRIMARY_NAV_ITEMS: ReadonlyArray<{ id: NavTab; label: string }> = [
   { id: 'home', label: 'Home' },
   { id: 'movies', label: 'Movies' },
   { id: 'tv', label: 'Series' },
-  { id: 'nextpage', label: 'Next Page' },
+  { id: 'nextpage', label: 'Discover' },
   { id: 'bollywood', label: 'Bollywood' },
   { id: 'anime', label: 'Anime' }
 ];
@@ -79,8 +82,11 @@ function getNotificationKey(item: MediaItem): string {
 const NavbarComponent: React.FC<NavbarProps> = ({
   activeTab,
   onSelectTab,
-  searchQuery,
+  searchQuery = '',
   onSearchChange,
+  isSearchOpen: externalIsSearchOpen,
+  onOpenSearch,
+  onCloseSearch,
   watchlistCount,
   onPlayMedia,
   onShowDetails,
@@ -91,7 +97,16 @@ const NavbarComponent: React.FC<NavbarProps> = ({
 }) => {
   const [isScrolled, setIsScrolled] = useState(false);
   const scrolledRef = useRef(false);
-  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [internalIsSearchOpen, setInternalIsSearchOpen] = useState(false);
+  const isSearchOpen = externalIsSearchOpen !== undefined ? externalIsSearchOpen : internalIsSearchOpen;
+  const setIsSearchOpen = (val: boolean) => {
+    setInternalIsSearchOpen(val);
+    if (val) {
+      onOpenSearch?.();
+    } else {
+      onCloseSearch?.();
+    }
+  };
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isExploreOpen, setIsExploreOpen] = useState(false);
@@ -185,6 +200,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
         setIsNotificationsOpen(false);
         setIsProfileOpen(false);
         setIsSearchOpen(false);
+        onCloseSearch?.();
         return;
       }
       if (e.key === '/' && document.activeElement !== searchInputRef.current) {
@@ -192,22 +208,20 @@ const NavbarComponent: React.FC<NavbarProps> = ({
         if (tag === 'input' || tag === 'textarea') return;
         e.preventDefault();
         setIsSearchOpen(true);
+        onOpenSearch?.();
         setTimeout(() => searchInputRef.current?.focus(), 50);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [onCloseSearch, onOpenSearch]);
 
   const handleSearchToggle = () => {
-    if (!isSearchOpen) {
-      setIsSearchOpen(true);
-      setIsNotificationsOpen(false);
-      setIsProfileOpen(false);
-      setTimeout(() => searchInputRef.current?.focus(), 50);
-    } else {
-      setIsSearchOpen(false);
-    }
+    setIsNotificationsOpen(false);
+    setIsProfileOpen(false);
+    setIsExploreOpen(false);
+    setIsSearchOpen(true);
+    onOpenSearch?.();
   };
 
   const handleNavigation = (tab: NavTab) => {
@@ -280,52 +294,15 @@ const NavbarComponent: React.FC<NavbarProps> = ({
             className="flix-header-tools relative flex items-center gap-1.5 sm:gap-2 shrink-0"
           >
             {/* Expandable Search Input */}
-            <div
-              className={`flix-search-control ${
-                isSearchOpen
-                  ? 'fixed left-1/2 top-[88px] z-[60] w-[min(460px,calc(100vw-32px))] -translate-x-1/2'
-                  : 'relative z-20'
-              }`}
-            >
-              <div
-                className={`flex items-center transition-all duration-200 ${
-                  isSearchOpen
-                    ? 'h-12 w-full rounded-full border border-[#a3415d]/65 bg-[#0e0308]/95 px-4 shadow-[0_18px_48px_rgba(0,0,0,0.85)] backdrop-blur-2xl'
-                    : 'h-9 w-9 justify-center rounded-full hover:bg-white/10'
-                }`}
+            {/* Clean SweetFox Search Trigger */}
+            <div className="flix-search-control relative z-20">
+              <button
+                onClick={handleSearchToggle}
+                className="text-[#f8f4f5] hover:text-white transition-colors focus:outline-none shrink-0 cursor-pointer h-9 w-9 grid place-items-center rounded-full hover:bg-white/10"
+                aria-label="Search titles"
               >
-                <button
-                  onClick={handleSearchToggle}
-                  className="text-[#f8f4f5] hover:text-white transition-colors focus:outline-none shrink-0 cursor-pointer"
-                  aria-label="Search titles"
-                >
-                  <Search className="w-[17px] h-[17px]" />
-                </button>
-                <input
-                  ref={searchInputRef}
-                  type="text"
-                  enterKeyHint="search"
-                  value={searchQuery}
-                  onFocus={() => setIsSearchOpen(true)}
-                  onChange={(e) => onSearchChange(e.target.value)}
-                  onKeyDown={handleSearchSubmit}
-                  placeholder="Search movies, series & anime..."
-                  aria-label="Search movies and series"
-                  className={`w-full bg-transparent border-none text-sm text-[#f8f4f5] placeholder-[#8d727b] px-3 focus:outline-none ${
-                    isSearchOpen ? '' : 'hidden'
-                  }`}
-                  tabIndex={isSearchOpen ? 0 : -1}
-                />
-                {searchQuery && isSearchOpen && (
-                  <button
-                    onClick={() => onSearchChange('')}
-                    className="text-[#b69da5] hover:text-white transition-colors p-1 cursor-pointer"
-                    aria-label="Clear search query"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                )}
-              </div>
+                <Search className="w-[17px] h-[17px]" />
+              </button>
             </div>
 
             {/* User Profile Menu (adjacent <=10px to Search button) */}

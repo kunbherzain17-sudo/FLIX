@@ -22,7 +22,8 @@ import {
   Maximize2,
   Languages,
   Search,
-  SlidersHorizontal
+  SlidersHorizontal,
+  Share2
 } from 'lucide-react';
 import { MediaItem, Episode, Season } from '../types/media';
 import {
@@ -1630,6 +1631,32 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               <span>Episodes</span>
             </button>
           )}
+
+          <button
+            onClick={() => {
+              const shareUrl = `${window.location.origin}${window.location.pathname}?watch=${media.media_type}:${media.id}`;
+              if (navigator.clipboard) {
+                navigator.clipboard.writeText(shareUrl);
+                onNotify?.({
+                  title: 'Link Copied',
+                  description: `Share link for ${media.title} copied to clipboard!`,
+                  type: 'success'
+                });
+              } else if (navigator.share) {
+                navigator.share({
+                  title: media.title,
+                  text: `Watch ${media.title} on Stardusty`,
+                  url: shareUrl
+                }).catch(() => {});
+              }
+            }}
+            className="flix-player-control flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-white text-xs font-semibold cursor-pointer"
+            aria-label="Share video"
+            title="Share video link"
+          >
+            <Share2 className="w-3.5 h-3.5" />
+            <span>Share</span>
+          </button>
 
           <div className="flix-player-settings-control relative shrink-0">
             <button

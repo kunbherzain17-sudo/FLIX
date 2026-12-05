@@ -49,7 +49,7 @@ test.describe('Stardusty streaming platform', () => {
     await expect(page.locator('button:has-text("Series")').first()).toBeVisible();
     await expect(page.locator('button:has-text("Movies")').first()).toBeVisible();
     const primaryNav = page.locator('nav[aria-label="Primary Navigation"]');
-    await expect(primaryNav.getByRole('button', { name: 'Next Page' })).toBeVisible();
+    await expect(primaryNav.getByRole('button', { name: 'Discover' })).toBeVisible();
     await expect(primaryNav.getByRole('button', { name: 'Bollywood' })).toBeVisible();
     await expect(primaryNav.getByRole('button', { name: 'Anime' })).toBeVisible();
     await expect(primaryNav.getByRole('button')).toHaveCount(6);
@@ -60,8 +60,8 @@ test.describe('Stardusty streaming platform', () => {
     await expect(page.getByRole('button', { name: /My List \(/ })).toBeVisible();
     await page.keyboard.press('Escape');
 
-    await primaryNav.getByRole('button', { name: 'Next Page' }).click();
-    await expect(page.getByRole('heading', { name: 'Next Page' })).toBeVisible();
+    await primaryNav.getByRole('button', { name: 'Discover' }).click();
+    await expect(page.getByRole('heading', { name: 'Discover' })).toBeVisible();
     await primaryNav.getByRole('button', { name: 'Home' }).click();
 
     await page.getByRole('button', { name: 'Search titles' }).click();
@@ -92,7 +92,7 @@ test.describe('Stardusty streaming platform', () => {
     await expect(homeShelfHeadings.nth(2)).toHaveText('Top rated series');
     await expect(homeShelfHeadings.nth(3)).toHaveText('New releases');
     await expect(homeShelfHeadings).toHaveCount(4);
-    await expect(page.getByRole('button', { name: 'Next Page', exact: true }).last()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Discover', exact: true }).last()).toBeVisible();
     await expect(searchInput).toBeHidden();
     await expect(page.locator('.flix-top10-card')).toHaveCount(10);
     const popularRow = page
@@ -782,7 +782,7 @@ test.describe('Stardusty streaming platform', () => {
     await expect(primaryNav.locator('button:has-text("Home")')).toHaveCount(1);
     await expect(primaryNav.locator('button:has-text("Series")')).toHaveCount(1);
     await expect(primaryNav.locator('button:has-text("Movies")')).toHaveCount(1);
-    await expect(primaryNav.locator('button:has-text("Next Page")')).toHaveCount(1);
+    await expect(primaryNav.locator('button:has-text("Discover")')).toHaveCount(1);
     await expect(primaryNav.locator('button:has-text("Bollywood")')).toHaveCount(1);
     await expect(primaryNav.locator('button:has-text("Anime")')).toHaveCount(1);
     await expect(primaryNav.locator('button')).toHaveCount(6);

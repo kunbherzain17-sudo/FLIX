@@ -14,28 +14,39 @@ import { getOttPlatformById, OTT_PLATFORMS } from './data/ottPlatforms';
 import { Toast, ToastMessage } from './components/Toast';
 import { MediaItem } from './types/media';
 import {
-  Search,
   Heart,
   Flame,
   Trophy,
   Film,
   Sparkles,
-  Clapperboard,
   ChevronDown,
   ChevronRight,
   ArrowUpRight
 } from 'lucide-react';
 import { dailyShuffle } from './utils/dailyRotation';
 import { isLiveChannel } from './utils/mediaFilters';
-import { getSearchTitleRelevance, rankSearchResults } from './utils/mediaSearch';
 import { API_PATHS, endpointRegistry } from './ha/endpointRegistry';
 import { haFetch } from './ha/failoverNetwork';
 import { RECOMMENDATION_MARKETS } from './utils/regionalRecommendations';
+import {
+  StudioMetadata,
+  buildBrowseStudioShelf,
+  getStudioItems
+} from './utils/browseByStudio';
+import {
+  addRecentSearchTerm,
+  filterAndSortSearchItems,
+  normalizeRecentSearches,
+  SearchSortMode
+} from './utils/searchDiscovery';
 
 import VideoPlayerModal from './components/VideoPlayerModal';
 import { DetailModal } from './components/DetailModal';
 import { TrailerModal } from './components/TrailerModal';
 import { OttModal } from './components/OttModal';
+import { BrowseByStudioRow } from './components/BrowseByStudioRow';
+import { FilterDropdownPill } from './components/FilterDropdownPill';
+import { SearchExperience } from './components/SearchExperience';
 import { Footer } from './components/Footer';
 import {
   SettingsModal,
@@ -43,17 +54,21 @@ import {
   StardustySettings
 } from './components/SettingsModal';
 
-const SWEETFOX_STUDIOS = [
-  { id: 'marvel', name: 'Marvel Studios', badge: 'MARVEL', searchQuery: 'Action' },
-  { id: 'a24', name: 'A24', badge: 'A24', searchQuery: 'Drama' },
-  { id: 'pixar', name: 'Pixar', badge: 'PIXAR', searchQuery: 'Animation' },
-  { id: 'ghibli', name: 'Studio Ghibli', badge: 'GHIBLI', searchQuery: 'Anime' },
-  { id: 'warner', name: 'Warner Bros.', badge: 'WB', searchQuery: 'Sci-Fi' },
-  { id: 'dharma', name: 'Dharma Productions', badge: 'DHARMA', searchQuery: 'Bollywood' },
-  { id: 'hbo', name: 'HBO', badge: 'HBO', searchQuery: 'Thriller' },
-  { id: 'yrf', name: 'Yash Raj Films', badge: 'YRF', searchQuery: 'Hindi' },
-  { id: 'sony', name: 'Sony Pictures', badge: 'SONY', searchQuery: 'Adventure' },
-  { id: 'dc', name: 'DC Studios', badge: 'DC', searchQuery: 'Crime' }
+const CLEAN_CATALOG_GENRES = [
+  'Action',
+  'Adventure',
+  'Animation',
+  'Comedy',
+  'Crime',
+  'Documentary',
+  'Drama',
+  'Fantasy',
+  'Horror',
+  'Mystery',
+  'Romance',
+  'Sci-Fi',
+  'Thriller',
+  'Family'
 ] as const;
 
 const ModalLoadingFallback = () => (
@@ -169,7 +184,21 @@ export default function App() {
   const [selectedLetterFilter, setSelectedLetterFilter] = useState<string>('ALL');
   const [selectedYearFilter, setSelectedYearFilter] = useState<string>('all');
   const [browseSort, setBrowseSort] = useState<'popular' | 'newest' | 'recent'>('popular');
+  const [discoverTypeFilter, setDiscoverTypeFilter] = useState<'all' | 'movie' | 'tv'>('all');
+  const [isSearchOpen, setIsSearchOpen] = useState<boolean>(false);
+  const [isSearchInputVisible, setIsSearchInputVisible] = useState<boolean>(false);
+  const [searchSort, setSearchSort] = useState<SearchSortMode>('relevance');
+  const [searchGenreFilter, setSearchGenreFilter] = useState<string>('Any genre');
+  const [recentSearches, setRecentSearches] = useState<string[]>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('flix_recent_searches') || '[]');
+      return normalizeRecentSearches(saved);
+    } catch {
+      return [];
+    }
+  });
   const [searchTypeFilter, setSearchTypeFilter] = useState<'all' | 'movie' | 'tv' | 'sports' | 'anime' | 'kdrama' | 'bollywood' | 'pakistani'>('all');
+  const [selectedStudio, setSelectedStudio] = useState<StudioMetadata | null>(null);
   const [isOttModalOpen, setIsOttModalOpen] = useState<boolean>(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
   const [ambienceGlow, setAmbienceGlow] = useState<boolean>(
@@ -232,11 +261,9 @@ export default function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem('flix_trailer_history', JSON.stringify(trailerHistory));
-    } catch {
-      addToast({ title: 'Trailer history could not be saved', description: 'Browser storage is unavailable.', type: 'warning' });
-    }
-  }, [trailerHistory, addToast]);
+      localStorage.setItem('flix_recent_searches', JSON.stringify(recentSearches));
+    } catch {}
+  }, [recentSearches]);
 
   const handlePlayMedia = useCallback((item: MediaItem) => {
     const key = getMediaKey(item);
@@ -246,6 +273,25 @@ export default function App() {
     );
     setSelectedMediaForPlay(item);
   }, []);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const watchParam = params.get('watch');
+    if (watchParam && allItems.length > 0) {
+      let targetItem: MediaItem | undefined;
+      if (watchParam.includes(':')) {
+        const [type, idStr] = watchParam.split(':');
+        targetItem = allItems.find((i) => i.media_type === type && String(i.id) === idStr);
+      } else {
+        targetItem = allItems.find((i) => String(i.id) === watchParam || String(i.tmdbId) === watchParam);
+      }
+      if (targetItem) {
+        handlePlayMedia(targetItem);
+        const cleanUrl = window.location.pathname;
+        window.history.replaceState({}, document.title, cleanUrl);
+      }
+    }
+  }, [allItems, handlePlayMedia]);
 
   const handleWatchTrailer = useCallback(async (item: MediaItem) => {
     try {
@@ -329,11 +375,15 @@ export default function App() {
     [viewItems, isInWatchlist]
   );
 
-  // Genre options for filtering
+  // Core cinema/TV genre options without obscure micro-tags
   const allGenres = useMemo(() => {
-    const set = new Set<string>();
-    viewItems.forEach((item) => item.genres.forEach((g) => set.add(g)));
-    return ['All', ...Array.from(set).sort()];
+    const present = new Set<string>();
+    viewItems.forEach((item) => item.genres.forEach((g) => present.add(g)));
+    const curated = CLEAN_CATALOG_GENRES.filter((genre) => present.has(genre));
+    if (curated.length > 0) {
+      return ['All', ...curated];
+    }
+    return ['All', ...Array.from(present).sort().slice(0, 14)];
   }, [viewItems]);
   const availableYears = useMemo(() => {
     const mediaType = activeTab === 'tv' ? 'tv' : activeTab === 'movies' ? 'movie' : null;
@@ -452,7 +502,11 @@ export default function App() {
       );
     }
 
-    if (activeTab === 'movies' || activeTab === 'tv') {
+    if (activeTab === 'nextpage' && discoverTypeFilter !== 'all') {
+      result = result.filter((item) => item.media_type === discoverTypeFilter);
+    }
+
+    if (activeTab === 'movies' || activeTab === 'tv' || activeTab === 'nextpage') {
       const releaseDate = (item: MediaItem) =>
         Date.parse(item.release_date || item.first_air_date || '') || 0;
       if (browseSort === 'newest') {
@@ -475,6 +529,7 @@ export default function App() {
     selectedLetterFilter,
     selectedYearFilter,
     browseSort,
+    discoverTypeFilter,
     isInWatchlist,
     selectedOttPlatformId
   ]);
@@ -521,43 +576,37 @@ export default function App() {
       .slice(0, 6);
   }, [selectedMediaForDetail, viewItems]);
 
-  // Filtered search results
+  // Filtered search results (supporting live query + clean genre/type/sort filters)
   const filteredSearchResults = useMemo(() => {
-    let results = searchResults;
-    if (searchTypeFilter === 'movie') {
-      results = results.filter((item) => item.media_type === 'movie');
-    } else if (searchTypeFilter === 'tv') {
-      results = results.filter((item) => item.media_type === 'tv' && !item.isLive);
-    } else if (searchTypeFilter === 'sports') {
-      results = results.filter(
-        (i) => i.category === 'sports' || i.genres.some((g) => ['Sports', 'Cricket', 'Kabaddi', 'Football'].includes(g))
-      );
-    } else if (searchTypeFilter === 'anime') {
-      results = results.filter((i) =>
-        i.genres.some((g) => g.toLowerCase().includes('anime') || g.toLowerCase().includes('animation'))
-      );
-    } else if (searchTypeFilter === 'kdrama') {
-      results = results.filter((i) =>
-        i.genres.some((g) => g.toLowerCase().includes('drama') || g.toLowerCase().includes('k-drama'))
-      );
-    } else if (searchTypeFilter === 'bollywood') {
-      results = results.filter(
-        (i) =>
-          i.genres.some((g) => ['bollywood', 'indian drama', 'south indian', 'punjabi'].includes(g.toLowerCase())) ||
-          i.category === 'bollywood'
-      );
-    } else if (searchTypeFilter === 'pakistani') {
-      results = results.filter(
-        (i) =>
-          i.genres.some((g) => g.toLowerCase().includes('pakistani')) ||
-          i.category === 'pakistani' ||
-          i.channelCountry === 'PK'
-      );
-    }
-    return rankSearchResults(results, searchQuery);
-  }, [searchResults, searchTypeFilter, searchQuery]);
-  const bestSearchMatch = filteredSearchResults[0] || null;
-  const additionalSearchResults = filteredSearchResults.slice(1);
+    const sourceItems = searchQuery.trim()
+      ? searchResults
+      : viewItems.filter((item) => !item.isLive && item.catalogStatus !== 'coming-soon');
+    return filterAndSortSearchItems(sourceItems, {
+      query: searchQuery,
+      typeFilter: searchTypeFilter,
+      genreFilter: searchGenreFilter,
+      sort: searchSort
+    });
+  }, [searchResults, viewItems, searchQuery, searchTypeFilter, searchGenreFilter, searchSort]);
+
+  const browseStudioShelf = useMemo(
+    () => buildBrowseStudioShelf(viewItems),
+    [viewItems]
+  );
+
+  const searchTrendingItems = useMemo(
+    () =>
+      viewItems
+        .filter((item) => !item.isLive && item.catalogStatus !== 'coming-soon' && item.backdrop_path)
+        .sort((a, b) => getPopularityRank(b) - getPopularityRank(a))
+        .slice(0, 16),
+    [viewItems]
+  );
+
+  const studioFilteredItems = useMemo(() => {
+    if (!selectedStudio) return [];
+    return getStudioItems(viewItems, selectedStudio);
+  }, [viewItems, selectedStudio]);
 
   const homeCategories = useMemo(() => {
     const top10 = visibleCategories.find((category) => category.id === 'top_10');
@@ -873,8 +922,39 @@ export default function App() {
     setSelectedLetterFilter('ALL');
     setSelectedYearFilter('all');
     setBrowseSort('popular');
+    setDiscoverTypeFilter('all');
+    setSelectedStudio(null);
+    setIsSearchOpen(false);
     window.scrollTo(0, 0);
+  }, [setSearchQuery]);
+
+  const handleOpenSearch = useCallback(() => {
+    setIsSearchOpen(true);
+    setIsSearchInputVisible(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
+
+  const handleCloseSearch = useCallback(() => {
+    setIsSearchOpen(false);
+    setIsSearchInputVisible(false);
+    setSearchQuery('');
+  }, [setSearchQuery]);
+
+  const handleClearSearch = useCallback(() => {
+    setSearchQuery('');
+    setSearchTypeFilter('all');
+    setSearchGenreFilter('Any genre');
+    setSearchSort('relevance');
+    setIsSearchOpen(false);
+  }, [setSearchQuery]);
+
+  const handleSelectStudio = useCallback((studio: StudioMetadata) => {
+    setSelectedStudio(studio);
+    setActiveTab('home');
+    setIsSearchOpen(false);
+    setSearchQuery('');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [setSearchQuery]);
 
   return (
     <div
@@ -895,11 +975,9 @@ export default function App() {
       <Navbar
         activeTab={activeTab}
         onSelectTab={handleSelectTab}
-        searchQuery={searchQuery}
-        onSearchChange={(query) => {
-          setSearchQuery(query);
-          setSearchTypeFilter('all');
-        }}
+        isSearchOpen={isSearchOpen || Boolean(searchQuery.trim())}
+        onOpenSearch={handleOpenSearch}
+        onCloseSearch={handleCloseSearch}
         watchlistCount={watchlist.length}
         onPlayMedia={handlePlayMedia}
         onShowDetails={setSelectedMediaForDetail}
@@ -955,164 +1033,101 @@ export default function App() {
 
       {/* Main Streaming View */}
       <main className="flix-content flex-1 pb-16">
-        {/* If Active Search Query: Show Live Multi-Search Grid */}
-        {searchQuery.trim() ? (
-          <div className="flix-page-gutter flix-search-page pt-28 sm:pt-32">
-            <div className="flix-page-heading pb-8 border-b border-[#801d37]/30 space-y-5 text-center">
-              <div className="space-y-2">
-                <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-[#f8f4f5]">
-                  Search Results for "{searchQuery}"
-                </h1>
-                <p className="text-xs sm:text-sm text-[#b69da5]">
-                  {searchResults.length} {searchResults.length === 1 ? 'result' : 'results'} across movies, series, anime &amp; dramas
-                </p>
-              </div>
-
-              {/* SweetFox centered rounded-full search bar */}
-              <div className="mx-auto flex h-13 max-w-2xl items-center gap-3 rounded-full border border-[#801d37]/60 bg-[#120409]/90 px-5 shadow-[0_12px_36px_rgba(0,0,0,0.65)] backdrop-blur-xl focus-within:border-[#d78a9e]">
-                <Search className="h-4 w-4 text-[#d78a9e] shrink-0" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Films, series, anime, or dramas..."
-                  aria-label="Filter search results"
-                  className="w-full bg-transparent text-sm text-[#f8f4f5] placeholder-[#8d727b] focus:outline-none"
-                />
-                <button
-                  onClick={() => {
-                    setSearchQuery('');
-                    setSearchTypeFilter('all');
-                  }}
-                  className="rounded-full bg-[#2a0a15] px-3.5 py-1 text-xs font-semibold text-[#e2d4d9] hover:bg-[#4a1022] hover:text-white cursor-pointer shrink-0 transition-colors"
+        {/* SweetFox 1:1 Search Experience */}
+        {isSearchOpen || searchQuery.trim() ? (
+          <SearchExperience
+            searchQuery={searchQuery}
+            onSearchChange={(q) => {
+              setSearchQuery(q);
+              setIsSearchOpen(true);
+            }}
+            isSearchInputVisible={isSearchInputVisible}
+            onRequestShowInput={() => setIsSearchInputVisible(true)}
+            onSubmitSearch={() => {
+              if (searchQuery.trim()) {
+                setRecentSearches((prev) => addRecentSearchTerm(prev, searchQuery));
+              }
+              setIsSearchInputVisible(false);
+            }}
+            onClearSearch={handleClearSearch}
+            typeFilter={searchTypeFilter}
+            onTypeFilterChange={(t) => setSearchTypeFilter(t)}
+            sortMode={searchSort}
+            onSortModeChange={setSearchSort}
+            genreFilter={searchGenreFilter}
+            onGenreFilterChange={setSearchGenreFilter}
+            recentSearches={recentSearches}
+            onSelectRecentSearch={(term) => {
+              setSearchQuery(term);
+              setIsSearchOpen(true);
+              setIsSearchInputVisible(true);
+            }}
+            onClearRecentSearches={() => setRecentSearches([])}
+            filteredResults={filteredSearchResults}
+            totalRawCount={searchResults.length}
+            trendingItems={searchTrendingItems}
+            visibleGridCount={visibleGridCount}
+            onPlay={(item) => {
+              if (searchQuery.trim()) {
+                setRecentSearches((prev) => addRecentSearchTerm(prev, searchQuery));
+              }
+              handlePlayMedia(item);
+            }}
+            onMoreInfo={(item) => {
+              if (searchQuery.trim()) {
+                setRecentSearches((prev) => addRecentSearchTerm(prev, searchQuery));
+              }
+              setSelectedMediaForDetail(item);
+            }}
+            isInWatchlist={isInWatchlist}
+            onToggleWatchlist={handleWatchlistToggle}
+            isLiked={isLiked}
+            onToggleLike={handleLikeToggle}
+          />
+        ) : selectedStudio && activeTab === 'home' ? (
+          <section className="flix-page-gutter pt-28 sm:pt-32 pb-16">
+            <div className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-[#801d37]/40 pb-6">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <span
+                  className="inline-flex h-12 min-w-[3.5rem] shrink-0 items-center justify-center rounded-2xl border bg-[#16060b] px-3.5 text-sm font-black tracking-tight text-white shadow-lg"
+                  style={{ borderColor: `${selectedStudio.accentColor}66` }}
                 >
-                  Clear Search
-                </button>
+                  {selectedStudio.badge}
+                </span>
+                <div className="min-w-0">
+                  <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-[#f8f4f5]">
+                    {selectedStudio.name}
+                  </h1>
+                  <p className="text-xs sm:text-sm text-[#b69da5] mt-0.5">
+                    {studioFilteredItems.length.toLocaleString()} {studioFilteredItems.length === 1 ? 'title' : 'titles'} available
+                  </p>
+                </div>
               </div>
-
-              {/* Search Category Filter Pills */}
-              <div className="flex flex-wrap items-center justify-center gap-2 py-1">
-                {[
-                  { id: 'all', label: 'All Results' },
-                  { id: 'sports', label: 'Cricket & Sports' },
-                  { id: 'pakistani', label: 'Pakistani Dramas' },
-                  { id: 'bollywood', label: 'Bollywood & Indian' },
-                  { id: 'movie', label: 'Movies' },
-                  { id: 'tv', label: 'Series' },
-                  { id: 'anime', label: 'Anime' },
-                  { id: 'kdrama', label: 'Asian & K-Drama' }
-                ].map((pill) => (
-                  <button
-                    key={pill.id}
-                    onClick={() => setSearchTypeFilter(pill.id as any)}
-                    className={`px-4 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer shrink-0 border ${
-                      searchTypeFilter === pill.id
-                        ? 'border-[#d78a9e]/40 bg-[#68172e] text-white font-bold shadow'
-                        : 'border-[#801d37]/35 bg-[#120409] text-[#e2d4d9] hover:text-white hover:bg-[#2a0a15]'
-                    }`}
-                  >
-                    {pill.label}
-                  </button>
-                ))}
-              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedStudio(null)}
+                className="rounded-full border border-[#801d37]/50 bg-[#2a0a15] px-4 py-2 text-xs font-semibold text-[#f8f4f5] hover:bg-[#68172e] transition-colors cursor-pointer"
+              >
+                Clear Studio Filter
+              </button>
             </div>
-
-            {bestSearchMatch ? (
-              <>
-                <section
-                  data-testid="search-best-match"
-                  aria-label="Best search match"
-                  className="mt-6 flex flex-col gap-5 rounded-2xl border border-[#801d37]/50 bg-gradient-to-r from-[#1c070f]/95 to-[#0d0307]/95 p-5 sm:flex-row sm:items-center sm:gap-6"
-                >
-                  <div className="w-full shrink-0 sm:w-72">
-                    <MediaCard
-                      media={bestSearchMatch}
-                      layout="grid"
-                      eager
-                      onPlay={handlePlayMedia}
-                      onMoreInfo={setSelectedMediaForDetail}
-                      isWatchlisted={isInWatchlist(bestSearchMatch.id)}
-                      onToggleWatchlist={handleWatchlistToggle}
-                      isLiked={isLiked(bestSearchMatch.id)}
-                      onToggleLike={handleLikeToggle}
-                    />
-                  </div>
-                  <div className="flex min-w-0 flex-col items-start justify-center gap-2">
-                    <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#d78a9e]">
-                      {getSearchTitleRelevance(bestSearchMatch.title, searchQuery) >= 800
-                        ? 'Exact title match'
-                        : 'Best match'}
-                    </p>
-                    <h2 className="text-2xl font-bold text-[#f8f4f5] sm:text-3xl">
-                      {bestSearchMatch.title}
-                    </h2>
-                    <p className="text-xs font-semibold text-[#c8bdc2]">
-                      {bestSearchMatch.media_type === 'tv' ? 'Series' : 'Movie'}
-                      {' · '}
-                      {(bestSearchMatch.release_date || bestSearchMatch.first_air_date || '').slice(0, 4) || 'Year unknown'}
-                      {' · '}
-                      ★ {bestSearchMatch.vote_average.toFixed(1)}
-                    </p>
-                    <p className="line-clamp-3 max-w-3xl text-sm leading-6 text-[#c8c2c7]">
-                      {bestSearchMatch.overview || 'Open the title for more details.'}
-                    </p>
-                    <div className="mt-2 flex flex-wrap gap-2.5">
-                      <button
-                        type="button"
-                        onClick={() => handlePlayMedia(bestSearchMatch)}
-                        className="rounded-full bg-[#861e3b] px-6 py-2 text-sm font-bold text-white transition-colors hover:bg-[#a02a48] cursor-pointer"
-                      >
-                        Play
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedMediaForDetail(bestSearchMatch)}
-                        className="rounded-full border border-[#801d37]/50 bg-white/10 px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-white/20 cursor-pointer"
-                      >
-                        More info
-                      </button>
-                    </div>
-                  </div>
-                </section>
-
-                {additionalSearchResults.length > 0 && (
-                  <section className="pt-6">
-                    <h2 className="mb-3 text-sm font-bold uppercase tracking-wider text-[#b3b3b3]">
-                      More results
-                    </h2>
-                    <div className="flix-grid grid gap-3 sm:gap-4 lg:gap-5">
-                      {additionalSearchResults.slice(0, visibleGridCount - 1).map((item) => (
-                        <div key={`${item.media_type}:${item.id}`} className="w-full min-w-0">
-                          <MediaCard
-                            media={item}
-                            layout="grid"
-                            onPlay={handlePlayMedia}
-                            onMoreInfo={setSelectedMediaForDetail}
-                            isWatchlisted={isInWatchlist(item.id)}
-                            onToggleWatchlist={handleWatchlistToggle}
-                            isLiked={isLiked(item.id)}
-                            onToggleLike={handleLikeToggle}
-                          />
-                        </div>
-                      ))}
-                    </div>
-                  </section>
-                )}
-              </>
-            ) : (
-              <div className="py-20 text-center space-y-4">
-                <p className="text-[#808080] text-sm">
-                  No matching titles found in "{searchTypeFilter}" for "{searchQuery}".
-                </p>
-                <button
-                  onClick={() => setSearchTypeFilter('all')}
-                  className="px-4 py-2 bg-[#801d37] hover:bg-[#a02a48] text-white text-xs rounded-md cursor-pointer"
-                >
-                  Show All Results
-                </button>
-              </div>
-            )}
-          </div>
+            <div className="flix-grid grid gap-x-[18px] gap-y-7">
+              {studioFilteredItems.slice(0, visibleGridCount).map((item) => (
+                <div key={`${item.media_type}:${item.id}`} className="w-full min-w-0">
+                  <MediaCard
+                    media={item}
+                    layout="grid"
+                    onPlay={handlePlayMedia}
+                    onMoreInfo={setSelectedMediaForDetail}
+                    isWatchlisted={isInWatchlist(item.id)}
+                    onToggleWatchlist={handleWatchlistToggle}
+                    isLiked={isLiked(item.id)}
+                    onToggleLike={handleLikeToggle}
+                  />
+                </div>
+              ))}
+            </div>
+          </section>
         ) : activeTab === 'myflix' ? (
           <div className="max-w-[1600px] mx-auto flix-myflix-page pt-28 sm:pt-32 xl:pt-24 pb-16">
             <div className="flix-page-heading pb-6">
@@ -1564,35 +1579,11 @@ export default function App() {
                               onToggleLike={handleLikeToggle}
                             />
                           )}
-                          <section className="flix-studio-row mt-11">
-                            <div className="flix-page-gutter mb-3 flex items-baseline justify-between gap-4">
-                              <h2 className="flix-row-title truncate text-[#f8f4f5]">Browse by studio</h2>
-                            </div>
-                            <div className="flix-row-track flex items-stretch gap-4 overflow-x-auto overscroll-x-contain no-scrollbar py-1">
-                              {SWEETFOX_STUDIOS.map((studio) => (
-                                <button
-                                  key={studio.id}
-                                  type="button"
-                                  onClick={() => {
-                                    setSearchQuery(studio.searchQuery);
-                                    setSearchTypeFilter('all');
-                                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                                  }}
-                                  className="group relative flex-none w-[220px] sm:w-[250px] aspect-[16/10] rounded-2xl border border-[#801d37]/35 bg-[#100409] p-4 flex flex-col justify-between text-left transition-all cursor-pointer overflow-hidden hover:border-[#d78a9e]/70 hover:bg-[#210812]"
-                                >
-                                  <div className="flex flex-1 items-center justify-center">
-                                    <span className="inline-flex items-center justify-center rounded-xl border border-[#801d37]/45 bg-[#1b060d] px-4 py-2 text-lg font-black tracking-tight text-[#f8f4f5] shadow-md transition-transform group-hover:scale-105">
-                                      {studio.badge}
-                                    </span>
-                                  </div>
-                                  <div className="flex items-center justify-between text-xs font-semibold text-[#e2d4d9] group-hover:text-white">
-                                    <span className="truncate">{studio.name}</span>
-                                    <ArrowUpRight className="h-3.5 w-3.5 text-[#8d727b] group-hover:text-[#d78a9e] shrink-0" />
-                                  </div>
-                                </button>
-                              ))}
-                            </div>
-                          </section>
+                          <BrowseByStudioRow
+                            entries={browseStudioShelf}
+                            selectedStudioId={selectedStudio?.id || null}
+                            onSelectStudio={handleSelectStudio}
+                          />
                         </>
                       )}
                     </React.Fragment>
@@ -1625,69 +1616,112 @@ export default function App() {
                         </p>
                       )}
                     </div>
-                    {activeTab !== 'nextpage' && (
-                      <div
-                        role="tablist"
-                        aria-label="Sort titles"
-                        className="flix-sort-controls inline-flex h-10 items-center rounded-full border border-[#801d37]/45 bg-[#100409] p-1"
-                      >
-                        {[
-                          { id: 'popular', label: 'Popular' },
-                          { id: 'newest', label: 'Newest' },
-                          { id: 'recent', label: 'Recently Added' }
-                        ].map((sort) => (
-                          <button
-                            key={sort.id}
-                            type="button"
-                            role="tab"
-                            aria-selected={browseSort === sort.id}
-                            onClick={() => setBrowseSort(sort.id as typeof browseSort)}
-                            className={`h-full rounded-full px-3 text-xs font-semibold transition-colors sm:px-5 cursor-pointer ${
-                              browseSort === sort.id
-                                ? 'bg-[#68172e] text-white'
-                                : 'text-[#b69da5] hover:text-white'
-                            }`}
-                          >
-                            {sort.label}
-                          </button>
-                        ))}
+                    {activeTab === 'nextpage' ? (
+                      <div className="flex flex-wrap items-center gap-3">
+                        <FilterDropdownPill
+                          label="Sort"
+                          value={browseSort}
+                          options={[
+                            { value: 'popular', label: 'Popular' },
+                            { value: 'newest', label: 'Newest' },
+                            { value: 'recent', label: 'Recently Added' }
+                          ]}
+                          onChange={(v) => setBrowseSort(v as typeof browseSort)}
+                        />
+                        <FilterDropdownPill
+                          label="Type"
+                          value={discoverTypeFilter}
+                          options={[
+                            { value: 'all', label: 'All types' },
+                            { value: 'movie', label: 'Movies' },
+                            { value: 'tv', label: 'Series' }
+                          ]}
+                          onChange={(v) => setDiscoverTypeFilter(v as typeof discoverTypeFilter)}
+                        />
+                        <FilterDropdownPill
+                          label="Genre"
+                          value={selectedGenreFilter}
+                          options={allGenres.map((g) => ({
+                            value: g,
+                            label: g === 'All' ? 'All genres' : g
+                          }))}
+                          onChange={setSelectedGenreFilter}
+                        />
+                        <FilterDropdownPill
+                          label="Year"
+                          value={selectedYearFilter}
+                          options={[
+                            { value: 'all', label: 'All years' },
+                            ...availableYears.map((y) => ({ value: y, label: y }))
+                          ]}
+                          onChange={setSelectedYearFilter}
+                        />
                       </div>
-                    )}
-
-                    <div className="flix-genre-filters" aria-label="Filter by genre">
-                      {allGenres.map((genre) => (
-                        <button
-                          key={genre}
-                          type="button"
-                          aria-pressed={selectedGenreFilter === genre}
-                          onClick={() => setSelectedGenreFilter(genre)}
-                          className={`shrink-0 rounded-full border px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
-                            selectedGenreFilter === genre
-                              ? 'border-[#d78a9e]/45 bg-[#68172e] text-white'
-                              : 'border-[#801d37]/40 bg-[#100409] text-[#e2d4d9] hover:border-[#d78a9e] hover:text-white'
-                          }`}
+                    ) : (
+                      <>
+                        <div
+                          role="tablist"
+                          aria-label="Sort titles"
+                          className="flix-sort-controls inline-flex h-10 items-center rounded-full border border-[#801d37]/45 bg-[#100409] p-1"
                         >
-                          {genre === 'All' ? 'All genres' : genre}
-                        </button>
-                      ))}
-                    </div>
+                          {[
+                            { id: 'popular', label: 'Popular' },
+                            { id: 'newest', label: 'Newest' },
+                            { id: 'recent', label: 'Recently Added' }
+                          ].map((sort) => (
+                            <button
+                              key={sort.id}
+                              type="button"
+                              role="tab"
+                              aria-selected={browseSort === sort.id}
+                              onClick={() => setBrowseSort(sort.id as typeof browseSort)}
+                              className={`h-full rounded-full px-3 text-xs font-semibold transition-colors sm:px-5 cursor-pointer ${
+                                browseSort === sort.id
+                                  ? 'bg-[#68172e] text-white'
+                                  : 'text-[#b69da5] hover:text-white'
+                              }`}
+                            >
+                              {sort.label}
+                            </button>
+                          ))}
+                        </div>
 
-                    <label className="flix-year-filter flex h-10 items-center gap-2 rounded-full border border-[#801d37]/45 bg-[#100409] px-4 text-sm text-[#b69da5]">
-                      <span>Year</span>
-                      <select
-                        aria-label="Year"
-                        value={selectedYearFilter}
-                        onChange={(event) => setSelectedYearFilter(event.target.value)}
-                        className="bg-transparent text-sm font-semibold text-white outline-none cursor-pointer"
-                      >
-                        <option value="all">All years</option>
-                        {availableYears.map((year) => (
-                          <option key={year} value={year}>
-                            {year}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                        <div className="flix-genre-filters" aria-label="Filter by genre">
+                          {allGenres.map((genre) => (
+                            <button
+                              key={genre}
+                              type="button"
+                              aria-pressed={selectedGenreFilter === genre}
+                              onClick={() => setSelectedGenreFilter(genre)}
+                              className={`shrink-0 rounded-full border px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                                selectedGenreFilter === genre
+                                  ? 'border-[#d78a9e]/45 bg-[#68172e] text-white'
+                                  : 'border-[#801d37]/40 bg-[#100409] text-[#e2d4d9] hover:border-[#d78a9e] hover:text-white'
+                              }`}
+                            >
+                              {genre === 'All' ? 'All genres' : genre}
+                            </button>
+                          ))}
+                        </div>
+
+                        <label className="flix-year-filter flex h-10 items-center gap-2 rounded-full border border-[#801d37]/45 bg-[#100409] px-4 text-sm text-[#b69da5]">
+                          <span>Year</span>
+                          <select
+                            aria-label="Year"
+                            value={selectedYearFilter}
+                            onChange={(event) => setSelectedYearFilter(event.target.value)}
+                            className="bg-transparent text-sm font-semibold text-white outline-none cursor-pointer"
+                          >
+                            <option value="all">All years</option>
+                            {availableYears.map((year) => (
+                              <option key={year} value={year}>
+                                {year}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </>
+                    )}
                   </div>
 
                   {tabFilteredItems.length > 0 ? (
@@ -1749,9 +1783,9 @@ export default function App() {
                       }
                     }}
                     disabled={isFetching && visibleGridCount >= tabFilteredItems.length}
-                    className="px-6 py-2.5 rounded-[4px] bg-[#222222] hover:bg-[#333333] border border-white/15 text-xs font-semibold text-[#e5e5e5] hover:text-white transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                    className="px-6 py-2.5 rounded-full bg-[#18060d] hover:bg-[#2b0a17] border border-[#801d37]/45 text-xs font-semibold text-[#f8f4f5] hover:text-white transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50 shadow-md"
                   >
-                    <Sparkles className="w-3.5 h-3.5 text-[#E50914]" />
+                    <Sparkles className="w-3.5 h-3.5 text-[#d78a9e]" />
                     <span>
                       {isFetching
                         ? `Updating catalog · ${allItems.length.toLocaleString()} titles ready...`
