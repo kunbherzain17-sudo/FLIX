@@ -13,35 +13,38 @@ export const StardustyLogo: React.FC<StardustyLogoProps> = ({
 }) => {
   const markSizeClasses =
     size === 'sm'
-      ? 'h-5 w-9'
+      ? 'h-6 w-10'
       : size === 'lg'
-        ? 'h-8 w-14'
-        : 'h-6 w-11';
+        ? 'h-9 w-16'
+        : 'h-7 w-12';
 
   const wordmarkClasses =
     size === 'sm'
-      ? 'text-[15px]'
+      ? 'text-[15.5px]'
       : size === 'lg'
-        ? 'text-[22px]'
-        : 'text-[17px]';
+        ? 'text-[23px]'
+        : 'text-[18px]';
 
   return (
-    <span className={`inline-flex items-center gap-2 select-none ${className}`}>
-      {/* Cropped viewport aligned to the emblem's exact transparent bounding box (554..2630 x 1428..2486 in 2944x3924) */}
+    <span className={`inline-flex items-center gap-2 select-none group/logo ${className}`}>
+      {/* Unclipped outer glow container with balanced cosmic starlight aura */}
       <span
-        className={`relative inline-block shrink-0 overflow-hidden ${markSizeClasses}`}
+        className={`stardusty-logo-glow relative inline-flex shrink-0 items-center justify-center ${markSizeClasses}`}
         aria-hidden="true"
       >
-        <img
-          src="/assets/aistudio/sojBrU_a2038fef.png"
-          alt=""
-          draggable={false}
-          className="pointer-events-none absolute left-1/2 top-1/2 h-[372%] w-[142%] max-w-none -translate-x-[53%] -translate-y-1/2 object-contain drop-shadow-[0_0_10px_rgba(215,138,158,0.5)]"
-        />
+        <span className="stardusty-logo-aura pointer-events-none absolute -inset-0.5 rounded-full" />
+        <span className="relative h-full w-full overflow-hidden">
+          <img
+            src="/assets/aistudio/sojBrU_a2038fef.png"
+            alt=""
+            draggable={false}
+            className="stardusty-logo-img pointer-events-none absolute left-1/2 top-1/2 h-[370%] w-[140%] max-w-none -translate-x-[53%] -translate-y-1/2 object-contain"
+          />
+        </span>
       </span>
       {showWordmark && (
         <span
-          className={`font-extrabold tracking-[-0.03em] text-[#f8f4f5] leading-none ${wordmarkClasses}`}
+          className={`stardusty-wordmark-glow font-extrabold tracking-[-0.03em] text-white leading-none ${wordmarkClasses}`}
           style={{ fontFamily: "'Plus Jakarta Sans', 'Manrope', system-ui, sans-serif" }}
         >
           Stardusty

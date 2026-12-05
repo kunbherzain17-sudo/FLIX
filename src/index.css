@@ -80,6 +80,41 @@
   text-shadow: none;
 }
 
+.stardusty-logo-glow {
+  filter:
+    drop-shadow(0 0 2px rgba(255, 255, 255, 0.45))
+    drop-shadow(0 0 8px rgba(215, 138, 158, 0.42));
+  transition: filter 200ms ease, transform 200ms ease;
+}
+
+.group\/logo:hover .stardusty-logo-glow,
+a:hover .stardusty-logo-glow,
+button:hover .stardusty-logo-glow {
+  filter:
+    drop-shadow(0 0 3px rgba(255, 255, 255, 0.65))
+    drop-shadow(0 0 12px rgba(215, 138, 158, 0.62));
+}
+
+.stardusty-logo-aura {
+  background: radial-gradient(
+    ellipse at 54% 52%,
+    rgba(215, 138, 158, 0.14) 0%,
+    rgba(134, 30, 59, 0.08) 52%,
+    transparent 76%
+  );
+  filter: blur(4px);
+}
+
+.stardusty-logo-img {
+  filter: brightness(1.36) contrast(1.38) saturate(1.12);
+  image-rendering: -webkit-optimize-contrast;
+}
+
+.stardusty-wordmark-glow {
+  color: #f8f4f5;
+  text-shadow: 0 0 10px rgba(215, 138, 158, 0.24);
+}
+
 .flix-symbol {
   display: inline-grid;
   width: 1.65rem;
