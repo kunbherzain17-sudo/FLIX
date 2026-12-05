@@ -99,9 +99,7 @@ export const HeroBannerComponent: React.FC<HeroBannerProps> = ({
   };
 
   if (!media) {
-    return (
-      <div className="flix-hero w-full bg-black" aria-busy="true" />
-    );
+    return <div className="flix-hero w-full bg-black" aria-busy="true" />;
   }
 
   return (
@@ -148,14 +146,15 @@ export const HeroBannerComponent: React.FC<HeroBannerProps> = ({
           />
         )}
 
-        <div className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-r from-black via-black/65 to-transparent md:w-[78%]" />
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-56 bg-gradient-to-t from-black via-black/70 to-transparent" />
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-28 bg-gradient-to-b from-black/80 to-transparent" />
+        {/* Cinematic obsidian + warm burgundy atmospheric vignettes */}
+        <div className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-r from-[#060103] via-[#0a0205]/65 to-transparent md:w-[75%]" />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-[360px] bg-gradient-to-t from-black via-black/82 to-transparent" />
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-32 bg-gradient-to-b from-black/75 to-transparent" />
       </div>
 
       <div className="flix-hero-content flix-page-gutter relative z-20 flex h-full flex-col justify-end">
         <div className="flix-hero-copy">
-          <h1 className="flix-hero-title flix-display line-clamp-2 text-white drop-shadow-[0_4px_24px_rgba(0,0,0,0.9)]">
+          <h1 className="flix-hero-title flix-display line-clamp-2 text-[#f8f4f5] drop-shadow-[0_6px_28px_rgba(0,0,0,0.92)]">
             {heroLogoSrc ? (
               <img
                 src={heroLogoSrc}
@@ -171,49 +170,38 @@ export const HeroBannerComponent: React.FC<HeroBannerProps> = ({
             )}
           </h1>
 
-          <div className="flix-hero-meta flex flex-wrap items-center gap-3 font-semibold text-[#f0f2f7]">
-            <span>{media.release_date?.slice(0, 4) || media.first_air_date?.slice(0, 4)}</span>
-            <span aria-hidden="true">·</span>
-            <span>{media.media_type === 'movie' ? 'Movie' : 'Series'}</span>
-            <span aria-hidden="true">·</span>
-            <span>★ {media.vote_average.toFixed(1)}</span>
-          </div>
-
-          <p className="flix-hero-description line-clamp-2 max-w-xl text-sm leading-relaxed text-[#c9c8d6]">
-            {media.overview}
-          </p>
-
           <div className="flix-hero-actions">
             <div className="flix-hero-button-row">
               <button
                 onClick={handlePlayClick}
                 data-testid="hero-play-button"
-                className="flix-hero-play flex items-center justify-center gap-2 rounded-full bg-white text-base font-bold text-[#080a10] transition-colors hover:bg-white/85 focus:outline-none"
+                className="flix-hero-play flex items-center justify-center gap-2.5 rounded-full text-base sm:text-[18px] font-semibold transition-all focus:outline-none cursor-pointer"
                 aria-label={`Play ${media.title}`}
               >
-                <Play className="h-4 w-4 fill-current" />
+                <Play className="h-4 w-4 sm:h-[18px] sm:w-[18px] fill-current" />
                 <span>Play</span>
               </button>
 
               <button
-                onClick={() => onToggleWatchlist(media.id)}
-                className="flix-hero-list flex items-center justify-center gap-2 rounded-full bg-white/10 text-base font-semibold text-white transition-colors hover:bg-white/20"
-                aria-label={isWatchlisted ? 'Remove from My List' : 'Add to My List'}
+                onClick={() => onMoreInfo(media)}
+                className="flix-hero-info flex items-center justify-center gap-2 rounded-full text-base sm:text-[18px] font-semibold text-white transition-all cursor-pointer"
+                aria-label={`More information about ${media.title}`}
               >
-                {isWatchlisted ? (
-                  <Check className="h-4 w-4 text-[#9fe2bb]" />
-                ) : (
-                  <Plus className="h-4 w-4" />
-                )}
-                <span>My List</span>
+                <Info className="h-4 w-4 sm:h-[18px] sm:w-[18px]" />
+                <span>Info</span>
               </button>
 
               <button
-                onClick={() => onMoreInfo(media)}
-                className="flix-hero-info grid place-items-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20"
-                aria-label={`More information about ${media.title}`}
+                onClick={() => onToggleWatchlist(media.id)}
+                className="flix-hero-list grid h-12 w-12 shrink-0 place-items-center rounded-full text-white transition-all cursor-pointer"
+                aria-label={isWatchlisted ? 'Remove from My List' : 'Add to My List'}
+                title={isWatchlisted ? 'Remove from My List' : 'Add to My List'}
               >
-                <Info className="h-5 w-5" />
+                {isWatchlisted ? (
+                  <Check className="h-[18px] w-[18px] text-[#d78a9e]" />
+                ) : (
+                  <Plus className="h-[18px] w-[18px]" />
+                )}
               </button>
             </div>
 
@@ -241,28 +229,28 @@ export const HeroBannerComponent: React.FC<HeroBannerProps> = ({
                   onClick={onToggleAutoAdvance}
                 >
                   {isAutoAdvancePaused ? (
-                    <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                    <Play className="h-3 w-3 fill-current" aria-hidden="true" />
                   ) : (
-                    <Pause className="h-3.5 w-3.5" aria-hidden="true" />
+                    <Pause className="h-3 w-3" aria-hidden="true" />
                   )}
                 </button>
               </div>
             ) : !showCarouselIndicators ? (
-              <div className="ml-auto flex items-center gap-2">
-              <button
-                onClick={onPrev}
-                  className="grid h-9 w-9 place-items-center rounded-[6px] border border-white/20 bg-[#0f131b]/80 text-white hover:bg-[#1d2331]"
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={onPrev}
+                  className="grid h-9 w-9 place-items-center rounded-full border border-[#801d37]/50 bg-[#16060b]/80 text-white backdrop-blur-md hover:bg-[#3a0c1a] cursor-pointer"
                   aria-label="Previous featured title"
-              >
+                >
                   <ChevronLeft className="h-4 w-4" />
-              </button>
-              <button
-                onClick={onNext}
-                  className="grid h-9 w-9 place-items-center rounded-[6px] border border-white/20 bg-[#0f131b]/80 text-white hover:bg-[#1d2331]"
+                </button>
+                <button
+                  onClick={onNext}
+                  className="grid h-9 w-9 place-items-center rounded-full border border-[#801d37]/50 bg-[#16060b]/80 text-white backdrop-blur-md hover:bg-[#3a0c1a] cursor-pointer"
                   aria-label="Next featured title"
-              >
+                >
                   <ChevronRight className="h-4 w-4" />
-              </button>
+                </button>
               </div>
             ) : null}
           </div>

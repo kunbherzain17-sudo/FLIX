@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Play, Plus, Check, ThumbsUp, ChevronDown, Film } from 'lucide-react';
+import { Play, Plus, Check, ThumbsUp, MoreHorizontal, Film } from 'lucide-react';
 import { MediaItem } from '../types/media';
 import {
   resolveLiveArtworkForMedia,
@@ -32,20 +32,17 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
   isLiked,
   onToggleLike
 }) => {
-  const isLandscape = layout !== 'grid' && rank === undefined;
-  const artworkPath = isLandscape
-    ? media.backdrop_path || media.poster_path
-    : media.poster_path || media.backdrop_path;
-  const artworkKind = isLandscape ? 'backdrop' : 'poster';
-  const artworkSize = isLandscape ? 'w1280' : 'w780';
+  // SweetFox uses crisp 16:9 landscape artwork across Top 10, shelf rows, search results, and browse grids
+  const isLandscape = true;
+  const artworkPath = media.backdrop_path || media.poster_path;
+  const artworkKind = 'backdrop';
+  const artworkSize = 'w1280';
   const imageSizes =
     rank !== undefined
-      ? '160px'
-      : layout === 'row'
-        ? '(max-width: 640px) 360px, 780px'
-        : layout === 'featured'
-          ? '(max-width: 640px) 572px, 1280px'
-          : '(max-width: 640px) 50vw, 480px';
+      ? '(max-width: 640px) 240px, 320px'
+      : layout === 'featured'
+        ? '(max-width: 640px) 572px, 1280px'
+        : '(max-width: 640px) 280px, 420px';
   const nextPosterSrc = artworkPath ? getOptimizedImageUrl(artworkPath, artworkSize) : '';
   const [posterSrc, setPosterSrc] = useState<string>(nextPosterSrc);
   const [attemptedLiveResolve, setAttemptedLiveResolve] = useState<boolean>(false);
@@ -67,9 +64,7 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
     setAttemptedLiveResolve(true);
     const requestIdentity = imageIdentity;
     void resolveLiveArtworkForMedia(media).then((resolved) => {
-      const candidates = isLandscape
-        ? [resolved.backdrop, resolved.poster]
-        : [resolved.poster, resolved.backdrop];
+      const candidates = [resolved.backdrop, resolved.poster];
       for (const art of candidates) {
         if (!art) continue;
         const candidateUrl = getOptimizedImageUrl(art, artworkSize);
@@ -84,13 +79,13 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
         }
       }
     });
-  }, [nextPosterSrc, attemptedLiveResolve, imageIdentity, media, isLandscape, artworkSize]);
+  }, [nextPosterSrc, attemptedLiveResolve, imageIdentity, media, artworkSize]);
 
   const handlePosterError = () => {
     if (posterSrc) {
       failedUrlsRef.current.add(posterSrc);
     }
-    const altOwnArtwork = isLandscape ? media.poster_path : media.backdrop_path;
+    const altOwnArtwork = media.poster_path;
     const altOwnUrl =
       altOwnArtwork && altOwnArtwork !== artworkPath
         ? getOptimizedImageUrl(altOwnArtwork, artworkSize)
@@ -107,9 +102,7 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
     setAttemptedLiveResolve(true);
     const requestIdentity = imageIdentity;
     void resolveLiveArtworkForMedia(media).then((resolved) => {
-      const candidates = isLandscape
-        ? [resolved.backdrop, resolved.poster]
-        : [resolved.poster, resolved.backdrop];
+      const candidates = [resolved.backdrop, resolved.poster];
       for (const art of candidates) {
         if (!art) continue;
         const candidateUrl = getOptimizedImageUrl(art, artworkSize);
@@ -140,164 +133,190 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
       ? 'New Episodes'
       : '');
 
+  const show4KBadge = rank === undefined && !bottomRibbonLabel && media.vote_average >= 8.0;
+  const yearLabel = media.release_date?.slice(0, 4) || media.first_air_date?.slice(0, 4);
+
   const containerWidthClass =
     layout === 'grid'
       ? 'w-full min-w-0'
       : rank !== undefined
-        ? 'flix-top10-card flex-none w-[96px] min-w-0'
+        ? 'flix-top10-card flex-none w-[238px] sm:w-[284px] min-w-0'
         : layout === 'featured'
-          ? 'flix-featured-card flex-none w-[316px] min-w-0'
-        : 'flex-none w-[200px] min-w-0';
+          ? 'flix-featured-card flex-none w-[300px] sm:w-[344px] min-w-0'
+          : 'flex-none w-[250px] sm:w-[284px] min-w-0';
+
   return (
     <article className={`relative ${containerWidthClass} group select-none py-1`}>
-      {rank !== undefined && (
-        <span className="flix-top10-rank" aria-hidden="true">
-          {rank}
-        </span>
-      )}
-      <div
-        className={`media-card-frame relative w-full overflow-hidden rounded-[4px] border bg-[#0f131b] shadow-md ${
-          rank !== undefined
-            ? 'flix-top10-artwork aspect-[2/3]'
-            : isLandscape
-              ? 'aspect-video'
-              : 'aspect-[2/3]'
-        }`}
-      >
-        {isImageFailed && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[#0f131b] p-3 text-center">
-            <Film className="h-6 w-6 text-[#8a8a98]" aria-hidden="true" />
-            <span className="line-clamp-2 text-xs font-semibold text-[#c9c8d6]">{media.title}</span>
-          </div>
-        )}
-        <button
-          type="button"
-          onClick={(event) => handlePlay(event)}
-          className="absolute inset-0 z-10 w-full cursor-pointer focus-visible:outline-offset-[-3px]"
-          aria-label={`Start playback for ${media.title}`}
-          data-testid="media-card-poster"
-        >
-          {posterSrc && (
-            <img
-              src={posterSrc}
-              srcSet={getResponsiveSrcSet(posterSrc, artworkKind)}
-              sizes={imageSizes}
-              alt={media.title}
-              onLoad={() => {
-                setIsImageFailed(false);
-              }}
-              onError={handlePosterError}
-              className={`h-full w-full object-cover ${
-                isLandscape && (!media.backdrop_path || media.backdrop_path === media.poster_path)
-                  ? 'object-[center_20%]'
-                  : ''
-              } hd-thumbnail text-transparent transition-transform duration-300 group-hover:scale-[1.03] ${
-                isImageFailed ? 'opacity-0 pointer-events-none' : 'opacity-100'
-              }`}
-              loading={eager ? 'eager' : 'lazy'}
-              fetchPriority={eager ? 'high' : 'auto'}
-              decoding="async"
-            />
-          )}
-        </button>
-
-        {bottomRibbonLabel && (
-          <span className="absolute bottom-2 left-2 z-20 max-w-[calc(100%-1rem)] truncate rounded-full bg-black/70 px-2.5 py-1 text-[10px] font-semibold text-white backdrop-blur">
-            {bottomRibbonLabel}
+      <div className="relative">
+        {/* SweetFox Top 10 carved-notch rank digit floating in top-left cutout corner */}
+        {rank !== undefined && (
+          <span
+            className="flix-top10-rank pointer-events-none absolute -top-1 left-1.5 z-30 select-none font-extrabold leading-none tracking-tight text-[#e87996] drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)]"
+            style={{ fontSize: rank >= 10 ? '20px' : '23px' }}
+            aria-hidden="true"
+          >
+            {rank}
           </span>
         )}
 
         <div
-          onClick={(event) => handlePlay(event)}
-          className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center gap-2 bg-black/45 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
+          className={`media-card-frame relative w-full overflow-hidden rounded-xl bg-[#16060b] aspect-video ${
+            rank !== undefined ? 'flix-top10-artwork' : 'border border-[#801d37]/25'
+          }`}
+          style={
+            rank !== undefined
+              ? { clipPath: 'url(#stardusty-top10-notch)' }
+              : undefined
+          }
         >
+          {isImageFailed && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[#16060b] p-3 text-center">
+              <Film className="h-6 w-6 text-[#8d727b]" aria-hidden="true" />
+              <span className="line-clamp-2 text-xs font-semibold text-[#e2d4d9]">{media.title}</span>
+            </div>
+          )}
+
           <button
             type="button"
             onClick={(event) => handlePlay(event)}
-            className="grid h-10 w-10 place-items-center rounded-full bg-white text-slate-950 shadow-lg transition-transform hover:scale-105"
-            aria-label={`Play ${media.title}`}
+            className="absolute inset-0 z-10 w-full cursor-pointer focus-visible:outline-offset-[-3px]"
+            aria-label={`Start playback for ${media.title}`}
+            data-testid="media-card-poster"
           >
-            <Play className="h-4 w-4 fill-current" />
+            {posterSrc && (
+              <img
+                src={posterSrc}
+                srcSet={getResponsiveSrcSet(posterSrc, artworkKind)}
+                sizes={imageSizes}
+                alt={media.title}
+                onLoad={() => {
+                  setIsImageFailed(false);
+                }}
+                onError={handlePosterError}
+                className={`h-full w-full object-cover ${
+                  isLandscape && (!media.backdrop_path || media.backdrop_path === media.poster_path)
+                    ? 'object-[center_20%]'
+                    : ''
+                } hd-thumbnail text-transparent transition-transform duration-300 group-hover:scale-[1.04] ${
+                  isImageFailed ? 'opacity-0 pointer-events-none' : 'opacity-100'
+                }`}
+                loading={eager ? 'eager' : 'lazy'}
+                fetchPriority={eager ? 'high' : 'auto'}
+                decoding="async"
+              />
+            )}
           </button>
-          <button
-            type="button"
-            onClick={(event) => {
-              event.stopPropagation();
-              onToggleWatchlist(media.id);
-            }}
-            className="grid h-10 w-10 place-items-center rounded-full border border-white/50 bg-slate-950/75 text-white transition-colors hover:bg-slate-800"
-            aria-label={isWatchlisted ? 'Remove from My List' : 'Add to My List'}
+
+          {bottomRibbonLabel && rank === undefined && (
+            <span className="absolute top-2 left-2 z-20 max-w-[calc(100%-1rem)] truncate rounded-md border border-[#d78a9e]/40 bg-[#080205]/82 px-2 py-0.5 text-[10px] font-bold text-[#f8f4f5] backdrop-blur-md">
+              {bottomRibbonLabel}
+            </span>
+          )}
+
+          {show4KBadge && (
+            <span className="pointer-events-none absolute top-2 left-2 z-20 rounded-md border border-[#d78a9e]/55 bg-[#0c0307]/82 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-[#f2be7e] backdrop-blur-md">
+              4K
+            </span>
+          )}
+
+          {/* SweetFox Hover Overlay: subtle vignette + center Play pill + top-right icon buttons */}
+          <div
+            onClick={(event) => handlePlay(event)}
+            className="pointer-events-none absolute inset-0 z-30 opacity-0 transition-opacity duration-200 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 bg-gradient-to-t from-black/75 via-black/25 to-black/35"
           >
-            {isWatchlisted ? <Check className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
-          </button>
-          <button
-            type="button"
-            onClick={(event) => {
-              event.stopPropagation();
-              onToggleLike(media.id);
-            }}
-            className={`grid h-10 w-10 place-items-center rounded-full border bg-slate-950/75 transition-colors ${
-              isLiked ? 'border-indigo-200 text-indigo-200' : 'border-white/50 text-white hover:bg-slate-800'
-            }`}
-            aria-label={isLiked ? 'Liked' : 'Like'}
-          >
-            <ThumbsUp className={`h-4 w-4 ${isLiked ? 'fill-current' : ''}`} />
-          </button>
-          <button
-            type="button"
-            onClick={(event) => {
-              event.stopPropagation();
-              onMoreInfo(media);
-            }}
-            className="grid h-10 w-10 place-items-center rounded-full border border-white/50 bg-slate-950/75 text-white transition-colors hover:bg-slate-800"
-            aria-label="More details"
-          >
-            <ChevronDown className="h-4 w-4" />
-          </button>
+            <button
+              type="button"
+              onClick={(event) => handlePlay(event)}
+              className="flix-card-play-pill absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 grid h-11 w-11 place-items-center rounded-full text-white shadow-xl transition-transform hover:scale-110 cursor-pointer"
+              aria-label={`Play ${media.title}`}
+            >
+              <Play className="h-4 w-4 fill-current ml-0.5" />
+            </button>
+
+            <div className="absolute top-2 right-2 flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onToggleWatchlist(media.id);
+                }}
+                className="grid h-8 w-8 place-items-center rounded-full border border-white/20 bg-black/75 text-white backdrop-blur-md transition-colors hover:bg-[#68172e] cursor-pointer"
+                aria-label={isWatchlisted ? 'Remove from My List' : 'Add to My List'}
+              >
+                {isWatchlisted ? <Check className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
+              </button>
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onToggleLike(media.id);
+                }}
+                className={`grid h-8 w-8 place-items-center rounded-full border bg-black/75 backdrop-blur-md transition-colors cursor-pointer ${
+                  isLiked
+                    ? 'border-[#d78a9e] text-[#d78a9e]'
+                    : 'border-white/20 text-white hover:bg-[#68172e]'
+                }`}
+                aria-label={isLiked ? 'Liked' : 'Like'}
+              >
+                <ThumbsUp className={`h-3.5 w-3.5 ${isLiked ? 'fill-current' : ''}`} />
+              </button>
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onMoreInfo(media);
+                }}
+                className="grid h-8 w-8 place-items-center rounded-full border border-white/20 bg-black/75 text-white backdrop-blur-md transition-colors hover:bg-[#68172e] cursor-pointer"
+                aria-label="More details"
+              >
+                <MoreHorizontal className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 
-      {rank === undefined && (
-      <div className={`px-0.5 pt-2 ${layout === 'featured' ? 'flix-featured-copy' : ''}`}>
-        <div className="flex items-start justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => onMoreInfo(media)}
-            className={`min-w-0 truncate text-left font-semibold text-[#f0f2f7] hover:text-white ${
-              isLandscape ? 'text-sm' : 'text-[14px]'
-            }`}
-            title={media.title}
-          >
-            {media.title}
-          </button>
-          <span className="flex shrink-0 items-center gap-1 text-xs text-[#c9c8d6]">
-            {layout === 'featured' && (
+      {/* SweetFox crisp 2-line caption under EVERY card (including Top 10) */}
+      <div className={`px-0.5 pt-2.5 ${layout === 'featured' ? 'flix-featured-copy' : ''}`}>
+        <button
+          type="button"
+          onClick={() => onMoreInfo(media)}
+          className="block w-full truncate text-left text-[15px] font-semibold leading-snug text-[#f8f4f5] hover:text-white cursor-pointer"
+          title={media.title}
+        >
+          {media.title}
+        </button>
+
+        {layout === 'featured' ? (
+          <>
+            <p className="mt-0.5 truncate text-[13px] text-[#b69da5]">
+              <span className="text-[#d78a9e]">★</span> {media.vote_average.toFixed(1)}
+              {yearLabel ? ` · ${yearLabel}` : ''}
+              {media.genres[0] ? ` · ${media.genres[0]}` : ''}
+            </p>
+            <p className="flix-featured-overview">{media.overview}</p>
+          </>
+        ) : rank !== undefined ? (
+          <p className="mt-0.5 truncate text-[13px] text-[#b69da5]">
+            <span className="text-[#d78a9e]">★</span> {media.vote_average.toFixed(1)}
+            {yearLabel ? ` · ${yearLabel}` : ''}
+            {' · HD'}
+          </p>
+        ) : (
+          <p className="mt-0.5 truncate text-[13px] text-[#b69da5]">
+            {media.isLive ? (
+              `LIVE · ${media.channelGroup || media.genres[1] || media.genres[0] || 'Broadcast'}`
+            ) : (
               <>
-                <span>{media.release_date?.slice(0, 4) || media.first_air_date?.slice(0, 4)}</span>
-                <span aria-hidden="true">·</span>
+                <span className="text-[#d78a9e]">★</span> {media.vote_average.toFixed(1)}
+                {' · '}
+                {media.media_type === 'tv' ? 'Series' : 'Movie'}
+                {yearLabel ? ` · ${yearLabel}` : ''}
               </>
             )}
-            <span aria-hidden="true">★</span>
-            {media.vote_average.toFixed(1)}
-          </span>
-        </div>
-        {layout !== 'featured' && (
-          <p className="mt-1 truncate text-[13px] leading-5 text-[#a5a5b0]">
-            {media.isLive
-              ? `LIVE · ${media.channelGroup || media.genres[1] || media.genres[0] || 'Broadcast'}`
-              : (
-                <>
-                  {media.release_date?.slice(0, 4) || media.first_air_date?.slice(0, 4)}
-                  {media.genres.length > 0 ? ` · ${media.genres[0]}` : ''}
-                </>
-              )}
           </p>
         )}
-        {layout === 'featured' && (
-          <p className="flix-featured-overview">{media.overview}</p>
-        )}
       </div>
-      )}
     </article>
   );
 };

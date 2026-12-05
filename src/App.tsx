@@ -10,10 +10,21 @@ import { HeroBanner } from './components/HeroBanner';
 import { MediaRow } from './components/MediaRow';
 import { MediaCard } from './components/MediaCard';
 import { PersonalizedMediaRow } from './components/PersonalizedMediaRow';
-import { getOttPlatformById } from './data/ottPlatforms';
+import { getOttPlatformById, OTT_PLATFORMS } from './data/ottPlatforms';
 import { Toast, ToastMessage } from './components/Toast';
 import { MediaItem } from './types/media';
-import { Search, Heart, Flame, Trophy, Film, Sparkles, Clapperboard } from 'lucide-react';
+import {
+  Search,
+  Heart,
+  Flame,
+  Trophy,
+  Film,
+  Sparkles,
+  Clapperboard,
+  ChevronDown,
+  ChevronRight,
+  ArrowUpRight
+} from 'lucide-react';
 import { dailyShuffle } from './utils/dailyRotation';
 import { isLiveChannel } from './utils/mediaFilters';
 import { getSearchTitleRelevance, rankSearchResults } from './utils/mediaSearch';
@@ -25,6 +36,25 @@ import VideoPlayerModal from './components/VideoPlayerModal';
 import { DetailModal } from './components/DetailModal';
 import { TrailerModal } from './components/TrailerModal';
 import { OttModal } from './components/OttModal';
+import { Footer } from './components/Footer';
+import {
+  SettingsModal,
+  loadStardustySettings,
+  StardustySettings
+} from './components/SettingsModal';
+
+const SWEETFOX_STUDIOS = [
+  { id: 'marvel', name: 'Marvel Studios', badge: 'MARVEL', searchQuery: 'Action' },
+  { id: 'a24', name: 'A24', badge: 'A24', searchQuery: 'Drama' },
+  { id: 'pixar', name: 'Pixar', badge: 'PIXAR', searchQuery: 'Animation' },
+  { id: 'ghibli', name: 'Studio Ghibli', badge: 'GHIBLI', searchQuery: 'Anime' },
+  { id: 'warner', name: 'Warner Bros.', badge: 'WB', searchQuery: 'Sci-Fi' },
+  { id: 'dharma', name: 'Dharma Productions', badge: 'DHARMA', searchQuery: 'Bollywood' },
+  { id: 'hbo', name: 'HBO', badge: 'HBO', searchQuery: 'Thriller' },
+  { id: 'yrf', name: 'Yash Raj Films', badge: 'YRF', searchQuery: 'Hindi' },
+  { id: 'sony', name: 'Sony Pictures', badge: 'SONY', searchQuery: 'Adventure' },
+  { id: 'dc', name: 'DC Studios', badge: 'DC', searchQuery: 'Crime' }
+] as const;
 
 const ModalLoadingFallback = () => (
   <div
@@ -141,17 +171,33 @@ export default function App() {
   const [browseSort, setBrowseSort] = useState<'popular' | 'newest' | 'recent'>('popular');
   const [searchTypeFilter, setSearchTypeFilter] = useState<'all' | 'movie' | 'tv' | 'sports' | 'anime' | 'kdrama' | 'bollywood' | 'pakistani'>('all');
   const [isOttModalOpen, setIsOttModalOpen] = useState<boolean>(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
+  const [ambienceGlow, setAmbienceGlow] = useState<boolean>(
+    () => loadStardustySettings().ambienceGlow
+  );
   const [selectedOttPlatformId, setSelectedOttPlatformId] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [visibleGridCount, setVisibleGridCount] = useState<number>(48);
   const [isHeroAutoAdvancePaused, setIsHeroAutoAdvancePaused] = useState(
     () =>
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      (typeof window !== 'undefined' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches) ||
+      !loadStardustySettings().heroAutoAdvance
   );
   const bottomSentinelRef = useRef<HTMLDivElement | null>(null);
   const allItemsRef = useRef<MediaItem[]>(allItems);
   allItemsRef.current = allItems;
+
+  useEffect(() => {
+    const handleSettingsChange = (event: Event) => {
+      const detail = (event as CustomEvent<StardustySettings>).detail;
+      if (!detail) return;
+      setAmbienceGlow(detail.ambienceGlow);
+      setIsHeroAutoAdvancePaused(!detail.heroAutoAdvance);
+    };
+    window.addEventListener('stardusty:settings-changed', handleSettingsChange);
+    return () => window.removeEventListener('stardusty:settings-changed', handleSettingsChange);
+  }, []);
 
   useEffect(() => {
     try {
@@ -708,6 +754,19 @@ export default function App() {
     [viewItems]
   );
 
+  const newIn4KItems = useMemo(
+    () =>
+      viewItems
+        .filter(
+          (item) =>
+            !item.isLive &&
+            item.catalogStatus !== 'coming-soon' &&
+            item.vote_average >= 7.7
+        )
+        .slice(0, 24),
+    [viewItems]
+  );
+
   // Lock background page scroll when any modal is active
   useEffect(() => {
     const isModalOpen = Boolean(
@@ -818,8 +877,21 @@ export default function App() {
   }, []);
 
   return (
-    <div className="nova-theme min-h-screen w-full overflow-x-hidden bg-black pb-16 text-white font-sans selection:bg-[#E50914] selection:text-white flex flex-col md:pb-0">
-      {/* Unified Dark Navigation Bar */}
+    <div
+      className={`nova-theme min-h-screen w-full overflow-x-hidden bg-black pb-16 text-white font-sans selection:bg-[#E50914] selection:text-white flex flex-col md:pb-0 ${
+        ambienceGlow ? 'flix-ambience-on' : ''
+      }`}
+    >
+      {/* Shared SweetFox Top 10 carved top-left corner clipPath */}
+      <svg width="0" height="0" aria-hidden="true" className="pointer-events-none absolute">
+        <defs>
+          <clipPath id="stardusty-top10-notch" clipPathUnits="objectBoundingBox">
+            <path d="M 0.1655 0 H 1 V 1 H 0 V 0.2625 A 0.0352 0.0625 0 0 1 0.0352 0.2000 H 0.0951 A 0.0352 0.0625 0 0 0 0.1303 0.1375 V 0.0625 A 0.0352 0.0625 0 0 1 0.1655 0 Z" />
+          </clipPath>
+        </defs>
+      </svg>
+
+      {/* Unified Floating Pill Navigation Bar */}
       <Navbar
         activeTab={activeTab}
         onSelectTab={handleSelectTab}
@@ -833,6 +905,7 @@ export default function App() {
         onShowDetails={setSelectedMediaForDetail}
         recentItems={catalogUpdateItems}
         onOpenOttModal={() => setIsOttModalOpen(true)}
+        onOpenSettings={() => setIsSettingsOpen(true)}
         selectedOttPlatform={selectedOttPlatform?.name || null}
       />
 
@@ -884,32 +957,41 @@ export default function App() {
       <main className="flix-content flex-1 pb-16">
         {/* If Active Search Query: Show Live Multi-Search Grid */}
         {searchQuery.trim() ? (
-          <div className="flix-page-gutter flix-search-page pt-28 sm:pt-32 xl:pt-24">
-            <div className="flix-page-heading pb-6 border-b border-white/10 space-y-4">
-              <div className="flex items-center justify-between gap-4">
-                <div className="min-w-0">
-                  <h1 className="text-xl sm:text-2xl font-bold text-white flex items-center gap-2 truncate">
-                    <Search className="w-5 h-5 text-[#E50914] shrink-0" />
-                    <span className="truncate">Search Results for "{searchQuery}"</span>
-                  </h1>
-                  <p className="text-xs text-[#808080] mt-1">
-                    {searchResults.length} {searchResults.length === 1 ? 'title' : 'titles'}
-                  </p>
-                </div>
+          <div className="flix-page-gutter flix-search-page pt-28 sm:pt-32">
+            <div className="flix-page-heading pb-8 border-b border-[#801d37]/30 space-y-5 text-center">
+              <div className="space-y-2">
+                <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-[#f8f4f5]">
+                  Search Results for "{searchQuery}"
+                </h1>
+                <p className="text-xs sm:text-sm text-[#b69da5]">
+                  {searchResults.length} {searchResults.length === 1 ? 'result' : 'results'} across movies, series, anime &amp; dramas
+                </p>
+              </div>
 
+              {/* SweetFox centered rounded-full search bar */}
+              <div className="mx-auto flex h-13 max-w-2xl items-center gap-3 rounded-full border border-[#801d37]/60 bg-[#120409]/90 px-5 shadow-[0_12px_36px_rgba(0,0,0,0.65)] backdrop-blur-xl focus-within:border-[#d78a9e]">
+                <Search className="h-4 w-4 text-[#d78a9e] shrink-0" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Films, series, anime, or dramas..."
+                  aria-label="Filter search results"
+                  className="w-full bg-transparent text-sm text-[#f8f4f5] placeholder-[#8d727b] focus:outline-none"
+                />
                 <button
                   onClick={() => {
                     setSearchQuery('');
                     setSearchTypeFilter('all');
                   }}
-                  className="text-xs text-[#b3b3b3] hover:text-white underline cursor-pointer shrink-0"
+                  className="rounded-full bg-[#2a0a15] px-3.5 py-1 text-xs font-semibold text-[#e2d4d9] hover:bg-[#4a1022] hover:text-white cursor-pointer shrink-0 transition-colors"
                 >
                   Clear Search
                 </button>
               </div>
 
-              {/* Search Category Filter Tabs */}
-              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
+              {/* Search Category Filter Pills */}
+              <div className="flex flex-wrap items-center justify-center gap-2 py-1">
                 {[
                   { id: 'all', label: 'All Results' },
                   { id: 'sports', label: 'Cricket & Sports' },
@@ -923,10 +1005,10 @@ export default function App() {
                   <button
                     key={pill.id}
                     onClick={() => setSearchTypeFilter(pill.id as any)}
-                    className={`px-3.5 py-1.5 rounded-[4px] text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
+                    className={`px-4 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer shrink-0 border ${
                       searchTypeFilter === pill.id
-                        ? 'bg-[#801d37] text-white font-bold shadow'
-                        : 'bg-[#19080e] text-[#d7cbd0] hover:text-white hover:bg-[#310b18]'
+                        ? 'border-[#d78a9e]/40 bg-[#68172e] text-white font-bold shadow'
+                        : 'border-[#801d37]/35 bg-[#120409] text-[#e2d4d9] hover:text-white hover:bg-[#2a0a15]'
                     }`}
                   >
                     {pill.label}
@@ -940,9 +1022,9 @@ export default function App() {
                 <section
                   data-testid="search-best-match"
                   aria-label="Best search match"
-                  className="mt-6 flex flex-col gap-4 rounded-xl border border-[#8b2947] bg-gradient-to-r from-[#241019] to-[#10131c] p-4 sm:flex-row sm:gap-6 sm:p-5"
+                  className="mt-6 flex flex-col gap-5 rounded-2xl border border-[#801d37]/50 bg-gradient-to-r from-[#1c070f]/95 to-[#0d0307]/95 p-5 sm:flex-row sm:items-center sm:gap-6"
                 >
-                  <div className="w-32 shrink-0 sm:w-40">
+                  <div className="w-full shrink-0 sm:w-72">
                     <MediaCard
                       media={bestSearchMatch}
                       layout="grid"
@@ -956,12 +1038,12 @@ export default function App() {
                     />
                   </div>
                   <div className="flex min-w-0 flex-col items-start justify-center gap-2">
-                    <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#ff809f]">
+                    <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#d78a9e]">
                       {getSearchTitleRelevance(bestSearchMatch.title, searchQuery) >= 800
                         ? 'Exact title match'
                         : 'Best match'}
                     </p>
-                    <h2 className="text-2xl font-bold text-white sm:text-3xl">
+                    <h2 className="text-2xl font-bold text-[#f8f4f5] sm:text-3xl">
                       {bestSearchMatch.title}
                     </h2>
                     <p className="text-xs font-semibold text-[#c8bdc2]">
@@ -974,18 +1056,18 @@ export default function App() {
                     <p className="line-clamp-3 max-w-3xl text-sm leading-6 text-[#c8c2c7]">
                       {bestSearchMatch.overview || 'Open the title for more details.'}
                     </p>
-                    <div className="mt-1 flex flex-wrap gap-2">
+                    <div className="mt-2 flex flex-wrap gap-2.5">
                       <button
                         type="button"
                         onClick={() => handlePlayMedia(bestSearchMatch)}
-                        className="rounded-md bg-[#e50914] px-5 py-2 text-sm font-bold text-white transition-colors hover:bg-[#b81d24]"
+                        className="rounded-full bg-[#861e3b] px-6 py-2 text-sm font-bold text-white transition-colors hover:bg-[#a02a48] cursor-pointer"
                       >
                         Play
                       </button>
                       <button
                         type="button"
                         onClick={() => setSelectedMediaForDetail(bestSearchMatch)}
-                        className="rounded-md border border-white/20 bg-white/10 px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-white/20"
+                        className="rounded-full border border-[#801d37]/50 bg-white/10 px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-white/20 cursor-pointer"
                       >
                         More info
                       </button>
@@ -1245,20 +1327,20 @@ export default function App() {
               activeTab !== 'movies' &&
               activeTab !== 'tv' &&
               activeTab !== 'nextpage' && (
-              <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-12 pt-5 pb-2 space-y-3">
+              <div className="flix-page-gutter pt-6 pb-3 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4">
                   <div className="flex items-center gap-3">
-                    <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight flex items-center gap-2">
+                    <h2 className="text-xl sm:text-3xl font-extrabold text-[#f8f4f5] tracking-tight flex items-center gap-2">
                       {activeTab === 'bollywood' && 'Bollywood & Hindi Cinema'}
                       {activeTab === 'sports' && (
                         <>
-                          <Trophy className="w-5 h-5 text-amber-400" />
+                          <Trophy className="w-5 h-5 text-[#d78a9e]" />
                           <span>Sports & Championship Documentaries</span>
                         </>
                       )}
                       {activeTab === 'anime' && (
                         <>
-                          <Flame className="w-5 h-5 text-[#E50914]" />
+                          <Flame className="w-5 h-5 text-[#d78a9e]" />
                           <span>Anime Catalog</span>
                         </>
                       )}
@@ -1270,18 +1352,17 @@ export default function App() {
 
                   {/* Genre Selector */}
                   <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
-                    <span className="text-xs text-[#808080] shrink-0">Genres:</span>
                     {allGenres.slice(0, 8).map((genre) => (
                       <button
                         key={genre}
                         onClick={() => setSelectedGenreFilter(genre)}
-                        className={`text-xs px-3 py-1.5 rounded-[4px] whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
+                        className={`text-xs px-3.5 py-2 rounded-full whitespace-nowrap transition-colors cursor-pointer shrink-0 border ${
                           selectedGenreFilter === genre
-                            ? 'bg-[#E50914] text-white font-bold'
-                            : 'bg-black/80 border border-white/25 text-[#e5e5e5] hover:bg-white/10'
+                            ? 'border-[#d78a9e]/45 bg-[#68172e] text-white font-bold'
+                            : 'border-[#801d37]/40 bg-[#100409] text-[#e2d4d9] hover:border-[#d78a9e] hover:text-white'
                         }`}
                       >
-                        {genre}
+                        {genre === 'All' ? 'All genres' : genre}
                       </button>
                     ))}
                   </div>
@@ -1323,10 +1404,10 @@ export default function App() {
                         role="tab"
                         aria-selected={subHubFilter === chip.id}
                         onClick={() => setSubHubFilter(chip.id)}
-                        className={`text-xs px-3.5 py-1.5 rounded-[4px] whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
+                        className={`text-xs px-4 py-1.5 rounded-full whitespace-nowrap transition-colors cursor-pointer shrink-0 border ${
                           subHubFilter === chip.id
-                            ? 'bg-white text-black font-bold'
-                            : 'bg-[#171b26] border border-white/15 text-[#c9c8d6] hover:text-white hover:border-white/30'
+                            ? 'border-[#d78a9e]/45 bg-[#68172e] text-white font-bold'
+                            : 'border-[#801d37]/40 bg-[#100409] text-[#e2d4d9] hover:text-white hover:border-[#d78a9e]'
                         }`}
                       >
                         {chip.label}
@@ -1341,24 +1422,6 @@ export default function App() {
             <div className={activeTab === 'home' ? 'flix-home-feed relative z-20' : 'relative z-20'}>
               {activeTab === 'home' ? (
                 <>
-                  <div className="flix-page-gutter mb-4 flex items-center justify-end gap-2">
-                    <label htmlFor="flix-recommendation-market" className="text-xs text-[#8f95a4]">
-                      Recommendations for
-                    </label>
-                    <select
-                      id="flix-recommendation-market"
-                      aria-label="Recommendation region"
-                      value={recommendationMarket.code}
-                      onChange={(event) => setRecommendationMarket(event.target.value)}
-                      className="max-w-[155px] rounded border border-white/10 bg-[#11151d] px-2 py-1.5 text-xs text-[#d7dbe4] outline-none focus-visible:border-[#e50914] sm:max-w-none"
-                    >
-                      {RECOMMENDATION_MARKETS.map((market) => (
-                        <option key={market.code} value={market.code}>
-                          {market.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
                   {homeCategories.map((category, idx) => (
                     <React.Fragment key={category.id}>
                       <MediaRow
@@ -1383,18 +1446,154 @@ export default function App() {
                         isLiked={isLiked}
                         onToggleLike={handleLikeToggle}
                       />
-                      {idx === 0 && recommendationSeed && recommendationItems.length > 0 && (
-                        <PersonalizedMediaRow
-                          seed={recommendationSeed}
-                          title={watchHistory.length > 0 ? 'Because you watched' : 'Recommended for you'}
-                          items={dailyRecommendationItems}
-                          onPlay={handlePlayMedia}
-                          onMoreInfo={setSelectedMediaForDetail}
-                          isInWatchlist={isInWatchlist}
-                          onToggleWatchlist={handleWatchlistToggle}
-                          isLiked={isLiked}
-                          onToggleLike={handleLikeToggle}
-                        />
+                      {idx === 0 && (
+                        <div className="flix-page-gutter mt-4 mb-2 flex items-center justify-between gap-4">
+                          <div className="hidden sm:block w-36" aria-hidden="true" />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const target = document.getElementById('flix-home-shelves-start');
+                              target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                            }}
+                            aria-label="Scroll to shelves"
+                            className="mx-auto grid h-10 w-10 place-items-center rounded-full border border-[#801d37]/55 bg-[#120409]/85 text-[#f8f4f5] backdrop-blur-xl transition-all hover:bg-[#3a0c1a] hover:border-[#d78a9e] cursor-pointer shadow-lg"
+                          >
+                            <ChevronDown className="h-5 w-5" />
+                          </button>
+                          <div className="flex items-center justify-end gap-2 shrink-0">
+                            <label htmlFor="flix-recommendation-market" className="text-xs text-[#b69da5]">
+                              Recommendations for
+                            </label>
+                            <select
+                              id="flix-recommendation-market"
+                              aria-label="Recommendation region"
+                              value={recommendationMarket.code}
+                              onChange={(event) => setRecommendationMarket(event.target.value)}
+                              className="max-w-[145px] rounded-full border border-[#801d37]/45 bg-[#120409] px-3 py-1.5 text-xs text-[#f8f4f5] outline-none focus-visible:border-[#d78a9e] sm:max-w-none cursor-pointer"
+                            >
+                              {RECOMMENDATION_MARKETS.map((market) => (
+                                <option key={market.code} value={market.code}>
+                                  {market.name}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+                      )}
+                      {idx === 0 && (
+                        <div id="flix-home-shelves-start" className="scroll-mt-24">
+                          {recommendationSeed && recommendationItems.length > 0 && (
+                            <PersonalizedMediaRow
+                              seed={recommendationSeed}
+                              title={watchHistory.length > 0 ? 'Because you watched' : 'Recommended for you'}
+                              items={dailyRecommendationItems}
+                              onPlay={handlePlayMedia}
+                              onMoreInfo={setSelectedMediaForDetail}
+                              isInWatchlist={isInWatchlist}
+                              onToggleWatchlist={handleWatchlistToggle}
+                              isLiked={isLiked}
+                              onToggleLike={handleLikeToggle}
+                            />
+                          )}
+                        </div>
+                      )}
+                      {idx === 1 && (
+                        <section className="flix-service-row mt-11">
+                          <div className="flix-page-gutter mb-3 flex items-baseline justify-between gap-4">
+                            <h2 className="flix-row-title truncate text-[#f8f4f5]">Browse by service</h2>
+                            <button
+                              type="button"
+                              onClick={() => setIsOttModalOpen(true)}
+                              className="flix-see-all cursor-pointer"
+                            >
+                              View all <ChevronRight className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                          <div className="flix-row-track flex items-stretch gap-4 overflow-x-auto overscroll-x-contain no-scrollbar py-1">
+                            {OTT_PLATFORMS.slice(0, 10).map((platform) => {
+                              const isSelected = selectedOttPlatformId === platform.id;
+                              return (
+                                <button
+                                  key={platform.id}
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedOttPlatformId(platform.id);
+                                    addToast({
+                                      title: `Selected ${platform.name}`,
+                                      description: `Catalog filtered for ${platform.name} titles.`,
+                                      type: 'success'
+                                    });
+                                  }}
+                                  className={`group relative flex-none w-[220px] sm:w-[250px] aspect-[16/10] rounded-2xl border p-4 flex flex-col justify-between text-left transition-all cursor-pointer overflow-hidden ${
+                                    isSelected
+                                      ? 'border-[#d78a9e] bg-[#3a0c1a] shadow-[0_0_24px_rgba(128,29,55,0.4)]'
+                                      : 'border-[#801d37]/35 bg-[#100409] hover:border-[#d78a9e]/70 hover:bg-[#210812]'
+                                  }`}
+                                >
+                                  <div className="flex flex-1 items-center justify-center">
+                                    <span
+                                      className="inline-flex h-12 min-w-[3.25rem] items-center justify-center rounded-xl px-3 font-black tracking-tight shadow-md transition-transform group-hover:scale-105"
+                                      style={{ backgroundColor: platform.bgColor, color: platform.textColor }}
+                                    >
+                                      {platform.logoText}
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center justify-between text-xs font-semibold text-[#e2d4d9] group-hover:text-white">
+                                    <span className="truncate">{platform.name}</span>
+                                    <ArrowUpRight className="h-3.5 w-3.5 text-[#8d727b] group-hover:text-[#d78a9e] shrink-0" />
+                                  </div>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </section>
+                      )}
+                      {idx === 2 && (
+                        <>
+                          {newIn4KItems.length > 0 && (
+                            <MediaRow
+                              title="New in 4K"
+                              items={newIn4KItems}
+                              sectionClassName="flix-extra-row"
+                              onSeeAll={() => setActiveTab('movies')}
+                              onPlay={handlePlayMedia}
+                              onMoreInfo={setSelectedMediaForDetail}
+                              isInWatchlist={isInWatchlist}
+                              onToggleWatchlist={handleWatchlistToggle}
+                              isLiked={isLiked}
+                              onToggleLike={handleLikeToggle}
+                            />
+                          )}
+                          <section className="flix-studio-row mt-11">
+                            <div className="flix-page-gutter mb-3 flex items-baseline justify-between gap-4">
+                              <h2 className="flix-row-title truncate text-[#f8f4f5]">Browse by studio</h2>
+                            </div>
+                            <div className="flix-row-track flex items-stretch gap-4 overflow-x-auto overscroll-x-contain no-scrollbar py-1">
+                              {SWEETFOX_STUDIOS.map((studio) => (
+                                <button
+                                  key={studio.id}
+                                  type="button"
+                                  onClick={() => {
+                                    setSearchQuery(studio.searchQuery);
+                                    setSearchTypeFilter('all');
+                                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                                  }}
+                                  className="group relative flex-none w-[220px] sm:w-[250px] aspect-[16/10] rounded-2xl border border-[#801d37]/35 bg-[#100409] p-4 flex flex-col justify-between text-left transition-all cursor-pointer overflow-hidden hover:border-[#d78a9e]/70 hover:bg-[#210812]"
+                                >
+                                  <div className="flex flex-1 items-center justify-center">
+                                    <span className="inline-flex items-center justify-center rounded-xl border border-[#801d37]/45 bg-[#1b060d] px-4 py-2 text-lg font-black tracking-tight text-[#f8f4f5] shadow-md transition-transform group-hover:scale-105">
+                                      {studio.badge}
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center justify-between text-xs font-semibold text-[#e2d4d9] group-hover:text-white">
+                                    <span className="truncate">{studio.name}</span>
+                                    <ArrowUpRight className="h-3.5 w-3.5 text-[#8d727b] group-hover:text-[#d78a9e] shrink-0" />
+                                  </div>
+                                </button>
+                              ))}
+                            </div>
+                          </section>
+                        </>
                       )}
                     </React.Fragment>
                   ))}
@@ -1402,18 +1601,18 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => handleSelectTab('nextpage')}
-                      className="inline-flex items-center gap-2 rounded-[4px] border border-white/10 bg-[#10131c] px-6 py-3 text-sm font-semibold text-[#e5e5e5] transition-colors hover:bg-[#1d2331] hover:text-white"
+                      className="inline-flex items-center gap-2 rounded-full border border-[#801d37]/50 bg-[#16060b] px-7 py-3 text-sm font-semibold text-[#f8f4f5] transition-colors hover:bg-[#3a0c1a] hover:text-white cursor-pointer"
                     >
-                      <Sparkles className="h-4 w-4 text-[#a8c4ff]" />
+                      <Sparkles className="h-4 w-4 text-[#d78a9e]" />
                       Next Page
                     </button>
                   </div>
                 </>
               ) : activeTab === 'movies' || activeTab === 'tv' || activeTab === 'nextpage' ? (
-                <section className="flix-page-gutter pb-12 pt-24">
+                <section className="flix-page-gutter pb-12 pt-28 sm:pt-32">
                   <div className="flix-catalog-header mb-8">
                     <div className="flix-catalog-heading">
-                      <h1 className="flix-display text-white">
+                      <h1 className="flix-display text-[#f8f4f5]">
                         {activeTab === 'nextpage'
                           ? 'Next Page'
                           : activeTab === 'movies'
@@ -1430,7 +1629,7 @@ export default function App() {
                       <div
                         role="tablist"
                         aria-label="Sort titles"
-                        className="flix-sort-controls inline-flex h-10 items-center rounded-[8px] border border-white/10 bg-[#0f131b] p-1"
+                        className="flix-sort-controls inline-flex h-10 items-center rounded-full border border-[#801d37]/45 bg-[#100409] p-1"
                       >
                         {[
                           { id: 'popular', label: 'Popular' },
@@ -1443,10 +1642,10 @@ export default function App() {
                             role="tab"
                             aria-selected={browseSort === sort.id}
                             onClick={() => setBrowseSort(sort.id as typeof browseSort)}
-                            className={`h-full rounded-[6px] px-3 text-xs font-semibold transition-colors sm:px-5 ${
+                            className={`h-full rounded-full px-3 text-xs font-semibold transition-colors sm:px-5 cursor-pointer ${
                               browseSort === sort.id
-                                ? 'bg-[#801d37] text-white'
-                                : 'text-[#a5a5b0] hover:text-white'
+                                ? 'bg-[#68172e] text-white'
+                                : 'text-[#b69da5] hover:text-white'
                             }`}
                           >
                             {sort.label}
@@ -1462,10 +1661,10 @@ export default function App() {
                           type="button"
                           aria-pressed={selectedGenreFilter === genre}
                           onClick={() => setSelectedGenreFilter(genre)}
-                          className={`shrink-0 rounded-[6px] border px-3 py-2 text-xs font-semibold transition-colors ${
+                          className={`shrink-0 rounded-full border px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
                             selectedGenreFilter === genre
-                              ? 'border-[#801d37] bg-[#801d37] text-white'
-                              : 'border-white/10 bg-[#0f131b] text-[#a5a5b0] hover:border-white/25 hover:text-white'
+                              ? 'border-[#d78a9e]/45 bg-[#68172e] text-white'
+                              : 'border-[#801d37]/40 bg-[#100409] text-[#e2d4d9] hover:border-[#d78a9e] hover:text-white'
                           }`}
                         >
                           {genre === 'All' ? 'All genres' : genre}
@@ -1473,13 +1672,13 @@ export default function App() {
                       ))}
                     </div>
 
-                    <label className="flix-year-filter flex h-10 items-center gap-2 rounded-[6px] border border-white/10 bg-[#0f131b] px-3 text-sm text-[#a5a5b0]">
+                    <label className="flix-year-filter flex h-10 items-center gap-2 rounded-full border border-[#801d37]/45 bg-[#100409] px-4 text-sm text-[#b69da5]">
                       <span>Year</span>
                       <select
                         aria-label="Year"
                         value={selectedYearFilter}
                         onChange={(event) => setSelectedYearFilter(event.target.value)}
-                        className="bg-transparent text-sm font-semibold text-white outline-none"
+                        className="bg-transparent text-sm font-semibold text-white outline-none cursor-pointer"
                       >
                         <option value="all">All years</option>
                         {availableYears.map((year) => (
@@ -1514,8 +1713,8 @@ export default function App() {
                   )}
                 </section>
               ) : (
-                <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-12 pt-4">
-                  <div className="flix-grid grid gap-3 sm:gap-4 lg:gap-5">
+                <div className="flix-page-gutter pt-4">
+                  <div className="flix-grid grid gap-x-[18px] gap-y-7">
                     {tabFilteredItems.slice(0, visibleGridCount).map((item) => (
                       <div key={`${item.media_type}:${item.id}`} className="w-full min-w-0">
                         <MediaCard
@@ -1631,38 +1830,22 @@ export default function App() {
         </React.Suspense>
       )}
 
+      {isSettingsOpen && (
+        <SettingsModal
+          isOpen={isSettingsOpen}
+          onClose={() => setIsSettingsOpen(false)}
+          onSyncHeroPaused={setIsHeroAutoAdvancePaused}
+        />
+      )}
+
       {/* Toast Notification Container */}
       <Toast toasts={toasts} onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))} />
 
-      <footer className="mt-auto border-t border-white/10 bg-black py-10 text-sm text-[#8f95a4] sm:py-14">
-        <div className="mx-auto grid max-w-[1400px] grid-cols-2 gap-8 px-4 sm:px-6 md:grid-cols-4 lg:px-12">
-          <div className="col-span-2 space-y-3 md:col-span-1">
-            <span className="flix-wordmark text-2xl">Stardusty</span>
-            <p className="max-w-xs text-xs leading-5">
-              A place to find your next favorite story.
-            </p>
-          </div>
-          <div className="space-y-3">
-            <h2 className="font-semibold text-white">Browse</h2>
-            <button onClick={() => handleSelectTab('pakistani')} className="block hover:text-white cursor-pointer">Pakistani Dramas</button>
-            <button onClick={() => handleSelectTab('bollywood')} className="block hover:text-white cursor-pointer">Indian Movies & TV</button>
-            <button onClick={() => handleSelectTab('sports')} className="block hover:text-white cursor-pointer">Sports & Cricket</button>
-            <button onClick={() => handleSelectTab('movies')} className="block hover:text-white cursor-pointer">Movies</button>
-            <button onClick={() => handleSelectTab('tv')} className="block hover:text-white cursor-pointer">Series</button>
-            <button onClick={() => handleSelectTab('popular')} className="block hover:text-white cursor-pointer">New & Popular</button>
-          </div>
-          <div className="space-y-3">
-            <h2 className="font-semibold text-white">Your library</h2>
-            <button onClick={() => handleSelectTab('mylist')} className="block hover:text-white">My List</button>
-            <button onClick={() => handleSelectTab('myflix')} className="block hover:text-white">Viewing activity</button>
-          </div>
-          <div className="space-y-3">
-            <h2 className="font-semibold text-white">About Stardusty</h2>
-            <p className="text-xs leading-5">Metadata and artwork are provided by their respective sources.</p>
-            <p className="text-xs">© 2026 Stardusty</p>
-          </div>
-        </div>
-      </footer>
+      <Footer
+        onSelectTab={handleSelectTab}
+        onOpenOttModal={() => setIsOttModalOpen(true)}
+        onOpenSettings={() => setIsSettingsOpen(true)}
+      />
     </div>
   );
 }

@@ -9,6 +9,7 @@ interface MediaRowProps {
   items: MediaItem[];
   isTop10?: boolean;
   eager?: boolean;
+  sectionClassName?: string;
   onSeeAll?: () => void;
   onPlay: (item: MediaItem) => void;
   onMoreInfo: (item: MediaItem) => void;
@@ -24,6 +25,7 @@ const MediaRowComponent: React.FC<MediaRowProps> = ({
   items,
   isTop10 = false,
   eager = false,
+  sectionClassName = 'flix-media-row',
   onSeeAll,
   onPlay,
   onMoreInfo,
@@ -71,31 +73,33 @@ const MediaRowComponent: React.FC<MediaRowProps> = ({
   const displayedItems = items.slice(0, isTop10 ? items.length : visibleCount);
 
   return (
-    <section ref={sectionRef} className="flix-media-row relative group/row">
-      <div className="flix-page-gutter mb-4 flex items-end justify-between gap-4">
+    <section ref={sectionRef} className={`${sectionClassName} relative group/row`}>
+      <div className="flix-page-gutter mb-3 flex items-baseline justify-between gap-4">
         <div className="min-w-0">
-          <h2 className="flix-row-title truncate text-[#f0f2f7] transition-colors group-hover/row:text-white">
+          <h2 className="flix-row-title truncate text-[#f8f4f5] transition-colors group-hover/row:text-white">
             {title}
           </h2>
-          {subtitle && <p className="mt-1 truncate text-xs text-[#8f95a4]">{subtitle}</p>}
+          {subtitle && !isTop10 && (
+            <p className="mt-0.5 truncate text-xs text-[#8d727b]">{subtitle}</p>
+          )}
         </div>
         {onSeeAll && (
-          <button type="button" className="flix-see-all" onClick={onSeeAll}>
-            See all <ChevronRight className="h-3.5 w-3.5" />
+          <button type="button" className="flix-see-all cursor-pointer" onClick={onSeeAll}>
+            View all <ChevronRight className="h-3.5 w-3.5" />
           </button>
         )}
       </div>
 
       {/* Row Carousel Container */}
       <div className="relative w-full">
-        {/* Left Scroll Paddle */}
+        {/* Frosted Circular Left Scroll Paddle */}
         {canScrollLeft && (
           <button
             onClick={() => handleScroll('left')}
-            className="hidden sm:flex absolute left-0 top-1 bottom-1 z-30 w-10 sm:w-12 bg-[#141414]/65 hover:bg-[#141414]/90 items-center justify-center text-white opacity-0 group-hover/row:opacity-100 transition-all duration-200 focus:outline-none cursor-pointer rounded-r-[4px]"
+            className="hidden sm:grid place-items-center absolute left-3 top-[38%] -translate-y-1/2 z-30 h-10 w-10 rounded-full border border-[#801d37]/55 bg-[#120409]/85 backdrop-blur-md text-white opacity-90 hover:opacity-100 hover:bg-[#3a0c1a] transition-all duration-200 focus:outline-none cursor-pointer shadow-lg"
             aria-label="Scroll left"
           >
-            <ChevronLeft className="w-7 h-7 hover:scale-125 transition-transform" />
+            <ChevronLeft className="w-5 h-5" />
           </button>
         )}
 
@@ -136,14 +140,14 @@ const MediaRowComponent: React.FC<MediaRowProps> = ({
           ))}
         </div>
 
-        {/* Right Scroll Paddle */}
+        {/* Frosted Circular Right Scroll Paddle */}
         {canScrollRight && (
           <button
             onClick={() => handleScroll('right')}
-            className="hidden sm:flex absolute right-0 top-1 bottom-1 z-30 w-10 sm:w-12 bg-[#141414]/65 hover:bg-[#141414]/90 items-center justify-center text-white opacity-0 group-hover/row:opacity-100 transition-all duration-200 focus:outline-none cursor-pointer rounded-l-[4px]"
+            className="hidden sm:grid place-items-center absolute right-3 top-[38%] -translate-y-1/2 z-30 h-10 w-10 rounded-full border border-[#801d37]/55 bg-[#120409]/85 backdrop-blur-md text-white opacity-90 hover:opacity-100 hover:bg-[#3a0c1a] transition-all duration-200 focus:outline-none cursor-pointer shadow-lg"
             aria-label="Scroll right"
           >
-            <ChevronRight className="w-7 h-7 hover:scale-125 transition-transform" />
+            <ChevronRight className="w-5 h-5" />
           </button>
         )}
       </div>

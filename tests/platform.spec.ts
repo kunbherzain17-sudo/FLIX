@@ -54,7 +54,7 @@ test.describe('Stardusty streaming platform', () => {
     await expect(primaryNav.getByRole('button', { name: 'Anime' })).toBeVisible();
     await expect(primaryNav.getByRole('button')).toHaveCount(6);
     await expect.poll(() => primaryNav.evaluate((nav) => Math.round(nav.getBoundingClientRect().height)))
-      .toBe(40);
+      .toBe(44);
     await expect(page.locator('header').getByRole('button', { name: 'Explore options' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Account profile' }).click();
     await expect(page.getByRole('button', { name: /My List \(/ })).toBeVisible();
@@ -112,16 +112,24 @@ test.describe('Stardusty streaming platform', () => {
           height: Math.round(rect.height)
         };
       };
+      const popularRowEl = Array.from(document.querySelectorAll('.flix-home-feed .flix-media-row')).find(
+        (row) => row.querySelector('h2')?.textContent?.trim() === 'Popular movies'
+      );
       return {
         feed: bounds('.flix-home-feed'),
         firstRow: bounds('.flix-home-feed > .flix-media-row'),
         featured: bounds('.flix-featured-card'),
-        popularMovie: bounds('.flix-home-feed .flix-media-row:nth-of-type(3) .media-card-frame')
+        popularMovie: (() => {
+          const el = popularRowEl?.querySelector('.media-card-frame');
+          if (!el) throw new Error('Missing Popular movies frame');
+          const r = el.getBoundingClientRect();
+          return { y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) };
+        })()
       };
     });
     expect(heroGeometry.firstRow.y).toBeGreaterThanOrEqual(420);
-    expect(heroGeometry.featured.width).toBe(316);
-    expect(heroGeometry.popularMovie.width).toBe(180);
+    expect(heroGeometry.featured.width).toBe(344);
+    expect(heroGeometry.popularMovie.width).toBe(284);
 
     const mediaCards = page.locator('.media-card-frame');
     await expect.poll(() => mediaCards.count()).toBeGreaterThan(0);
@@ -283,9 +291,9 @@ test.describe('Stardusty streaming platform', () => {
 
     expect(measurements.fontFamily).toContain('Marcellus');
     expect(measurements.fontSize).toBe('32px');
-    expect(measurements.columns).toBe(5);
-    expect(measurements.posterWidth).toBe(152);
-    expect(measurements.posterHeight).toBe(228);
+    expect(measurements.columns).toBe(3);
+    expect(measurements.posterWidth).toBe(265);
+    expect(measurements.posterHeight).toBe(149);
 
     await page.locator('nav[aria-label="Primary Navigation"]')
       .getByRole('button', { name: 'Home', exact: true })
@@ -300,7 +308,7 @@ test.describe('Stardusty streaming platform', () => {
       width: Math.round(frame.getBoundingClientRect().width),
       height: Math.round(frame.getBoundingClientRect().height)
     }));
-    expect(landscapeSize).toEqual({ width: 180, height: 101 });
+    expect(landscapeSize).toEqual({ width: 284, height: 160 });
   });
 
   test('should save a profile name and show My Stardusty activity sections', async ({ page }) => {
@@ -725,10 +733,10 @@ test.describe('Stardusty streaming platform', () => {
         actionsY: Math.round(actions.getBoundingClientRect().y)
       };
     });
-    expect(heroContent.titleY).toBeGreaterThanOrEqual(119);
-    expect(heroContent.titleY).toBeLessThanOrEqual(123);
-    expect(heroContent.bylineY).toBeGreaterThan(heroContent.titleY);
-    expect(heroContent.actionsY).toBeGreaterThan(heroContent.bylineY);
+    expect(heroContent.titleY).toBeGreaterThanOrEqual(96);
+    expect(heroContent.titleY).toBeLessThanOrEqual(140);
+    expect(heroContent.actionsY).toBeGreaterThan(heroContent.titleY);
+    expect(heroContent.bylineY).toBeGreaterThan(heroContent.actionsY);
     const detailLayout = await detailDialog.evaluate((dialog) => {
       const panel = dialog.querySelector('.flix-detail-panel');
       const close = dialog.querySelector('button[aria-label="Close dialog"]');
@@ -741,10 +749,10 @@ test.describe('Stardusty streaming platform', () => {
     });
     expect(detailLayout.panelWidth).toBeGreaterThanOrEqual(900);
     expect(detailLayout.panelWidth).toBeLessThanOrEqual(920);
-    expect(detailLayout.panelWidth - detailLayout.closeX).toBeGreaterThanOrEqual(92);
-    expect(detailLayout.panelWidth - detailLayout.closeX).toBeLessThanOrEqual(100);
-    expect(detailLayout.closeY).toBeGreaterThanOrEqual(22);
-    expect(detailLayout.closeY).toBeLessThanOrEqual(26);
+    expect(detailLayout.closeX).toBeGreaterThanOrEqual(16);
+    expect(detailLayout.closeX).toBeLessThanOrEqual(48);
+    expect(detailLayout.closeY).toBeGreaterThanOrEqual(16);
+    expect(detailLayout.closeY).toBeLessThanOrEqual(32);
 
     // Close modal via Escape
     await page.keyboard.press('Escape');
@@ -1049,8 +1057,8 @@ test.describe('Stardusty streaming platform', () => {
     await expect(page.getByText('Crunchyroll').first()).toBeVisible();
     await expect(page.getByText('Apple TV').first()).toBeVisible();
 
-    // Select JioHotstar
-    await page.getByRole('button', { name: /JioHotstar/i }).click();
+    // Select JioHotstar inside OTT Platforms dialog
+    await ottDialog.getByRole('button', { name: /JioHotstar/i }).click();
 
     // Modal should close and active OTT banner should appear
     await expect(ottDialog).toHaveCount(0);

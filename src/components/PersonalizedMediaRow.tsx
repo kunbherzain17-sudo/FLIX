@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useRef, useState, useEffect, useCallback } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { MediaItem } from '../types/media';
 import { MediaCard } from './MediaCard';
 
@@ -24,38 +25,93 @@ export const PersonalizedMediaRow: React.FC<PersonalizedMediaRowProps> = ({
   onToggleWatchlist,
   isLiked,
   onToggleLike
-}) => (
-  <section className="flix-personalized-row">
-    <div className="flix-page-gutter mb-4 flex items-end justify-between gap-4">
-      <h2 className="flix-row-title flex min-w-0 items-center gap-2 text-[#f0f2f7]">
-        <span className="shrink-0">{title}</span>
-        <span className="min-w-0 truncate font-semibold text-[#a5a5b0]">{seed.title}</span>
-      </h2>
-    </div>
-    <div className="flix-row-track flex items-start gap-4 overflow-x-auto overscroll-x-contain no-scrollbar py-1">
-      <MediaCard
-        media={seed}
-        layout="featured"
-        onPlay={onPlay}
-        onMoreInfo={onMoreInfo}
-        isWatchlisted={isInWatchlist(seed.id)}
-        onToggleWatchlist={onToggleWatchlist}
-        isLiked={isLiked(seed.id)}
-        onToggleLike={onToggleLike}
-      />
-      {items.map((item) => (
-        <MediaCard
-          key={`${item.media_type}:${item.id}`}
-          media={item}
-          layout="row"
-          onPlay={onPlay}
-          onMoreInfo={onMoreInfo}
-          isWatchlisted={isInWatchlist(item.id)}
-          onToggleWatchlist={onToggleWatchlist}
-          isLiked={isLiked(item.id)}
-          onToggleLike={onToggleLike}
-        />
-      ))}
-    </div>
-  </section>
-);
+}) => {
+  const trackRef = useRef<HTMLDivElement>(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(true);
+
+  const checkScroll = useCallback(() => {
+    if (!trackRef.current) return;
+    const { scrollLeft, scrollWidth, clientWidth } = trackRef.current;
+    setCanScrollLeft(scrollLeft > 10);
+    setCanScrollRight(scrollLeft < scrollWidth - clientWidth - 10);
+  }, []);
+
+  useEffect(() => {
+    checkScroll();
+    window.addEventListener('resize', checkScroll, { passive: true });
+    return () => window.removeEventListener('resize', checkScroll);
+  }, [items.length, checkScroll]);
+
+  const handleScroll = (direction: 'left' | 'right') => {
+    if (!trackRef.current) return;
+    const { clientWidth } = trackRef.current;
+    trackRef.current.scrollBy({
+      left: direction === 'left' ? -clientWidth * 0.82 : clientWidth * 0.82,
+      behavior: 'smooth'
+    });
+    setTimeout(checkScroll, 320);
+  };
+
+  return (
+    <section className="flix-personalized-row relative group/row">
+      <div className="flix-page-gutter mb-3 flex items-baseline justify-between gap-4">
+        <h2 className="flix-row-title flex min-w-0 items-center gap-2 text-[#f8f4f5]">
+          <span className="shrink-0">{title}</span>
+          <span className="min-w-0 truncate font-semibold text-[#b69da5]">{seed.title}</span>
+        </h2>
+      </div>
+      <div className="relative w-full">
+        {canScrollLeft && (
+          <button
+            type="button"
+            onClick={() => handleScroll('left')}
+            className="hidden sm:grid place-items-center absolute left-3 top-[38%] -translate-y-1/2 z-30 h-10 w-10 rounded-full border border-[#801d37]/55 bg-[#120409]/85 backdrop-blur-md text-white opacity-90 hover:opacity-100 hover:bg-[#3a0c1a] transition-all cursor-pointer shadow-lg"
+            aria-label="Scroll left"
+          >
+            <ChevronLeft className="w-5 h-5" />
+          </button>
+        )}
+        <div
+          ref={trackRef}
+          onScroll={checkScroll}
+          className="flix-row-track flex items-start gap-4 overflow-x-auto overscroll-x-contain no-scrollbar py-1"
+        >
+          <MediaCard
+            media={seed}
+            layout="featured"
+            onPlay={onPlay}
+            onMoreInfo={onMoreInfo}
+            isWatchlisted={isInWatchlist(seed.id)}
+            onToggleWatchlist={onToggleWatchlist}
+            isLiked={isLiked(seed.id)}
+            onToggleLike={onToggleLike}
+          />
+          {items.map((item) => (
+            <MediaCard
+              key={`${item.media_type}:${item.id}`}
+              media={item}
+              layout="row"
+              onPlay={onPlay}
+              onMoreInfo={onMoreInfo}
+              isWatchlisted={isInWatchlist(item.id)}
+              onToggleWatchlist={onToggleWatchlist}
+              isLiked={isLiked(item.id)}
+              onToggleLike={onToggleLike}
+            />
+          ))}
+        </div>
+        {canScrollRight && (
+          <button
+            type="button"
+            onClick={() => handleScroll('right')}
+            className="hidden sm:grid place-items-center absolute right-3 top-[38%] -translate-y-1/2 z-30 h-10 w-10 rounded-full border border-[#801d37]/55 bg-[#120409]/85 backdrop-blur-md text-white opacity-90 hover:opacity-100 hover:bg-[#3a0c1a] transition-all cursor-pointer shadow-lg"
+            aria-label="Scroll right"
+          >
+            <ChevronRight className="w-5 h-5" />
+          </button>
+        )}
+      </div>
+    </section>
+  );
+};
