@@ -5231,7 +5231,7 @@ async function resolveStreamForRequest(params: {
               4200
             );
             if (headRes.ok) {
-              return { proxiedUrl: `/api/mp4-proxy?url=${encodeURIComponent(rawUrl)}`, rawUrl, maxHeight: 720 };
+              return { proxiedUrl: `/api/mp4-proxy?url=${encodeURIComponent(rawUrl)}`, rawUrl, maxHeight: 1080 };
             }
             if (headRes.status === 405 || headRes.status === 403) {
               const rangeRes = await fetchWithTimeout(
@@ -5245,7 +5245,7 @@ async function resolveStreamForRequest(params: {
               );
               rangeRes.body?.cancel().catch(() => {});
               if (rangeRes.ok || rangeRes.status === 206) {
-                return { proxiedUrl: `/api/mp4-proxy?url=${encodeURIComponent(rawUrl)}`, rawUrl, maxHeight: 720 };
+                return { proxiedUrl: `/api/mp4-proxy?url=${encodeURIComponent(rawUrl)}`, rawUrl, maxHeight: 1080 };
               }
             }
             return null;
@@ -5265,7 +5265,7 @@ async function resolveStreamForRequest(params: {
             const contentType = (res.headers.get('content-type') || '').toLowerCase();
             if (contentType.includes('video/mp4')) {
               res.body?.cancel().catch(() => {});
-              return { proxiedUrl: `/api/mp4-proxy?url=${encodeURIComponent(stamped)}`, rawUrl: stamped, maxHeight: 720 };
+              return { proxiedUrl: `/api/mp4-proxy?url=${encodeURIComponent(stamped)}`, rawUrl: stamped, maxHeight: 1080 };
             }
             const text = await res.text();
             if (text.trimStart().startsWith('#EXTM3U')) {

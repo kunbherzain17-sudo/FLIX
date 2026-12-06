@@ -151,7 +151,7 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
           : 'flex-none w-[250px] sm:w-[284px] min-w-0';
 
   return (
-    <article className={`relative ${containerWidthClass} group select-none py-1`}>
+    <article className={`relative ${containerWidthClass} group select-none py-1 flix-butter-card`}>
       <div className="relative">
         {/* Top 10 carved-notch rank digit floating in top-left cutout corner */}
         {rank !== undefined && (
