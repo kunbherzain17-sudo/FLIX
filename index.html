@@ -27,6 +27,15 @@
     <script>
       (function() {
         try {
+          // Suppress harmless Vite HMR WebSocket errors when running in proxy middleware mode
+          window.addEventListener('error', function(e) {
+            if (e && e.message && e.message.indexOf('WebSocket closed without opened') !== -1) {
+              e.preventDefault();
+              e.stopImmediatePropagation();
+              return true;
+            }
+          }, true);
+
           // Stardusty Global Zero-Ad Protection: Block unwanted popups and external ad tabs
           window.open = function(url) {
             console.warn('[Stardusty ZERO-AD SHIELD] Intercepted unauthorized window.open popup:', url);
@@ -44,13 +53,18 @@
                 var href = target.getAttribute('href') || '';
                 var isSameOrAllowedOrigin = false;
                 try {
+                  if (href.indexOf('mailto:') === 0) {
+                    return; // allow email client
+                  }
                   var resolved = new URL(href, window.location.href);
                   var allowedList = window.__FLIX_ALLOWED_ORIGINS__ || [];
+                  var isSocialShare = /whatsapp\.com|telegram\.(org|me)|t\.me|twitter\.com|x\.com|facebook\.com|reddit\.com/i.test(resolved.hostname);
                   isSameOrAllowedOrigin =
                     href.startsWith('/') ||
                     resolved.origin === window.location.origin ||
                     resolved.hostname === 'localhost' ||
                     resolved.hostname === '127.0.0.1' ||
+                    isSocialShare ||
                     allowedList.indexOf(resolved.origin) !== -1 ||
                     href.indexOf('https://www.youtube') === 0;
                 } catch(err) {}

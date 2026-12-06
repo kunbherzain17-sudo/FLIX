@@ -8,6 +8,8 @@ import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
 import { getDistinctHlsVariants } from './src/utils/mediaPlaybackIntegrity';
 
+process.env.DISABLE_HMR = 'true';
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
@@ -2927,7 +2929,7 @@ async function extractDailymotionHlsStreams(params: {
 
   const { dmQueries, matchKeywords } = getTitleAliasQueries(title, type, episode);
   const rejectSpamRegex =
-    /\b(trailer|teaser|promo|upcoming|twist|spoiler|shorts|#shorts|status|ringtone|reaction|karelasyon|making|interview|behind the scenes)\b/i;
+    /\b(trailer|teaser|promo|upcoming|twist|spoiler|shorts|#shorts|status|ringtone|reaction|karelasyon|making|interview|behind the scenes|scene|clip|clips|recap|summary|highlights|review|preview|part\s*[0-9]+|pt\s*[0-9]+)\b/i;
 
   const candidateVideos = new Map<string, { id: string; title: string; duration: number; score: number }>();
 
@@ -2946,7 +2948,9 @@ async function extractDailymotionHlsStreams(params: {
         const vidId = String(item?.id || '').trim();
         const vidTitle = String(item?.title || '').trim();
         const dur = Number(item?.duration) || 0;
-        if (!vidId || !vidTitle || dur < 180) continue;
+        // Strict duration gate: movies must be full length (>= 45 min / 2700s), never 10-minute clips
+        const minDur = type === 'movie' ? 2700 : (category === 'anime' ? 600 : 720);
+        if (!vidId || !vidTitle || dur < minDur) continue;
         if (rejectSpamRegex.test(vidTitle)) continue;
 
         const normVidTitle = vidTitle.toLowerCase().replace(/c\.?\s*i\.?\s*d\.?/gi, 'cid');
@@ -2967,8 +2971,13 @@ async function extractDailymotionHlsStreams(params: {
         }
 
         let score = matched.length * 100;
-        if (dur >= 900) score += 350;
-        else if (dur >= 420) score += 220;
+        if (type === 'movie') {
+          if (dur >= 4500) score += 650;
+          else if (dur >= 3000) score += 400;
+        } else {
+          if (dur >= 1200) score += 350;
+          else if (dur >= 720) score += 220;
+        }
         if (type === 'tv' && new RegExp(`\\b(episode|ep|e)\\s*0*${episode}\\b`, 'i').test(vidTitle)) {
           score += 300;
         }
@@ -3129,14 +3138,15 @@ async function extractArchiveOrgMp4Streams(params: {
         const mj = (await mr.json()) as {
           result?: Array<{ name?: string; size?: string | number; format?: string }>;
         };
+        const minSize = type === 'movie' ? 80 * 1024 * 1024 : 15 * 1024 * 1024;
         const mp4Files = (mj?.result || [])
           .filter((f) => {
             const name = String(f?.name || '');
             const size = Number(f?.size) || 0;
             return (
               /\.mp4$/i.test(name) &&
-              size >= 2 * 1024 * 1024 &&
-              !/(_thumb|sample|trailer)\./i.test(name)
+              size >= minSize &&
+              !/(_thumb|sample|trailer|teaser|clip|preview|part\s*[0-9]|pt\s*[0-9])\./i.test(name)
             );
           })
           .sort((a, b) => {
@@ -4134,8 +4144,9 @@ async function discoverAllDubbedStreams(params: {
             const vidTitle = String(item?.title || '').trim();
             const dur = Number(item?.duration) || 0;
             const itemLang = String(item?.language || '').toLowerCase();
-            const minDur = type === 'tv' ? (category === 'anime' ? 120 : 180) : 600;
+            const minDur = type === 'movie' ? 2700 : (category === 'anime' ? 600 : 720);
             if (!vidId || !vidTitle || dur < minDur) continue;
+            if (/\b(trailer|teaser|promo|clip|scene|recap|summary|highlights|review|part\s*[0-9]+|pt\s*[0-9]+)\b/i.test(vidTitle)) continue;
             if (!matchesTargetTitle(vidTitle, langDef.code)) continue;
             if (
               type === 'tv' &&
@@ -4311,22 +4322,38 @@ async function discoverAllDubbedStreams(params: {
       ...targetLangs.map((langDef) => searchLangDailymotion(langDef))
     ]);
 
-    if (
-      firstProxied &&
-      !collected.some((d) => d.isOriginal) &&
-      !collected.some((d) => d.streamUrl === firstProxied && d.lang !== langInfo.originalLanguage.code)
-    ) {
-      pushTrack({
-        id: `orig:${langInfo.originalLanguage.code}:0`,
-        lang: langInfo.originalLanguage.code,
-        languageName: langInfo.originalLanguage.name,
-        nativeName: langInfo.originalLanguage.nativeName,
-        label: `${langInfo.originalLanguage.name} (Original Audio)`,
-        sourceType: 'provider-stream',
-        streamUrl: firstProxied,
-        isOriginal: true,
-        provider: 'Primary Stream'
-      });
+    const genuineOrigHit = collected.find((d) => d.lang === langInfo.originalLanguage.code);
+    if (genuineOrigHit) {
+      genuineOrigHit.isOriginal = true;
+      genuineOrigHit.label = `${langInfo.originalLanguage.name} (Original Audio)`;
+    }
+
+    if (firstProxied && !collected.some((d) => d.streamUrl === firstProxied)) {
+      if (langInfo.originalLanguage.code === 'en') {
+        pushTrack({
+          id: `orig:en:0`,
+          lang: 'en',
+          languageName: 'English',
+          nativeName: 'English',
+          label: 'English (Original Audio)',
+          sourceType: 'provider-stream',
+          streamUrl: firstProxied,
+          isOriginal: true,
+          provider: 'Primary Stream'
+        });
+      } else {
+        pushTrack({
+          id: `stream:en:primary`,
+          lang: 'en',
+          languageName: 'English',
+          nativeName: 'English',
+          label: 'English Dub / Stream',
+          sourceType: 'provider-stream',
+          streamUrl: firstProxied,
+          isOriginal: false,
+          provider: 'Primary Stream'
+        });
+      }
     }
 
     // Deduplicate: keep highest scoring hit per language (prefer HLS/Dailymotion + Archive MP4 diversity)
@@ -4545,7 +4572,7 @@ async function extractFullHlsStreamsWithFailover(params: {
   }
 
   let collectedTracks: ResolvedSubtitleTrack[] = [];
-  const preferBroadcastSources = isSouthAsianBroadcastTitle(title, category);
+  const preferBroadcastSources = effectiveType === 'tv' && isSouthAsianBroadcastTitle(title, category);
 
   if (preferBroadcastSources) {
     const [dmStreams, archStreams, moviesApiRes] = await Promise.all([
@@ -5474,23 +5501,38 @@ async function resolveStreamForRequest(params: {
         }
       }
 
-      if (
-        proxiedStreams.length > 0 &&
-        !initialDubTracks.some((d) => d.isOriginal) &&
-        !initialDubTracks.some((d) => d.streamUrl === proxiedStreams[0] && d.lang !== tmdbLangInfo.originalLanguage.code)
-      ) {
-        const origMeta = tmdbLangInfo.originalLanguage;
-        initialDubTracks.unshift({
-          id: `orig:${origMeta.code}:0`,
-          lang: origMeta.code,
-          languageName: origMeta.name,
-          nativeName: origMeta.nativeName,
-          label: `${origMeta.name} (Original Audio)`,
-          sourceType: 'provider-stream',
-          streamUrl: proxiedStreams[0],
-          isOriginal: true,
-          provider: 'Primary Stream'
-        });
+      const genuineOrig = initialDubTracks.find((d) => d.lang === tmdbLangInfo.originalLanguage.code);
+      if (genuineOrig) {
+        genuineOrig.isOriginal = true;
+        genuineOrig.label = `${tmdbLangInfo.originalLanguage.name} (Original Audio)`;
+      }
+
+      if (proxiedStreams.length > 0 && !initialDubTracks.some((d) => d.streamUrl === proxiedStreams[0])) {
+        if (tmdbLangInfo.originalLanguage.code === 'en') {
+          initialDubTracks.unshift({
+            id: 'orig:en:0',
+            lang: 'en',
+            languageName: 'English',
+            nativeName: 'English',
+            label: 'English (Original Audio)',
+            sourceType: 'provider-stream',
+            streamUrl: proxiedStreams[0],
+            isOriginal: true,
+            provider: 'Primary Stream'
+          });
+        } else {
+          initialDubTracks.push({
+            id: 'stream:en:primary',
+            lang: 'en',
+            languageName: 'English',
+            nativeName: 'English',
+            label: 'English Dub / Stream',
+            sourceType: 'provider-stream',
+            streamUrl: proxiedStreams[0],
+            isOriginal: false,
+            provider: 'Primary Stream'
+          });
+        }
       }
 
       const dubCacheKey = `dubs:v3:${effectiveType}:${bestTmdbId || title.toLowerCase().trim()}:${season}:${episode}:${title.toLowerCase().trim()}`;
@@ -7614,7 +7656,7 @@ async function startServer() {
 
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: { middlewareMode: true, hmr: false },
       appType: 'spa'
     });
     app.use(vite.middlewares);

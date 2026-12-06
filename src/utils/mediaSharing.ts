@@ -28,6 +28,78 @@ export function getShareableMediaUrl(item: MediaItem, options?: ShareMediaOption
   return `${origin}/?${params.toString()}`;
 }
 
+export interface SocialShareLink {
+  id: 'whatsapp' | 'telegram' | 'twitter' | 'facebook' | 'reddit' | 'email';
+  name: string;
+  url: string;
+  color: string;
+  bgColor: string;
+}
+
+export function getSocialShareLinks(item: MediaItem, options?: ShareMediaOptions): {
+  shareUrl: string;
+  title: string;
+  text: string;
+  links: SocialShareLink[];
+} {
+  const url = getShareableMediaUrl(item, options);
+  const mediaLabel = item.media_type === 'tv'
+    ? options?.season && options?.episode
+      ? `${item.title} (Season ${options.season}, Episode ${options.episode})`
+      : item.title
+    : item.title;
+
+  const title = `Watch ${mediaLabel} on Stardusty`;
+  const text = `Stream "${mediaLabel}" in 4K / HD quality on Stardusty!`;
+
+  const links: SocialShareLink[] = [
+    {
+      id: 'whatsapp',
+      name: 'WhatsApp',
+      url: `https://api.whatsapp.com/send?text=${encodeURIComponent(text + ' ' + url)}`,
+      color: '#25D366',
+      bgColor: 'rgba(37, 211, 102, 0.12)'
+    },
+    {
+      id: 'telegram',
+      name: 'Telegram',
+      url: `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`,
+      color: '#229ED9',
+      bgColor: 'rgba(34, 158, 217, 0.12)'
+    },
+    {
+      id: 'twitter',
+      name: 'X (Twitter)',
+      url: `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`,
+      color: '#1DA1F2',
+      bgColor: 'rgba(29, 161, 242, 0.12)'
+    },
+    {
+      id: 'facebook',
+      name: 'Facebook',
+      url: `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`,
+      color: '#1877F2',
+      bgColor: 'rgba(24, 119, 242, 0.12)'
+    },
+    {
+      id: 'reddit',
+      name: 'Reddit',
+      url: `https://reddit.com/submit?url=${encodeURIComponent(url)}&title=${encodeURIComponent(text)}`,
+      color: '#FF4500',
+      bgColor: 'rgba(255, 69, 0, 0.12)'
+    },
+    {
+      id: 'email',
+      name: 'Email',
+      url: `mailto:?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(text + '\n\nWatch here: ' + url)}`,
+      color: '#e297ad',
+      bgColor: 'rgba(226, 151, 173, 0.12)'
+    }
+  ];
+
+  return { shareUrl: url, title, text, links };
+}
+
 export async function shareMedia(
   item: MediaItem,
   options?: ShareMediaOptions

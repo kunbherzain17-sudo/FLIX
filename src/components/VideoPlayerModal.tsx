@@ -26,6 +26,7 @@ import {
   Share2
 } from 'lucide-react';
 import { MediaItem, Episode, Season } from '../types/media';
+import { ShareModal } from './ShareModal';
 import {
   buildFallbackSeasons,
   fetchAllSeasonsForMedia,
@@ -310,6 +311,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const [isMuted, setIsMuted] = useState<boolean>(false);
   const [showEpisodeDrawer, setShowEpisodeDrawer] = useState<boolean>(false);
   const [showHotkeysModal, setShowHotkeysModal] = useState<boolean>(false);
+  const [showShareModal, setShowShareModal] = useState<boolean>(false);
   const [showTitleInfoModal, setShowTitleInfoModal] = useState<boolean>(false);
   const [showAudioSubsModal, setShowAudioSubsModal] = useState<boolean>(false);
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(1);
@@ -701,10 +703,12 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           const preferredMatch = wantedLang
             ? initialDubs.find((d) => d.lang === wantedLang && (Boolean(d.streamUrl) || typeof d.audioTrackIndex === 'number'))
             : undefined;
+          const isKoreanMedia = media.category === 'kdrama' || media.original_language === 'ko';
           const defaultDub =
             preferredMatch ||
-            initialDubs.find((d) => d.streamUrl === effectiveStreamUrls[0]) ||
+            (isKoreanMedia ? initialDubs.find((d) => d.lang === 'ko' || d.isOriginal) : null) ||
             initialDubs.find((d) => d.isOriginal) ||
+            initialDubs.find((d) => d.streamUrl === effectiveStreamUrls[0]) ||
             initialDubs[0];
           if (defaultDub) {
             setActiveDubId(defaultDub.id);
@@ -1658,26 +1662,10 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           )}
 
           <button
-            onClick={() => {
-              const shareUrl = `${window.location.origin}${window.location.pathname}?watch=${media.media_type}:${media.id}`;
-              if (navigator.clipboard) {
-                navigator.clipboard.writeText(shareUrl);
-                onNotify?.({
-                  title: 'Link Copied',
-                  description: `Share link for ${media.title} copied to clipboard!`,
-                  type: 'success'
-                });
-              } else if (navigator.share) {
-                navigator.share({
-                  title: media.title,
-                  text: `Watch ${media.title} on Stardusty`,
-                  url: shareUrl
-                }).catch(() => {});
-              }
-            }}
+            onClick={() => setShowShareModal(true)}
             className="flix-player-control flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-white text-xs font-semibold cursor-pointer"
             aria-label="Share video"
-            title="Share video link"
+            title="Share video link & direct apps"
           >
             <Share2 className="w-3.5 h-3.5" />
             <span>Share</span>
@@ -2863,6 +2851,17 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             </div>
           </div>
         </div>
+      )}
+      {showShareModal && (
+        <ShareModal
+          media={media}
+          isOpen={showShareModal}
+          onClose={() => setShowShareModal(false)}
+          options={{
+            season: selectedSeason,
+            episode: selectedEpisode
+          }}
+        />
       )}
     </div>
   );

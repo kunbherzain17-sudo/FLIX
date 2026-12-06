@@ -24,7 +24,8 @@ import {
 } from '../utils/mediaEnricher';
 import { API_PATHS, endpointRegistry } from '../ha/endpointRegistry';
 import { haFetch } from '../ha/failoverNetwork';
-import { shareMedia } from '../utils/mediaSharing';
+import { shareMedia, ShareMediaOptions } from '../utils/mediaSharing';
+import { ShareModal } from './ShareModal';
 
 interface DetailModalProps {
   media: MediaItem | null;
@@ -38,6 +39,7 @@ interface DetailModalProps {
   similarItems: MediaItem[];
   onSelectSimilar: (item: MediaItem) => void;
   onNotify?: (msg: { title: string; description?: string; type?: 'info' | 'success' | 'warning' }) => void;
+  onShare?: (item: MediaItem, options?: ShareMediaOptions) => void;
 }
 
 export const DetailModal: React.FC<DetailModalProps> = ({
@@ -51,12 +53,14 @@ export const DetailModal: React.FC<DetailModalProps> = ({
   onToggleLike,
   similarItems,
   onSelectSimilar,
-  onNotify
+  onNotify,
+  onShare
 }) => {
   const [backdropSrc, setBackdropSrc] = useState<string>('');
   const [detailLogoSrc, setDetailLogoSrc] = useState<string>('');
   const [backdropFailed, setBackdropFailed] = useState<boolean>(false);
   const [attemptedBackdropResolve, setAttemptedBackdropResolve] = useState<boolean>(false);
+  const [isShareOpen, setIsShareOpen] = useState<boolean>(false);
   const [seasons, setSeasons] = useState<Season[]>([]);
   const [selectedSeasonNum, setSelectedSeasonNum] = useState<number>(1);
   const [episodeSortOrder, setEpisodeSortOrder] = useState<'oldest' | 'newest'>('oldest');
@@ -200,16 +204,13 @@ export const DetailModal: React.FC<DetailModalProps> = ({
   const ottId = media.ott_platform || media.ott_platforms?.[0];
   const ott = ottId ? getOttPlatformById(ottId) : undefined;
 
-  const handleShare = async () => {
-    const res = await shareMedia(media, {
-      season: media.media_type === 'tv' ? selectedSeasonNum : undefined
-    });
-    if (res.success) {
-      onNotify?.({
-        title: res.method === 'native' ? 'Shared' : 'Link Copied',
-        description: `Link to stream ${media.title} copied! Send to friends.`,
-        type: 'success'
+  const handleShare = () => {
+    if (onShare) {
+      onShare(media, {
+        season: media.media_type === 'tv' ? selectedSeasonNum : undefined
       });
+    } else {
+      setIsShareOpen(true);
     }
   };
 
@@ -826,6 +827,18 @@ export const DetailModal: React.FC<DetailModalProps> = ({
           )}
         </div>
       </div>
+
+      {/* Direct App Sharing Modal */}
+      {isShareOpen && (
+        <ShareModal
+          media={media}
+          isOpen={isShareOpen}
+          onClose={() => setIsShareOpen(false)}
+          options={{
+            season: media.media_type === 'tv' ? selectedSeasonNum : undefined
+          }}
+        />
+      )}
     </div>
   );
 };

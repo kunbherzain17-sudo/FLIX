@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getShareableMediaUrl, parseMediaDeepLink } from './mediaSharing';
+import { getShareableMediaUrl, parseMediaDeepLink, getSocialShareLinks } from './mediaSharing';
 import { MediaItem } from '../types/media';
 
 const mockMovie: MediaItem = {
@@ -68,4 +68,36 @@ test('parseMediaDeepLink handles empty or invalid query strings gracefully', () 
   assert.equal(parsed.mediaId, null);
   assert.equal(parsed.season, null);
   assert.equal(parsed.episode, null);
+});
+
+test('getSocialShareLinks generates direct links for all social apps', () => {
+  const { shareUrl, title, text, links } = getSocialShareLinks(mockMovie);
+  assert.ok(shareUrl.includes('watch=872585'));
+  assert.ok(title.includes('Oppenheimer'));
+  assert.ok(text.includes('Oppenheimer'));
+
+  const appIds = links.map((l) => l.id);
+  assert.ok(appIds.includes('whatsapp'));
+  assert.ok(appIds.includes('telegram'));
+  assert.ok(appIds.includes('twitter'));
+  assert.ok(appIds.includes('facebook'));
+  assert.ok(appIds.includes('reddit'));
+  assert.ok(appIds.includes('email'));
+
+  const wa = links.find((l) => l.id === 'whatsapp');
+  assert.ok(wa?.url.startsWith('https://api.whatsapp.com/send?text='));
+
+  const tg = links.find((l) => l.id === 'telegram');
+  assert.ok(tg?.url.startsWith('https://t.me/share/url?'));
+
+  const tw = links.find((l) => l.id === 'twitter');
+  assert.ok(tw?.url.startsWith('https://twitter.com/intent/tweet?'));
+});
+
+test('getSocialShareLinks correctly includes season and episode details for TV series', () => {
+  const { title, text, links } = getSocialShareLinks(mockSeries, { season: 2, episode: 6 });
+  assert.ok(title.includes('Season 2, Episode 6'));
+  assert.ok(text.includes('Season 2, Episode 6'));
+  const wa = links.find((l) => l.id === 'whatsapp');
+  assert.ok(wa?.url.includes(encodeURIComponent('Season 2, Episode 6')));
 });

@@ -2,6 +2,7 @@ import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { MediaItem } from '../types/media';
 import { MediaCard } from './MediaCard';
+import { ShareMediaOptions } from '../utils/mediaSharing';
 
 interface PersonalizedMediaRowProps {
   seed: MediaItem;
@@ -13,6 +14,7 @@ interface PersonalizedMediaRowProps {
   onToggleWatchlist: (id: number | string) => void;
   isLiked: (id: number | string) => boolean;
   onToggleLike: (id: number | string) => void;
+  onShare?: (item: MediaItem, options?: ShareMediaOptions) => void;
 }
 
 export const PersonalizedMediaRow: React.FC<PersonalizedMediaRowProps> = ({
@@ -24,7 +26,8 @@ export const PersonalizedMediaRow: React.FC<PersonalizedMediaRowProps> = ({
   isInWatchlist,
   onToggleWatchlist,
   isLiked,
-  onToggleLike
+  onToggleLike,
+  onShare
 }) => {
   const trackRef = useRef<HTMLDivElement>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
@@ -92,6 +95,7 @@ export const PersonalizedMediaRow: React.FC<PersonalizedMediaRowProps> = ({
             onToggleWatchlist={onToggleWatchlist}
             isLiked={isLiked(seed.id)}
             onToggleLike={onToggleLike}
+            onShare={onShare}
           />
           {items.map((item) => (
             <MediaCard
@@ -104,6 +108,7 @@ export const PersonalizedMediaRow: React.FC<PersonalizedMediaRowProps> = ({
               onToggleWatchlist={onToggleWatchlist}
               isLiked={isLiked(item.id)}
               onToggleLike={onToggleLike}
+              onShare={onShare}
             />
           ))}
         </div>

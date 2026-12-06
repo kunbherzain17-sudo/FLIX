@@ -44,6 +44,8 @@ import VideoPlayerModal from './components/VideoPlayerModal';
 import { DetailModal } from './components/DetailModal';
 import { TrailerModal } from './components/TrailerModal';
 import { OttModal } from './components/OttModal';
+import { ShareModal } from './components/ShareModal';
+import { ShareMediaOptions } from './utils/mediaSharing';
 import { BrowseByStudioRow } from './components/BrowseByStudioRow';
 import { FilterDropdownPill } from './components/FilterDropdownPill';
 import { SearchExperience } from './components/SearchExperience';
@@ -274,6 +276,11 @@ export default function App() {
       [snapshot, ...previous.filter((entry) => getMediaKey(entry) !== key)].slice(0, 50)
     );
     setSelectedMediaForPlay(item);
+  }, []);
+
+  const [shareTarget, setShareTarget] = useState<{ media: MediaItem; options?: ShareMediaOptions } | null>(null);
+  const handleOpenShare = useCallback((item: MediaItem, options?: ShareMediaOptions) => {
+    setShareTarget({ media: item, options });
   }, []);
 
   useEffect(() => {
@@ -1085,6 +1092,7 @@ export default function App() {
             onToggleWatchlist={handleWatchlistToggle}
             isLiked={isLiked}
             onToggleLike={handleLikeToggle}
+            onShare={handleOpenShare}
           />
         ) : selectedStudio && activeTab === 'home' ? (
           <section className="flix-page-gutter pt-28 sm:pt-32 pb-16">
@@ -1125,6 +1133,7 @@ export default function App() {
                     onToggleWatchlist={handleWatchlistToggle}
                     isLiked={isLiked(item.id)}
                     onToggleLike={handleLikeToggle}
+                    onShare={handleOpenShare}
                   />
                 </div>
               ))}
@@ -1177,6 +1186,7 @@ export default function App() {
                     onToggleWatchlist={handleWatchlistToggle}
                     isLiked={isLiked}
                     onToggleLike={handleLikeToggle}
+                    onShare={handleOpenShare}
                   />
                 ) : (
                   <div className="flix-empty-section">
@@ -1462,6 +1472,7 @@ export default function App() {
                         onToggleWatchlist={handleWatchlistToggle}
                         isLiked={isLiked}
                         onToggleLike={handleLikeToggle}
+                        onShare={handleOpenShare}
                       />
                       {idx === 0 && (
                         <div className="flix-page-gutter mt-2 mb-1 flex items-center justify-between gap-4">
@@ -1510,6 +1521,7 @@ export default function App() {
                               onToggleWatchlist={handleWatchlistToggle}
                               isLiked={isLiked}
                               onToggleLike={handleLikeToggle}
+                              onShare={handleOpenShare}
                             />
                           )}
                         </div>
@@ -1834,6 +1846,7 @@ export default function App() {
             similarItems={modalSimilarItems}
             onSelectSimilar={setSelectedMediaForDetail}
             onNotify={addToast}
+            onShare={handleOpenShare}
           />
         </React.Suspense>
       )}
@@ -1878,6 +1891,16 @@ export default function App() {
           isOpen={isSettingsOpen}
           onClose={() => setIsSettingsOpen(false)}
           onSyncHeroPaused={setIsHeroAutoAdvancePaused}
+        />
+      )}
+
+      {/* Direct App Sharing Modal */}
+      {shareTarget && (
+        <ShareModal
+          media={shareTarget.media}
+          isOpen={Boolean(shareTarget)}
+          onClose={() => setShareTarget(null)}
+          options={shareTarget.options}
         />
       )}
 
