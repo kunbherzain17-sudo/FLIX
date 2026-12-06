@@ -100,7 +100,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
     if (Number.isSafeInteger(media.tmdbId) && media.tmdbId > 0 && media.tmdbId < 90000000) {
       haFetch(
         endpointRegistry.resolveApiUrl(`${API_PATHS.titleLogo}?type=${media.media_type}&id=${media.tmdbId}`),
-        { signal: logoController.signal }
+        { signal: logoController.signal, timeoutMs: 7000 }
       )
         .then(async (response) => {
           if (!response.ok) return null;
@@ -263,10 +263,10 @@ export const DetailModal: React.FC<DetailModalProps> = ({
         className="flix-detail-panel relative min-h-full w-full bg-black text-left"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Top-left floating frosted circular Back button (SweetFox 1:1) */}
+        {/* Top-left floating frosted circular Back button */}
         <button
           onClick={onClose}
-          className="fixed top-5 left-5 sm:top-6 sm:left-8 z-40 h-10 w-10 rounded-full border border-[#801d37]/55 bg-[#120409]/85 hover:bg-[#3a0c1a] text-white backdrop-blur-xl flex items-center justify-center transition-colors focus:outline-none cursor-pointer shadow-lg"
+          className="fixed top-5 left-5 sm:top-6 sm:left-8 z-40 h-10 w-10 rounded-full border border-[#e297ad]/30 bg-[#100409]/80 hover:bg-[#861e3b]/80 hover:border-[#e297ad]/65 text-white backdrop-blur-xl flex items-center justify-center transition-colors focus:outline-none cursor-pointer shadow-lg"
           aria-label="Close dialog"
         >
           <ChevronLeft className="w-5 h-5" />
@@ -285,7 +285,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                 onLoad={() => setBackdropFailed(false)}
                 onError={() => {
                   const posterFallback = media.poster_path
-                    ? getOptimizedImageUrl(media.poster_path, 'w780')
+                    ? getOptimizedImageUrl(media.poster_path, 'original')
                     : '';
                   if (posterFallback && backdropSrc !== posterFallback) {
                     setBackdropSrc(posterFallback);
@@ -307,20 +307,27 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                   }
                   setBackdropFailed(true);
                 }}
-                className="w-full h-full object-cover object-center hd-thumbnail text-transparent"
+                className="w-full h-full object-cover object-center hd-thumbnail brightness-[1.03] text-transparent"
               />
             )}
 
-            <div className="absolute inset-0 bg-gradient-to-r from-[#050102] via-[#0a0205]/70 to-transparent md:w-[78%]" />
-            <div className="absolute inset-x-0 bottom-0 h-64 bg-gradient-to-t from-black via-black/85 to-transparent" />
-            <div className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/70 to-transparent" />
+            <div
+              className="pointer-events-none absolute inset-0"
+              style={{
+                background:
+                  'radial-gradient(ellipse 46% 42% at 14% 78%, rgba(196, 40, 82, 0.16), transparent 70%)'
+              }}
+            />
+            <div className="absolute inset-0 bg-gradient-to-r from-black/80 via-black/32 to-transparent md:w-[58%]" />
+            <div className="absolute inset-x-0 bottom-0 h-56 bg-gradient-to-t from-black via-black/68 to-transparent" />
+            <div className="absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-black/45 to-transparent" />
           </div>
 
-          {/* SweetFox 2-column hero bottom overlay: left title/actions/credits + right frosted glass spec card */}
+          {/* 2-column hero bottom overlay: left title/actions/credits + right frosted glass spec card */}
           <div className="flix-detail-copy relative z-20 flex min-h-full flex-col justify-end pt-28 pb-10">
             <div className="grid grid-cols-1 lg:grid-cols-12 items-end gap-8">
               <div className="lg:col-span-7 space-y-4">
-                <h2 className="flix-detail-title flix-display text-[#f8f4f5] drop-shadow line-clamp-2 pr-4">
+                <h2 className="flix-detail-title text-white drop-shadow line-clamp-2 pr-4">
                   {detailLogoSrc ? (
                     <img
                       src={detailLogoSrc}
@@ -334,7 +341,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                 </h2>
 
                 {media.genres.length > 0 && (
-                  <p className="text-sm font-semibold text-[#e2d4d9]">
+                  <p className="text-sm font-semibold text-[#e297ad]">
                     {media.genres.slice(0, 4).join(' · ')}
                   </p>
                 )}
@@ -362,7 +369,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                     aria-label={isWatchlisted ? 'Remove from My List' : 'Add to My List'}
                     title={isWatchlisted ? 'Remove from My List' : 'Add to My List'}
                   >
-                    {isWatchlisted ? <Check className="h-4 w-4 text-[#d78a9e]" /> : <Plus className="h-4 w-4" />}
+                    {isWatchlisted ? <Check className="h-4 w-4 text-[#f3b8c8]" /> : <Plus className="h-4 w-4" />}
                   </button>
 
                   <button
@@ -393,14 +400,14 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                   </button>
                 </div>
 
-                {/* SweetFox Comment & Reaction Bar */}
+                {/* Comment & Reaction Bar */}
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   <button
                     type="button"
                     onClick={() => setIsCommentsOpen((open) => !open)}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#801d37]/50 bg-[#120409]/85 px-3.5 text-xs font-semibold text-[#f8f4f5] backdrop-blur-md transition-colors hover:bg-[#3a0c1a] cursor-pointer"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#e297ad]/25 bg-[#100409]/75 px-3.5 text-xs font-semibold text-white backdrop-blur-md transition-colors hover:bg-[#380e1d] hover:border-[#e297ad]/55 cursor-pointer"
                   >
-                    <MessageCircle className="h-3.5 w-3.5 text-[#d78a9e]" />
+                    <MessageCircle className="h-3.5 w-3.5 text-[#e297ad]" />
                     <span>Comment{comments.length > 0 ? ` (${comments.length})` : ''}</span>
                   </button>
                   {['🔥', '🤯', '😱', '😍', '👏'].map((emoji) => (
@@ -412,8 +419,8 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                       aria-label={`React ${emoji}`}
                       className={`grid h-8 w-8 place-items-center rounded-full border text-sm transition-all cursor-pointer ${
                         activeReaction === emoji
-                          ? 'border-[#d78a9e] bg-[#68172e] scale-105'
-                          : 'border-[#801d37]/40 bg-[#120409]/75 hover:bg-[#2a0a15]'
+                          ? 'border-[#e297ad] bg-[#861e3b]/45 scale-105 shadow-[0_0_16px_rgba(196,40,82,0.45)]'
+                          : 'border-[#e297ad]/20 bg-[#100409]/70 hover:bg-[#260914]'
                       }`}
                     >
                       {emoji}
@@ -423,7 +430,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
 
                 <p className="flix-detail-byline flex flex-wrap items-center gap-x-2 gap-y-1 pt-1">
                   {media.vote_average > 0 && (
-                    <span className="text-[#d78a9e]">★ {media.vote_average.toFixed(1)}</span>
+                    <span className="text-[#f5b53f] font-semibold">★ {media.vote_average.toFixed(1)}</span>
                   )}
                   {releaseYear && (
                     <>
@@ -440,7 +447,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                   {media.age_rating && (
                     <>
                       <span aria-hidden="true">·</span>
-                      <span className="rounded border border-[#801d37]/60 bg-[#16060b]/80 px-1.5 py-0.5 text-[11px] font-semibold text-[#e2d4d9]">
+                      <span className="rounded border border-[#e297ad]/30 bg-[#260914]/75 px-1.5 py-0.5 text-[11px] font-semibold text-[#f3c6d4]">
                         {media.age_rating}
                       </span>
                     </>
@@ -448,24 +455,24 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                 </p>
 
                 {media.director && (
-                  <p className="text-sm text-[#c9b4bc]">
-                    <span className="font-semibold text-[#8d727b] mr-2">
+                  <p className="text-sm text-[#efe4e8]/90">
+                    <span className="font-semibold text-[#b89fa8] mr-2">
                       {isMovie ? 'Director' : 'Created by'}
                     </span>
-                    <span className="text-[#f8f4f5]">{media.director}</span>
+                    <span className="text-white">{media.director}</span>
                   </p>
                 )}
 
                 {media.cast && media.cast.length > 0 && (
-                  <p className="text-sm leading-relaxed text-[#c9b4bc]">
-                    <span className="font-semibold text-[#8d727b] mr-2">Starring</span>
-                    <span className="text-[#f8f4f5]">{media.cast.slice(0, 6).join(', ')}</span>
+                  <p className="text-sm leading-relaxed text-[#efe4e8]/90">
+                    <span className="font-semibold text-[#b89fa8] mr-2">Starring</span>
+                    <span className="text-white">{media.cast.slice(0, 6).join(', ')}</span>
                   </p>
                 )}
 
                 <div className="max-w-2xl pt-1">
                   <p
-                    className={`text-sm sm:text-base leading-relaxed text-[#e2d4d9] ${
+                    className={`text-sm sm:text-base leading-relaxed text-[#efe4e8] ${
                       isOverviewExpanded ? '' : 'line-clamp-2'
                     }`}
                   >
@@ -475,7 +482,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setIsOverviewExpanded((prev) => !prev)}
-                      className="mt-1 text-xs font-bold text-[#f8f4f5] hover:text-[#d78a9e] cursor-pointer"
+                      className="mt-1 text-xs font-bold text-[#e297ad] hover:text-white cursor-pointer"
                     >
                       {isOverviewExpanded ? 'Show less' : 'Read more'}
                     </button>
@@ -483,10 +490,10 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                 </div>
               </div>
 
-              {/* Right floating frosted burgundy spec card (SweetFox detail layout) */}
+              {/* Right floating frosted obsidian-wine spec card */}
               <div className="lg:col-span-5 lg:justify-self-end w-full lg:max-w-md">
-                <div className="flix-detail-metadata rounded-2xl border border-[#801d37]/45 bg-[#120409]/78 backdrop-blur-2xl p-5 shadow-[0_18px_50px_rgba(0,0,0,0.65)]">
-                  <dl className="divide-y divide-[#801d37]/25">
+                <div className="flix-detail-metadata rounded-2xl border border-[#e297ad]/20 bg-[#100409]/85 backdrop-blur-2xl p-5 shadow-[0_18px_50px_rgba(0,0,0,0.7)]">
+                  <dl className="divide-y divide-[#e297ad]/12">
                     {media.runtime && (
                       <div className="py-2.5 first:pt-0">
                         <dt>Runtime</dt>
@@ -512,7 +519,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                     <div className="py-2.5">
                       <dt>Rating</dt>
                       <dd>
-                        ★ {media.vote_average.toFixed(1)}
+                        <span className="text-[#f5b53f]">★</span> {media.vote_average.toFixed(1)}
                         {media.vote_count > 0 && ` · ${media.vote_count.toLocaleString()} votes`}
                       </dd>
                     </div>
@@ -520,7 +527,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                       <div className="py-2.5 last:pb-0">
                         <dt>Streaming</dt>
                         <dd className="flex items-center gap-1.5">
-                          <Tv className="h-3.5 w-3.5 text-[#d78a9e]" />
+                          <Tv className="h-3.5 w-3.5 text-[#e297ad]" />
                           <span>{ott.name}</span>
                         </dd>
                       </div>
@@ -535,15 +542,15 @@ export const DetailModal: React.FC<DetailModalProps> = ({
         {/* Detail Body: Episodes, Trailers & Extras, Comments, Cast & Crew, More Like This */}
         <div className="flix-detail-body space-y-10">
           {!isMovie && (
-            <div className="pt-4 border-t border-[#801d37]/30">
+            <div className="pt-4 border-t border-[#e297ad]/15">
               <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
                 <div className="flex items-center gap-2.5">
-                  <Layers className="w-4 h-4 text-[#d78a9e]" />
-                  <h3 className="text-lg sm:text-xl font-bold text-[#f8f4f5]">
+                  <Layers className="w-4 h-4 text-[#e297ad]" />
+                  <h3 className="text-lg sm:text-xl font-bold text-white">
                     Episodes
                   </h3>
                   {activeSeason && (
-                    <span className="text-xs text-[#b69da5]">
+                    <span className="text-xs text-zinc-400">
                       · {activeSeason.name} ({activeSeason.episodes.length} Episodes
                       {isLoadingSeasons ? ' · Updating...' : ''})
                     </span>
@@ -555,7 +562,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                     <select
                       value={selectedSeasonNum}
                       onChange={(e) => handleSeasonSelect(Number(e.target.value))}
-                      className="bg-[#16060b] border border-[#801d37]/50 text-[#f8f4f5] text-xs font-bold rounded-full px-4 py-2 focus:outline-none focus:border-[#d78a9e] cursor-pointer"
+                      className="bg-[#16060b] border border-[#e297ad]/22 text-white text-xs font-bold rounded-full px-4 py-2 focus:outline-none focus:border-[#e297ad] cursor-pointer"
                     >
                       {seasons.map((s) => (
                         <option key={s.season_number} value={s.season_number}>
@@ -569,7 +576,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                     onClick={() =>
                       setEpisodeSortOrder((prev) => (prev === 'oldest' ? 'newest' : 'oldest'))
                     }
-                    className="rounded-full border border-[#801d37]/50 bg-[#16060b] px-4 py-2 text-xs font-semibold text-[#e2d4d9] hover:bg-[#2a0a15] hover:text-white cursor-pointer"
+                    className="rounded-full border border-[#e297ad]/22 bg-[#16060b] px-4 py-2 text-xs font-semibold text-[#efe4e8] hover:bg-[#380e1d] hover:text-white cursor-pointer"
                   >
                     {episodeSortOrder === 'oldest' ? 'Oldest first' : 'Newest first'}
                   </button>
@@ -594,15 +601,17 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                           initialEpisode: ep.episode_number
                         });
                       }}
-                      className="p-3 rounded-xl border border-[#801d37]/30 bg-[#100409] hover:bg-[#2a0a15] hover:border-[#d78a9e]/50 flex items-center justify-between gap-3.5 cursor-pointer transition-all group"
+                      className="p-3 rounded-xl border border-[#e297ad]/15 bg-[#16060b] hover:bg-[#260914] hover:border-[#e297ad]/45 flex items-center justify-between gap-3.5 cursor-pointer transition-all group"
                     >
                       <div className="flex items-center gap-3.5 min-w-0">
-                        <div className="relative w-32 sm:w-36 aspect-video rounded-lg overflow-hidden bg-[#16060b] shrink-0 flex items-center justify-center">
-                          <Film className="w-5 h-5 text-[#8d727b]" aria-hidden="true" />
+                        <div className="relative w-32 sm:w-36 aspect-video rounded-lg overflow-hidden bg-[#260914] shrink-0 flex items-center justify-center">
+                          <Film className="w-5 h-5 text-[#b89fa8]" aria-hidden="true" />
                           {epThumb && (
                             <img
                               key={`${media.id}:${selectedSeasonNum}:${ep.episode_number}:${epThumb}`}
                               src={epThumb}
+                              srcSet={getResponsiveSrcSet(epThumb, 'backdrop')}
+                              sizes="(min-width: 640px) 320px, 240px"
                               alt={ep.title}
                               loading="lazy"
                               decoding="async"
@@ -618,34 +627,34 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                                   target.src !== primaryFallback
                                 ) {
                                   target.dataset.epFallbackTried = '1';
-                                  target.srcset = '';
+                                  target.srcset = getResponsiveSrcSet(primaryFallback, 'backdrop') || '';
                                   target.src = primaryFallback;
                                 } else {
                                   target.style.display = 'none';
                                 }
                               }}
-                              className="absolute inset-0 w-full h-full object-cover text-transparent"
+                              className="absolute inset-0 w-full h-full object-cover hd-thumbnail text-transparent"
                             />
                           )}
-                          <span className="absolute left-1.5 top-1.5 rounded bg-[#080205]/85 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                          <span className="absolute left-1.5 top-1.5 rounded bg-[#100409]/85 border border-[#e297ad]/25 px-1.5 py-0.5 text-[10px] font-bold text-white">
                             E{ep.episode_number}
                           </span>
                           <div className="absolute inset-0 bg-black/35 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
-                            <div className="w-9 h-9 rounded-full bg-[#861e3b] border border-[#d78a9e]/50 flex items-center justify-center text-white shadow-lg">
+                            <div className="w-9 h-9 rounded-full border border-[#f0a5b9]/55 bg-gradient-to-br from-[#c42852] to-[#861e3b] text-white flex items-center justify-center shadow-[0_6px_18px_rgba(196,40,82,0.5)]">
                               <Play className="w-4 h-4 fill-current ml-0.5" />
                             </div>
                           </div>
                         </div>
                         <div className="min-w-0">
-                          <p className="text-xs sm:text-sm font-bold text-[#f8f4f5] truncate">
+                          <p className="text-xs sm:text-sm font-bold text-white truncate">
                             {ep.episode_number}. {ep.title}
                           </p>
-                          <p className="text-[11px] sm:text-xs text-[#b69da5] line-clamp-2 mt-1">
+                          <p className="text-[11px] sm:text-xs text-[#b89fa8] line-clamp-2 mt-1">
                             {ep.overview}
                           </p>
                         </div>
                       </div>
-                      <span className="text-xs text-[#8d727b] shrink-0 tabular-nums">{ep.duration}</span>
+                      <span className="text-xs text-[#b89fa8] shrink-0 tabular-nums">{ep.duration}</span>
                     </div>
                   );
                 })}
@@ -653,40 +662,44 @@ export const DetailModal: React.FC<DetailModalProps> = ({
             </div>
           )}
 
-          {/* Trailers & Extras (SweetFox Detail section) */}
-          <div className="pt-6 border-t border-[#801d37]/30">
-            <h3 className="text-lg sm:text-xl font-bold text-[#f8f4f5] mb-4">Trailers &amp; extras</h3>
+          {/* Trailers & Extras */}
+          <div className="pt-6 border-t border-[#e297ad]/15">
+            <h3 className="text-lg sm:text-xl font-bold text-white mb-4">Trailers &amp; extras</h3>
             <button
               type="button"
               onClick={() => onWatchTrailer(media)}
               aria-label={`Play preview for ${media.title}`}
               className="group w-full max-w-[300px] text-left cursor-pointer"
             >
-              <div className="relative aspect-video overflow-hidden rounded-xl border border-[#801d37]/35 bg-[#120409]">
+              <div className="relative aspect-video overflow-hidden rounded-xl border border-[#e297ad]/18 bg-[#16060b] group-hover:border-[#e297ad]/55 transition-colors">
                 {detailBackdrop && (
                   <img
-                    src={detailBackdrop}
+                    src={getOptimizedImageUrl(media.backdrop_path || media.poster_path, 'w1280')}
+                    srcSet={getResponsiveSrcSet(media.backdrop_path || media.poster_path, 'backdrop')}
+                    sizes="480px"
                     alt={`${media.title} trailer`}
-                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                    className="h-full w-full object-cover hd-thumbnail transition-transform duration-300 group-hover:scale-105"
                   />
                 )}
                 <div className="absolute inset-0 bg-black/35 flex items-center justify-center">
-                  <span className="grid h-11 w-11 place-items-center rounded-full bg-white/20 border border-white/30 backdrop-blur-md text-white transition-transform group-hover:scale-110">
+                  <span className="grid h-11 w-11 place-items-center rounded-full border border-[#f0a5b9]/55 bg-gradient-to-br from-[#c42852] to-[#861e3b] text-white shadow-[0_8px_24px_rgba(196,40,82,0.5)] transition-transform group-hover:scale-110">
                     <Play className="h-4 w-4 fill-current ml-0.5" />
                   </span>
                 </div>
               </div>
-              <p className="mt-2 truncate text-sm font-semibold text-[#f8f4f5]">{media.title} — Official Trailer</p>
-              <p className="text-xs text-[#8d727b]">Trailer</p>
+              <p className="mt-2 truncate text-sm font-semibold text-white group-hover:text-[#f2b8c8] transition-colors">
+                {media.title} — Official Trailer
+              </p>
+              <p className="text-xs text-[#b89fa8]">Trailer</p>
             </button>
           </div>
 
           {/* Comments Section */}
           {(isCommentsOpen || comments.length > 0) && (
-            <div className="pt-6 border-t border-[#801d37]/30 space-y-4">
+            <div className="pt-6 border-t border-[#e297ad]/15 space-y-4">
               <div className="flex items-center justify-between">
-                <h3 className="text-lg sm:text-xl font-bold text-[#f8f4f5]">Comments</h3>
-                <span className="text-xs text-[#8d727b]">
+                <h3 className="text-lg sm:text-xl font-bold text-white">Comments</h3>
+                <span className="text-xs text-[#b89fa8]">
                   {comments.length} {comments.length === 1 ? 'note' : 'notes'} on this device
                 </span>
               </div>
@@ -697,11 +710,11 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                   onChange={(e) => setCommentDraft(e.target.value)}
                   placeholder="Share your thoughts on this title..."
                   aria-label="Add comment"
-                  className="flex-1 rounded-full border border-[#801d37]/50 bg-[#120409] px-4 py-2.5 text-sm text-[#f8f4f5] placeholder-[#8d727b] focus:outline-none focus:border-[#d78a9e]"
+                  className="flex-1 rounded-full border border-[#e297ad]/22 bg-[#16060b] px-4 py-2.5 text-sm text-white placeholder-[#8c6976] focus:outline-none focus:border-[#e297ad]"
                 />
                 <button
                   type="submit"
-                  className="rounded-full bg-[#861e3b] hover:bg-[#a02a48] px-5 py-2.5 text-xs font-bold text-white cursor-pointer transition-colors"
+                  className="rounded-full bg-gradient-to-r from-[#c42852] to-[#861e3b] hover:from-[#d8315f] hover:to-[#9b2244] px-5 py-2.5 text-xs font-bold text-white cursor-pointer transition-all shadow-[0_4px_14px_rgba(196,40,82,0.42)]"
                 >
                   Post
                 </button>
@@ -711,10 +724,10 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                   {comments.map((entry) => (
                     <div
                       key={entry.id}
-                      className="rounded-xl border border-[#801d37]/30 bg-[#100409] px-4 py-3 text-sm text-[#e2d4d9]"
+                      className="rounded-xl border border-[#e297ad]/15 bg-[#16060b] px-4 py-3 text-sm text-[#efe4e8]"
                     >
                       <p>{entry.text}</p>
-                      <span className="mt-1 block text-[11px] text-[#8d727b]">{entry.createdAt}</span>
+                      <span className="mt-1 block text-[11px] text-[#b89fa8]">{entry.createdAt}</span>
                     </div>
                   ))}
                 </div>
@@ -722,10 +735,10 @@ export const DetailModal: React.FC<DetailModalProps> = ({
             </div>
           )}
 
-          {/* Cast & Crew Circular Strip (SweetFox Detail 1:1) */}
+          {/* Cast & Crew Circular Strip */}
           {media.cast && media.cast.length > 0 && (
-            <div className="pt-6 border-t border-[#801d37]/30">
-              <h3 className="text-lg sm:text-xl font-bold text-[#f8f4f5] mb-4">Cast &amp; crew</h3>
+            <div className="pt-6 border-t border-[#e297ad]/15">
+              <h3 className="text-lg sm:text-xl font-bold text-white mb-4">Cast &amp; crew</h3>
               <div className="flex items-start gap-5 overflow-x-auto no-scrollbar pb-2">
                 {media.cast.slice(0, 12).map((actor) => {
                   const initials = actor
@@ -736,13 +749,13 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                     .join('');
                   return (
                     <div key={actor} className="flex w-24 shrink-0 flex-col items-center text-center">
-                      <div className="grid h-20 w-20 place-items-center rounded-full border border-[#801d37]/45 bg-[#16060b] text-lg font-bold text-[#d78a9e] shadow-inner">
+                      <div className="grid h-20 w-20 place-items-center rounded-full border border-[#e297ad]/20 bg-[#16060b] text-lg font-bold text-[#f3c6d4] shadow-inner">
                         {initials || '★'}
                       </div>
-                      <p className="mt-2 line-clamp-2 text-xs font-semibold text-[#f8f4f5]">
+                      <p className="mt-2 line-clamp-2 text-xs font-semibold text-white">
                         {actor}
                       </p>
-                      <p className="text-[11px] text-[#8d727b]">Cast</p>
+                      <p className="text-[11px] text-[#b89fa8]">Cast</p>
                     </div>
                   );
                 })}
@@ -750,10 +763,10 @@ export const DetailModal: React.FC<DetailModalProps> = ({
             </div>
           )}
 
-          {/* More Like This Recommendations (16:9 landscape SweetFox grid) */}
+          {/* More Like This Recommendations */}
           {similarItems.length > 0 && (
-            <div className="pt-6 border-t border-[#801d37]/30">
-              <h3 className="text-lg sm:text-xl font-bold text-[#f8f4f5] mb-4">More Like This</h3>
+            <div className="pt-6 border-t border-[#e297ad]/15">
+              <h3 className="text-lg sm:text-xl font-bold text-white mb-4">More Like This</h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
                 {similarItems.slice(0, 6).map((item) => {
                   const simThumb = getOptimizedImageUrl(item.backdrop_path || item.poster_path, 'w1280');
@@ -761,19 +774,21 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                     <div
                       key={`${item.media_type}:${item.id}`}
                       onClick={() => onSelectSimilar(item)}
-                      className="rounded-xl border border-[#801d37]/30 bg-[#100409] hover:bg-[#210812] hover:border-[#d78a9e]/50 overflow-hidden cursor-pointer group transition-all"
+                      className="rounded-xl border border-[#e297ad]/15 bg-[#16060b] hover:bg-[#260914] hover:border-[#e297ad]/45 overflow-hidden cursor-pointer group transition-all"
                     >
                       <div className="relative aspect-video bg-[#16060b] flex items-center justify-center">
-                        <Film className="w-6 h-6 text-[#8d727b]" aria-hidden="true" />
+                        <Film className="w-6 h-6 text-[#b89fa8]" aria-hidden="true" />
                         {simThumb && (
                           <img
                             key={`${item.id}:${simThumb}`}
                             src={simThumb}
+                            srcSet={getResponsiveSrcSet(simThumb, 'backdrop')}
+                            sizes="(min-width: 640px) 520px, 320px"
                             alt={item.title}
                             onError={(e) => {
                               const target = e.currentTarget;
                               const posterFallback = item.poster_path
-                                ? getOptimizedImageUrl(item.poster_path, 'w780')
+                                ? getOptimizedImageUrl(item.poster_path, 'w1280')
                                 : '';
                               if (
                                 posterFallback &&
@@ -781,25 +796,27 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                                 target.src !== posterFallback
                               ) {
                                 target.dataset.simFallbackTried = '1';
-                                target.srcset = '';
+                                target.srcset = getResponsiveSrcSet(posterFallback, 'backdrop') || '';
                                 target.src = posterFallback;
                               } else {
                                 target.style.display = 'none';
                               }
                             }}
-                            className="absolute inset-0 w-full h-full object-cover text-transparent transition-transform duration-300 group-hover:scale-[1.03]"
+                            className="absolute inset-0 w-full h-full object-cover hd-thumbnail text-transparent transition-transform duration-300 group-hover:scale-[1.03]"
                           />
                         )}
-                        <span className="absolute top-2 right-2 text-[10px] font-semibold text-white bg-[#080205]/80 border border-[#801d37]/40 px-2 py-0.5 rounded-full backdrop-blur">
+                        <span className="absolute top-2 right-2 text-[10px] font-semibold text-white bg-[#100409]/82 border border-[#e297ad]/25 px-2 py-0.5 rounded-full backdrop-blur">
                           {item.runtime}
                         </span>
                       </div>
                       <div className="p-3.5 space-y-1">
                         <div className="flex items-center justify-between text-xs">
-                          <span className="font-bold text-[#f8f4f5] truncate pr-2">{item.title}</span>
-                          <span className="text-[#d78a9e] shrink-0">★ {item.vote_average.toFixed(1)}</span>
+                          <span className="font-bold text-white truncate pr-2 group-hover:text-[#f2b8c8] transition-colors">
+                            {item.title}
+                          </span>
+                          <span className="text-[#f5b53f] shrink-0 font-semibold">★ {item.vote_average.toFixed(1)}</span>
                         </div>
-                        <p className="text-[11px] text-[#b69da5] line-clamp-2">{item.overview}</p>
+                        <p className="text-[11px] text-[#b89fa8] line-clamp-2">{item.overview}</p>
                       </div>
                     </div>
                   );

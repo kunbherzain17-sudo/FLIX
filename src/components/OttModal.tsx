@@ -45,28 +45,28 @@ export const OttModal: React.FC<OttModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="flix-ott-panel relative w-full max-w-7xl max-h-[92vh] bg-[#111111] border border-neutral-800 rounded-3xl shadow-2xl flex flex-col overflow-hidden text-white my-auto"
+        className="flix-ott-panel relative w-full max-w-7xl max-h-[92vh] bg-[#100409] border border-[#e297ad]/20 rounded-3xl shadow-2xl flex flex-col overflow-hidden text-white my-auto"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header matching Screenshot 1 */}
-        <div className="flix-ott-header flex items-start justify-between p-5 sm:p-7 border-b border-neutral-800/80 bg-[#141414]">
+        {/* Header */}
+        <div className="flix-ott-header flex items-start justify-between p-5 sm:p-7 border-b border-[#e297ad]/15 bg-[#16060b]">
           <div className="space-y-1">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-[#E50914]/20 border border-[#E50914]/40 flex items-center justify-center text-[#E50914]">
+              <div className="w-8 h-8 rounded-lg bg-[#861e3b]/30 border border-[#e297ad]/35 flex items-center justify-center text-[#e297ad]">
                 <Clapperboard className="w-4 h-4" />
               </div>
               <h2 id="ott-modal-title" className="text-xl sm:text-2xl font-black tracking-tight text-white flex items-center gap-2">
                 OTT Platforms
               </h2>
             </div>
-            <p className="text-xs sm:text-sm text-neutral-400">
+            <p className="text-xs sm:text-sm text-[#b89fa8]">
               Popular streaming providers based on watch data. Select any platform to explore its movies & series.
             </p>
           </div>
 
           <button
             onClick={onClose}
-            className="w-9 h-9 rounded-full bg-neutral-800 hover:bg-neutral-700 text-neutral-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0 ml-4"
+            className="w-9 h-9 rounded-full border border-[#e297ad]/20 bg-[#260914] hover:bg-[#380e1d] text-[#efe4e8] hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0 ml-4"
             aria-label="Close OTT Platforms Modal"
           >
             <X className="w-5 h-5" />
@@ -74,7 +74,7 @@ export const OttModal: React.FC<OttModalProps> = ({
         </div>
 
         {/* Filter bar & Search */}
-        <div className="flix-ott-filter px-5 sm:px-7 py-3 border-b border-neutral-800/60 bg-[#121212] flex flex-wrap items-center justify-between gap-3">
+        <div className="flix-ott-filter px-5 sm:px-7 py-3 border-b border-[#e297ad]/14 bg-[#100409] flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full py-0.5">
             {[
               { id: 'all', label: 'All Platforms (45+)' },
@@ -90,8 +90,8 @@ export const OttModal: React.FC<OttModalProps> = ({
                 onClick={() => setActiveCategory(cat.id as any)}
                 className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
                   activeCategory === cat.id
-                    ? 'bg-[#68172e] text-white shadow-sm font-bold'
-                    : 'bg-[#16060b] text-neutral-300 hover:text-white hover:bg-[#2a0a15]'
+                    ? 'bg-gradient-to-r from-[#c42852] to-[#861e3b] text-white shadow-[0_4px_14px_rgba(196,40,82,0.42)] font-bold'
+                    : 'bg-[#16060b] text-[#efe4e8] border border-[#e297ad]/16 hover:text-white hover:bg-[#260914]'
                 }`}
               >
                 {cat.label}
@@ -106,7 +106,7 @@ export const OttModal: React.FC<OttModalProps> = ({
                   onSelectPlatform(null);
                   onClose();
                 }}
-                className="text-xs text-[#E50914] hover:underline font-semibold cursor-pointer shrink-0"
+                className="text-xs text-[#e297ad] hover:text-white hover:underline font-semibold cursor-pointer shrink-0"
               >
                 Clear OTT filter
               </button>
@@ -116,12 +116,12 @@ export const OttModal: React.FC<OttModalProps> = ({
               placeholder="Filter providers..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full sm:w-48 bg-[#080205] border border-[#4a1022] rounded-lg px-3 py-2 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-[#d78a9e]"
+              className="w-full sm:w-48 bg-[#16060b] border border-[#e297ad]/22 rounded-lg px-3 py-2 text-xs text-white placeholder-[#8c6976] focus:outline-none focus:border-[#e297ad]"
             />
           </div>
         </div>
 
-        {/* 8-Column Responsive Grid matching Screenshot 1, 2, 3, 4 */}
+        {/* 8-Column Responsive Grid */}
         <div className="flix-ott-grid p-4 sm:p-7 overflow-y-auto max-h-[65vh] custom-scrollbar">
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8 gap-3 sm:gap-4">
             {filteredPlatforms.map((platform) => {
@@ -133,14 +133,14 @@ export const OttModal: React.FC<OttModalProps> = ({
                   aria-pressed={isSelected}
                   className={`relative group rounded-2xl p-3 sm:p-4 flex flex-col items-center justify-between text-center transition-all duration-200 cursor-pointer border ${
                     isSelected
-                      ? 'bg-[#3a0c1a] border-[#d78a9e] shadow-[0_0_20px_rgba(128,29,55,0.35)]'
-                      : 'bg-[#100409] hover:bg-[#2a0a15] border-[#4a1022] hover:border-[#9e3452] shadow-md'
+                      ? 'bg-[#380e1d] border-[#e297ad] shadow-[0_0_24px_rgba(196,40,82,0.34)]'
+                      : 'bg-[#16060b] hover:bg-[#260914] border-[#e297ad]/14 hover:border-[#e297ad]/45 shadow-md'
                   }`}
                   title={`${platform.name} · ${platform.tagline}`}
                 >
                   {/* Selected checkmark badge */}
                   {isSelected && (
-                    <div className="absolute top-2 right-2 w-5 h-5 rounded-full bg-[#E50914] text-white flex items-center justify-center shadow-md">
+                    <div className="absolute top-2 right-2 w-5 h-5 rounded-full bg-[#c42852] text-white flex items-center justify-center shadow-md">
                       <Check className="w-3 h-3 stroke-[3]" />
                     </div>
                   )}
@@ -187,7 +187,7 @@ export const OttModal: React.FC<OttModalProps> = ({
                     {platform.name}
                   </p>
 
-                  <span className="text-[10px] text-neutral-500 group-hover:text-neutral-400 line-clamp-1">
+                  <span className="text-[10px] text-[#8c6976] group-hover:text-[#efe4e8] line-clamp-1">
                     {platform.category === 'indian' ? 'Indian OTT' : platform.category === 'global' ? 'Global' : platform.category === 'anime' ? 'Anime' : platform.category === 'documentary' ? 'Docs' : 'Streaming'}
                   </span>
                 </button>
@@ -196,14 +196,14 @@ export const OttModal: React.FC<OttModalProps> = ({
           </div>
 
           {filteredPlatforms.length === 0 && (
-            <div className="py-12 text-center text-neutral-400">
+            <div className="py-12 text-center text-[#b89fa8]">
               <p className="text-sm font-semibold">No OTT platform matched "{searchQuery}".</p>
               <button
                 onClick={() => {
                   setSearchQuery('');
                   setActiveCategory('all');
                 }}
-                className="mt-2 text-xs text-[#E50914] hover:underline cursor-pointer"
+                className="mt-2 text-xs text-[#e297ad] hover:underline cursor-pointer"
               >
                 Reset filters
               </button>
@@ -212,14 +212,14 @@ export const OttModal: React.FC<OttModalProps> = ({
         </div>
 
         {/* Footer info strip */}
-        <div className="flix-ott-footer p-4 px-6 border-t border-neutral-800 bg-[#0e0e0e] flex flex-wrap items-center justify-between text-xs text-neutral-400 gap-3">
+        <div className="flix-ott-footer p-4 px-6 border-t border-[#e297ad]/14 bg-[#100409] flex flex-wrap items-center justify-between text-xs text-[#b89fa8] gap-3">
           <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-[#d78a9e]" />
+            <span className="w-2 h-2 rounded-full bg-[#c42852]" />
             <span>Browse titles across 45+ streaming platforms</span>
           </div>
           <button
             onClick={onClose}
-            className="px-4 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-white font-semibold text-xs transition-colors cursor-pointer"
+            className="px-4 py-1.5 rounded-lg bg-[#861e3b] hover:bg-[#a82449] text-white font-semibold text-xs transition-colors cursor-pointer"
           >
             Done
           </button>

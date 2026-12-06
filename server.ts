@@ -5947,11 +5947,11 @@ async function startServer() {
             if (tmdbHit) {
               const tmdbArtUrl =
                 artKind === 'background' && tmdbHit.backdrop_path
-                  ? `https://image.tmdb.org/t/p/w1280${tmdbHit.backdrop_path}`
+                  ? `https://image.tmdb.org/t/p/original${tmdbHit.backdrop_path}`
                   : tmdbHit.poster_path
-                  ? `https://image.tmdb.org/t/p/w780${tmdbHit.poster_path}`
+                  ? `https://image.tmdb.org/t/p/original${tmdbHit.poster_path}`
                   : tmdbHit.backdrop_path
-                  ? `https://image.tmdb.org/t/p/w1280${tmdbHit.backdrop_path}`
+                  ? `https://image.tmdb.org/t/p/original${tmdbHit.backdrop_path}`
                   : '';
               if (tmdbArtUrl) {
                 const attempt = await fetchImageCandidate(tmdbArtUrl, 3600);

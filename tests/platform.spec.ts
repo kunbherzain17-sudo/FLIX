@@ -841,7 +841,7 @@ test.describe('Stardusty streaming platform', () => {
 
     expect(layout.heading.width).toBeGreaterThan(200);
     expect(layout.sort.y).toBeGreaterThan(layout.heading.bottom);
-    expect(layout.selectedColor).toBe('rgb(104, 23, 46)');
+    expect(layout.selectedColor).toBe('rgb(134, 30, 59)');
     expect(layout.background).toBe('rgb(0, 0, 0)');
     expect(layout.pageWidth).toBeLessThanOrEqual(390);
   });

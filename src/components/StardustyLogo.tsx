@@ -27,7 +27,6 @@ export const StardustyLogo: React.FC<StardustyLogoProps> = ({
 
   return (
     <span className={`inline-flex items-center gap-2 select-none group/logo ${className}`}>
-      {/* Unclipped outer glow container with balanced cosmic starlight aura */}
       <span
         className={`stardusty-logo-glow relative inline-flex shrink-0 items-center justify-center ${markSizeClasses}`}
         aria-hidden="true"

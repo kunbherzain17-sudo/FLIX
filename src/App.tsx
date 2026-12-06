@@ -77,7 +77,7 @@ const ModalLoadingFallback = () => (
     role="status"
     aria-label="Loading"
   >
-    <span className="h-9 w-9 animate-spin rounded-full border-2 border-white/20 border-t-[#e50914]" />
+    <span className="h-9 w-9 animate-spin rounded-full border-2 border-[#e297ad]/25 border-t-[#e297ad]" />
   </div>
 );
 
@@ -206,7 +206,7 @@ export default function App() {
   );
   const [selectedOttPlatformId, setSelectedOttPlatformId] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
-  const [visibleGridCount, setVisibleGridCount] = useState<number>(48);
+  const [visibleGridCount, setVisibleGridCount] = useState<number>(60);
   const [isHeroAutoAdvancePaused, setIsHeroAutoAdvancePaused] = useState(
     () =>
       (typeof window !== 'undefined' &&
@@ -225,7 +225,9 @@ export default function App() {
       setIsHeroAutoAdvancePaused(!detail.heroAutoAdvance);
     };
     window.addEventListener('stardusty:settings-changed', handleSettingsChange);
-    return () => window.removeEventListener('stardusty:settings-changed', handleSettingsChange);
+    return () => {
+      window.removeEventListener('stardusty:settings-changed', handleSettingsChange);
+    };
   }, []);
 
   useEffect(() => {
@@ -865,7 +867,7 @@ export default function App() {
 
   // Reset progressive grid count when switching tabs or filters
   useEffect(() => {
-    setVisibleGridCount(48);
+    setVisibleGridCount(60);
   }, [
     activeTab,
     selectedGenreFilter,
@@ -958,11 +960,11 @@ export default function App() {
 
   return (
     <div
-      className={`nova-theme min-h-screen w-full overflow-x-hidden bg-black pb-16 text-white font-sans selection:bg-[#E50914] selection:text-white flex flex-col md:pb-0 ${
+      className={`nova-theme min-h-screen w-full overflow-x-hidden bg-black pb-16 text-white font-sans selection:bg-[#861e3b] selection:text-white flex flex-col md:pb-0 ${
         ambienceGlow ? 'flix-ambience-on' : ''
       }`}
     >
-      {/* Shared SweetFox Top 10 carved top-left corner clipPath */}
+      {/* Shared SweetFox Top 10 notch clipPath */}
       <svg width="0" height="0" aria-hidden="true" className="pointer-events-none absolute">
         <defs>
           <clipPath id="stardusty-top10-notch" clipPathUnits="objectBoundingBox">
@@ -990,7 +992,7 @@ export default function App() {
       {/* Active OTT Filter Banner */}
       {selectedOttPlatform && (
         <div className="pt-28 sm:pt-32 xl:pt-24 max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-12 animate-fade-in">
-          <div className="bg-[#181818] border border-white/15 rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4 shadow-2xl">
+          <div className="bg-[#16060b] border border-[#e297ad]/22 rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4 shadow-2xl">
             <div className="flex items-center gap-3.5 min-w-0">
               <div
                 className="w-12 h-12 rounded-xl flex items-center justify-center font-black text-white text-sm shadow-md shrink-0 uppercase"
@@ -1003,11 +1005,11 @@ export default function App() {
                   <h2 className="text-base sm:text-lg font-bold text-white">
                     Showing catalog for {selectedOttPlatform.name}
                   </h2>
-                  <span className="text-[10px] bg-white/5 border border-white/10 text-[#d0d4df] font-semibold px-2 py-0.5 rounded-full">
+                  <span className="text-[10px] bg-[#380e1d]/80 border border-[#e297ad]/25 text-[#f2b8c8] font-semibold px-2 py-0.5 rounded-full">
                     Catalog filter
                   </span>
                 </div>
-                <p className="text-xs text-neutral-400 truncate mt-0.5">
+                <p className="text-xs text-[#b89fa8] truncate mt-0.5">
                   {selectedOttPlatform.tagline}
                 </p>
               </div>
@@ -1016,13 +1018,13 @@ export default function App() {
             <div className="flex items-center gap-2 shrink-0">
               <button
                 onClick={() => setIsOttModalOpen(true)}
-                className="px-3 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-xs font-semibold text-neutral-200 transition-colors cursor-pointer"
+                className="px-3 py-1.5 rounded-lg border border-[#e297ad]/20 bg-[#260914] hover:bg-[#380e1d] text-xs font-semibold text-[#efe4e8] hover:text-white transition-colors cursor-pointer"
               >
                 Switch Provider
               </button>
               <button
                 onClick={() => setSelectedOttPlatformId(null)}
-                className="px-3 py-1.5 rounded-lg bg-[#E50914] hover:bg-[#b81d24] text-xs font-bold text-white transition-colors cursor-pointer"
+                className="px-3 py-1.5 rounded-lg bg-[#861e3b] hover:bg-[#a82449] text-xs font-bold text-white transition-colors shadow-sm cursor-pointer"
               >
                 Clear Filter (✕)
               </button>
@@ -1086,7 +1088,7 @@ export default function App() {
           />
         ) : selectedStudio && activeTab === 'home' ? (
           <section className="flix-page-gutter pt-28 sm:pt-32 pb-16">
-            <div className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-[#801d37]/40 pb-6">
+            <div className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-[#e297ad]/20 pb-6">
               <div className="flex items-center gap-3.5 min-w-0">
                 <span
                   className="inline-flex h-12 min-w-[3.5rem] shrink-0 items-center justify-center rounded-2xl border bg-[#16060b] px-3.5 text-sm font-black tracking-tight text-white shadow-lg"
@@ -1095,10 +1097,10 @@ export default function App() {
                   {selectedStudio.badge}
                 </span>
                 <div className="min-w-0">
-                  <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-[#f8f4f5]">
+                  <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white">
                     {selectedStudio.name}
                   </h1>
-                  <p className="text-xs sm:text-sm text-[#b69da5] mt-0.5">
+                  <p className="text-xs sm:text-sm text-[#b89fa8] mt-0.5">
                     {studioFilteredItems.length.toLocaleString()} {studioFilteredItems.length === 1 ? 'title' : 'titles'} available
                   </p>
                 </div>
@@ -1106,7 +1108,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setSelectedStudio(null)}
-                className="rounded-full border border-[#801d37]/50 bg-[#2a0a15] px-4 py-2 text-xs font-semibold text-[#f8f4f5] hover:bg-[#68172e] transition-colors cursor-pointer"
+                className="rounded-full border border-[#e297ad]/25 bg-[#16060b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#380e1d] hover:border-[#e297ad]/55 transition-colors cursor-pointer"
               >
                 Clear Studio Filter
               </button>
@@ -1197,10 +1199,10 @@ export default function App() {
           <div className="flix-page-gutter flix-mylist-page pt-28 sm:pt-32 xl:pt-24">
             <div className="flix-page-heading pb-6 border-b border-white/10">
               <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight flex items-center gap-3">
-                <Heart className="w-6 h-6 text-[#E50914] fill-current" />
+                <Heart className="w-6 h-6 text-[#ff2e54] fill-current" />
                 <span>My List</span>
               </h1>
-              <p className="text-xs sm:text-sm text-[#b3b3b3] mt-1">
+              <p className="text-xs sm:text-sm text-zinc-400 mt-1">
                 Your saved movies and series ({tabFilteredItems.length} titles)
               </p>
             </div>
@@ -1224,16 +1226,16 @@ export default function App() {
               </div>
             ) : (
               <div className="py-24 text-center max-w-md mx-auto space-y-4">
-                <div className="w-16 h-16 rounded-full bg-[#181818] border border-white/10 flex items-center justify-center mx-auto text-[#808080]">
+                <div className="w-16 h-16 rounded-full bg-[#16060b] border border-[#e297ad]/20 flex items-center justify-center mx-auto text-[#e297ad]">
                   <Heart className="w-8 h-8" />
                 </div>
                 <h3 className="text-lg font-bold text-white">Your list is currently empty</h3>
-                <p className="text-xs text-[#b3b3b3]">
+                <p className="text-xs text-[#b89fa8]">
                   Add movies, series, anime, Bollywood, and dramas to your list to easily watch them later.
                 </p>
                 <button
                   onClick={() => setActiveTab('home')}
-                  className="px-6 py-2.5 bg-[#E50914] hover:bg-[#b81d24] text-white font-bold text-xs rounded-[4px] transition-colors shadow-lg cursor-pointer"
+                  className="px-6 py-2.5 bg-gradient-to-r from-[#c42852] to-[#861e3b] hover:from-[#d4315d] hover:to-[#9b2445] text-white font-bold text-xs rounded-full transition-all shadow-[0_8px_22px_rgba(196,40,82,0.35)] cursor-pointer"
                 >
                   Browse Popular Titles
                 </button>
@@ -1243,18 +1245,18 @@ export default function App() {
         ) : activeTab === 'atoz' ? (
           /* A to Z Complete Catalog Explorer */
           <div className="flix-page-gutter flix-atoz-page pt-28 sm:pt-32 xl:pt-24">
-            <div className="flix-page-heading pb-4 border-b border-white/10 space-y-3">
+            <div className="flix-page-heading pb-4 border-b border-[#e297ad]/18 space-y-3">
               <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight flex items-center gap-2">
-                <Film className="w-6 h-6 text-[#E50914]" />
+                <Film className="w-6 h-6 text-[#e297ad]" />
                 <span>A to Z Complete Catalog Explorer</span>
               </h1>
-              <p className="text-xs sm:text-sm text-[#b3b3b3]">
+              <p className="text-xs sm:text-sm text-[#b89fa8]">
                 Browse titles alphabetically ({tabFilteredItems.length} shown)
               </p>
 
               {/* Alphabet Letter Filter */}
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-2 font-mono text-xs">
-                <span className="text-[#808080] text-xs font-sans mr-1 shrink-0">Letter:</span>
+                <span className="text-[#b89fa8] text-xs font-sans mr-1 shrink-0">Letter:</span>
                 {ALPHABET.map((char) => (
                   <button
                     key={char}
@@ -1262,8 +1264,8 @@ export default function App() {
                     data-testid={`atoz-letter-${char}`}
                     className={`w-7 h-7 rounded-[4px] flex items-center justify-center font-bold transition-colors cursor-pointer shrink-0 ${
                       selectedLetterFilter === char
-                        ? 'bg-[#E50914] text-white shadow-md'
-                        : 'bg-[#222222] text-[#b3b3b3] hover:text-white hover:bg-[#333333]'
+                        ? 'bg-[#861e3b] text-white shadow-[0_0_12px_rgba(196,40,82,0.45)]'
+                        : 'bg-[#16060b] text-[#b89fa8] hover:text-white hover:bg-[#260914]'
                     }`}
                   >
                     {char}
@@ -1300,9 +1302,9 @@ export default function App() {
                       loadMore();
                     }
                   }}
-                  className="px-6 py-2.5 rounded-[4px] bg-[#222222] hover:bg-[#333333] border border-white/15 text-xs font-semibold text-[#e5e5e5] hover:text-white transition-all flex items-center gap-2 cursor-pointer"
+                  className="px-6 py-2.5 rounded-full bg-[#16060b] hover:bg-[#380e1d] border border-[#e297ad]/25 hover:border-[#e297ad]/55 text-xs font-semibold text-white transition-all flex items-center gap-2 cursor-pointer"
                 >
-                  <Sparkles className="w-3.5 h-3.5 text-[#E50914]" />
+                  <Sparkles className="w-3.5 h-3.5 text-[#e297ad]" />
                   <span>
                     {isFetching
                       ? `Updating catalog · ${allItems.length.toLocaleString()} titles ready...`
@@ -1345,17 +1347,17 @@ export default function App() {
               <div className="flix-page-gutter pt-6 pb-3 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4">
                   <div className="flex items-center gap-3">
-                    <h2 className="text-xl sm:text-3xl font-extrabold text-[#f8f4f5] tracking-tight flex items-center gap-2">
+                    <h2 className="text-xl sm:text-3xl font-extrabold text-white tracking-tight flex items-center gap-2">
                       {activeTab === 'bollywood' && 'Bollywood & Hindi Cinema'}
                       {activeTab === 'sports' && (
                         <>
-                          <Trophy className="w-5 h-5 text-[#d78a9e]" />
+                          <Trophy className="w-5 h-5 text-[#e297ad]" />
                           <span>Sports & Championship Documentaries</span>
                         </>
                       )}
                       {activeTab === 'anime' && (
                         <>
-                          <Flame className="w-5 h-5 text-[#d78a9e]" />
+                          <Flame className="w-5 h-5 text-[#e297ad]" />
                           <span>Anime Catalog</span>
                         </>
                       )}
@@ -1371,10 +1373,10 @@ export default function App() {
                       <button
                         key={genre}
                         onClick={() => setSelectedGenreFilter(genre)}
-                        className={`text-xs px-3.5 py-2 rounded-full whitespace-nowrap transition-colors cursor-pointer shrink-0 border ${
+                        className={`text-xs px-3.5 py-2 rounded-full whitespace-nowrap transition-all cursor-pointer shrink-0 border ${
                           selectedGenreFilter === genre
-                            ? 'border-[#d78a9e]/45 bg-[#68172e] text-white font-bold'
-                            : 'border-[#801d37]/40 bg-[#100409] text-[#e2d4d9] hover:border-[#d78a9e] hover:text-white'
+                            ? 'border-[#e297ad]/55 bg-gradient-to-r from-[#c42852] to-[#861e3b] text-white font-bold shadow-[0_0_16px_rgba(196,40,82,0.35)]'
+                            : 'border-[#e297ad]/16 bg-[#16060b] text-[#efe4e8] hover:border-[#e297ad]/45 hover:text-white'
                         }`}
                       >
                         {genre === 'All' ? 'All genres' : genre}
@@ -1419,10 +1421,10 @@ export default function App() {
                         role="tab"
                         aria-selected={subHubFilter === chip.id}
                         onClick={() => setSubHubFilter(chip.id)}
-                        className={`text-xs px-4 py-1.5 rounded-full whitespace-nowrap transition-colors cursor-pointer shrink-0 border ${
+                        className={`text-xs px-4 py-1.5 rounded-full whitespace-nowrap transition-all cursor-pointer shrink-0 border ${
                           subHubFilter === chip.id
-                            ? 'border-[#d78a9e]/45 bg-[#68172e] text-white font-bold'
-                            : 'border-[#801d37]/40 bg-[#100409] text-[#e2d4d9] hover:text-white hover:border-[#d78a9e]'
+                            ? 'border-[#e297ad]/55 bg-gradient-to-r from-[#c42852] to-[#861e3b] text-white font-bold shadow-[0_0_16px_rgba(196,40,82,0.35)]'
+                            : 'border-[#e297ad]/16 bg-[#16060b] text-[#efe4e8] hover:text-white hover:border-[#e297ad]/45'
                         }`}
                       >
                         {chip.label}
@@ -1462,7 +1464,7 @@ export default function App() {
                         onToggleLike={handleLikeToggle}
                       />
                       {idx === 0 && (
-                        <div className="flix-page-gutter mt-4 mb-2 flex items-center justify-between gap-4">
+                        <div className="flix-page-gutter mt-2 mb-1 flex items-center justify-between gap-4">
                           <div className="hidden sm:block w-36" aria-hidden="true" />
                           <button
                             type="button"
@@ -1471,12 +1473,12 @@ export default function App() {
                               target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                             }}
                             aria-label="Scroll to shelves"
-                            className="mx-auto grid h-10 w-10 place-items-center rounded-full border border-[#801d37]/55 bg-[#120409]/85 text-[#f8f4f5] backdrop-blur-xl transition-all hover:bg-[#3a0c1a] hover:border-[#d78a9e] cursor-pointer shadow-lg"
+                            className="mx-auto grid h-10 w-10 place-items-center rounded-full border border-[#e297ad]/30 bg-[#100409]/80 text-white backdrop-blur-xl transition-all hover:bg-[#861e3b]/70 hover:border-[#e297ad]/65 cursor-pointer shadow-lg"
                           >
                             <ChevronDown className="h-5 w-5" />
                           </button>
                           <div className="flex items-center justify-end gap-2 shrink-0">
-                            <label htmlFor="flix-recommendation-market" className="text-xs text-[#b69da5]">
+                            <label htmlFor="flix-recommendation-market" className="text-xs text-[#b89fa8]">
                               Recommendations for
                             </label>
                             <select
@@ -1484,7 +1486,7 @@ export default function App() {
                               aria-label="Recommendation region"
                               value={recommendationMarket.code}
                               onChange={(event) => setRecommendationMarket(event.target.value)}
-                              className="max-w-[145px] rounded-full border border-[#801d37]/45 bg-[#120409] px-3 py-1.5 text-xs text-[#f8f4f5] outline-none focus-visible:border-[#d78a9e] sm:max-w-none cursor-pointer"
+                              className="max-w-[145px] rounded-full border border-[#e297ad]/22 bg-[#16060b] px-3 py-1.5 text-xs text-white outline-none focus-visible:border-[#e297ad] sm:max-w-none cursor-pointer"
                             >
                               {RECOMMENDATION_MARKETS.map((market) => (
                                 <option key={market.code} value={market.code}>
@@ -1515,7 +1517,13 @@ export default function App() {
                       {idx === 1 && (
                         <section className="flix-service-row mt-11">
                           <div className="flix-page-gutter mb-3 flex items-baseline justify-between gap-4">
-                            <h2 className="flix-row-title truncate text-[#f8f4f5]">Browse by service</h2>
+                            <div className="flex min-w-0 items-center gap-2.5">
+                              <span
+                                aria-hidden="true"
+                                className="h-5 w-1 shrink-0 rounded-full bg-gradient-to-b from-[#e6537a] to-[#861e3b] shadow-[0_0_10px_rgba(196,40,82,0.55)]"
+                              />
+                              <h2 className="flix-row-title truncate text-white">Browse by service</h2>
+                            </div>
                             <button
                               type="button"
                               onClick={() => setIsOttModalOpen(true)}
@@ -1541,8 +1549,8 @@ export default function App() {
                                   }}
                                   className={`group relative flex-none w-[220px] sm:w-[250px] aspect-[16/10] rounded-2xl border p-4 flex flex-col justify-between text-left transition-all cursor-pointer overflow-hidden ${
                                     isSelected
-                                      ? 'border-[#d78a9e] bg-[#3a0c1a] shadow-[0_0_24px_rgba(128,29,55,0.4)]'
-                                      : 'border-[#801d37]/35 bg-[#100409] hover:border-[#d78a9e]/70 hover:bg-[#210812]'
+                                      ? 'border-[#e297ad] bg-[#260914] shadow-[0_0_24px_rgba(196,40,82,0.34)]'
+                                      : 'border-[#e297ad]/16 bg-[#16060b] hover:border-[#e297ad]/50 hover:bg-[#260914]'
                                   }`}
                                 >
                                   <div className="flex flex-1 items-center justify-center">
@@ -1553,9 +1561,9 @@ export default function App() {
                                       {platform.logoText}
                                     </span>
                                   </div>
-                                  <div className="flex items-center justify-between text-xs font-semibold text-[#e2d4d9] group-hover:text-white">
+                                  <div className="flex items-center justify-between text-xs font-semibold text-[#efe4e8] group-hover:text-white">
                                     <span className="truncate">{platform.name}</span>
-                                    <ArrowUpRight className="h-3.5 w-3.5 text-[#8d727b] group-hover:text-[#d78a9e] shrink-0" />
+                                    <ArrowUpRight className="h-3.5 w-3.5 text-[#e297ad] group-hover:text-white shrink-0" />
                                   </div>
                                 </button>
                               );
@@ -1569,6 +1577,7 @@ export default function App() {
                             <MediaRow
                               title="New in 4K"
                               items={newIn4KItems}
+                              show4KBadges
                               sectionClassName="flix-extra-row"
                               onSeeAll={() => setActiveTab('movies')}
                               onPlay={handlePlayMedia}
@@ -1592,9 +1601,9 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => handleSelectTab('nextpage')}
-                      className="inline-flex items-center gap-2 rounded-full border border-[#801d37]/50 bg-[#16060b] px-7 py-3 text-sm font-semibold text-[#f8f4f5] transition-colors hover:bg-[#3a0c1a] hover:text-white cursor-pointer"
+                      className="inline-flex items-center gap-2 rounded-full border border-[#e297ad]/28 bg-[#16060b] px-7 py-3 text-sm font-semibold text-white transition-all hover:bg-[#380e1d] hover:border-[#e297ad]/60 shadow-[0_8px_24px_rgba(0,0,0,0.65)] cursor-pointer"
                     >
-                      <Sparkles className="h-4 w-4 text-[#d78a9e]" />
+                      <Sparkles className="h-4 w-4 text-[#e297ad]" />
                       Discover
                     </button>
                   </div>
@@ -1603,7 +1612,7 @@ export default function App() {
                 <section className="flix-page-gutter pb-12 pt-28 sm:pt-32">
                   <div className="flix-catalog-header mb-8">
                     <div className="flix-catalog-heading">
-                      <h1 className="flix-display text-[#f8f4f5]">
+                      <h1 className="flix-display text-white">
                         {activeTab === 'nextpage'
                           ? 'Discover'
                           : activeTab === 'movies'
@@ -1662,7 +1671,7 @@ export default function App() {
                         <div
                           role="tablist"
                           aria-label="Sort titles"
-                          className="flix-sort-controls inline-flex h-10 items-center rounded-full border border-[#801d37]/45 bg-[#100409] p-1"
+                          className="flix-sort-controls inline-flex h-10 items-center rounded-full border border-[#e297ad]/18 bg-[#16060b] p-1"
                         >
                           {[
                             { id: 'popular', label: 'Popular' },
@@ -1677,8 +1686,8 @@ export default function App() {
                               onClick={() => setBrowseSort(sort.id as typeof browseSort)}
                               className={`h-full rounded-full px-3 text-xs font-semibold transition-colors sm:px-5 cursor-pointer ${
                                 browseSort === sort.id
-                                  ? 'bg-[#68172e] text-white'
-                                  : 'text-[#b69da5] hover:text-white'
+                                  ? 'bg-[#861e3b] text-white font-bold shadow-sm'
+                                  : 'text-[#b89fa8] hover:text-white'
                               }`}
                             >
                               {sort.label}
@@ -1693,10 +1702,10 @@ export default function App() {
                               type="button"
                               aria-pressed={selectedGenreFilter === genre}
                               onClick={() => setSelectedGenreFilter(genre)}
-                              className={`shrink-0 rounded-full border px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                              className={`shrink-0 rounded-full border px-3.5 py-2 text-xs font-semibold transition-all cursor-pointer ${
                                 selectedGenreFilter === genre
-                                  ? 'border-[#d78a9e]/45 bg-[#68172e] text-white'
-                                  : 'border-[#801d37]/40 bg-[#100409] text-[#e2d4d9] hover:border-[#d78a9e] hover:text-white'
+                                  ? 'border-[#e297ad]/55 bg-gradient-to-r from-[#c42852] to-[#861e3b] text-white font-bold shadow-[0_0_16px_rgba(196,40,82,0.35)]'
+                                  : 'border-[#e297ad]/16 bg-[#16060b] text-[#efe4e8] hover:border-[#e297ad]/45 hover:text-white'
                               }`}
                             >
                               {genre === 'All' ? 'All genres' : genre}
@@ -1704,7 +1713,7 @@ export default function App() {
                           ))}
                         </div>
 
-                        <label className="flix-year-filter flex h-10 items-center gap-2 rounded-full border border-[#801d37]/45 bg-[#100409] px-4 text-sm text-[#b69da5]">
+                        <label className="flix-year-filter flex h-10 items-center gap-2 rounded-full border border-[#e297ad]/18 bg-[#16060b] px-4 text-sm text-[#b89fa8]">
                           <span>Year</span>
                           <select
                             aria-label="Year"
@@ -1741,7 +1750,7 @@ export default function App() {
                       ))}
                     </div>
                   ) : (
-                    <p className="rounded-2xl border border-white/10 bg-[#10131c] px-5 py-10 text-center text-sm text-[#a2a7b5]">
+                    <p className="rounded-2xl border border-[#e297ad]/18 bg-[#16060b] px-5 py-10 text-center text-sm text-[#b89fa8]">
                       No titles match these filters.
                     </p>
                   )}
@@ -1783,9 +1792,9 @@ export default function App() {
                       }
                     }}
                     disabled={isFetching && visibleGridCount >= tabFilteredItems.length}
-                    className="px-6 py-2.5 rounded-full bg-[#18060d] hover:bg-[#2b0a17] border border-[#801d37]/45 text-xs font-semibold text-[#f8f4f5] hover:text-white transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50 shadow-md"
+                    className="px-6 py-2.5 rounded-full bg-[#16060b] hover:bg-[#380e1d] border border-[#e297ad]/25 hover:border-[#e297ad]/55 text-xs font-semibold text-white transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50 shadow-md"
                   >
-                    <Sparkles className="w-3.5 h-3.5 text-[#d78a9e]" />
+                    <Sparkles className="w-3.5 h-3.5 text-[#e297ad]" />
                     <span>
                       {isFetching
                         ? `Updating catalog · ${allItems.length.toLocaleString()} titles ready...`

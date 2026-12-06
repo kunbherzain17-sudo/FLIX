@@ -11,9 +11,9 @@ export const OfflineIndicator: React.FC = () => {
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-4 left-4 z-50 flex items-center gap-2.5 rounded-full border border-[#801d37]/60 bg-[#16060b]/95 px-4 py-2 text-xs font-semibold text-[#f8f4f5] shadow-[0_12px_36px_rgba(0,0,0,0.85)] backdrop-blur-xl animate-fade-in"
+      className="fixed bottom-4 left-4 z-50 flex items-center gap-2.5 rounded-full border border-[#e297ad]/25 bg-[#16060b]/95 px-4 py-2 text-xs font-semibold text-white shadow-[0_12px_36px_rgba(0,0,0,0.85)] backdrop-blur-xl animate-fade-in"
     >
-      <WifiOff className="h-4 w-4 text-[#d78a9e] animate-pulse" />
+      <WifiOff className="h-4 w-4 text-[#e297ad] animate-pulse" />
       <span>Offline Mode — using cached library</span>
     </div>
   );

@@ -15,7 +15,7 @@ export const Footer: React.FC<FooterProps> = ({ onSelectTab, onOpenOttModal, onO
   };
 
   return (
-    <footer className="flix-footer mt-16 border-t border-[#801d37]/30 bg-[#080205]/90">
+    <footer className="flix-footer mt-16 border-t border-[#e297ad]/16 bg-[#070204]">
       <div className="flix-page-gutter py-10">
         <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
           <button
@@ -27,39 +27,39 @@ export const Footer: React.FC<FooterProps> = ({ onSelectTab, onOpenOttModal, onO
             <StardustyLogo size="md" />
           </button>
 
-          <nav aria-label="Site" className="flex flex-wrap items-center gap-x-6 gap-y-2.5 text-[13px] font-medium text-[#b69da5]">
+          <nav aria-label="Site" className="flex flex-wrap items-center gap-x-6 gap-y-2.5 text-[13px] font-medium text-[#b89fa8]">
             <button
               type="button"
               onClick={() => scrollAndSelect('movies')}
-              className="transition-colors hover:text-[#f8f4f5] cursor-pointer"
+              className="transition-colors hover:text-[#e297ad] cursor-pointer"
             >
               Movies
             </button>
             <button
               type="button"
               onClick={() => scrollAndSelect('tv')}
-              className="transition-colors hover:text-[#f8f4f5] cursor-pointer"
+              className="transition-colors hover:text-[#e297ad] cursor-pointer"
             >
               Series
             </button>
             <button
               type="button"
               onClick={() => scrollAndSelect('bollywood')}
-              className="transition-colors hover:text-[#f8f4f5] cursor-pointer"
+              className="transition-colors hover:text-[#e297ad] cursor-pointer"
             >
               Bollywood
             </button>
             <button
               type="button"
               onClick={() => scrollAndSelect('anime')}
-              className="transition-colors hover:text-[#f8f4f5] cursor-pointer"
+              className="transition-colors hover:text-[#e297ad] cursor-pointer"
             >
               Anime
             </button>
             <button
               type="button"
               onClick={() => scrollAndSelect('mylist')}
-              className="transition-colors hover:text-[#f8f4f5] cursor-pointer"
+              className="transition-colors hover:text-[#e297ad] cursor-pointer"
             >
               Watchlist
             </button>
@@ -67,14 +67,14 @@ export const Footer: React.FC<FooterProps> = ({ onSelectTab, onOpenOttModal, onO
               type="button"
               onClick={() => scrollAndSelect('myflix')}
               aria-label="Footer My Stardusty"
-              className="transition-colors hover:text-[#f8f4f5] cursor-pointer"
+              className="transition-colors hover:text-[#e297ad] cursor-pointer"
             >
               My Stardusty
             </button>
             <button
               type="button"
               onClick={onOpenOttModal}
-              className="transition-colors hover:text-[#f8f4f5] cursor-pointer"
+              className="transition-colors hover:text-[#e297ad] cursor-pointer"
             >
               Streaming Services
             </button>
@@ -82,7 +82,7 @@ export const Footer: React.FC<FooterProps> = ({ onSelectTab, onOpenOttModal, onO
               <button
                 type="button"
                 onClick={onOpenSettings}
-                className="transition-colors hover:text-[#f8f4f5] cursor-pointer"
+                className="transition-colors hover:text-[#e297ad] cursor-pointer"
               >
                 Settings
               </button>
@@ -90,7 +90,7 @@ export const Footer: React.FC<FooterProps> = ({ onSelectTab, onOpenOttModal, onO
           </nav>
         </div>
 
-        <p className="mt-6 text-xs text-[#8d727b]">
+        <p className="mt-6 text-xs text-[#8c6976]">
           Stardusty aggregates movies, series, dramas, and multi-language streams into one discovery showcase.
         </p>
       </div>

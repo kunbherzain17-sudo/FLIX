@@ -4,6 +4,7 @@ import { PWAInstallButton } from './PWAInstallButton';
 
 export interface StardustySettings {
   ambienceGlow: boolean;
+  playerAmbientGlow: boolean;
   heroAutoAdvance: boolean;
   autoplayNextEpisode: boolean;
   preferredAudio: string;
@@ -14,6 +15,7 @@ const SETTINGS_STORAGE_KEY = 'stardusty_settings_v1';
 
 export const DEFAULT_STARDUSTY_SETTINGS: StardustySettings = {
   ambienceGlow: true,
+  playerAmbientGlow: true,
   heroAutoAdvance: true,
   autoplayNextEpisode: true,
   preferredAudio: 'Original',
@@ -27,6 +29,8 @@ export function loadStardustySettings(): StardustySettings {
     const parsed = JSON.parse(raw);
     return {
       ambienceGlow: typeof parsed.ambienceGlow === 'boolean' ? parsed.ambienceGlow : true,
+      playerAmbientGlow:
+        typeof parsed.playerAmbientGlow === 'boolean' ? parsed.playerAmbientGlow : true,
       heroAutoAdvance: typeof parsed.heroAutoAdvance === 'boolean' ? parsed.heroAutoAdvance : true,
       autoplayNextEpisode:
         typeof parsed.autoplayNextEpisode === 'boolean' ? parsed.autoplayNextEpisode : true,
@@ -78,11 +82,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
+    setSettings(loadStardustySettings());
     const handleKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
+    return () => {
+      window.removeEventListener('keydown', handleKey);
+    };
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
@@ -116,7 +123,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[70] overflow-y-auto bg-[#050103]/92 backdrop-blur-2xl animate-fade-in"
+      className="fixed inset-0 z-[70] overflow-y-auto bg-black/90 backdrop-blur-2xl animate-fade-in"
       role="dialog"
       aria-modal="true"
       aria-label="Settings"
@@ -128,23 +135,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       >
         <div className="mb-8 flex items-start justify-between gap-4">
           <div>
-            <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#f8f4f5]">
+            <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
               Settings
             </h1>
-            <p className="mt-1.5 text-sm text-[#b69da5]">Saved automatically on this device.</p>
+            <p className="mt-1.5 text-sm text-[#b89fa8]">Saved automatically on this device.</p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close settings"
-            className="grid h-10 w-10 place-items-center rounded-full border border-[#801d37]/50 bg-[#16060b] text-[#e2d4d9] transition-colors hover:bg-[#3a0c1a] hover:text-white cursor-pointer"
+            className="grid h-10 w-10 place-items-center rounded-full border border-[#e297ad]/22 bg-[#16060b] text-[#efe4e8] transition-colors hover:bg-[#380e1d] hover:text-white cursor-pointer"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
-          {/* Left SweetFox pill navigation sidebar */}
+          {/* Left pill navigation sidebar */}
           <nav
             aria-label="Settings sections"
             className="md:col-span-3 flex md:flex-col gap-1.5 overflow-x-auto no-scrollbar pb-2 md:pb-0"
@@ -158,8 +165,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   onClick={() => setSection(item.id)}
                   className={`flex items-center gap-2.5 rounded-full px-4 py-2.5 text-sm font-semibold whitespace-nowrap transition-all cursor-pointer ${
                     active
-                      ? 'bg-[#861e3b] text-white shadow-[0_6px_20px_rgba(134,30,59,0.45)]'
-                      : 'text-[#b69da5] hover:bg-[#1a060d] hover:text-[#f8f4f5]'
+                      ? 'bg-gradient-to-r from-[#c42852] to-[#861e3b] text-white shadow-[0_6px_22px_rgba(196,40,82,0.45)]'
+                      : 'text-[#b89fa8] hover:bg-[#260914] hover:text-white'
                   }`}
                 >
                   {item.icon}
@@ -169,31 +176,34 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             })}
           </nav>
 
-          {/* Right SweetFox stacked rounded preference panel */}
-          <div className="md:col-span-9 rounded-2xl border border-[#801d37]/40 bg-[#0d0307]/90 divide-y divide-[#801d37]/25 overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.75)]">
+          {/* Right stacked rounded preference panel */}
+          <div className="md:col-span-9 rounded-2xl border border-[#e297ad]/18 bg-[#100409]/95 divide-y divide-[#e297ad]/12 overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.85)]">
             {section === 'browsing' && (
               <>
                 <div className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div>
-                    <h2 className="text-base font-bold text-[#f8f4f5]">Ambience</h2>
-                    <p className="mt-1 text-xs text-[#b69da5]">
-                      Lets pages softly glow with Stardusty’s atmospheric obsidian-burgundy lighting.
+                    <h2 className="text-base font-bold text-white">Ambience</h2>
+                    <p className="mt-1 text-xs text-[#b89fa8]">
+                      Lets pages softly glow with Stardusty’s subtle atmospheric studio lighting.
                     </p>
                   </div>
                   <button
                     type="button"
                     role="switch"
                     aria-checked={settings.ambienceGlow}
+                    aria-label="Page ambience lighting"
                     onClick={() => updateSettings({ ambienceGlow: !settings.ambienceGlow })}
                     className={`relative h-7 w-12 shrink-0 rounded-full border transition-colors cursor-pointer ${
                       settings.ambienceGlow
-                        ? 'border-[#d78a9e]/60 bg-[#861e3b]'
-                        : 'border-[#801d37]/40 bg-[#1a060d]'
+                        ? 'border-[#e297ad]/60 bg-[#861e3b]'
+                        : 'border-[#e297ad]/22 bg-[#260914]'
                     }`}
                   >
                     <span
-                      className={`block h-5 w-5 rounded-full bg-white shadow transition-transform ${
-                        settings.ambienceGlow ? 'translate-x-6' : 'translate-x-1'
+                      className={`block h-5 w-5 rounded-full shadow transition-transform ${
+                        settings.ambienceGlow
+                          ? 'translate-x-6 bg-white'
+                          : 'translate-x-1 bg-[#efe4e8]'
                       }`}
                     />
                   </button>
@@ -201,8 +211,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                 <div className="p-6 space-y-3">
                   <div>
-                    <h2 className="text-base font-bold text-[#f8f4f5]">Featured Hero Carousel</h2>
-                    <p className="mt-1 text-xs text-[#b69da5]">
+                    <h2 className="text-base font-bold text-white">Featured Hero Carousel</h2>
+                    <p className="mt-1 text-xs text-[#b89fa8]">
                       Automatically rotate through featured cinema highlights on the home screen.
                     </p>
                   </div>
@@ -212,8 +222,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       onClick={() => updateSettings({ heroAutoAdvance: true })}
                       className={`rounded-xl border px-4 py-3 text-left transition-all cursor-pointer ${
                         settings.heroAutoAdvance
-                          ? 'border-[#d78a9e] bg-[#861e3b] text-white'
-                          : 'border-[#801d37]/35 bg-[#16060b] text-[#e2d4d9] hover:border-[#801d37]/70'
+                          ? 'border-[#e297ad]/65 bg-gradient-to-br from-[#c42852] to-[#861e3b] text-white shadow-[0_6px_18px_rgba(134,30,59,0.42)]'
+                          : 'border-[#e297ad]/16 bg-[#16060b] text-[#efe4e8] hover:border-[#e297ad]/45 hover:bg-[#260914]'
                       }`}
                     >
                       <span className="block text-sm font-bold">Auto</span>
@@ -224,8 +234,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       onClick={() => updateSettings({ heroAutoAdvance: false })}
                       className={`rounded-xl border px-4 py-3 text-left transition-all cursor-pointer ${
                         !settings.heroAutoAdvance
-                          ? 'border-[#d78a9e] bg-[#861e3b] text-white'
-                          : 'border-[#801d37]/35 bg-[#16060b] text-[#e2d4d9] hover:border-[#801d37]/70'
+                          ? 'border-[#e297ad]/65 bg-gradient-to-br from-[#c42852] to-[#861e3b] text-white shadow-[0_6px_18px_rgba(134,30,59,0.42)]'
+                          : 'border-[#e297ad]/16 bg-[#16060b] text-[#efe4e8] hover:border-[#e297ad]/45 hover:bg-[#260914]'
                       }`}
                     >
                       <span className="block text-sm font-bold">Paused</span>
@@ -238,10 +248,42 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
             {section === 'playback' && (
               <>
+                <div className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div>
+                    <h2 className="text-base font-bold text-white">Video Player Ambient Glow</h2>
+                    <p className="mt-1 text-xs text-[#b89fa8]">
+                      Projects a soft CSS-based ambient glow behind the video player frame while watching.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={settings.playerAmbientGlow}
+                    aria-label="Video Player Ambient Glow"
+                    data-testid="settings-player-ambient-glow-toggle"
+                    onClick={() =>
+                      updateSettings({ playerAmbientGlow: !settings.playerAmbientGlow })
+                    }
+                    className={`relative h-7 w-12 shrink-0 rounded-full border transition-colors cursor-pointer ${
+                      settings.playerAmbientGlow
+                        ? 'border-[#e297ad]/60 bg-[#861e3b]'
+                        : 'border-[#e297ad]/22 bg-[#260914]'
+                    }`}
+                  >
+                    <span
+                      className={`block h-5 w-5 rounded-full shadow transition-transform ${
+                        settings.playerAmbientGlow
+                          ? 'translate-x-6 bg-white'
+                          : 'translate-x-1 bg-[#efe4e8]'
+                      }`}
+                    />
+                  </button>
+                </div>
+
                 <div className="p-6 space-y-3">
                   <div>
-                    <h2 className="text-base font-bold text-[#f8f4f5]">Preferred Audio Language</h2>
-                    <p className="mt-1 text-xs text-[#b69da5]">
+                    <h2 className="text-base font-bold text-white">Preferred Audio Language</h2>
+                    <p className="mt-1 text-xs text-[#b89fa8]">
                       Automatically favor this dubbed or original audio track when available.
                     </p>
                   </div>
@@ -253,8 +295,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         onClick={() => updateSettings({ preferredAudio: lang })}
                         className={`rounded-xl border px-4 py-2.5 text-left text-sm font-semibold transition-all cursor-pointer ${
                           settings.preferredAudio === lang
-                            ? 'border-[#d78a9e] bg-[#861e3b] text-white'
-                            : 'border-[#801d37]/35 bg-[#16060b] text-[#e2d4d9] hover:bg-[#2a0a15]'
+                            ? 'border-[#e297ad]/65 bg-gradient-to-br from-[#c42852] to-[#861e3b] text-white shadow-[0_6px_18px_rgba(134,30,59,0.42)]'
+                            : 'border-[#e297ad]/16 bg-[#16060b] text-[#efe4e8] hover:border-[#e297ad]/45 hover:bg-[#260914]'
                         }`}
                       >
                         {lang}
@@ -265,8 +307,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                 <div className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div>
-                    <h2 className="text-base font-bold text-[#f8f4f5]">Autoplay Next Episode</h2>
-                    <p className="mt-1 text-xs text-[#b69da5]">
+                    <h2 className="text-base font-bold text-white">Autoplay Next Episode</h2>
+                    <p className="mt-1 text-xs text-[#b89fa8]">
                       Queue and start the next episode cleanly when the current episode finishes.
                     </p>
                   </div>
@@ -274,18 +316,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     type="button"
                     role="switch"
                     aria-checked={settings.autoplayNextEpisode}
+                    aria-label="Autoplay Next Episode"
                     onClick={() =>
                       updateSettings({ autoplayNextEpisode: !settings.autoplayNextEpisode })
                     }
                     className={`relative h-7 w-12 shrink-0 rounded-full border transition-colors cursor-pointer ${
                       settings.autoplayNextEpisode
-                        ? 'border-[#d78a9e]/60 bg-[#861e3b]'
-                        : 'border-[#801d37]/40 bg-[#1a060d]'
+                        ? 'border-[#e297ad]/60 bg-[#861e3b]'
+                        : 'border-[#e297ad]/22 bg-[#260914]'
                     }`}
                   >
                     <span
-                      className={`block h-5 w-5 rounded-full bg-white shadow transition-transform ${
-                        settings.autoplayNextEpisode ? 'translate-x-6' : 'translate-x-1'
+                      className={`block h-5 w-5 rounded-full shadow transition-transform ${
+                        settings.autoplayNextEpisode
+                          ? 'translate-x-6 bg-white'
+                          : 'translate-x-1 bg-[#efe4e8]'
                       }`}
                     />
                   </button>
@@ -296,8 +341,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             {section === 'subtitles' && (
               <div className="p-6 space-y-3">
                 <div>
-                  <h2 className="text-base font-bold text-[#f8f4f5]">Default Subtitles</h2>
-                  <p className="mt-1 text-xs text-[#b69da5]">
+                  <h2 className="text-base font-bold text-white">Default Subtitles</h2>
+                  <p className="mt-1 text-xs text-[#b89fa8]">
                     Choose your default caption preference when real subtitle tracks are present.
                   </p>
                 </div>
@@ -309,8 +354,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       onClick={() => updateSettings({ preferredSubtitle: sub })}
                       className={`rounded-xl border px-4 py-2.5 text-left text-sm font-semibold transition-all cursor-pointer ${
                         settings.preferredSubtitle === sub
-                          ? 'border-[#d78a9e] bg-[#861e3b] text-white'
-                          : 'border-[#801d37]/35 bg-[#16060b] text-[#e2d4d9] hover:bg-[#2a0a15]'
+                          ? 'border-[#e297ad]/65 bg-gradient-to-br from-[#c42852] to-[#861e3b] text-white shadow-[0_6px_18px_rgba(134,30,59,0.42)]'
+                          : 'border-[#e297ad]/16 bg-[#16060b] text-[#efe4e8] hover:border-[#e297ad]/45 hover:bg-[#260914]'
                       }`}
                     >
                       {sub}
@@ -323,13 +368,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             {section === 'account' && (
               <div className="p-6 space-y-4">
                 <div>
-                  <h2 className="text-base font-bold text-[#f8f4f5]">Device Profile</h2>
-                  <p className="mt-1 text-xs text-[#b69da5]">
+                  <h2 className="text-base font-bold text-white">Device Profile</h2>
+                  <p className="mt-1 text-xs text-[#b89fa8]">
                     Your profile, watchlist, watch history, and reactions are stored locally in your browser.
                   </p>
                 </div>
                 <div className="max-w-sm">
-                  <label htmlFor="settings-profile-name" className="block text-xs font-semibold text-[#e2d4d9] mb-1.5">
+                  <label htmlFor="settings-profile-name" className="block text-xs font-semibold text-[#efe4e8] mb-1.5">
                     Display name
                   </label>
                   <input
@@ -337,12 +382,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     value={profileName}
                     maxLength={32}
                     onChange={(e) => handleProfileSave(e.target.value)}
-                    className="w-full rounded-xl border border-[#801d37]/50 bg-[#16060b] px-4 py-2.5 text-sm text-[#f8f4f5] focus:outline-none focus:border-[#d78a9e]"
+                    className="w-full rounded-xl border border-[#e297ad]/22 bg-[#16060b] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-[#e297ad]"
                   />
                 </div>
-                <div className="pt-4 border-t border-[#801d37]/25">
-                  <h3 className="text-sm font-bold text-[#f8f4f5] mb-1">Install App (PWA)</h3>
-                  <p className="text-xs text-[#b69da5] mb-3">
+                <div className="pt-4 border-t border-[#e297ad]/15">
+                  <h3 className="text-sm font-bold text-white mb-1">Install App (PWA)</h3>
+                  <p className="text-xs text-[#b89fa8] mb-3">
                     Install Stardusty to launch in fullscreen and stream smoothly.
                   </p>
                   <PWAInstallButton variant="pill" onInstalled={() => onClose()} />

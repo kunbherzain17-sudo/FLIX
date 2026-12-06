@@ -54,13 +54,13 @@ export const FilterDropdownPill: React.FC<FilterDropdownPillProps> = ({
         onClick={() => setIsOpen((open) => !open)}
         className={`inline-flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
           isOpen
-            ? 'border-[#d78a9e] bg-[#240913] text-white'
-            : 'border-[#801d37]/48 bg-[#14050a] text-[#f8f4f5] hover:border-[#d78a9e]/75 hover:bg-[#1e0810]'
+            ? 'border-[#e297ad] bg-[#260914] text-white shadow-[0_0_18px_rgba(196,40,82,0.28)]'
+            : 'border-[#e297ad]/20 bg-[#16060b] text-white hover:border-[#e297ad]/45 hover:bg-[#260914]'
         }`}
       >
         <span>{selectedOption?.label || ''}</span>
         <ChevronDown
-          className={`h-3.5 w-3.5 text-[#c8b3ba] transition-transform duration-150 ${
+          className={`h-3.5 w-3.5 text-[#e297ad] transition-transform duration-150 ${
             isOpen ? 'rotate-180' : ''
           }`}
           aria-hidden="true"
@@ -71,7 +71,7 @@ export const FilterDropdownPill: React.FC<FilterDropdownPillProps> = ({
         <div
           role="listbox"
           aria-label={`${label} options`}
-          className="absolute left-0 top-full z-40 mt-2 max-h-72 min-w-[170px] overflow-y-auto rounded-2xl border border-[#801d37]/55 bg-[#0e0307]/96 p-1.5 shadow-[0_18px_46px_rgba(0,0,0,0.88)] backdrop-blur-2xl animate-fade-in"
+          className="absolute left-0 top-full z-40 mt-2 max-h-72 min-w-[170px] overflow-y-auto rounded-2xl border border-[#e297ad]/20 bg-[#100409]/96 p-1.5 shadow-[0_18px_46px_rgba(0,0,0,0.92)] backdrop-blur-2xl animate-fade-in"
         >
           {options.map((option) => {
             const isSelected = option.value === value;
@@ -87,8 +87,8 @@ export const FilterDropdownPill: React.FC<FilterDropdownPillProps> = ({
                 }}
                 className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-xs font-medium transition-colors cursor-pointer ${
                   isSelected
-                    ? 'bg-[#68172e] text-white font-semibold'
-                    : 'text-[#e2d4d9] hover:bg-[#2a0a15] hover:text-white'
+                    ? 'bg-[#861e3b] text-white font-semibold shadow-sm'
+                    : 'text-[#efe4e8] hover:bg-[#260914] hover:text-white'
                 }`}
               >
                 <span className="truncate">{option.label}</span>

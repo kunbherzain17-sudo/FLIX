@@ -1,7 +1,7 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { ArrowUpRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import { BrowseStudioShelfItem, StudioMetadata } from '../utils/browseByStudio';
-import { getOptimizedImageUrl } from '../utils/mediaEnricher';
+import { getOptimizedImageUrl, getResponsiveSrcSet } from '../utils/mediaEnricher';
 
 interface BrowseByStudioRowProps {
   entries: ReadonlyArray<BrowseStudioShelfItem>;
@@ -46,7 +46,13 @@ const BrowseByStudioRowComponent: React.FC<BrowseByStudioRowProps> = ({
   return (
     <section className="flix-studio-row relative group/row mt-11" aria-label="Browse by studio">
       <div className="flix-page-gutter mb-3 flex items-baseline justify-between gap-4">
-        <h2 className="flix-row-title truncate text-[#f8f4f5]">Browse by studio</h2>
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span
+            aria-hidden="true"
+            className="h-5 w-1 shrink-0 rounded-full bg-gradient-to-b from-[#e6537a] to-[#861e3b] shadow-[0_0_10px_rgba(196,40,82,0.55)]"
+          />
+          <h2 className="flix-row-title truncate text-white">Browse by studio</h2>
+        </div>
       </div>
 
       <div className="relative w-full">
@@ -54,7 +60,7 @@ const BrowseByStudioRowComponent: React.FC<BrowseByStudioRowProps> = ({
           <button
             type="button"
             onClick={() => scrollByDirection('left')}
-            className="hidden sm:grid place-items-center absolute left-3 top-1/2 -translate-y-1/2 z-30 h-10 w-10 rounded-full border border-[#801d37]/55 bg-[#120409]/85 backdrop-blur-md text-white opacity-90 hover:opacity-100 hover:bg-[#3a0c1a] transition-all duration-200 cursor-pointer shadow-lg"
+            className="hidden sm:grid place-items-center absolute left-3 top-1/2 -translate-y-1/2 z-30 h-10 w-10 rounded-full border border-[#e297ad]/25 bg-[#100409]/82 backdrop-blur-md text-white opacity-95 hover:opacity-100 hover:bg-[#861e3b]/85 hover:border-[#e297ad]/60 transition-all duration-200 cursor-pointer shadow-lg"
             aria-label="Scroll studios left"
           >
             <ChevronLeft className="h-5 w-5" />
@@ -81,26 +87,29 @@ const BrowseByStudioRowComponent: React.FC<BrowseByStudioRowProps> = ({
                 aria-pressed={isSelected}
                 className={`group relative flex-none w-[220px] sm:w-[250px] aspect-[16/10] rounded-2xl border p-4 flex flex-col justify-between text-left transition-all cursor-pointer overflow-hidden ${
                   isSelected
-                    ? 'border-[#d78a9e] shadow-[0_0_24px_rgba(128,29,55,0.48)]'
-                    : 'border-[#801d37]/40 bg-[#100409] hover:border-[#d78a9e]/75'
+                    ? 'border-[#e297ad] shadow-[0_0_26px_rgba(196,40,82,0.36)]'
+                    : 'border-[#e297ad]/16 bg-[#16060b] hover:border-[#e297ad]/55'
                 }`}
               >
                 {primaryPath && (
                   <img
-                    src={getOptimizedImageUrl(primaryPath, 'w780')}
+                    src={getOptimizedImageUrl(primaryPath, 'w1280')}
+                    srcSet={getResponsiveSrcSet(primaryPath, 'backdrop')}
+                    sizes="(min-width: 640px) 500px, 240px"
                     alt={`${studio.name} showcase`}
                     loading="lazy"
                     decoding="async"
                     onError={(event) => {
                       const img = event.currentTarget;
                       const posterSrc = altPosterPath
-                        ? getOptimizedImageUrl(altPosterPath, 'w780')
+                        ? getOptimizedImageUrl(altPosterPath, 'w1280')
                         : '';
                       const backupSrc = backupPath
-                        ? getOptimizedImageUrl(backupPath, 'w780')
+                        ? getOptimizedImageUrl(backupPath, 'w1280')
                         : '';
                       if (!img.dataset.studioFallback && posterSrc && img.src !== posterSrc) {
                         img.dataset.studioFallback = '1';
+                        img.srcset = getResponsiveSrcSet(altPosterPath, 'backdrop') || '';
                         img.src = posterSrc;
                       } else if (
                         img.dataset.studioFallback !== '2' &&
@@ -108,12 +117,13 @@ const BrowseByStudioRowComponent: React.FC<BrowseByStudioRowProps> = ({
                         img.src !== backupSrc
                       ) {
                         img.dataset.studioFallback = '2';
+                        img.srcset = getResponsiveSrcSet(backupPath, 'backdrop') || '';
                         img.src = backupSrc;
                       } else {
                         img.style.opacity = '0';
                       }
                     }}
-                    className="absolute inset-0 h-full w-full object-cover object-center transition-transform duration-300 group-hover:scale-105"
+                    className="absolute inset-0 h-full w-full object-cover object-center hd-thumbnail transition-transform duration-300 group-hover:scale-105"
                   />
                 )}
 
@@ -121,15 +131,15 @@ const BrowseByStudioRowComponent: React.FC<BrowseByStudioRowProps> = ({
                   aria-hidden="true"
                   className={`absolute inset-0 transition-opacity duration-200 ${
                     isSelected
-                      ? 'bg-gradient-to-t from-[#2a0714] via-[#120409]/72 to-[#16060b]/35'
-                      : 'bg-gradient-to-t from-[#080205] via-[#120409]/62 to-black/25 group-hover:via-[#1c050e]/50'
+                      ? 'bg-gradient-to-t from-black/90 via-black/55 to-black/25'
+                      : 'bg-gradient-to-t from-black/85 via-black/48 to-black/15 group-hover:via-black/38'
                   }`}
                 />
 
                 <div className="relative z-10 flex items-center justify-between gap-2">
                   <span
-                    className="inline-flex items-center rounded-lg border border-white/15 bg-[#0c0307]/85 px-2.5 py-1 text-[11px] font-black tracking-tight text-white shadow-md backdrop-blur-md transition-transform group-hover:scale-105"
-                    style={{ borderColor: `${studio.accentColor}55` }}
+                    className="inline-flex items-center rounded-lg border border-[#e297ad]/25 bg-[#100409]/82 px-2.5 py-1 text-[11px] font-black tracking-tight text-white shadow-md backdrop-blur-md transition-transform group-hover:scale-105"
+                    style={{ borderColor: `${studio.accentColor}66` }}
                   >
                     {studio.badge}
                   </span>
@@ -140,12 +150,12 @@ const BrowseByStudioRowComponent: React.FC<BrowseByStudioRowProps> = ({
                     <p className="truncate text-sm font-bold text-white drop-shadow">
                       {studio.name}
                     </p>
-                    <p className="truncate text-[11px] text-[#d7c6cc] drop-shadow">
+                    <p className="truncate text-[11px] text-[#efe4e8]/85 drop-shadow">
                       {count.toLocaleString()} {count === 1 ? 'title' : 'titles'}
                     </p>
                   </div>
                   <ArrowUpRight
-                    className="h-4 w-4 shrink-0 text-[#e2d4d9] transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-white"
+                    className="h-4 w-4 shrink-0 text-[#e297ad] transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-white"
                     aria-hidden="true"
                   />
                 </div>
@@ -158,7 +168,7 @@ const BrowseByStudioRowComponent: React.FC<BrowseByStudioRowProps> = ({
           <button
             type="button"
             onClick={() => scrollByDirection('right')}
-            className="hidden sm:grid place-items-center absolute right-3 top-1/2 -translate-y-1/2 z-30 h-10 w-10 rounded-full border border-[#801d37]/55 bg-[#120409]/85 backdrop-blur-md text-white opacity-90 hover:opacity-100 hover:bg-[#3a0c1a] transition-all duration-200 cursor-pointer shadow-lg"
+            className="hidden sm:grid place-items-center absolute right-3 top-1/2 -translate-y-1/2 z-30 h-10 w-10 rounded-full border border-[#e297ad]/25 bg-[#100409]/82 backdrop-blur-md text-white opacity-95 hover:opacity-100 hover:bg-[#861e3b]/85 hover:border-[#e297ad]/60 transition-all duration-200 cursor-pointer shadow-lg"
             aria-label="Scroll studios right"
           >
             <ChevronRight className="h-5 w-5" />

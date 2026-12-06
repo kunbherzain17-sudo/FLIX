@@ -34,29 +34,29 @@ const TMDB_IMG_BASE = EXTERNAL_METADATA_ENDPOINTS.tmdbImageBases[0];
 
 // High-reliability Verified 200 OK TMDB Cinema Backdrops/Posters for deterministic fallback
 export const VERIFIED_CINEMA_BACKDROPS: readonly string[] = [
-  `${TMDB_IMG_BASE}/w1280/nb3xI8XI3w4pMVZ38VijbsyBqP4.jpg`,
-  `${TMDB_IMG_BASE}/w1280/dqK9Hag1054tghRQSqLSfrkvQnA.jpg`,
-  `${TMDB_IMG_BASE}/w1280/8ZTVqvKDQ8emSGUEMjsS4yHAwrp.jpg`,
-  `${TMDB_IMG_BASE}/w1280/4HodYYKEIsGOdinkGi2Ucz6X9i0.jpg`,
-  `${TMDB_IMG_BASE}/w1280/56v2KjBlU4XaOv9rVYEQypROD7P.jpg`,
-  `${TMDB_IMG_BASE}/w1280/tsRy63Mu5cu8etL1X7ZLyf7UP1M.jpg`,
-  `${TMDB_IMG_BASE}/w1280/eZ239CUp1d6OryZEBPnO2n87gMG.jpg`,
-  `${TMDB_IMG_BASE}/w1280/by8z9Fe8y7p4jo2YlW2SZDnptyT.jpg`,
-  `${TMDB_IMG_BASE}/w1280/i0Y0wP8H6SRgjr6QmuwbtQbS24D.jpg`,
-  `${TMDB_IMG_BASE}/w1280/pUIsEL8JyeIFrvgNU8i6Zb6kSd1.jpg`
+  `${TMDB_IMG_BASE}/original/nb3xI8XI3w4pMVZ38VijbsyBqP4.jpg`,
+  `${TMDB_IMG_BASE}/original/dqK9Hag1054tghRQSqLSfrkvQnA.jpg`,
+  `${TMDB_IMG_BASE}/original/8ZTVqvKDQ8emSGUEMjsS4yHAwrp.jpg`,
+  `${TMDB_IMG_BASE}/original/4HodYYKEIsGOdinkGi2Ucz6X9i0.jpg`,
+  `${TMDB_IMG_BASE}/original/56v2KjBlU4XaOv9rVYEQypROD7P.jpg`,
+  `${TMDB_IMG_BASE}/original/tsRy63Mu5cu8etL1X7ZLyf7UP1M.jpg`,
+  `${TMDB_IMG_BASE}/original/eZ239CUp1d6OryZEBPnO2n87gMG.jpg`,
+  `${TMDB_IMG_BASE}/original/by8z9Fe8y7p4jo2YlW2SZDnptyT.jpg`,
+  `${TMDB_IMG_BASE}/original/i0Y0wP8H6SRgjr6QmuwbtQbS24D.jpg`,
+  `${TMDB_IMG_BASE}/original/pUIsEL8JyeIFrvgNU8i6Zb6kSd1.jpg`
 ];
 
 export const VERIFIED_CINEMA_POSTERS: readonly string[] = [
-  `${TMDB_IMG_BASE}/w780/1pdfLvkbY9ohJlCjQH2CZjjYVvJ.jpg`,
-  `${TMDB_IMG_BASE}/w780/8cdWjvZQUExUUTzyp4t6EDMubfO.jpg`,
-  `${TMDB_IMG_BASE}/w780/8Gxv8gSFCU0XGDykEGv7zR1n2ua.jpg`,
-  `${TMDB_IMG_BASE}/w780/gEU2QniE6E77NI6lCU6MxlNBvIx.jpg`,
-  `${TMDB_IMG_BASE}/w780/qJ2tW6WMUDux911r6m7haRef0WH.jpg`,
-  `${TMDB_IMG_BASE}/w780/oYuLEt3zVCKq57qu2F8dT7NIa6f.jpg`,
-  `${TMDB_IMG_BASE}/w780/8Vt6mWEReuy4Of61Lnj5Xj704m8.jpg`,
-  `${TMDB_IMG_BASE}/w780/49WJfeN0moxb9IPfGn8AIqMGskD.jpg`,
-  `${TMDB_IMG_BASE}/w780/ztkUQFLlC19CCMYHW9o1zWhJRNq.jpg`,
-  `${TMDB_IMG_BASE}/w780/6izwz7rsy95ARzTR3poZ8H6c5pp.jpg`
+  `${TMDB_IMG_BASE}/original/1pdfLvkbY9ohJlCjQH2CZjjYVvJ.jpg`,
+  `${TMDB_IMG_BASE}/original/8cdWjvZQUExUUTzyp4t6EDMubfO.jpg`,
+  `${TMDB_IMG_BASE}/original/8Gxv8gSFCU0XGDykEGv7zR1n2ua.jpg`,
+  `${TMDB_IMG_BASE}/original/gEU2QniE6E77NI6lCU6MxlNBvIx.jpg`,
+  `${TMDB_IMG_BASE}/original/qJ2tW6WMUDux911r6m7haRef0WH.jpg`,
+  `${TMDB_IMG_BASE}/original/oYuLEt3zVCKq57qu2F8dT7NIa6f.jpg`,
+  `${TMDB_IMG_BASE}/original/8Vt6mWEReuy4Of61Lnj5Xj704m8.jpg`,
+  `${TMDB_IMG_BASE}/original/49WJfeN0moxb9IPfGn8AIqMGskD.jpg`,
+  `${TMDB_IMG_BASE}/original/ztkUQFLlC19CCMYHW9o1zWhJRNq.jpg`,
+  `${TMDB_IMG_BASE}/original/6izwz7rsy95ARzTR3poZ8H6c5pp.jpg`
 ];
 
 const seasonCache = new Map<string, Season[]>();
@@ -70,7 +70,7 @@ const artworkCache = new Map<string, { poster?: string; backdrop?: string }>();
  */
 export function getOptimizedImageUrl(
   url: string | undefined,
-  size: 'w185' | 'w300' | 'w342' | 'w500' | 'w780' | 'w1280' | 'original' = 'w1280'
+  size: 'w185' | 'w300' | 'w342' | 'w500' | 'w780' | 'w1280' | 'original' = 'original'
 ): string {
   if (!url || !url.trim()) {
     return '';
@@ -100,6 +100,14 @@ export function getOptimizedImageUrl(
       /\/(?:hqdefault|mqdefault|sddefault|default)\.(jpg|webp)(\?.*)?$/i,
       '/maxresdefault.$1$2'
     );
+  } else if (/media\.kitsu\.(?:io|app)\//i.test(raw)) {
+    sized = raw.replace(/\/(?:tiny|small|medium|large)\.(jpg|jpeg|png|webp)(\?.*)?$/i, '/original.$1$2');
+  } else if (/static\.tvmaze\.com\/uploads\/images\//i.test(raw)) {
+    sized = raw
+      .replace(/\/medium_portrait\//i, '/original_portrait/')
+      .replace(/\/medium_landscape\//i, '/original_landscape/');
+  } else if (/(?:m\.media-amazon\.com|images-na\.ssl-images-amazon\.com)\/images\//i.test(raw)) {
+    sized = raw.replace(/\._V1_[^.]+\.(jpg|jpeg|png|webp)(\?.*)?$/i, '._V1_.$1$2');
   } else if (raw.startsWith('/') && !raw.startsWith('/assets/')) {
     sized = `${TMDB_IMG_BASE}/${size}${raw}`;
   }
@@ -143,7 +151,7 @@ export function getResponsiveSrcSet(
   const responsiveSizes =
     kind === 'poster'
       ? ([['w780', '780w'], ['original', '1500w']] as const)
-      : ([['w780', '780w'], ['w1280', '1280w'], ['original', '1920w']] as const);
+      : ([['w1280', '1280w'], ['original', '3840w']] as const);
 
   return responsiveSizes
     .map(([size, descriptor]) => `${getOptimizedImageUrl(sourceUrl, size)} ${descriptor}`)
@@ -338,7 +346,7 @@ export async function fetchAllSeasonsForMedia(media: MediaItem): Promise<Season[
                       overview: ep.overview || `${media.title} — Season ${sNum}, Episode ${ep.episode_number}`,
                       air_date: typeof ep.air_date === 'string' && ep.air_date ? ep.air_date : undefined,
                       thumbnail: ep.still_path
-                        ? `${TMDB_IMG_BASE}/w1280${ep.still_path}`
+                        ? `${TMDB_IMG_BASE}/original${ep.still_path}`
                         : media.backdrop_path || media.poster_path || ''
                     }));
                     seasonEpisodesCache.set(`${resolvedTmdbId}:${sNum}`, eps);
@@ -444,7 +452,7 @@ export async function fetchSeasonEpisodesOnDemand(
         duration: ep.runtime ? `${ep.runtime}m` : '45m',
         overview: ep.overview || `${fallbackTitle} — Season ${seasonNumber}, Episode ${ep.episode_number}`,
         air_date: typeof ep.air_date === 'string' && ep.air_date ? ep.air_date : undefined,
-        thumbnail: ep.still_path ? `${TMDB_IMG_BASE}/w1280${ep.still_path}` : fallbackBackdrop
+        thumbnail: ep.still_path ? `${TMDB_IMG_BASE}/original${ep.still_path}` : fallbackBackdrop
       }));
       seasonEpisodesCache.set(key, eps);
       return eps;
@@ -522,8 +530,8 @@ export async function resolveLiveArtworkForMedia(
 
         if (posterPath || backdropPath) {
           const resolved = {
-            poster: posterPath ? `${TMDB_IMG_BASE}/w780${posterPath}` : undefined,
-            backdrop: backdropPath ? `${TMDB_IMG_BASE}/w1280${backdropPath}` : undefined
+            poster: posterPath ? `${TMDB_IMG_BASE}/original${posterPath}` : undefined,
+            backdrop: backdropPath ? `${TMDB_IMG_BASE}/original${backdropPath}` : undefined
           };
           artworkCache.set(key, resolved);
           return resolved;
@@ -558,8 +566,8 @@ export async function resolveLiveArtworkForMedia(
       });
     if (match && (match.poster_path || match.backdrop_path)) {
       const resolved = {
-        poster: match.poster_path ? `${TMDB_IMG_BASE}/w780${match.poster_path}` : undefined,
-        backdrop: match.backdrop_path ? `${TMDB_IMG_BASE}/w1280${match.backdrop_path}` : undefined
+        poster: match.poster_path ? `${TMDB_IMG_BASE}/original${match.poster_path}` : undefined,
+        backdrop: match.backdrop_path ? `${TMDB_IMG_BASE}/original${match.backdrop_path}` : undefined
       };
       artworkCache.set(key, resolved);
       return resolved;

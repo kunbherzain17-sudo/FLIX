@@ -277,7 +277,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                   className={`flix-nav-link h-full rounded-full px-4 text-[13px] transition-all cursor-pointer ${
                     isActive
                       ? 'font-semibold text-white'
-                      : 'text-[#d8c4cb] hover:text-white font-medium'
+                      : 'text-[#efe4e8]/85 hover:text-white font-medium'
                   }`}
                 >
                   {item.label}
@@ -295,18 +295,17 @@ const NavbarComponent: React.FC<NavbarProps> = ({
             className="flix-header-tools relative flex items-center gap-1.5 sm:gap-2 shrink-0"
           >
             {/* Expandable Search Input */}
-            {/* Clean SweetFox Search Trigger */}
             <div className="flix-search-control relative z-20">
               <button
                 onClick={handleSearchToggle}
-                className="text-[#f8f4f5] hover:text-white transition-colors focus:outline-none shrink-0 cursor-pointer h-9 w-9 grid place-items-center rounded-full hover:bg-white/10"
+                className="text-[#f8f4f5] hover:text-white transition-colors focus:outline-none shrink-0 cursor-pointer h-9 w-9 grid place-items-center rounded-full hover:bg-[#861e3b]/35"
                 aria-label="Search titles"
               >
                 <Search className="w-[17px] h-[17px]" />
               </button>
             </div>
 
-            {/* Notification Bell Icon with live unread counter (SweetFox pill layout) */}
+            {/* Notification Bell Icon with live unread counter */}
             <div className="relative">
               <button
                 type="button"
@@ -318,23 +317,23 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                   if (next) markNotificationsRead();
                 }}
                 aria-label="Notifications"
-                className="relative grid h-9 w-9 place-items-center rounded-full text-[#f8f4f5] transition-colors hover:bg-white/10 hover:text-white cursor-pointer"
+                className="relative grid h-9 w-9 place-items-center rounded-full text-[#f8f4f5] transition-colors hover:bg-[#861e3b]/35 hover:text-white cursor-pointer"
               >
                 <Bell className="h-[17px] w-[17px]" aria-hidden="true" />
                 {unreadNotificationCount > 0 && (
-                  <span className="absolute right-0.5 top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#861e3b] px-1 text-[9px] font-extrabold text-white ring-2 ring-[#080205]">
+                  <span className="absolute right-0.5 top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#ff2e54] px-1 text-[9px] font-extrabold text-white ring-2 ring-[#100409]">
                     {unreadNotificationCount}
                   </span>
                 )}
               </button>
 
               {isNotificationsOpen && (
-                <div className="flix-notification-menu absolute right-0 mt-3 w-72 sm:w-80 max-w-[calc(100vw-1.5rem)] bg-[#0b0307]/96 backdrop-blur-2xl border border-[#801d37]/50 border-t-2 border-t-[#d78a9e] rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.92)] py-2 z-50 text-xs animate-fade-in">
-                  <div className="px-4 py-2.5 border-b border-[#801d37]/30 flex items-center justify-between">
-                    <span className="font-bold text-[#f8f4f5] tracking-wide">Stardusty Updates</span>
-                    <span className="text-[10px] text-[#b69da5]">New releases & episodes</span>
+                <div className="flix-notification-menu absolute right-0 mt-3 w-72 sm:w-80 max-w-[calc(100vw-1.5rem)] bg-[#100409]/96 backdrop-blur-2xl border border-[#e297ad]/20 rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.92)] py-2 z-50 text-xs animate-fade-in">
+                  <div className="px-4 py-2.5 border-b border-[#e297ad]/15 flex items-center justify-between">
+                    <span className="font-bold text-white tracking-wide">Stardusty Updates</span>
+                    <span className="text-[10px] text-[#b89fa8]">New releases & episodes</span>
                   </div>
-                  <div className="max-h-72 overflow-y-auto divide-y divide-[#801d37]/20">
+                  <div className="max-h-72 overflow-y-auto divide-y divide-[#e297ad]/10">
                     {notifications.map((item) => (
                       <button
                         type="button"
@@ -348,7 +347,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                           }
                           setIsNotificationsOpen(false);
                         }}
-                        className="w-full p-3 hover:bg-[#2a0a15] cursor-pointer flex gap-3 items-center transition-colors text-left"
+                        className="w-full p-3 hover:bg-[#861e3b]/25 cursor-pointer flex gap-3 items-center transition-colors text-left"
                       >
                         <img
                           key={`${getNotificationKey(item)}:${item.poster_path || item.backdrop_path}`}
@@ -366,15 +365,15 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                               target.style.opacity = '0';
                             }
                           }}
-                          className="w-11 h-16 object-cover rounded-lg bg-[#16060b] shrink-0 text-transparent"
+                          className="w-11 h-16 object-cover rounded-lg bg-[#16060b] shrink-0 hd-thumbnail text-transparent"
                           loading="lazy"
                         />
                         <div className="flex-1 min-w-0">
-                          <p className="font-semibold text-[#f8f4f5] truncate">{item.title}</p>
-                          <p className="text-[11px] text-[#b69da5] truncate mt-0.5">
+                          <p className="font-semibold text-white truncate">{item.title}</p>
+                          <p className="text-[11px] text-[#b89fa8] truncate mt-0.5">
                             {item.genres.slice(0, 2).join(' · ')}
                           </p>
-                          <span className="inline-block text-[10px] text-[#d78a9e] font-bold uppercase tracking-wider mt-1">
+                          <span className="inline-block text-[10px] text-[#e297ad] font-bold uppercase tracking-wider mt-1">
                             {item.catalogStatus === 'new-episode'
                               ? item.catalogNote || 'New episode'
                               : 'Coming soon'}
@@ -384,7 +383,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                     ))}
                   </div>
                   {notifications.length === 0 && (
-                    <p className="px-4 py-6 text-center text-[#8d727b]">
+                    <p className="px-4 py-6 text-center text-[#b89fa8]">
                       No new title updates right now.
                     </p>
                   )}
@@ -392,7 +391,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
               )}
             </div>
 
-            {/* User Profile Menu (adjacent <=10px to Search button) */}
+            {/* User Profile Menu */}
             <div className="relative">
               <button
                 onClick={() => {
@@ -403,20 +402,20 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                 className="flex items-center justify-center focus:outline-none group cursor-pointer"
                 aria-label="Account profile"
               >
-                <div className="grid h-9 w-9 place-items-center rounded-full text-[#eedde2] transition-all group-hover:bg-white/10 group-hover:text-white">
+                <div className="grid h-9 w-9 place-items-center rounded-full text-[#efe4e8] transition-all group-hover:bg-[#861e3b]/35 group-hover:text-white">
                   <UserRound className="h-[17px] w-[17px]" aria-hidden="true" />
                 </div>
               </button>
 
               {isProfileOpen && (
-                <div className="flix-profile-menu absolute right-0 mt-3 max-h-[calc(100vh-var(--flix-header-height)-1.5rem)] w-72 max-w-[calc(100vw-1.5rem)] overflow-y-auto bg-[#0b0307]/96 backdrop-blur-2xl border border-[#801d37]/50 rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.92)] py-2 z-50 text-xs animate-fade-in">
-                  <div className="px-4 py-3 border-b border-[#801d37]/30 flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-full bg-[#3a0c1a] border border-[#d78a9e]/35 flex items-center justify-center text-white font-semibold text-sm">
+                <div className="flix-profile-menu absolute right-0 mt-3 max-h-[calc(100vh-var(--flix-header-height)-1.5rem)] w-72 max-w-[calc(100vw-1.5rem)] overflow-y-auto bg-[#100409]/96 backdrop-blur-2xl border border-[#e297ad]/20 rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.92)] py-2 z-50 text-xs animate-fade-in">
+                  <div className="px-4 py-3 border-b border-[#e297ad]/15 flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-full bg-[#260914] border border-[#e297ad]/30 flex items-center justify-center text-white font-semibold text-sm">
                       {profileName.slice(0, 1).toUpperCase()}
                     </div>
                     <div className="min-w-0">
-                      <p className="font-semibold text-[#f8f4f5] truncate">{profileName}</p>
-                      <p className="text-[10px] text-[#d78a9e] font-semibold truncate">This device</p>
+                      <p className="font-semibold text-white truncate">{profileName}</p>
+                      <p className="text-[10px] text-[#b89fa8] font-semibold truncate">This device</p>
                     </div>
                   </div>
 
@@ -424,7 +423,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                     <div className="px-4 py-2">
                       <label
                         htmlFor="flix-profile-name"
-                        className="block text-[10px] text-[#b69da5] mb-1"
+                        className="block text-[10px] text-[#b89fa8] mb-1"
                       >
                         Profile name
                       </label>
@@ -437,17 +436,17 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                             setProfileName(event.target.value);
                             setProfileSaveMessage('');
                           }}
-                          className="min-w-0 flex-1 bg-[#16060b] border border-[#801d37]/45 rounded-xl px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-[#d78a9e]"
+                          className="min-w-0 flex-1 bg-[#16060b] border border-[#e297ad]/20 rounded-xl px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-[#e297ad]/65"
                         />
                         <button
                           onClick={saveProfileName}
-                          className="px-3 py-1.5 bg-[#861e3b] hover:bg-[#a02a48] rounded-xl text-white font-semibold cursor-pointer transition-colors"
+                          className="px-3 py-1.5 bg-[#861e3b] hover:bg-[#a82449] rounded-xl text-white font-semibold cursor-pointer transition-colors"
                         >
                           Save
                         </button>
                       </div>
                       {profileSaveMessage && (
-                        <p role="status" className="mt-1 text-[10px] text-[#d78a9e]">
+                        <p role="status" className="mt-1 text-[10px] text-[#e297ad]">
                           {profileSaveMessage}
                         </p>
                       )}
@@ -458,9 +457,9 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                       aria-expanded={isExploreOpen}
                       aria-controls="flix-explore-menu"
                       aria-label="Explore options"
-                      className="flex w-full items-center gap-2 px-4 py-2 text-left text-[#f8f4f5] transition-colors hover:bg-[#2a0a15] hover:text-white cursor-pointer"
+                      className="flex w-full items-center gap-2 px-4 py-2 text-left text-[#efe4e8] transition-colors hover:bg-[#861e3b]/25 hover:text-white cursor-pointer"
                     >
-                      <Compass className="h-4 w-4 text-[#d78a9e]" />
+                      <Compass className="h-4 w-4 text-[#e297ad]" />
                       <span>Explore categories</span>
                       <ChevronDown className={`ml-auto h-3.5 w-3.5 transition-transform ${isExploreOpen ? 'rotate-180' : ''}`} />
                     </button>
@@ -479,8 +478,8 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                               aria-current={activeTab === item.id ? 'page' : undefined}
                               className={`rounded-lg px-2.5 py-2 text-left transition-colors cursor-pointer ${
                                 activeTab === item.id
-                                  ? 'bg-[#68172e] font-semibold text-white'
-                                  : 'text-[#e2d4d9] hover:bg-[#2a0a15] hover:text-white'
+                                  ? 'bg-[#861e3b] font-semibold text-white'
+                                  : 'text-[#efe4e8]/90 hover:bg-[#861e3b]/25 hover:text-white'
                               }`}
                             >
                               {item.label}
@@ -496,11 +495,11 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                           }}
                           data-testid="navbar-ott-modal-trigger"
                           aria-label={selectedOttPlatform ? `OTT Platforms: ${selectedOttPlatform}` : 'OTT Platforms'}
-                          className="mt-1 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[#e2d4d9] transition-colors hover:bg-[#2a0a15] hover:text-white cursor-pointer"
+                          className="mt-1 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[#efe4e8]/90 transition-colors hover:bg-[#861e3b]/25 hover:text-white cursor-pointer"
                         >
-                          <Clapperboard className="h-4 w-4 text-[#d78a9e]" />
+                          <Clapperboard className="h-4 w-4 text-[#e297ad]" />
                           <span>{selectedOttPlatform || 'OTT Platforms'}</span>
-                          <span className="ml-auto text-[10px] text-[#8d727b]">45+</span>
+                          <span className="ml-auto text-[10px] text-[#b89fa8]">45+</span>
                         </button>
                       </div>
                     )}
@@ -509,9 +508,9 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                         handleNavigation('mylist');
                         setIsProfileOpen(false);
                       }}
-                      className="w-full text-left px-4 py-2 hover:bg-[#2a0a15] text-[#f8f4f5] hover:text-white flex items-center gap-2.5 transition-colors cursor-pointer"
+                      className="w-full text-left px-4 py-2 hover:bg-[#861e3b]/25 text-[#efe4e8] hover:text-white flex items-center gap-2.5 transition-colors cursor-pointer"
                     >
-                      <Heart className="w-4 h-4 text-[#d78a9e]" />
+                      <Heart className="w-4 h-4 text-[#e297ad]" />
                       <span>My List ({watchlistCount})</span>
                     </button>
                     <button
@@ -519,9 +518,9 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                         handleNavigation('myflix');
                         setIsProfileOpen(false);
                       }}
-                      className="w-full text-left px-4 py-2 hover:bg-[#2a0a15] text-[#f8f4f5] hover:text-white flex items-center gap-2.5 cursor-pointer"
+                      className="w-full text-left px-4 py-2 hover:bg-[#861e3b]/25 text-[#efe4e8] hover:text-white flex items-center gap-2.5 cursor-pointer"
                     >
-                      <Heart className="w-4 h-4 text-[#d78a9e]" />
+                      <Heart className="w-4 h-4 text-[#e297ad]" />
                       <span>My Stardusty</span>
                     </button>
                     <button
@@ -532,13 +531,13 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                         setIsNotificationsOpen(true);
                         markNotificationsRead();
                       }}
-                      className="w-full cursor-pointer px-4 py-2 text-left text-[#f8f4f5] transition-colors hover:bg-[#2a0a15] hover:text-white flex items-center gap-2.5"
+                      className="w-full cursor-pointer px-4 py-2 text-left text-[#efe4e8] transition-colors hover:bg-[#861e3b]/25 hover:text-white flex items-center gap-2.5"
                       aria-label="View notifications"
                     >
-                      <Bell className="h-4 w-4 text-[#d78a9e]" />
+                      <Bell className="h-4 w-4 text-[#e297ad]" />
                       <span>Updates</span>
                       {unreadNotificationCount > 0 && (
-                        <span className="ml-auto rounded-full bg-[#861e3b] px-1.5 text-[10px] font-bold text-white">
+                        <span className="ml-auto rounded-full bg-[#ff2e54] px-1.5 text-[10px] font-bold text-white">
                           {unreadNotificationCount}
                         </span>
                       )}
@@ -555,18 +554,18 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                           setIsExploreOpen(false);
                           onOpenSettings();
                         }}
-                        className="w-full cursor-pointer px-4 py-2 text-left text-[#f8f4f5] transition-colors hover:bg-[#2a0a15] hover:text-white flex items-center gap-2.5"
+                        className="w-full cursor-pointer px-4 py-2 text-left text-[#efe4e8] transition-colors hover:bg-[#861e3b]/25 hover:text-white flex items-center gap-2.5"
                       >
-                        <Settings className="h-4 w-4 text-[#d78a9e]" />
+                        <Settings className="h-4 w-4 text-[#e297ad]" />
                         <span>Settings</span>
                       </button>
                     )}
                   </div>
 
-                  <div className="pt-1 border-t border-[#801d37]/30">
+                  <div className="pt-1 border-t border-[#e297ad]/15">
                     <button
                       onClick={() => setIsProfileOpen(false)}
-                      className="w-full text-left px-4 py-2 hover:bg-[#2a0a15] text-[#b69da5] hover:text-white flex items-center gap-2.5 transition-colors cursor-pointer"
+                      className="w-full text-left px-4 py-2 hover:bg-[#861e3b]/25 text-[#b89fa8] hover:text-white flex items-center gap-2.5 transition-colors cursor-pointer"
                     >
                       <LogOut className="w-4 h-4" />
                       <span>Close Menu</span>
@@ -600,7 +599,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
               onClick={() => handleNavigation(item.id)}
               aria-current={isActive ? 'page' : undefined}
               className={`flex min-w-0 flex-col items-center justify-center gap-0.5 text-[10px] font-semibold ${
-                isActive ? 'text-white' : 'text-[#b69da5]'
+                isActive ? 'text-white' : 'text-[#b89fa8]'
               }`}
             >
               <Icon className="h-[18px] w-[18px]" />

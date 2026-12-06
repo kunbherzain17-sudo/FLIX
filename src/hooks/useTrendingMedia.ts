@@ -134,9 +134,7 @@ export function getVerifiedImageUrl(
     }
     if (clean.startsWith('/')) {
       if (clean.startsWith('/api/') || clean.startsWith('/assets/')) return clean;
-      return type === 'poster'
-        ? `${TMDB_IMG_BASE}/w780${clean}`
-        : `${TMDB_IMG_BASE}/w1280${clean}`;
+      return `${TMDB_IMG_BASE}/original${clean}`;
     }
   }
   return '';

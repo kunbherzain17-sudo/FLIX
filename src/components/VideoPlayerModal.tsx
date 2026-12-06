@@ -41,6 +41,7 @@ import {
 } from '../ha/endpointRegistry';
 import { haFetchJson } from '../ha/failoverNetwork';
 import { pickBestInitialHlsLevel } from '../utils/mediaPlaybackIntegrity';
+import { loadStardustySettings, StardustySettings } from './SettingsModal';
 
 interface VideoPlayerModalProps {
   media: MediaItem | null;
@@ -318,6 +319,30 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const [nextEpisodeCountdown, setNextEpisodeCountdown] = useState<number | null>(null);
   const [resolvedSeasons, setResolvedSeasons] = useState<Season[]>([]);
   const [isLoadingSeasons, setIsLoadingSeasons] = useState<boolean>(false);
+  const [playerAmbientGlow, setPlayerAmbientGlow] = useState<boolean>(
+    () => loadStardustySettings().playerAmbientGlow
+  );
+
+  useEffect(() => {
+    setPlayerAmbientGlow(loadStardustySettings().playerAmbientGlow);
+    const handleSettingsChange = (event: Event) => {
+      const detail = (event as CustomEvent<StardustySettings>).detail;
+      if (detail && typeof detail.playerAmbientGlow === 'boolean') {
+        setPlayerAmbientGlow(detail.playerAmbientGlow);
+        return;
+      }
+      setPlayerAmbientGlow(loadStardustySettings().playerAmbientGlow);
+    };
+    const handleStorage = () => {
+      setPlayerAmbientGlow(loadStardustySettings().playerAmbientGlow);
+    };
+    window.addEventListener('stardusty:settings-changed', handleSettingsChange);
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      window.removeEventListener('stardusty:settings-changed', handleSettingsChange);
+      window.removeEventListener('storage', handleStorage);
+    };
+  }, [media?.id]);
 
   const playerContainerRef = useRef<HTMLDivElement>(null);
   const playerModalRef = useRef<HTMLDivElement>(null);
@@ -1560,13 +1585,13 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     }
   };
 
-  const posterBackdrop = getOptimizedImageUrl(media.backdrop_path || media.poster_path, 'w1280');
+  const posterBackdrop = getOptimizedImageUrl(media.backdrop_path || media.poster_path, 'original');
 
   return (
     <div
       ref={playerModalRef}
       data-testid="video-player-modal"
-      className="flix-player-modal fixed inset-0 z-50 h-dvh max-h-dvh min-h-0 bg-black flex flex-col overflow-y-auto overscroll-y-contain animate-fade-in"
+      className="flix-player-modal fixed inset-0 z-50 h-dvh max-h-dvh min-h-0 bg-black flex flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain animate-fade-in"
       role="dialog"
       aria-modal="true"
     >
@@ -1930,11 +1955,21 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         {/* Native HTML5 Video Player Display (Zero third-party iframes/embeds) */}
         <div
           ref={playerContainerRef}
-          className={`flix-player-container w-full transition-all duration-300 ${
+          data-ambient-glow={playerAmbientGlow ? 'on' : 'off'}
+          className={`flix-player-container relative w-full transition-all duration-300 ${
+            playerAmbientGlow ? 'is-ambient-glow' : ''
+          } ${
             isTheaterMode ? 'flix-player-theater max-w-full px-0' : 'max-w-6xl mx-auto px-2 sm:px-6 py-2'
           }`}
         >
-          <div className="flix-player-frame relative aspect-video w-full bg-black rounded-[4px] overflow-hidden shadow-[0_14px_44px_rgba(0,0,0,0.95)] border border-white/10">
+          {playerAmbientGlow && (
+            <div
+              aria-hidden="true"
+              data-testid="player-ambient-glow-backdrop"
+              className="flix-player-ambient-backdrop pointer-events-none"
+            />
+          )}
+          <div className="flix-player-frame relative z-10 aspect-video w-full bg-black rounded-[4px] overflow-hidden shadow-[0_14px_44px_rgba(0,0,0,0.95)] border border-white/10">
             {/* Native HTML5 Video Element consuming direct .m3u8 / .mp4 streams */}
             <video
               ref={videoRef}
@@ -2284,7 +2319,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                   const isCurrent = ep.episode_number === selectedEpisode;
                   const epThumb = getOptimizedImageUrl(
                     ep.thumbnail || ep.still_path || media.backdrop_path || media.poster_path,
-                    'w780'
+                    'original'
                   );
                   return (
                     <div
@@ -2325,7 +2360,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                             key={`${media.id}:${selectedSeason}:${ep.episode_number}:${epThumb}`}
                             src={epThumb}
                             srcSet={getResponsiveSrcSet(epThumb, 'backdrop')}
-                            sizes="128px"
+                            sizes="(min-width: 640px) 3840px, 1920px"
                             alt={ep.title}
                             loading="lazy"
                             decoding="async"
@@ -2334,7 +2369,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                               const target = e.currentTarget;
                               const fallback = getOptimizedImageUrl(
                                 media.backdrop_path || media.poster_path,
-                                'w780'
+                                'original'
                               );
                               if (fallback && target.src !== fallback && !target.dataset.epPrimaryFallback) {
                                 target.dataset.epPrimaryFallback = '1';

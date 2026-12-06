@@ -9,6 +9,7 @@ interface MediaRowProps {
   items: MediaItem[];
   isTop10?: boolean;
   eager?: boolean;
+  show4KBadges?: boolean;
   sectionClassName?: string;
   onSeeAll?: () => void;
   onPlay: (item: MediaItem) => void;
@@ -26,6 +27,7 @@ const MediaRowComponent: React.FC<MediaRowProps> = ({
   items,
   isTop10 = false,
   eager = false,
+  show4KBadges = false,
   sectionClassName = 'flix-media-row',
   onSeeAll,
   onPlay,
@@ -78,11 +80,17 @@ const MediaRowComponent: React.FC<MediaRowProps> = ({
     <section ref={sectionRef} className={`${sectionClassName} relative group/row`}>
       <div className="flix-page-gutter mb-3 flex items-baseline justify-between gap-4">
         <div className="min-w-0">
-          <h2 className="flix-row-title truncate text-[#f8f4f5] transition-colors group-hover/row:text-white">
-            {title}
-          </h2>
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span
+              aria-hidden="true"
+              className="h-5 w-1 shrink-0 rounded-full bg-gradient-to-b from-[#e6537a] to-[#861e3b] shadow-[0_0_10px_rgba(196,40,82,0.55)]"
+            />
+            <h2 className="flix-row-title truncate text-white transition-colors">
+              {title}
+            </h2>
+          </div>
           {subtitle && !isTop10 && (
-            <p className="mt-0.5 truncate text-xs text-[#8d727b]">{subtitle}</p>
+            <p className="mt-0.5 truncate text-xs text-[#b89fa8]">{subtitle}</p>
           )}
         </div>
         {onSeeAll && (
@@ -98,7 +106,7 @@ const MediaRowComponent: React.FC<MediaRowProps> = ({
         {canScrollLeft && (
           <button
             onClick={() => handleScroll('left')}
-            className="hidden sm:grid place-items-center absolute left-3 top-[38%] -translate-y-1/2 z-30 h-10 w-10 rounded-full border border-[#801d37]/55 bg-[#120409]/85 backdrop-blur-md text-white opacity-90 hover:opacity-100 hover:bg-[#3a0c1a] transition-all duration-200 focus:outline-none cursor-pointer shadow-lg"
+            className="hidden sm:grid place-items-center absolute left-3 top-[38%] -translate-y-1/2 z-30 h-10 w-10 rounded-full border border-[#e297ad]/25 bg-[#100409]/82 backdrop-blur-md text-white opacity-95 hover:opacity-100 hover:bg-[#861e3b]/85 hover:border-[#e297ad]/60 transition-all duration-200 focus:outline-none cursor-pointer shadow-lg"
             aria-label="Scroll left"
           >
             <ChevronLeft className="w-5 h-5" />
@@ -131,6 +139,7 @@ const MediaRowComponent: React.FC<MediaRowProps> = ({
               media={item}
               layout="row"
               eager={eager && index < 4}
+              show4KBadge={show4KBadges}
               rank={isTop10 ? index + 1 : undefined}
               onPlay={onPlay}
               onMoreInfo={onMoreInfo}
@@ -147,7 +156,7 @@ const MediaRowComponent: React.FC<MediaRowProps> = ({
         {canScrollRight && (
           <button
             onClick={() => handleScroll('right')}
-            className="hidden sm:grid place-items-center absolute right-3 top-[38%] -translate-y-1/2 z-30 h-10 w-10 rounded-full border border-[#801d37]/55 bg-[#120409]/85 backdrop-blur-md text-white opacity-90 hover:opacity-100 hover:bg-[#3a0c1a] transition-all duration-200 focus:outline-none cursor-pointer shadow-lg"
+            className="hidden sm:grid place-items-center absolute right-3 top-[38%] -translate-y-1/2 z-30 h-10 w-10 rounded-full border border-[#e297ad]/25 bg-[#100409]/82 backdrop-blur-md text-white opacity-95 hover:opacity-100 hover:bg-[#861e3b]/85 hover:border-[#e297ad]/60 transition-all duration-200 focus:outline-none cursor-pointer shadow-lg"
             aria-label="Scroll right"
           >
             <ChevronRight className="w-5 h-5" />
@@ -164,6 +173,7 @@ export const MediaRow = React.memo(MediaRowComponent, (prev, next) => {
     prev.subtitle !== next.subtitle ||
     prev.isTop10 !== next.isTop10 ||
     prev.eager !== next.eager ||
+    prev.show4KBadges !== next.show4KBadges ||
     prev.onSeeAll !== next.onSeeAll ||
     prev.isInWatchlist !== next.isInWatchlist ||
     prev.isLiked !== next.isLiked ||
