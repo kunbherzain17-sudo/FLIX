@@ -7,6 +7,19 @@ import { Readable } from 'stream';
 import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
 import { getDistinctHlsVariants } from './src/utils/mediaPlaybackIntegrity';
+import {
+  isPreviewOrShortClipUrl,
+  sumM3u8DurationSeconds,
+  isVodDurationValid,
+  filterAndSortMasterVariants,
+  resolveTrackLangSafely,
+  inferSourceTagFromUrl,
+  rankVidQueenCandidates,
+  buildQualitySourceOptions,
+  inferHeightFromStreamUrl,
+  QualitySourceMap,
+  VidQueenCandidate
+} from './src/utils/vidqueenEngine';
 
 process.env.DISABLE_HMR = 'true';
 
@@ -355,6 +368,8 @@ interface ResolvedStreamPayload {
   subtitles: ResolvedSubtitleTrack[];
   dubTracks?: ResolvedDubTrack[];
   originalLanguage?: { code: string; name: string; nativeName?: string };
+  verifiedCandidates?: VidQueenCandidate[];
+  qualitySources?: QualitySourceMap;
   youtubeId: string;
   title: string;
   backdrop?: string;
@@ -399,12 +414,13 @@ const m3u8PlaylistCache = new Map<string, { content: string; timestamp: number; 
 const segmentBufferCache = new Map<string, { buffer: Buffer; timestamp: number }>();
 const imageBufferCache = new Map<string, { buffer: Buffer; contentType: string; timestamp: number }>();
 const registeredIptvHosts = new Set<string>();
-const MAX_CACHED_SEGMENTS = 30;
-const MAX_CACHED_IMAGES = 250;
-const MAX_CACHED_IMAGE_BYTES = 96 * 1024 * 1024;
+const MAX_CACHED_SEGMENTS = 120;
+const MAX_CACHED_IMAGES = 1200;
+const MAX_CACHED_IMAGE_BYTES = 192 * 1024 * 1024;
 let cachedImageTotalBytes = 0;
 const imageMissCache = new Map<string, number>();
 const inflightImageRequests = new Map<string, Promise<{ buf: Buffer; ct: string } | null>>();
+const knownAudioPidsByOriginPath = new Map<string, number[]>();
 
 function isPublicHttpUrl(rawUrl: string): boolean {
   try {
@@ -532,9 +548,13 @@ function isAudioStreamType(streamType: number): boolean {
 }
 
 function findTsSyncOffset(tsBuf: Buffer): number {
-  const maxCheck = Math.min(tsBuf.byteLength - 188, 512);
+  const maxCheck = Math.min(tsBuf.byteLength - 188, 4096);
   for (let i = 0; i <= maxCheck; i++) {
-    if (tsBuf[i] === 0x47 && (i + 188 >= tsBuf.byteLength || tsBuf[i + 188] === 0x47)) {
+    if (
+      tsBuf[i] === 0x47 &&
+      (i + 188 >= tsBuf.byteLength || tsBuf[i + 188] === 0x47) &&
+      (i + 376 >= tsBuf.byteLength || tsBuf[i + 376] === 0x47)
+    ) {
       return i;
     }
   }
@@ -650,10 +670,25 @@ function parsePatAndPmt(tsBuf: Buffer): ParsedPatPmt | null {
   return null;
 }
 
-function filterTsAudioPid(tsBuf: Buffer, targetApid: number): Buffer {
+function filterTsAudioPid(tsBuf: Buffer, targetApid: number, knownAudioPids?: number[]): Buffer {
   if (!(targetApid > 0) || tsBuf.byteLength < 188) return tsBuf;
   const parsed = parsePatAndPmt(tsBuf);
-  if (!parsed) return tsBuf;
+  if (!parsed) {
+    if (!knownAudioPids || knownAudioPids.length <= 1 || !knownAudioPids.includes(targetApid)) {
+      return tsBuf;
+    }
+    const dropFallback = new Set(knownAudioPids.filter((pid) => pid !== targetApid));
+    const start = findTsSyncOffset(tsBuf);
+    const outChunks: Buffer[] = [];
+    if (start > 0) outChunks.push(tsBuf.subarray(0, start));
+    for (let off = start; off + 188 <= tsBuf.byteLength; off += 188) {
+      if (tsBuf[off] !== 0x47) continue;
+      const pid = ((tsBuf[off + 1] & 0x1f) << 8) | tsBuf[off + 2];
+      if (dropFallback.has(pid)) continue;
+      outChunks.push(tsBuf.subarray(off, off + 188));
+    }
+    return outChunks.length > 0 ? Buffer.concat(outChunks) : tsBuf;
+  }
 
   const audioEntries = parsed.esEntries.filter((e) => e.isAudio);
   if (audioEntries.length <= 1 || !audioEntries.some((e) => e.pid === targetApid)) {
@@ -781,7 +816,7 @@ async function probeTsAudioPids(
       {
         headers: {
           ...getUpstreamStreamHeaders(segUrl),
-          Range: 'bytes=0-131071'
+          Range: 'bytes=0-262143'
         }
       },
       3200
@@ -793,7 +828,7 @@ async function probeTsAudioPids(
       const reader = segRes.body.getReader();
       const chunks: Buffer[] = [];
       let total = 0;
-      while (total < 131072) {
+      while (total < 262144) {
         const { done, value } = await reader.read();
         if (done || !value) break;
         const b = Buffer.from(value);
@@ -814,6 +849,12 @@ async function probeTsAudioPids(
 
     if (audioPids.length > 0) {
       tsAudioPidCache.set(stableKey, { pids: audioPids, timestamp: Date.now() });
+      try {
+        const segFolderKey = new URL('.', segUrl).href;
+        knownAudioPidsByOriginPath.set(segFolderKey, audioPids.map((p) => p.pid));
+      } catch {
+        // ignore folder cache error
+      }
     }
     return audioPids;
   } catch {
@@ -855,7 +896,12 @@ function getM3u8MaxHeight(rawM3u8: string, urlHint = ''): number {
  * preserving the server-IP-bound token query parameter across child manifests and segments,
  * and sorting real advertised resolutions highest-first without fabricating missing tiers.
  */
-function rewriteAndPrioritizeM3u8(rawM3u8: string, baseTargetUrl: string, apid = 0): string {
+function rewriteAndPrioritizeM3u8(
+  rawM3u8: string,
+  baseTargetUrl: string,
+  apid = 0,
+  enforceMin1080 = false
+): string {
   let baseToken = '';
   let baseOrigin = '';
   try {
@@ -903,6 +949,7 @@ function rewriteAndPrioritizeM3u8(rawM3u8: string, baseTargetUrl: string, apid =
   };
 
   const apidSuffix = apid > 0 ? `&apid=${apid}` : '';
+  const strictHdSuffix = enforceMin1080 ? '&strictHd=1' : '';
   const lines = rawM3u8.split(/\r?\n/);
   const rewrittenLines = lines.map((line) => {
     const trimmed = line.trim();
@@ -912,7 +959,7 @@ function rewriteAndPrioritizeM3u8(rawM3u8: string, baseTargetUrl: string, apid =
         try {
           const abs = ensureToken(new URL(uri, baseTargetUrl).href);
           propagateHostOverride(abs);
-          return `URI="/api/hls-proxy?url=${encodeURIComponent(abs)}${apidSuffix}"`;
+          return `URI="/api/hls-proxy?url=${encodeURIComponent(abs)}${apidSuffix}${strictHdSuffix}"`;
         } catch {
           return _match;
         }
@@ -921,13 +968,13 @@ function rewriteAndPrioritizeM3u8(rawM3u8: string, baseTargetUrl: string, apid =
     try {
       const abs = ensureToken(new URL(trimmed, baseTargetUrl).href);
       propagateHostOverride(abs);
-      return `/api/hls-proxy?url=${encodeURIComponent(abs)}${apidSuffix}`;
+      return `/api/hls-proxy?url=${encodeURIComponent(abs)}${apidSuffix}${strictHdSuffix}`;
     } catch {
       return line;
     }
   });
 
-  // Prioritize master playlist variants highest-resolution -> lowest-resolution cleanly
+  // Prioritize master playlist variants highest-resolution -> lowest-resolution and filter <1080p when 1080p/4K exists
   if (rewrittenLines.some((l) => l.trim().startsWith('#EXT-X-STREAM-INF'))) {
     const headerLines: string[] = [];
     const variants: Array<{ height: number; bandwidth: number; block: string[] }> = [];
@@ -953,9 +1000,12 @@ function rewriteAndPrioritizeM3u8(rawM3u8: string, baseTargetUrl: string, apid =
         const nameMatch = trimmed.match(/NAME="([^"]+)"/i);
         let height = resMatch ? Number(resMatch[1]) : 0;
         if (!height && nameMatch) {
-          const nh = Number(nameMatch[1].replace(/[^\d]/g, ''));
-          if (nh === 380) height = 360;
-          else if (nh >= 144 && nh <= 4320) height = nh;
+          if (/4k|2160/i.test(nameMatch[1])) height = 2160;
+          else {
+            const nh = Number(nameMatch[1].replace(/[^\d]/g, ''));
+            if (nh === 380) height = 360;
+            else if (nh >= 144 && nh <= 4320) height = nh;
+          }
         }
         const bwMatch = trimmed.match(/BANDWIDTH=(\d+)/i);
         const bandwidth = bwMatch ? Number(bwMatch[1]) : 0;
@@ -967,11 +1017,13 @@ function rewriteAndPrioritizeM3u8(rawM3u8: string, baseTargetUrl: string, apid =
       }
     }
 
-    if (variants.length > 1) {
-      variants.sort((a, b) => b.height - a.height || b.bandwidth - a.bandwidth);
+    if (variants.length > 0) {
+      const ordered = enforceMin1080
+        ? filterAndSortMasterVariants(variants, 1080)
+        : [...variants].sort((a, b) => b.height - a.height || b.bandwidth - a.bandwidth);
       return [
         ...headerLines,
-        ...variants.flatMap((v) => v.block),
+        ...ordered.flatMap((v) => v.block),
         ...trailingLines
       ].join('\n');
     }
@@ -1245,70 +1297,83 @@ async function prewarmFirstVariantAndSegment(rewrittenMasterM3u8: string): Promi
       .filter((l) => l.startsWith('/api/hls-proxy?url='));
     if (proxyLines.length === 0) return;
 
-    const targetLines =
-      proxyLines.length > 1
-        ? [proxyLines[0], proxyLines[proxyLines.length - 1]]
-        : [proxyLines[0]];
+    const isDirectMediaPlaylist =
+      !rewrittenMasterM3u8.includes('#EXT-X-STREAM-INF') &&
+      rewrittenMasterM3u8.includes('#EXTINF:');
 
-    await Promise.allSettled(
-      targetLines.map(async (proxyLine) => {
-        const parsedProxy = new URL(proxyLine, 'http://local');
-        const variantUrl = parsedProxy.searchParams.get('url') || '';
-        const variantApid = Number(parsedProxy.searchParams.get('apid')) || 0;
-        if (!variantUrl || !/^https?:\/\//i.test(variantUrl)) return;
+    const warmSegments = async (segLines: string[]) => {
+      await Promise.allSettled(
+        segLines.map(async (segLine) => {
+          const parsedSeg = new URL(segLine, 'http://local');
+          const segUrl = parsedSeg.searchParams.get('url') || '';
+          const segApid = Number(parsedSeg.searchParams.get('apid')) || 0;
+          const segCacheKey = segApid > 0 ? `${segUrl}|apid=${segApid}` : segUrl;
+          if (!segUrl || !/^https?:\/\//i.test(segUrl) || segmentBufferCache.has(segCacheKey)) return;
 
-        const playlistCacheKey = variantApid > 0 ? `${variantUrl}|apid=${variantApid}` : variantUrl;
-        const cachedVariant = m3u8PlaylistCache.get(playlistCacheKey);
-        let rewrittenVariant =
-          cachedVariant && Date.now() - cachedVariant.timestamp < cachedVariant.ttlMs
-            ? cachedVariant.content
-            : undefined;
-        if (!rewrittenVariant) {
-          const vRes = await fetchWithTimeout(
-            variantUrl,
-            { headers: getUpstreamStreamHeaders(variantUrl) },
-            2800
+          const sRes = await fetchWithTimeout(
+            segUrl,
+            { headers: getUpstreamStreamHeaders(segUrl) },
+            3500
           );
-          if (!vRes.ok) return;
-          const vText = await vRes.text();
-          if (!vText.trimStart().startsWith('#EXTM3U')) return;
-          rewrittenVariant = rewriteAndPrioritizeM3u8(vText, variantUrl, variantApid);
-          cacheM3u8Playlist(playlistCacheKey, rewrittenVariant);
-        }
-
-        const firstSegLines = rewrittenVariant
-          .split(/\r?\n/)
-          .map((l) => l.trim())
-          .filter((l) => l.startsWith('/api/hls-proxy?url='))
-          .slice(0, 2);
-        if (firstSegLines.length === 0) return;
-
-        await Promise.allSettled(
-          firstSegLines.map(async (segLine) => {
-            const parsedSeg = new URL(segLine, 'http://local');
-            const segUrl = parsedSeg.searchParams.get('url') || '';
-            const segApid = Number(parsedSeg.searchParams.get('apid')) || 0;
-            const segCacheKey = segApid > 0 ? `${segUrl}|apid=${segApid}` : segUrl;
-            if (!segUrl || !/^https?:\/\//i.test(segUrl) || segmentBufferCache.has(segCacheKey)) return;
-
-            const sRes = await fetchWithTimeout(
-              segUrl,
-              { headers: getUpstreamStreamHeaders(segUrl) },
-              3500
-            );
-            if (!sRes.ok) return;
-            const rawBuf = Buffer.from(await sRes.arrayBuffer());
-            let cleanBuf = unwrapTsSegmentIfNeeded(rawBuf);
-            if (segApid > 0) {
-              cleanBuf = filterTsAudioPid(cleanBuf, segApid);
+          if (!sRes.ok) return;
+          const rawBuf = Buffer.from(await sRes.arrayBuffer());
+          let cleanBuf = unwrapTsSegmentIfNeeded(rawBuf);
+          if (segApid > 0) {
+            let folderPids: number[] | undefined;
+            try {
+              folderPids = knownAudioPidsByOriginPath.get(new URL('.', segUrl).href);
+            } catch {
+              folderPids = undefined;
             }
-            if (cleanBuf.byteLength >= 188) {
-              cacheSegmentBuffer(segCacheKey, cleanBuf);
-            }
-          })
-        );
-      })
-    );
+            cleanBuf = filterTsAudioPid(cleanBuf, segApid, folderPids);
+          }
+          if (cleanBuf.byteLength >= 188) {
+            cacheSegmentBuffer(segCacheKey, cleanBuf);
+          }
+        })
+      );
+    };
+
+    if (isDirectMediaPlaylist) {
+      await warmSegments(proxyLines.slice(0, 2));
+      void warmSegments(proxyLines.slice(2, 6));
+      return;
+    }
+
+    const parsedProxy = new URL(proxyLines[0], 'http://local');
+    const variantUrl = parsedProxy.searchParams.get('url') || '';
+    const variantApid = Number(parsedProxy.searchParams.get('apid')) || 0;
+    if (!variantUrl || !/^https?:\/\//i.test(variantUrl)) return;
+
+    const playlistCacheKey = variantApid > 0 ? `${variantUrl}|apid=${variantApid}` : variantUrl;
+    const cachedVariant = m3u8PlaylistCache.get(playlistCacheKey);
+    let rewrittenVariant =
+      cachedVariant && Date.now() - cachedVariant.timestamp < cachedVariant.ttlMs
+        ? cachedVariant.content
+        : undefined;
+    if (!rewrittenVariant) {
+      const vRes = await fetchWithTimeout(
+        variantUrl,
+        { headers: getUpstreamStreamHeaders(variantUrl) },
+        2400
+      );
+      if (!vRes.ok) return;
+      const vText = await vRes.text();
+      if (!vText.trimStart().startsWith('#EXTM3U')) return;
+      rewrittenVariant = rewriteAndPrioritizeM3u8(vText, variantUrl, variantApid, false);
+      cacheM3u8Playlist(playlistCacheKey, rewrittenVariant);
+    }
+
+    const firstSegLines = rewrittenVariant
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => l.startsWith('/api/hls-proxy?url='));
+    if (firstSegLines.length === 0) return;
+
+    await warmSegments(firstSegLines.slice(0, 2));
+    if (firstSegLines.length > 2) {
+      void warmSegments(firstSegLines.slice(2, 6));
+    }
   } catch {
     // Best-effort background prewarm
   }
@@ -2031,13 +2096,14 @@ async function extractVidRockStreams(params: {
   season: number;
   episode: number;
   originalLanguageCode: string;
-}): Promise<{ streams: string[]; dubTracks: ResolvedDubTrack[] }> {
-  const { type, tmdbId, season, episode, originalLanguageCode } = params;
+  category?: string;
+}): Promise<{ streams: string[]; dubTracks: ResolvedDubTrack[]; sourceTags?: Record<string, string> }> {
+  const { type, tmdbId, season, episode, originalLanguageCode, category } = params;
   if (!/^\d{1,9}$/.test(tmdbId)) {
     return { streams: [], dubTracks: [] };
   }
 
-  const cacheKey = `vr:${type}:${tmdbId}:${season}:${episode}`;
+  const cacheKey = `vr:v2:${type}:${category || ''}:${tmdbId}:${season}:${episode}`;
   const cached = vidRockResultCache.get(cacheKey);
   if (cached && Date.now() - cached.timestamp < 20 * 60 * 1000) {
     return { streams: cached.streams, dubTracks: cached.dubTracks };
@@ -2077,7 +2143,7 @@ async function extractVidRockStreams(params: {
         anyDecryptFailed = true;
         continue;
       }
-      if (isPublicHttpUrl(dec)) {
+      if (isPublicHttpUrl(dec) && !isPreviewOrShortClipUrl(dec)) {
         decryptedEntries.push({
           server,
           url: dec,
@@ -2091,7 +2157,7 @@ async function extractVidRockStreams(params: {
       for (const [server, entry] of Object.entries(json)) {
         if (!entry || typeof entry.url !== 'string' || !entry.url) continue;
         const dec = decryptVidRockUrl(entry.url);
-        if (dec && isPublicHttpUrl(dec)) {
+        if (dec && isPublicHttpUrl(dec) && !isPreviewOrShortClipUrl(dec)) {
           decryptedEntries.push({
             server,
             url: dec,
@@ -2108,7 +2174,6 @@ async function extractVidRockStreams(params: {
       registerHostHeaderOverride(entry.url, VIDROCK_ORIGIN, `${VIDROCK_ORIGIN}/`);
     }
 
-    // Verify playlists in parallel with short timeout
     interface VerifiedVrEntry {
       server: string;
       url: string;
@@ -2118,13 +2183,17 @@ async function extractVidRockStreams(params: {
       maxHeight: number;
       hostGroup: string;
       isMaster: boolean;
+      ttfbMs: number;
+      sourceTag: string;
     }
 
     const origMeta = findDubLangMeta(originalLanguageCode);
+    const neutralMeta = { code: 'und', name: 'Source Audio', nativeName: 'Default' };
     const verified: VerifiedVrEntry[] = [];
     await Promise.all(
       decryptedEntries.slice(0, 14).map(async (entry) => {
         try {
+          const t0 = Date.now();
           const r = await fetchWithTimeout(
             entry.url,
             { headers: getUpstreamStreamHeaders(entry.url) },
@@ -2132,8 +2201,44 @@ async function extractVidRockStreams(params: {
           );
           if (!r.ok) return;
           const text = await r.text();
+          const ttfbMs = Date.now() - t0;
           if (!text.trimStart().startsWith('#EXTM3U')) return;
-          const isMaster = text.includes('#EXT-X-STREAM-INF');
+          const playlistStats = sumM3u8DurationSeconds(text);
+          const isMaster = playlistStats.isMaster;
+
+          if (!isMaster) {
+            if (!isVodDurationValid(type, category, playlistStats.durationSec, playlistStats.hasEndlist)) {
+              return;
+            }
+          } else {
+            // Inspect top variant URL for preview filename or 10-minute VOD clip length
+            const masterLines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+            const firstVarRel = masterLines.find((l) => !l.startsWith('#'));
+            if (firstVarRel) {
+              try {
+                const topVarUrl = new URL(firstVarRel, entry.url).href;
+                if (isPreviewOrShortClipUrl(topVarUrl)) return;
+                const vrChild = await fetchWithTimeout(
+                  topVarUrl,
+                  { headers: getUpstreamStreamHeaders(topVarUrl) },
+                  2400
+                );
+                if (vrChild.ok) {
+                  const childText = await vrChild.text();
+                  if (childText.trimStart().startsWith('#EXTM3U')) {
+                    const childStats = sumM3u8DurationSeconds(childText);
+                    if (!childStats.isMaster && !isVodDurationValid(type, category, childStats.durationSec, childStats.hasEndlist)) {
+                      return;
+                    }
+                    cacheM3u8Playlist(topVarUrl, rewriteAndPrioritizeM3u8(childText, topVarUrl));
+                  }
+                }
+              } catch {
+                // proceed if child check fails softly
+              }
+            }
+          }
+
           // Reject poisoned 70-byte 1x1 PNG dummy streams (e.g. broken tiktokcdn/ngcloud mirrors)
           if (!isMaster && (/tiktokcdn\.com/i.test(text) || /ngcloud\.app/i.test(entry.url))) {
             const firstSegLine = text.split(/\r?\n/).map((l) => l.trim()).find((l) => l && !l.startsWith('#'));
@@ -2165,7 +2270,16 @@ async function extractVidRockStreams(params: {
           } catch {
             // ignore
           }
-          const langMeta = findDubLangMeta(entry.rawLang, origMeta);
+          const safeInitial = resolveTrackLangSafely({
+            rawLang: entry.rawLang,
+            tsPidCount: 0,
+            originalLanguageCode
+          });
+          const langMeta =
+            safeInitial.code === 'und'
+              ? neutralMeta
+              : findDubLangMeta(safeInitial.code, neutralMeta);
+
           verified.push({
             server: entry.server,
             url: entry.url,
@@ -2174,7 +2288,9 @@ async function extractVidRockStreams(params: {
             m3u8Text: text,
             maxHeight,
             hostGroup,
-            isMaster
+            isMaster,
+            ttfbMs,
+            sourceTag: inferSourceTagFromUrl(entry.url, `vidrock_${entry.server}`)
           });
         } catch {
           // ignore dead server entry
@@ -2193,15 +2309,21 @@ async function extractVidRockStreams(params: {
     };
 
     const sortedVerified = [...verified].sort((a, b) => {
+      const aHd = a.maxHeight >= 1080 ? 1 : 0;
+      const bHd = b.maxHeight >= 1080 ? 1 : 0;
+      if (bHd !== aHd) return bHd - aHd;
       if (b.maxHeight !== a.maxHeight) return b.maxHeight - a.maxHeight;
+      if (a.ttfbMs !== b.ttfbMs && Math.abs(a.ttfbMs - b.ttfbMs) > 150) return a.ttfbMs - b.ttfbMs;
       return serverOrderRank(a.server) - serverOrderRank(b.server);
     });
 
     const orderedStreams: string[] = [];
     const dubTracks: ResolvedDubTrack[] = [];
+    const sourceTags: Record<string, string> = {};
+    for (const v of sortedVerified) {
+      sourceTags[v.url] = v.sourceTag;
+    }
 
-    // 1. Add multi-res master servers (Nova/vercetti, Astra/ngcloud, etc.) to primary streams first
-    // and emit accurate language dubTracks for them (so 1080p English Nova isn't mislabeled as Japanese/Tamil Original)
     const masterProbePromises = sortedVerified
       .filter((v) => v.isMaster)
       .map(async (v) => {
@@ -2230,8 +2352,17 @@ async function extractVidRockStreams(params: {
         const tsPids = await probeTsAudioPids(v.m3u8Text, v.url);
         if (tsPids.length > 1) {
           for (const p of tsPids) {
-            const pidMeta = findDubLangMeta(p.lang, origMeta);
-            const isOrig = pidMeta.code === originalLanguageCode;
+            const safePid = resolveTrackLangSafely({
+              rawLang: '',
+              tsPidLang: p.lang,
+              tsPidCount: tsPids.length,
+              originalLanguageCode
+            });
+            const pidMeta =
+              safePid.code === 'und'
+                ? { code: 'und', name: `Audio PID ${p.pid}`, nativeName: 'Default' }
+                : findDubLangMeta(safePid.code, neutralMeta);
+            const isOrig = safePid.isOriginal;
             dubTracks.push({
               id: `vr-pid:${v.server.toLowerCase()}:${p.pid}:${pidMeta.code}`,
               lang: pidMeta.code,
@@ -2248,11 +2379,17 @@ async function extractVidRockStreams(params: {
           }
           return;
         }
+        const safeSingle = resolveTrackLangSafely({
+          rawLang: v.rawLang,
+          tsPidLang: tsPids[0]?.lang,
+          tsPidCount: tsPids.length,
+          originalLanguageCode
+        });
         const effectiveMeta =
-          tsPids.length === 1 && tsPids[0].lang && tsPids[0].lang !== 'und'
-            ? findDubLangMeta(tsPids[0].lang, v.langMeta)
-            : v.langMeta;
-        const isOrig = effectiveMeta.code === originalLanguageCode;
+          safeSingle.code === 'und'
+            ? neutralMeta
+            : findDubLangMeta(safeSingle.code, v.langMeta);
+        const isOrig = safeSingle.isOriginal;
         const qualTag = v.maxHeight >= 2160 ? '4K' : v.maxHeight >= 1080 ? '1080p' : v.maxHeight >= 720 ? '720p' : 'HD';
         dubTracks.push({
           id: `vr:${effectiveMeta.code}:${v.server.toLowerCase()}`,
@@ -2261,7 +2398,9 @@ async function extractVidRockStreams(params: {
           nativeName: effectiveMeta.nativeName,
           label: isOrig
             ? `${effectiveMeta.name} (Original · ${qualTag} HLS)`
-            : `${effectiveMeta.name} (${effectiveMeta.nativeName}) · ${qualTag} Dub`,
+            : effectiveMeta.code === 'und'
+              ? `Source Stream (${qualTag} HLS)`
+              : `${effectiveMeta.name} (${effectiveMeta.nativeName}) · ${qualTag} Dub`,
           sourceType: 'hls-dub',
           streamUrl: proxied,
           isOriginal: isOrig,
@@ -2275,7 +2414,6 @@ async function extractVidRockStreams(params: {
       }
     }
 
-    // 2. Group single-resolution / language-tagged servers (e.g. Lyra+Elara English, Vega+Cyra Hindi, Solara+Aeris Tamil)
     const groupedByLangHost = new Map<string, VerifiedVrEntry[]>();
     for (const v of sortedVerified) {
       if (v.isMaster) continue;
@@ -2308,7 +2446,6 @@ async function extractVidRockStreams(params: {
         }
       }
 
-      // Check for embedded HLS audio or muxed multi-PID MPEG-TS audio tracks
       const embeddedRenditions = parseHlsAudioRenditions(primary.m3u8Text, origMeta);
       if (embeddedRenditions.length > 1) {
         for (const ar of embeddedRenditions) {
@@ -2331,12 +2468,21 @@ async function extractVidRockStreams(params: {
       const tsPids = await probeTsAudioPids(primary.m3u8Text, primary.url);
       if (tsPids.length > 1) {
         for (const p of tsPids) {
-          const pidMeta = findDubLangMeta(p.lang, origMeta);
+          const safePid = resolveTrackLangSafely({
+            rawLang: '',
+            tsPidLang: p.lang,
+            tsPidCount: tsPids.length,
+            originalLanguageCode
+          });
+          const pidMeta =
+            safePid.code === 'und'
+              ? { code: 'und', name: `Audio PID ${p.pid}`, nativeName: 'Default' }
+              : findDubLangMeta(safePid.code, neutralMeta);
           const pidProxied =
             variants.length > 1
               ? buildAdaptiveMasterProxyUrl(variants, primary.url, p.pid)
               : `/api/hls-proxy?url=${encodeURIComponent(primary.url)}&apid=${p.pid}`;
-          const isOrig = pidMeta.code === originalLanguageCode;
+          const isOrig = safePid.isOriginal;
           dubTracks.push({
             id: `vr-pid:${gKey}:${p.pid}:${pidMeta.code}`,
             lang: pidMeta.code,
@@ -2354,11 +2500,17 @@ async function extractVidRockStreams(params: {
         return;
       }
 
+      const safeGroupLang = resolveTrackLangSafely({
+        rawLang: primary.rawLang,
+        tsPidLang: tsPids[0]?.lang,
+        tsPidCount: tsPids.length,
+        originalLanguageCode
+      });
       const effectiveMeta =
-        tsPids.length === 1 && tsPids[0].lang && tsPids[0].lang !== 'und'
-          ? findDubLangMeta(tsPids[0].lang, primary.langMeta)
-          : primary.langMeta;
-      const isOrig = effectiveMeta.code === originalLanguageCode;
+        safeGroupLang.code === 'und'
+          ? neutralMeta
+          : findDubLangMeta(safeGroupLang.code, primary.langMeta);
+      const isOrig = safeGroupLang.isOriginal;
       dubTracks.push({
         id: `vr:${effectiveMeta.code}:${primary.server.toLowerCase()}`,
         lang: effectiveMeta.code,
@@ -2366,7 +2518,9 @@ async function extractVidRockStreams(params: {
         nativeName: effectiveMeta.nativeName,
         label: isOrig
           ? `${effectiveMeta.name} (Original · HD HLS)`
-          : `${effectiveMeta.name} (${effectiveMeta.nativeName}) · Dubbed`,
+          : effectiveMeta.code === 'und'
+            ? 'Source Stream (HD HLS)'
+            : `${effectiveMeta.name} (${effectiveMeta.nativeName}) · Dubbed`,
         sourceType: 'hls-dub',
         streamUrl: primaryProxied,
         isOriginal: isOrig,
@@ -2374,10 +2528,9 @@ async function extractVidRockStreams(params: {
       });
     });
 
-    // Also aggregate distinct verified resolutions across hosts per language so single-resolution mirrors combine into adaptive ABR streams
     const groupedByLangOnly = new Map<string, VerifiedVrEntry[]>();
     for (const v of sortedVerified) {
-      if (v.isMaster || v.maxHeight <= 0) continue;
+      if (v.isMaster || v.maxHeight <= 0 || v.langMeta.code === 'und') continue;
       const lList = groupedByLangOnly.get(v.langMeta.code) || [];
       lList.push(v);
       groupedByLangOnly.set(v.langMeta.code, lList);
@@ -2408,7 +2561,6 @@ async function extractVidRockStreams(params: {
       }
     }
 
-    // Ensure every remaining verified URL is available as fallback
     for (const v of sortedVerified) {
       if (!orderedStreams.includes(v.url)) {
         orderedStreams.push(v.url);
@@ -2423,7 +2575,7 @@ async function extractVidRockStreams(params: {
       });
     }
 
-    return { streams: orderedStreams, dubTracks };
+    return { streams: orderedStreams, dubTracks, sourceTags };
   } catch {
     return { streams: [], dubTracks: [] };
   }
@@ -3368,7 +3520,9 @@ function buildAdaptiveMasterProxyUrl(
   fallbackUrl: string,
   apid = 0
 ): string {
-  const unique = getDistinctHlsVariants(variants);
+  const unique = [...getDistinctHlsVariants(variants)].sort(
+    (a, b) => b.height - a.height || b.bandwidth - a.bandwidth
+  );
   const apidSuffix = apid > 0 ? `&apid=${apid}` : '';
   if (unique.length >= 2) {
     const encoded = Buffer.from(JSON.stringify(unique), 'utf8').toString('base64url');
@@ -3391,12 +3545,13 @@ async function extractCastleTvDubTracks(params: {
   releaseYear?: string;
   preferredLang?: string;
   alternateTitles?: string[];
+  category?: string;
 }): Promise<ResolvedDubTrack[]> {
-  const { title, type, season, episode, originalLanguageCode, releaseYear, preferredLang, alternateTitles = [] } = params;
+  const { title, type, season, episode, originalLanguageCode, releaseYear, preferredLang, alternateTitles = [], category } = params;
   const cleanTitle = title.replace(/\s*\(.*?\)\s*/g, ' ').replace(/[.:&!?]+/g, ' ').replace(/\s+/g, ' ').trim();
   if (!cleanTitle) return [];
 
-  const cacheKey = `castle:v3:${type}:${cleanTitle.toLowerCase()}:${season}:${episode}`;
+  const cacheKey = `castle:v4:${type}:${cleanTitle.toLowerCase()}:${season}:${episode}`;
   const cached = castleTvDubCache.get(cacheKey);
   if (cached && Date.now() - cached.timestamp < 30 * 60 * 1000) {
     return preferredLang ? cached.tracks.filter((t) => t.lang === preferredLang.toLowerCase()) : cached.tracks;
@@ -3591,17 +3746,19 @@ async function extractCastleTvDubTracks(params: {
           );
           const videos: any[] = Array.isArray(vData?.videos) ? vData.videos : [];
           const validVideos = videos.filter(
-            (v) => typeof v?.url === 'string' && /^https?:\/\//i.test(v.url)
+            (v) => typeof v?.url === 'string' && /^https?:\/\//i.test(v.url) && !isPreviewOrShortClipUrl(v.url)
           );
           const bestVideo =
             validVideos.find((v) => /2160|4k/i.test(String(v?.resolutionDescription || ''))) ||
             validVideos.find((v) => /1080/i.test(String(v?.resolutionDescription || ''))) ||
             validVideos.find((v) => /720/i.test(String(v?.resolutionDescription || ''))) ||
             validVideos[0] ||
-            (typeof vData?.videoUrl === 'string' && /^https?:\/\//i.test(vData.videoUrl) ? { url: vData.videoUrl } : null);
+            (typeof vData?.videoUrl === 'string' && /^https?:\/\//i.test(vData.videoUrl) && !isPreviewOrShortClipUrl(vData.videoUrl)
+              ? { url: vData.videoUrl }
+              : null);
 
           const rawUrl = String(bestVideo?.url || '').trim();
-          if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) return;
+          if (!rawUrl || !/^https?:\/\//i.test(rawUrl) || isPreviewOrShortClipUrl(rawUrl)) return;
 
           registerIptvHost(rawUrl);
           const isMp4 = /\.mp4(\?|$)/i.test(rawUrl);
@@ -3627,7 +3784,7 @@ async function extractCastleTvDubTracks(params: {
             if (validVideos.length > 0) {
               for (const vv of validVideos) {
                 const vUrl = String(vv.url).trim();
-                if (/\.mp4(\?|$)/i.test(vUrl)) continue;
+                if (/\.mp4(\?|$)/i.test(vUrl) || isPreviewOrShortClipUrl(vUrl)) continue;
                 registerIptvHost(vUrl);
                 variants.push({
                   ...inferResSpec(String(vv?.resolutionDescription || ''), vUrl),
@@ -3672,7 +3829,7 @@ async function extractCastleTvDubTracks(params: {
                   const extraList: any[] = Array.isArray(vExtra?.videos) ? vExtra.videos : [];
                   for (const ev of extraList) {
                     const eUrl = String(ev?.url || '').trim();
-                    if (!eUrl || !/^https?:\/\//i.test(eUrl) || /\.mp4(\?|$)/i.test(eUrl)) continue;
+                    if (!eUrl || !/^https?:\/\//i.test(eUrl) || /\.mp4(\?|$)/i.test(eUrl) || isPreviewOrShortClipUrl(eUrl)) continue;
                     if (variants.some((existing) => existing.url === eUrl)) continue;
                     registerIptvHost(eUrl);
                     const spec = inferResSpec(String(ev?.resolutionDescription || ''), eUrl);
@@ -3683,6 +3840,7 @@ async function extractCastleTvDubTracks(params: {
                     directExtra &&
                     /^https?:\/\//i.test(directExtra) &&
                     !/\.mp4(\?|$)/i.test(directExtra) &&
+                    !isPreviewOrShortClipUrl(directExtra) &&
                     !variants.some((existing) => existing.url === directExtra)
                   ) {
                     registerIptvHost(directExtra);
@@ -3704,7 +3862,9 @@ async function extractCastleTvDubTracks(params: {
             );
           }
 
-          const uniqueVariants = getDistinctHlsVariants(variants);
+          const uniqueVariants = [...getDistinctHlsVariants(variants)].sort(
+            (a, b) => b.height - a.height || b.bandwidth - a.bandwidth
+          );
           const bestRawUrl = uniqueVariants[0]?.url || rawUrl;
           const proxiedUrl = isMp4
             ? `/api/mp4-proxy?url=${encodeURIComponent(rawUrl)}`
@@ -3728,10 +3888,10 @@ async function extractCastleTvDubTracks(params: {
 
           resolvedCandidates.push({
             baseUrlKey,
-            rawUrl,
+            rawUrl: bestRawUrl,
             isMp4,
             proxiedUrl,
-            variants,
+            variants: uniqueVariants,
             track: {
               id: `castle:${langMeta.code}:${tr.languageId}`,
               lang: langMeta.code,
@@ -3752,7 +3912,6 @@ async function extractCastleTvDubTracks(params: {
       })
     );
 
-    // Deduplicate entries that point to the exact same base stream URL, inspecting HLS or MPEG-TS PIDs
     const byBaseUrl = new Map<string, typeof resolvedCandidates>();
     for (const item of resolvedCandidates) {
       const list = byBaseUrl.get(item.baseUrlKey) || [];
@@ -3764,7 +3923,10 @@ async function extractCastleTvDubTracks(params: {
     for (const group of byBaseUrl.values()) {
       const firstItem = group[0];
       let extractedEmbeddedAudio = false;
-      if (!firstItem.isMp4 && group.length > 1) {
+      let rejectedShortClip = false;
+      let inspectedTsPidLang = '';
+
+      if (!firstItem.isMp4) {
         try {
           const m3u8Res = await fetchWithTimeout(
             firstItem.rawUrl,
@@ -3774,8 +3936,44 @@ async function extractCastleTvDubTracks(params: {
           if (m3u8Res.ok) {
             const text = await m3u8Res.text();
             if (text.trimStart().startsWith('#EXTM3U')) {
+              const stats = sumM3u8DurationSeconds(text);
+              if (!stats.isMaster) {
+                if (!isVodDurationValid(type, category, stats.durationSec, stats.hasEndlist)) {
+                  rejectedShortClip = true;
+                }
+              } else {
+                const topVar = text.split(/\r?\n/).map((l) => l.trim()).find((l) => l && !l.startsWith('#'));
+                if (topVar) {
+                  try {
+                    const topVarUrl = new URL(topVar, firstItem.rawUrl).href;
+                    if (isPreviewOrShortClipUrl(topVarUrl)) {
+                      rejectedShortClip = true;
+                    } else {
+                      const vrRes = await fetchWithTimeout(
+                        topVarUrl,
+                        { headers: getUpstreamStreamHeaders(topVarUrl) },
+                        2400
+                      );
+                      if (vrRes.ok) {
+                        const childText = await vrRes.text();
+                        const childStats = sumM3u8DurationSeconds(childText);
+                        if (!childStats.isMaster && !isVodDurationValid(type, category, childStats.durationSec, childStats.hasEndlist)) {
+                          rejectedShortClip = true;
+                        }
+                      }
+                    }
+                  } catch {
+                    // ignore optional child check
+                  }
+                }
+              }
+
+              if (rejectedShortClip) {
+                continue;
+              }
+
               const renditions = parseHlsAudioRenditions(text);
-              if (renditions.length > 0) {
+              if (renditions.length > 0 && group.length > 1) {
                 extractedEmbeddedAudio = true;
                 for (const ar of renditions) {
                   outTracks.push({
@@ -3791,18 +3989,27 @@ async function extractCastleTvDubTracks(params: {
                     provider: 'Multi-Audio HLS'
                   });
                 }
-              } else {
+              } else if (group.length > 1) {
                 const tsPids = await probeTsAudioPids(text, firstItem.rawUrl);
                 if (tsPids.length > 1) {
                   extractedEmbeddedAudio = true;
                   for (const p of tsPids) {
-                    const pidMeta = findDubLangMeta(p.lang, findDubLangMeta(originalLanguageCode));
+                    const safePid = resolveTrackLangSafely({
+                      rawLang: '',
+                      tsPidLang: p.lang,
+                      tsPidCount: tsPids.length,
+                      originalLanguageCode
+                    });
+                    const pidMeta =
+                      safePid.code === 'und'
+                        ? { code: 'und', name: `Audio PID ${p.pid}`, nativeName: 'Default' }
+                        : findDubLangMeta(safePid.code);
                     const pidProxied = buildAdaptiveMasterProxyUrl(
                       firstItem.variants,
                       firstItem.rawUrl,
                       p.pid
                     );
-                    const isOrig = pidMeta.code === originalLanguageCode;
+                    const isOrig = safePid.isOriginal;
                     outTracks.push({
                       id: `castle-pid:${p.pid}:${pidMeta.code}`,
                       lang: pidMeta.code,
@@ -3819,10 +4026,25 @@ async function extractCastleTvDubTracks(params: {
                   }
                 } else if (tsPids.length === 1 && tsPids[0].lang && tsPids[0].lang !== 'und') {
                   const actualMeta = findDubLangMeta(tsPids[0].lang);
+                  inspectedTsPidLang = actualMeta.code;
                   const matchedActual = group.find((g) => g.track.lang === actualMeta.code);
                   if (matchedActual) {
                     extractedEmbeddedAudio = true;
                     outTracks.push(matchedActual.track);
+                  } else {
+                    extractedEmbeddedAudio = true;
+                    const isOrigActual = actualMeta.code === originalLanguageCode;
+                    outTracks.push({
+                      ...firstItem.track,
+                      id: `castle:${actualMeta.code}:verified`,
+                      lang: actualMeta.code,
+                      languageName: actualMeta.name,
+                      nativeName: actualMeta.nativeName,
+                      label: isOrigActual
+                        ? `${actualMeta.name} (Original · HD HLS)`
+                        : `${actualMeta.name} (${actualMeta.nativeName}) · Dubbed`,
+                      isOriginal: isOrigActual
+                    });
                   }
                 }
               }
@@ -3833,13 +4055,32 @@ async function extractCastleTvDubTracks(params: {
         }
       }
 
+      if (rejectedShortClip) continue;
+
       if (!extractedEmbeddedAudio) {
-        const preferred =
-          group.find((g) => g.track.isOriginal) ||
-          group.find((g) => g.track.lang === 'en') ||
-          group[0];
-        if (preferred) {
-          outTracks.push(preferred.track);
+        // When CastleTV assigns multiple languages onto one shared URL without distinguishable PIDs,
+        // never emit a mislabeled K-Drama "Original Audio" badge if actual language could be English/dubbed.
+        if (group.length > 1) {
+          const fallbackEn = group.find((g) => g.track.lang === 'en');
+          if (inspectedTsPidLang) {
+            const meta = findDubLangMeta(inspectedTsPidLang);
+            outTracks.push({
+              ...firstItem.track,
+              id: `castle:${meta.code}:single`,
+              lang: meta.code,
+              languageName: meta.name,
+              nativeName: meta.nativeName,
+              label: `${meta.name} (${meta.nativeName})`,
+              isOriginal: meta.code === originalLanguageCode
+            });
+          } else if (fallbackEn) {
+            outTracks.push(fallbackEn.track);
+          } else if (originalLanguageCode !== 'ko' && originalLanguageCode !== 'ja') {
+            const preferred = group.find((g) => g.track.isOriginal) || group[0];
+            if (preferred) outTracks.push(preferred.track);
+          }
+        } else if (group[0]) {
+          outTracks.push(group[0].track);
         }
       }
     }
@@ -3886,7 +4127,7 @@ async function discoverAllDubbedStreams(params: {
     type = canon.resolvedType || rawType;
   }
 
-  const cacheKey = `dubs:v3:${type}:${bestTmdbId || title.toLowerCase().trim()}:${season}:${episode}:${title.toLowerCase().trim()}`;
+  const cacheKey = `dubs:v4:${type}:${bestTmdbId || title.toLowerCase().trim()}:${season}:${episode}:${title.toLowerCase().trim()}`;
   const cached = dubCatalogCache.get(cacheKey);
   if (cached && Date.now() - cached.timestamp < 30 * 60 * 1000 && !preferredLang) {
     return { originalLanguage: cached.originalLanguage, dubTracks: cached.dubTracks };
@@ -4295,7 +4536,8 @@ async function discoverAllDubbedStreams(params: {
           tmdbId: bestTmdbId,
           season,
           episode,
-          originalLanguageCode: langInfo.originalLanguage.code
+          originalLanguageCode: langInfo.originalLanguage.code,
+          category
         }).then((vr) => {
           for (const t of vr.dubTracks) pushTrack(t);
         })
@@ -4309,7 +4551,8 @@ async function discoverAllDubbedStreams(params: {
       originalLanguageCode: langInfo.originalLanguage.code,
       releaseYear: (langInfo as { releaseYear?: string }).releaseYear,
       preferredLang,
-      alternateTitles: langInfo.alternateTitles
+      alternateTitles: langInfo.alternateTitles,
+      category
     }).then((tracks) => {
       for (const t of tracks) pushTrack(t);
     });
@@ -4328,7 +4571,24 @@ async function discoverAllDubbedStreams(params: {
       genuineOrigHit.label = `${langInfo.originalLanguage.name} (Original Audio)`;
     }
 
-    if (firstProxied && !collected.some((d) => d.streamUrl === firstProxied)) {
+    const extractInnerUpstreamUrl = (proxyUrl: string): string => {
+      try {
+        return new URL(proxyUrl, 'http://local').searchParams.get('url') || proxyUrl;
+      } catch {
+        return proxyUrl;
+      }
+    };
+    const firstProxiedInner = firstProxied ? extractInnerUpstreamUrl(firstProxied) : '';
+    const hasTrackRepresentingPrimary = Boolean(
+      firstProxied &&
+        collected.some(
+          (d) =>
+            d.streamUrl === firstProxied ||
+            (d.streamUrl && firstProxiedInner && extractInnerUpstreamUrl(d.streamUrl) === firstProxiedInner)
+        )
+    );
+
+    if (firstProxied && !hasTrackRepresentingPrimary) {
       if (langInfo.originalLanguage.code === 'en') {
         pushTrack({
           id: `orig:en:0`,
@@ -4527,14 +4787,16 @@ async function extractFullHlsStreamsWithFailover(params: {
   category?: string;
   alternateTitles?: string[];
   originalLanguageCode?: string;
+  server?: string;
 }): Promise<{
   streams: string[];
   tracks: ResolvedSubtitleTrack[];
   dubTracks?: ResolvedDubTrack[];
+  sourceTags?: Record<string, string>;
   backdrop?: string;
   unavailableReason?: string;
 }> {
-  const { type, season, episode, title, category, alternateTitles = [], originalLanguageCode = 'en' } = params;
+  const { type, season, episode, title, category, alternateTitles = [], originalLanguageCode = 'en', server = 'vidqueen_auto' } = params;
   const { cleanImdbId, cleanTmdbId } = sanitizeIds(params.imdbId, params.tmdbId);
 
   let effectiveTmdbId = cleanTmdbId;
@@ -4572,6 +4834,7 @@ async function extractFullHlsStreamsWithFailover(params: {
   }
 
   let collectedTracks: ResolvedSubtitleTrack[] = [];
+  const sourceTags: Record<string, string> = {};
   const preferBroadcastSources = effectiveType === 'tv' && isSouthAsianBroadcastTitle(title, category);
 
   if (preferBroadcastSources) {
@@ -4582,36 +4845,56 @@ async function extractFullHlsStreamsWithFailover(params: {
         ? extractMoviesApiStreams(effectiveType, effectiveTmdbId, season, episode)
         : Promise.resolve({ streams: [], tracks: [] })
     ]);
+    for (const u of moviesApiRes.streams) sourceTags[u] = 'moviesapi_vidora';
+    for (const u of dmStreams) sourceTags[u] = 'dailymotion';
+    for (const u of archStreams) sourceTags[u] = 'archive';
     collectedTracks = [...moviesApiRes.tracks];
     const broadcastCombined = Array.from(
       new Set([...moviesApiRes.streams, ...dmStreams, ...archStreams])
-    );
+    ).filter((u) => !isPreviewOrShortClipUrl(u));
     if (broadcastCombined.length > 0) {
-      return { streams: broadcastCombined, tracks: collectedTracks };
+      return { streams: broadcastCombined, tracks: collectedTracks, sourceTags };
     }
   }
 
-  const [vidRockRes, primary, secondaryApi] = await Promise.all([
+  const shouldProbeVidSrcEarly =
+    Date.now() >= vidsrcOutageUntil &&
+    Boolean(effectiveTmdbId || effectiveImdbId) &&
+    ['vidqueen_auto', 'vidgold', 'vidqueen_bloodstone', 'vidqueen_jet', 'cinezo', 'vsembed'].includes(server);
+
+  const [vidRockRes, primary, secondaryApi, earlyVidSrc] = await Promise.all([
     effectiveTmdbId && !preferBroadcastSources
       ? extractVidRockStreams({
           type: effectiveType,
           tmdbId: effectiveTmdbId,
           season,
           episode,
-          originalLanguageCode
+          originalLanguageCode,
+          category
         })
-      : Promise.resolve({ streams: [] as string[], dubTracks: [] as ResolvedDubTrack[] }),
+      : Promise.resolve({ streams: [] as string[], dubTracks: [] as ResolvedDubTrack[], sourceTags: {} as Record<string, string> }),
     effectiveTmdbId
       ? extractVidSparkStreams(effectiveType, effectiveTmdbId, season, episode)
       : Promise.resolve({ streams: [], tracks: [] }),
     effectiveTmdbId && !preferBroadcastSources
       ? extractMoviesApiStreams(effectiveType, effectiveTmdbId, season, episode)
-      : Promise.resolve({ streams: [], tracks: [] })
+      : Promise.resolve({ streams: [], tracks: [] }),
+    shouldProbeVidSrcEarly
+      ? Promise.race([
+          extractDecryptedVidSrcStreams(effectiveType, effectiveTmdbId || effectiveImdbId, season, episode),
+          new Promise<{ streams: string[]; backdrop?: string }>((r) => setTimeout(() => r({ streams: [] }), 1350))
+        ])
+      : Promise.resolve({ streams: [] as string[], backdrop: undefined })
   ]);
 
+  Object.assign(sourceTags, vidRockRes.sourceTags || {});
+  for (const u of primary.streams) if (!sourceTags[u]) sourceTags[u] = 'vidspark';
+  for (const u of secondaryApi.streams) if (!sourceTags[u]) sourceTags[u] = 'moviesapi_vidora';
+  for (const u of earlyVidSrc.streams) if (!sourceTags[u]) sourceTags[u] = 'vidsrc_vsembed';
+
   const combinedStage1 = Array.from(
-    new Set([...vidRockRes.streams, ...primary.streams, ...secondaryApi.streams])
-  );
+    new Set([...vidRockRes.streams, ...primary.streams, ...secondaryApi.streams, ...earlyVidSrc.streams])
+  ).filter((u) => !isPreviewOrShortClipUrl(u));
   if (collectedTracks.length === 0) {
     collectedTracks = [...primary.tracks, ...secondaryApi.tracks];
   }
@@ -4619,12 +4902,12 @@ async function extractFullHlsStreamsWithFailover(params: {
     return {
       streams: combinedStage1,
       tracks: collectedTracks,
-      dubTracks: vidRockRes.dubTracks
+      dubTracks: vidRockRes.dubTracks,
+      sourceTags,
+      backdrop: earlyVidSrc.backdrop
     };
   }
 
-  // Fallback stage for any catalog movie/series not indexed on VidRock/VidSpark/MoviesAPI:
-  // Query Dailymotion HLS + Archive.org MP4 + VidSrc in parallel
   const [dmFallback, archFallback, vidsrcFallback] = await Promise.all([
     preferBroadcastSources
       ? Promise.resolve([] as string[])
@@ -4632,24 +4915,29 @@ async function extractFullHlsStreamsWithFailover(params: {
     preferBroadcastSources
       ? Promise.resolve([] as string[])
       : extractArchiveOrgMp4Streams({ title, type: effectiveType, alternateTitles }),
-    Date.now() >= vidsrcOutageUntil && (effectiveTmdbId || effectiveImdbId)
+    !shouldProbeVidSrcEarly && Date.now() >= vidsrcOutageUntil && (effectiveTmdbId || effectiveImdbId)
       ? extractDecryptedVidSrcStreams(effectiveType, effectiveTmdbId || effectiveImdbId, season, episode)
       : Promise.resolve({ streams: [] as string[], backdrop: undefined })
   ]);
 
+  for (const u of dmFallback) sourceTags[u] = 'dailymotion';
+  for (const u of archFallback) sourceTags[u] = 'archive';
+  for (const u of vidsrcFallback.streams) sourceTags[u] = 'vidsrc_vsembed';
+
   const combinedFallback = Array.from(
     new Set([...dmFallback, ...archFallback, ...vidsrcFallback.streams])
-  );
+  ).filter((u) => !isPreviewOrShortClipUrl(u));
   if (combinedFallback.length > 0) {
     return {
       streams: combinedFallback,
       tracks: collectedTracks,
       dubTracks: vidRockRes.dubTracks,
+      sourceTags,
       backdrop: vidsrcFallback.backdrop
     };
   }
 
-  return { streams: [], tracks: collectedTracks, dubTracks: vidRockRes.dubTracks };
+  return { streams: [], tracks: collectedTracks, dubTracks: vidRockRes.dubTracks, sourceTags };
 }
 
 function parseYouTubeDurationSeconds(durationStr: string): number {
@@ -5021,8 +5309,9 @@ async function resolveStreamForRequest(params: {
   requireYoutube?: boolean;
   isLive?: boolean;
   liveStreamUrls?: string[];
+  server?: string;
 }): Promise<ResolvedStreamPayload> {
-  const { type, imdbId, tmdbId, season, episode, title, category, isLive, liveStreamUrls } = params;
+  const { type, imdbId, tmdbId, season, episode, title, category, isLive, liveStreamUrls, server = 'vidqueen_auto' } = params;
   const { cleanImdbId, cleanTmdbId } = sanitizeIds(imdbId, tmdbId);
   const streamKeyId = cleanTmdbId || cleanImdbId || title.toLowerCase().trim();
 
@@ -5041,7 +5330,6 @@ async function resolveStreamForRequest(params: {
       }
     }
 
-    // Also match fresh mirrors by channel title in cached iptv-org directory
     const directory = await Promise.race([
       getIptvOrgDirectory().catch(() => [] as IptvChannelEntry[]),
       new Promise<IptvChannelEntry[]>((r) => setTimeout(() => r([]), 1500))
@@ -5060,7 +5348,6 @@ async function resolveStreamForRequest(params: {
       }
     }
 
-    // Add country/sport fallback pool so a channel always plays live if its primary URL goes offline
     const lowerTitle = title.toLowerCase();
     const mirrorPool = /cricket|psl|ipl|sports|ptv sports|a sports|ten sports|dd sports/.test(lowerTitle)
       ? VERIFIED_LIVE_MIRRORS.cricket
@@ -5120,7 +5407,7 @@ async function resolveStreamForRequest(params: {
     return livePayload;
   }
 
-  const cacheKey = `v11:${type}:${streamKeyId}:${season}:${episode}:${title}`;
+  const cacheKey = `v12:${type}:${streamKeyId}:${season}:${episode}:${title}`;
   const cached = streamResolveCache.get(cacheKey);
   if (
     cached &&
@@ -5148,23 +5435,27 @@ async function resolveStreamForRequest(params: {
         effectiveType = canonical.resolvedType || type;
       }
 
+      const fallbackLangInfo = {
+        originalLanguage:
+          category === 'pakistani'
+            ? { code: 'ur', name: 'Urdu', nativeName: 'اردو' }
+            : category === 'bollywood' || category === 'indian_serial'
+            ? { code: 'hi', name: 'Hindi', nativeName: 'हिन्दी' }
+            : category === 'anime'
+            ? { code: 'ja', name: 'Japanese', nativeName: '日本語' }
+            : category === 'kdrama'
+            ? { code: 'ko', name: 'Korean', nativeName: '한국어' }
+            : { code: 'en', name: 'English', nativeName: 'English' },
+        localizedTitles: {} as Record<string, string>,
+        alternateTitles: [] as string[],
+        releaseYear: undefined as string | undefined
+      };
       const tmdbLangInfo = bestTmdbId
-        ? await getTmdbLanguageInfo(effectiveType, bestTmdbId)
-        : {
-            originalLanguage:
-              category === 'pakistani'
-                ? { code: 'ur', name: 'Urdu', nativeName: 'اردو' }
-                : category === 'bollywood' || category === 'indian_serial'
-                ? { code: 'hi', name: 'Hindi', nativeName: 'हिन्दी' }
-                : category === 'anime'
-                ? { code: 'ja', name: 'Japanese', nativeName: '日本語' }
-                : category === 'kdrama'
-                ? { code: 'ko', name: 'Korean', nativeName: '한국어' }
-                : { code: 'en', name: 'English', nativeName: 'English' },
-            localizedTitles: {} as Record<string, string>,
-            alternateTitles: [] as string[],
-            releaseYear: undefined as string | undefined
-          };
+        ? await Promise.race([
+            getTmdbLanguageInfo(effectiveType, bestTmdbId).catch(() => fallbackLangInfo),
+            new Promise<typeof fallbackLangInfo>((r) => setTimeout(() => r(fallbackLangInfo), 1400))
+          ])
+        : fallbackLangInfo;
 
       const [extractResult, openSubTracks, fastCastleDubs] = await Promise.all([
         extractFullHlsStreamsWithFailover({
@@ -5176,7 +5467,8 @@ async function resolveStreamForRequest(params: {
           title,
           category,
           alternateTitles: tmdbLangInfo.alternateTitles,
-          originalLanguageCode: tmdbLangInfo.originalLanguage.code
+          originalLanguageCode: tmdbLangInfo.originalLanguage.code,
+          server
         }),
         bestImdbId ? fetchOpenSubtitlesTracks(effectiveType, bestImdbId, season, episode) : Promise.resolve([]),
         Promise.race([
@@ -5187,13 +5479,13 @@ async function resolveStreamForRequest(params: {
             episode,
             originalLanguageCode: tmdbLangInfo.originalLanguage.code,
             releaseYear: tmdbLangInfo.releaseYear,
-            alternateTitles: tmdbLangInfo.alternateTitles
+            alternateTitles: tmdbLangInfo.alternateTitles,
+            category
           }).catch(() => [] as ResolvedDubTrack[]),
-          new Promise<ResolvedDubTrack[]>((r) => setTimeout(() => r([]), 1600))
+          new Promise<ResolvedDubTrack[]>((r) => setTimeout(() => r([]), 1900))
         ])
       ]);
 
-      // Merge subtitle tracks without duplicates, preferring VidSpark p9fx synced tracks first
       const mergedSubtitles: ResolvedSubtitleTrack[] = [];
       const seenSubLangs = new Set<string>();
       for (const track of [...extractResult.tracks, ...openSubTracks]) {
@@ -5220,20 +5512,38 @@ async function resolveStreamForRequest(params: {
         };
       }
 
+      interface VerifiedCandidateInternal extends VidQueenCandidate {
+        rewritten?: string;
+        rawM3u8?: string;
+      }
+
       const verifyCandidateStream = async (
-        rawUrl: string
-      ): Promise<{ proxiedUrl: string; rewritten?: string; rawM3u8?: string; rawUrl: string; maxHeight: number } | null> => {
+        rawUrl: string,
+        explicitSource?: string
+      ): Promise<VerifiedCandidateInternal | null> => {
+        if (!rawUrl || isPreviewOrShortClipUrl(rawUrl)) return null;
         try {
           if (/\.mp4(\?|$)/i.test(rawUrl)) {
+            const t0 = Date.now();
             const headRes = await fetchWithTimeout(
               rawUrl,
               { method: 'HEAD', redirect: 'follow', headers: getUpstreamStreamHeaders(rawUrl) },
               4200
             );
+            const ttfbMs = Date.now() - t0;
             if (headRes.ok) {
-              return { proxiedUrl: `/api/mp4-proxy?url=${encodeURIComponent(rawUrl)}`, rawUrl, maxHeight: 1080 };
+              return {
+                proxiedUrl: `/api/mp4-proxy?url=${encodeURIComponent(rawUrl)}`,
+                rawUrl,
+                maxHeight: inferHeightFromStreamUrl(rawUrl) || 1080,
+                ttfbMs,
+                durationSec: 3600,
+                hasEndlist: true,
+                sourceTag: inferSourceTagFromUrl(rawUrl, explicitSource)
+              };
             }
             if (headRes.status === 405 || headRes.status === 403) {
+              const t1 = Date.now();
               const rangeRes = await fetchWithTimeout(
                 rawUrl,
                 {
@@ -5241,11 +5551,20 @@ async function resolveStreamForRequest(params: {
                   redirect: 'follow',
                   headers: { ...getUpstreamStreamHeaders(rawUrl), Range: 'bytes=0-1' }
                 },
-                4200
+                3200
               );
+              const rangeTtfb = Date.now() - t1;
               rangeRes.body?.cancel().catch(() => {});
               if (rangeRes.ok || rangeRes.status === 206) {
-                return { proxiedUrl: `/api/mp4-proxy?url=${encodeURIComponent(rawUrl)}`, rawUrl, maxHeight: 1080 };
+                return {
+                  proxiedUrl: `/api/mp4-proxy?url=${encodeURIComponent(rawUrl)}`,
+                  rawUrl,
+                  maxHeight: inferHeightFromStreamUrl(rawUrl) || 1080,
+                  ttfbMs: rangeTtfb,
+                  durationSec: 3600,
+                  hasEndlist: true,
+                  sourceTag: inferSourceTagFromUrl(rawUrl, explicitSource)
+                };
               }
             }
             return null;
@@ -5254,22 +5573,72 @@ async function resolveStreamForRequest(params: {
           const needsHostToken = !isVidSparkCdnUrl(rawUrl) && rawUrl.includes('__TOKEN__');
           const token = needsHostToken ? await getStreamHostToken(rawUrl) : '';
           const stamped = token ? applyTokenToStreamUrl(rawUrl, token) : rawUrl;
+          if (isPreviewOrShortClipUrl(stamped)) return null;
           const proxiedUrl = `/api/hls-proxy?url=${encodeURIComponent(stamped)}`;
 
+          const t0 = Date.now();
           const res = await fetchWithTimeout(
             stamped,
             { headers: getUpstreamStreamHeaders(stamped) },
-            3600
+            2500
           );
+          const ttfbMs = Date.now() - t0;
           if (res.ok) {
             const contentType = (res.headers.get('content-type') || '').toLowerCase();
             if (contentType.includes('video/mp4')) {
               res.body?.cancel().catch(() => {});
-              return { proxiedUrl: `/api/mp4-proxy?url=${encodeURIComponent(stamped)}`, rawUrl: stamped, maxHeight: 1080 };
+              return {
+                proxiedUrl: `/api/mp4-proxy?url=${encodeURIComponent(stamped)}`,
+                rawUrl: stamped,
+                maxHeight: inferHeightFromStreamUrl(stamped) || 1080,
+                ttfbMs,
+                durationSec: 3600,
+                hasEndlist: true,
+                sourceTag: inferSourceTagFromUrl(stamped, explicitSource)
+              };
             }
             const text = await res.text();
             if (text.trimStart().startsWith('#EXTM3U')) {
-              if (!text.includes('#EXT-X-STREAM-INF') && (/tiktokcdn\.com/i.test(text) || /ngcloud\.app/i.test(stamped))) {
+              const stats = sumM3u8DurationSeconds(text);
+              let finalDurationSec = stats.durationSec;
+              let finalHasEndlist = stats.hasEndlist;
+
+              if (!stats.isMaster) {
+                if (!isVodDurationValid(effectiveType, category, stats.durationSec, stats.hasEndlist)) {
+                  return null;
+                }
+              } else {
+                const topVar = text.split(/\r?\n/).map((l) => l.trim()).find((l) => l && !l.startsWith('#'));
+                if (topVar) {
+                  try {
+                    const topVarUrl = new URL(topVar, stamped).href;
+                    if (isPreviewOrShortClipUrl(topVarUrl)) return null;
+                    const vrChild = await fetchWithTimeout(
+                      topVarUrl,
+                      { headers: getUpstreamStreamHeaders(topVarUrl) },
+                      1600
+                    );
+                    if (vrChild.ok) {
+                      const childText = await vrChild.text();
+                      if (childText.trimStart().startsWith('#EXTM3U')) {
+                        const childStats = sumM3u8DurationSeconds(childText);
+                        if (!childStats.isMaster) {
+                          if (!isVodDurationValid(effectiveType, category, childStats.durationSec, childStats.hasEndlist)) {
+                            return null;
+                          }
+                          finalDurationSec = childStats.durationSec;
+                          finalHasEndlist = childStats.hasEndlist;
+                        }
+                        cacheM3u8Playlist(topVarUrl, rewriteAndPrioritizeM3u8(childText, topVarUrl, 0, false));
+                      }
+                    }
+                  } catch {
+                    // keep verified master if optional variant peek timed out
+                  }
+                }
+              }
+
+              if (!stats.isMaster && (/tiktokcdn\.com/i.test(text) || /ngcloud\.app/i.test(stamped))) {
                 const firstSegLine = text.split(/\r?\n/).map((l) => l.trim()).find((l) => l && !l.startsWith('#'));
                 if (firstSegLine) {
                   try {
@@ -5289,10 +5658,23 @@ async function resolveStreamForRequest(params: {
                   }
                 }
               }
-              const rewritten = rewriteAndPrioritizeM3u8(text, stamped);
+              const rewritten = rewriteAndPrioritizeM3u8(text, stamped, 0, false);
               cacheM3u8Playlist(stamped, rewritten);
               const maxHeight = getM3u8MaxHeight(text, stamped);
-              return { proxiedUrl, rewritten, rawM3u8: text, rawUrl: stamped, maxHeight };
+              const levelMatches = text.match(/#EXT-X-STREAM-INF/g);
+              const isMultiVariant = Boolean(levelMatches && levelMatches.length >= 2);
+              return {
+                proxiedUrl,
+                rewritten,
+                rawM3u8: text,
+                rawUrl: stamped,
+                maxHeight,
+                ttfbMs,
+                durationSec: finalDurationSec,
+                hasEndlist: finalHasEndlist,
+                isMultiVariant,
+                sourceTag: inferSourceTagFromUrl(stamped, explicitSource)
+              };
             }
           }
         } catch {
@@ -5302,26 +5684,26 @@ async function resolveStreamForRequest(params: {
       };
 
       const verifiedResultsRaw = await Promise.all(
-        extractResult.streams.slice(0, 8).map((rawUrl) => verifyCandidateStream(rawUrl))
+        extractResult.streams
+          .slice(0, 10)
+          .map((rawUrl) => verifyCandidateStream(rawUrl, extractResult.sourceTags?.[rawUrl]))
       );
       const verifiedResults = verifiedResultsRaw
         .map((item, idx) => (item ? { ...item, origIdx: idx } : null))
-        .filter(
-          (r): r is { proxiedUrl: string; rewritten?: string; rawM3u8?: string; rawUrl: string; maxHeight: number; origIdx: number } =>
-            Boolean(r)
-        )
-        .sort((a, b) => {
-          if (b.maxHeight !== a.maxHeight) return b.maxHeight - a.maxHeight;
-          return a.origIdx - b.origIdx;
-        });
+        .filter((r): r is VerifiedCandidateInternal & { origIdx: number } => Boolean(r));
 
-      let proxiedStreams = verifiedResults.map((r) => r.proxiedUrl);
-      let primaryRewritten = verifiedResults.find((r) => Boolean(r.rewritten))?.rewritten;
+      const verifiedCandidates: VidQueenCandidate[] = verifiedResults.map(
+        ({ rewritten: _rw, rawM3u8: _rm, ...rest }) => rest
+      );
 
-      const extraVerifiedForAudio: Array<{ proxiedUrl: string; rewritten?: string; rawM3u8?: string; rawUrl: string; maxHeight: number }> = [
-        ...verifiedResults
-      ];
-      // Combine single-resolution HLS mirrors with distinct verified heights into one real multi-quality ABR master
+      const extraVerifiedForAudio: Array<{
+        proxiedUrl: string;
+        rewritten?: string;
+        rawM3u8?: string;
+        rawUrl: string;
+        maxHeight: number;
+      }> = [...verifiedResults];
+
       const singleResHlsVariants = getDistinctHlsVariants(
         verifiedResults
           .filter((r) => Boolean(r.rawM3u8) && !r.rawM3u8!.includes('#EXT-X-STREAM-INF') && r.maxHeight > 0)
@@ -5339,41 +5721,48 @@ async function resolveStreamForRequest(params: {
         });
         if (!hasNativeMultiMaster) {
           const adaptiveMaster = buildAdaptiveMasterProxyUrl(singleResHlsVariants, verifiedResults[0].rawUrl);
-          if (!proxiedStreams.includes(adaptiveMaster)) {
-            proxiedStreams.unshift(adaptiveMaster);
+          if (!verifiedCandidates.some((c) => c.proxiedUrl === adaptiveMaster)) {
+            verifiedCandidates.unshift({
+              rawUrl: verifiedResults[0].rawUrl,
+              proxiedUrl: adaptiveMaster,
+              sourceTag: verifiedResults[0].sourceTag,
+              maxHeight: Math.max(...singleResHlsVariants.map((v) => v.height)),
+              ttfbMs: Math.min(...verifiedResults.map((v) => v.ttfbMs)),
+              durationSec: verifiedResults[0].durationSec,
+              hasEndlist: verifiedResults[0].hasEndlist,
+              isMultiVariant: true
+            });
           }
         }
       }
 
       const rescuedDubTracks: ResolvedDubTrack[] = [];
 
-      // When Stage 1 returned streams but lacks a genuine multi-variant master or 1080p+ tier, attach verified CastleTV / multi-res mirrors for the original language
-      if (proxiedStreams.length > 0 && !extractResult.unavailableReason) {
-        const hasMultiVariantMaster = verifiedResults.some((r) => {
-          const levelMatches = r.rawM3u8?.match(/#EXT-X-STREAM-INF/g);
-          return Boolean(levelMatches && levelMatches.length >= 2);
-        }) || singleResHlsVariants.length >= 2;
-        const maxVerifiedHeight = verifiedResults.reduce((acc, r) => Math.max(acc, r.maxHeight), 0);
-        if (!hasMultiVariantMaster || maxVerifiedHeight < 1080) {
-          const origLang = tmdbLangInfo.originalLanguage.code;
-          const matchingCastleStreams = fastCastleDubs
-            .filter((dt) => Boolean(dt.streamUrl) && (dt.isOriginal || dt.lang === origLang))
-            .map((dt) => dt.streamUrl!)
-            .sort((a, b) => Number(b.startsWith('/api/hls-master')) - Number(a.startsWith('/api/hls-master')));
-          for (const cu of matchingCastleStreams) {
-            if (!proxiedStreams.includes(cu)) {
-              if (cu.startsWith('/api/hls-master') && !hasMultiVariantMaster) {
-                proxiedStreams.unshift(cu);
-              } else {
-                proxiedStreams.push(cu);
-              }
-            }
+      // Attach verified CastleTV streams for original-language/multi-variant HD when Stage 1 lacks 1080p+ or multi-variant
+      if (verifiedCandidates.length > 0 && !extractResult.unavailableReason) {
+        const origLang = tmdbLangInfo.originalLanguage.code;
+        const matchingCastleStreams = fastCastleDubs
+          .filter((dt) => Boolean(dt.streamUrl) && (dt.isOriginal || dt.lang === origLang))
+          .map((dt) => dt.streamUrl!);
+        for (const cu of matchingCastleStreams) {
+          if (!verifiedCandidates.some((c) => c.proxiedUrl === cu)) {
+            const inferredHeight = inferHeightFromStreamUrl(cu) || 720;
+            verifiedCandidates.push({
+              rawUrl: cu,
+              proxiedUrl: cu,
+              sourceTag: 'castletv',
+              maxHeight: inferredHeight,
+              ttfbMs: 320,
+              durationSec: 3600,
+              hasEndlist: true,
+              isMultiVariant: cu.startsWith('/api/hls-master')
+            });
           }
         }
       }
 
       // Multi-source rescue when Stage 1 mirrors return 403/timeout/empty (skipped if episode is unaired):
-      if (proxiedStreams.length === 0 && !extractResult.unavailableReason) {
+      if (verifiedCandidates.length === 0 && !extractResult.unavailableReason) {
         const rescueUrls: string[] = [];
         const [vjejResp, castleRescueTracks, dmRescue, archRescue, vidsrcRescue] = await Promise.all([
           bestTmdbId && /^\d{1,9}$/.test(bestTmdbId)
@@ -5386,7 +5775,8 @@ async function resolveStreamForRequest(params: {
             episode,
             originalLanguageCode: tmdbLangInfo.originalLanguage.code,
             releaseYear: tmdbLangInfo.releaseYear,
-            alternateTitles: tmdbLangInfo.alternateTitles
+            alternateTitles: tmdbLangInfo.alternateTitles,
+            category
           }),
           extractDailymotionHlsStreams({ title, type: effectiveType, episode, category }),
           extractArchiveOrgMp4Streams({ title, type: effectiveType, alternateTitles: tmdbLangInfo.alternateTitles }),
@@ -5417,23 +5807,17 @@ async function resolveStreamForRequest(params: {
 
         const rescueVerifiedRaw =
           rescueUrls.length > 0
-            ? await Promise.all(rescueUrls.slice(0, 6).map((u) => verifyCandidateStream(u)))
+            ? await Promise.all(rescueUrls.slice(0, 8).map((u) => verifyCandidateStream(u)))
             : [];
         const rescueVerified = rescueVerifiedRaw
           .map((item, idx) => (item ? { ...item, origIdx: idx } : null))
-          .filter(
-            (r): r is { proxiedUrl: string; rewritten?: string; rawM3u8?: string; rawUrl: string; maxHeight: number; origIdx: number } =>
-              Boolean(r)
-          )
-          .sort((a, b) => {
-            if (b.maxHeight !== a.maxHeight) return b.maxHeight - a.maxHeight;
-            return a.origIdx - b.origIdx;
-          });
+          .filter((r): r is VerifiedCandidateInternal & { origIdx: number } => Boolean(r));
         for (const item of rescueVerified) {
           extraVerifiedForAudio.push(item);
+          verifiedResults.push(item);
+          const { rewritten: _rw, rawM3u8: _rm, ...cand } = item;
+          verifiedCandidates.push(cand);
         }
-        proxiedStreams = rescueVerified.map((r) => r.proxiedUrl);
-        primaryRewritten = rescueVerified.find((r) => Boolean(r.rewritten))?.rewritten;
 
         const rescueSingleVariants = getDistinctHlsVariants(
           rescueVerified
@@ -5447,8 +5831,17 @@ async function resolveStreamForRequest(params: {
         );
         if (rescueSingleVariants.length >= 2) {
           const adaptiveRescue = buildAdaptiveMasterProxyUrl(rescueSingleVariants, rescueVerified[0].rawUrl);
-          if (!proxiedStreams.includes(adaptiveRescue)) {
-            proxiedStreams.unshift(adaptiveRescue);
+          if (!verifiedCandidates.some((c) => c.proxiedUrl === adaptiveRescue)) {
+            verifiedCandidates.unshift({
+              rawUrl: rescueVerified[0].rawUrl,
+              proxiedUrl: adaptiveRescue,
+              sourceTag: rescueVerified[0].sourceTag,
+              maxHeight: Math.max(...rescueSingleVariants.map((v) => v.height)),
+              ttfbMs: Math.min(...rescueVerified.map((v) => v.ttfbMs)),
+              durationSec: rescueVerified[0].durationSec,
+              hasEndlist: rescueVerified[0].hasEndlist,
+              isMultiVariant: true
+            });
           }
         }
 
@@ -5461,14 +5854,77 @@ async function resolveStreamForRequest(params: {
             ...castleRescueTracks.map((t) => t.streamUrl).filter((u): u is string => Boolean(u))
           ];
           for (const cu of orderedCastleUrls) {
-            if (!proxiedStreams.includes(cu)) {
-              proxiedStreams.push(cu);
+            if (!verifiedCandidates.some((c) => c.proxiedUrl === cu)) {
+              const inferredHeight = inferHeightFromStreamUrl(cu) || 720;
+              verifiedCandidates.push({
+                rawUrl: cu,
+                proxiedUrl: cu,
+                sourceTag: 'castletv',
+                maxHeight: inferredHeight,
+                ttfbMs: 320,
+                durationSec: 3600,
+                hasEndlist: true,
+                isMultiVariant: cu.startsWith('/api/hls-master')
+              });
             }
           }
         }
       }
 
-      // Collect any embedded multi-audio tracks (#EXT-X-MEDIA:TYPE=AUDIO) + muxed TS PIDs + VidRock/Castle dub tracks
+      const variantHeightsByUrl: Record<string, number[]> = {};
+      for (const vr of verifiedResults) {
+        const heights: number[] = [];
+        if (vr.rawM3u8) {
+          for (const line of vr.rawM3u8.split(/\r?\n/)) {
+            const trimmed = line.trim();
+            if (!trimmed.startsWith('#EXT-X-STREAM-INF')) continue;
+            const resMatch = trimmed.match(/RESOLUTION=\s*\d+x(\d+)/i);
+            const nameMatch = trimmed.match(/NAME="([^"]+)"/i);
+            let h = resMatch ? Number(resMatch[1]) : 0;
+            if (!h && nameMatch) {
+              if (/4k|2160/i.test(nameMatch[1])) h = 2160;
+              else {
+                const nh = Number(nameMatch[1].replace(/[^\d]/g, ''));
+                if (nh === 380) h = 360;
+                else if (nh >= 144 && nh <= 4320) h = nh;
+              }
+            }
+            if (h > 0) heights.push(h);
+          }
+        }
+        if (heights.length === 0 && vr.maxHeight > 0) {
+          heights.push(vr.maxHeight);
+        }
+        variantHeightsByUrl[vr.proxiedUrl] = heights;
+        variantHeightsByUrl[vr.rawUrl] = heights;
+      }
+      for (const cand of verifiedCandidates) {
+        if (cand.proxiedUrl.startsWith('/api/hls-master')) {
+          try {
+            const parsedMaster = new URL(cand.proxiedUrl, 'http://local');
+            const vParam = parsedMaster.searchParams.get('v');
+            if (vParam) {
+              const arr = JSON.parse(Buffer.from(vParam, 'base64url').toString('utf8'));
+              if (Array.isArray(arr)) {
+                variantHeightsByUrl[cand.proxiedUrl] = arr
+                  .map((v: any) => Number(v?.height) || 0)
+                  .filter((h: number) => h > 0);
+              }
+            }
+          } catch {
+            // ignore malformed hls-master payload
+          }
+        } else if (!variantHeightsByUrl[cand.proxiedUrl] && cand.maxHeight > 0) {
+          variantHeightsByUrl[cand.proxiedUrl] = [cand.maxHeight];
+        }
+      }
+
+      const rankedDefaultCandidates = rankVidQueenCandidates(verifiedCandidates, server);
+      const qualitySources = buildQualitySourceOptions(verifiedCandidates, variantHeightsByUrl);
+      const proxiedStreams = rankedDefaultCandidates.map((c) => c.proxiedUrl);
+      const topVerified = verifiedResults.find((r) => r.proxiedUrl === proxiedStreams[0]) || verifiedResults[0];
+      const primaryRewritten = topVerified?.rewritten;
+
       const initialDubTracks: ResolvedDubTrack[] = [];
       const seenDubIds = new Set<string>();
       extraVerifiedForAudio.forEach((vr, mirrorIdx) => {
@@ -5507,7 +5963,24 @@ async function resolveStreamForRequest(params: {
         genuineOrig.label = `${tmdbLangInfo.originalLanguage.name} (Original Audio)`;
       }
 
-      if (proxiedStreams.length > 0 && !initialDubTracks.some((d) => d.streamUrl === proxiedStreams[0])) {
+      const extractInnerUrl = (u: string) => {
+        try {
+          return new URL(u, 'http://local').searchParams.get('url') || u;
+        } catch {
+          return u;
+        }
+      };
+      const primaryInner = proxiedStreams[0] ? extractInnerUrl(proxiedStreams[0]) : '';
+      const primaryAlreadyTagged = Boolean(
+        proxiedStreams[0] &&
+          initialDubTracks.some(
+            (d) =>
+              d.streamUrl === proxiedStreams[0] ||
+              (d.streamUrl && primaryInner && extractInnerUrl(d.streamUrl) === primaryInner)
+          )
+      );
+
+      if (proxiedStreams.length > 0 && !primaryAlreadyTagged) {
         if (tmdbLangInfo.originalLanguage.code === 'en') {
           initialDubTracks.unshift({
             id: 'orig:en:0',
@@ -5535,7 +6008,7 @@ async function resolveStreamForRequest(params: {
         }
       }
 
-      const dubCacheKey = `dubs:v3:${effectiveType}:${bestTmdbId || title.toLowerCase().trim()}:${season}:${episode}:${title.toLowerCase().trim()}`;
+      const dubCacheKey = `dubs:v4:${effectiveType}:${bestTmdbId || title.toLowerCase().trim()}:${season}:${episode}:${title.toLowerCase().trim()}`;
       const cachedDubs = dubCatalogCache.get(dubCacheKey);
       if (cachedDubs && Date.now() - cachedDubs.timestamp < 30 * 60 * 1000) {
         for (const dt of cachedDubs.dubTracks) {
@@ -5556,6 +6029,8 @@ async function resolveStreamForRequest(params: {
       const payload: ResolvedStreamPayload = {
         streams: extractResult.streams,
         proxiedStreams,
+        verifiedCandidates,
+        qualitySources,
         subtitles: mergedSubtitles,
         dubTracks: initialDubTracks,
         originalLanguage: tmdbLangInfo.originalLanguage,
@@ -5606,6 +6081,7 @@ async function startServer() {
       '/api/hls-master',
       '/api/mp4-proxy',
       '/api/resolve-stream',
+      '/api/prewarm-stream',
       '/api/subtitle-proxy',
     ];
     if (
@@ -5872,7 +6348,7 @@ async function startServer() {
    * - Caches up to 250 images in memory with 7-day immutable HTTP caching
    * - Automatically retries via wsrv.nl CDN mirror and returns 404 if the image is unavailable
    */
-  const MAX_CONCURRENT_IMG_FETCHES = 24;
+  const MAX_CONCURRENT_IMG_FETCHES = 48;
   let activeImgFetches = 0;
   const imgFetchWaiters: Array<() => void> = [];
   const acquireImgSlot = async () => {
@@ -5915,7 +6391,7 @@ async function startServer() {
 
     const fetchImageCandidate = async (
       candidateUrl: string,
-      timeoutMs = 3800
+      timeoutMs = 2600
     ): Promise<{ buf: Buffer; ct: string; notFound?: boolean } | null> => {
       await acquireImgSlot();
       try {
@@ -5960,15 +6436,47 @@ async function startServer() {
     let pending = inflightImageRequests.get(targetUrl);
     if (!pending) {
       pending = (async () => {
-        const primaryAttempt = await fetchImageCandidate(effectiveTargetUrl, isMetahubUrl ? 2200 : 3800);
-        let resCandidate = primaryAttempt && !primaryAttempt.notFound ? primaryAttempt : null;
-        const primaryNotFound = Boolean(primaryAttempt?.notFound);
+        let primaryNotFound = false;
+        let resCandidate: { buf: Buffer; ct: string } | null = null;
+
+        if (!isMetahubUrl) {
+          // Hedge race direct origin vs wsrv CDN after 650ms for ultra-fast thumbnail paint
+          const primaryPromise = fetchImageCandidate(effectiveTargetUrl, 2600).then((attempt) => {
+            if (attempt?.notFound) primaryNotFound = true;
+            if (attempt && !attempt.notFound) return attempt;
+            throw new Error('Primary miss');
+          });
+          const hedgeMirrorPromise = new Promise<{ buf: Buffer; ct: string }>((resolve, reject) => {
+            const t = setTimeout(async () => {
+              if (primaryNotFound) {
+                reject(new Error('Primary 404'));
+                return;
+              }
+              const attempt = await fetchImageCandidate(
+                `https://wsrv.nl/?url=${encodeURIComponent(effectiveTargetUrl)}`,
+                2200
+              );
+              if (attempt && !attempt.notFound) resolve(attempt);
+              else reject(new Error('Hedge miss'));
+            }, 650);
+            primaryPromise.then(() => clearTimeout(t)).catch(() => {});
+          });
+          try {
+            resCandidate = await Promise.any([primaryPromise, hedgeMirrorPromise]);
+          } catch {
+            resCandidate = null;
+          }
+        } else {
+          const primaryAttempt = await fetchImageCandidate(effectiveTargetUrl, 2200);
+          if (primaryAttempt?.notFound) primaryNotFound = true;
+          else if (primaryAttempt) resCandidate = primaryAttempt;
+        }
 
         if (!resCandidate && /(?:i\.ytimg\.com|img\.youtube\.com)\/vi\//i.test(effectiveTargetUrl)) {
           for (const ytSize of ['sddefault', 'hqdefault']) {
             const ytFallback = effectiveTargetUrl.replace(/\/maxresdefault\.(jpg|webp)/i, `/${ytSize}.$1`);
             if (ytFallback !== effectiveTargetUrl) {
-              const attempt = await fetchImageCandidate(ytFallback, 2600);
+              const attempt = await fetchImageCandidate(ytFallback, 2400);
               if (attempt && !attempt.notFound) {
                 resCandidate = attempt;
                 break;
@@ -5996,7 +6504,7 @@ async function startServer() {
                   ? `https://image.tmdb.org/t/p/original${tmdbHit.backdrop_path}`
                   : '';
               if (tmdbArtUrl) {
-                const attempt = await fetchImageCandidate(tmdbArtUrl, 3600);
+                const attempt = await fetchImageCandidate(tmdbArtUrl, 3000);
                 if (attempt && !attempt.notFound) resCandidate = attempt;
               }
             }
@@ -6011,20 +6519,12 @@ async function startServer() {
         }
 
         if (!resCandidate && !primaryNotFound) {
-          const mirrorUrls = [
-            `https://wsrv.nl/?url=${encodeURIComponent(effectiveTargetUrl)}`,
-            `https://images.weserv.nl/?url=${encodeURIComponent(effectiveTargetUrl)}`
-          ];
-          try {
-            resCandidate = await Promise.any(
-              mirrorUrls.map(async (mirrorUrl) => {
-                const attempt = await fetchImageCandidate(mirrorUrl, 2500);
-                if (attempt && !attempt.notFound) return attempt;
-                throw new Error('Mirror miss');
-              })
-            );
-          } catch {
-            // Both mirrors missed or timed out
+          const mirrorAttempt = await fetchImageCandidate(
+            `https://images.weserv.nl/?url=${encodeURIComponent(effectiveTargetUrl)}`,
+            2200
+          );
+          if (mirrorAttempt && !mirrorAttempt.notFound) {
+            resCandidate = mirrorAttempt;
           }
         }
         if (!resCandidate && /image\.tmdb\.org\/t\/p\/(original|w1280|w780)\//i.test(effectiveTargetUrl)) {
@@ -6035,7 +6535,7 @@ async function startServer() {
             : ['w500'];
           for (const nextSize of stepDowns) {
             const downgraded = effectiveTargetUrl.replace(/\/t\/p\/(?:original|w1280|w780)\//i, `/t/p/${nextSize}/`);
-            const attempt = await fetchImageCandidate(downgraded, 2400);
+            const attempt = await fetchImageCandidate(downgraded, 2200);
             if (attempt && !attempt.notFound) {
               resCandidate = attempt;
               break;
@@ -6068,13 +6568,14 @@ async function startServer() {
 
   /**
    * Adaptive Multi-Variant HLS Master Playlist builder (/api/hls-master?v=...)
-   * Combines distinct upstream per-resolution playlists (e.g. 720p + 480p) into a unified ABR master .m3u8.
    */
   app.get('/api/hls-master', (req, res) => {
     const encoded = String(req.query.v || '').trim();
     const apidRaw = Number(req.query.apid);
     const apid = Number.isInteger(apidRaw) && apidRaw > 0 && apidRaw < 8192 ? apidRaw : 0;
+    const strictHd = req.query.strictHd === '1';
     const apidSuffix = apid > 0 ? `&apid=${apid}` : '';
+    const strictHdSuffix = strictHd ? '&strictHd=1' : '';
     if (!encoded) {
       res.status(400).send('Missing variants payload');
       return;
@@ -6087,21 +6588,26 @@ async function startServer() {
         return;
       }
       const lines = ['#EXTM3U', '#EXT-X-VERSION:3'];
-      const sorted = [...parsed]
+      const validRaw = [...parsed]
         .filter((v) => v && typeof v.url === 'string' && isPublicHttpUrl(v.url) && Number(v.height) > 0)
-        .sort((a, b) => Number(b.height) - Number(a.height));
+        .map((v) => ({
+          url: String(v.url),
+          height: Math.round(Number(v.height)),
+          width: Math.round(Number(v.width) || Math.round((Number(v.height) * 16) / 9)),
+          bandwidth: Math.round(Number(v.bandwidth) || Number(v.height) * 3500)
+        }));
+      const sorted = strictHd
+        ? filterAndSortMasterVariants(validRaw, 1080)
+        : [...validRaw].sort((a, b) => b.height - a.height || b.bandwidth - a.bandwidth);
       if (sorted.length === 0) {
         res.status(400).send('No valid stream variants');
         return;
       }
       for (const v of sorted) {
-        const h = Math.round(Number(v.height));
-        const w = Math.round(Number(v.width) || Math.round((h * 16) / 9));
-        const bw = Math.round(Number(v.bandwidth) || h * 3500);
-        const label = h >= 2160 ? '4K' : `${h}p`;
+        const label = v.height >= 2160 ? '4K' : `${v.height}p`;
         registerIptvHost(v.url);
-        lines.push(`#EXT-X-STREAM-INF:BANDWIDTH=${bw},RESOLUTION=${w}x${h},NAME="${label}"`);
-        lines.push(`/api/hls-proxy?url=${encodeURIComponent(v.url)}${apidSuffix}`);
+        lines.push(`#EXT-X-STREAM-INF:BANDWIDTH=${v.bandwidth},RESOLUTION=${v.width}x${v.height},NAME="${label}"`);
+        lines.push(`/api/hls-proxy?url=${encodeURIComponent(v.url)}${apidSuffix}${strictHdSuffix}`);
       }
       res.setHeader('Access-Control-Allow-Origin', '*');
       res.setHeader('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
@@ -6112,12 +6618,6 @@ async function startServer() {
     }
   });
 
-  /**
-   * Same-origin HLS playlist & video segment proxy (/api/hls-proxy?url=...)
-   * - Sorts master .m3u8 variants so 1080p Full HD is prioritized first
-   * - Caches manifests & recent segments in memory for instant startup & zero-stall slow-internet playback
-   * - Demuxes specific MPEG-TS audio PIDs when &apid=<pid> is provided
-   */
   app.get('/api/hls-proxy', async (req, res) => {
     const targetUrl = String(req.query.url || '');
     if (!targetUrl || !isPublicHttpUrl(targetUrl)) {
@@ -6126,7 +6626,8 @@ async function startServer() {
     }
     const apidRaw = Number(req.query.apid);
     const apid = Number.isInteger(apidRaw) && apidRaw > 0 && apidRaw < 8192 ? apidRaw : 0;
-    const cacheKey = apid > 0 ? `${targetUrl}|apid=${apid}` : targetUrl;
+    const strictHd = req.query.strictHd === '1';
+    const cacheKey = `${targetUrl}${apid > 0 ? `|apid=${apid}` : ''}${strictHd ? '|strictHd=1' : ''}`;
 
     res.setHeader('Access-Control-Allow-Origin', '*');
 
@@ -6167,7 +6668,6 @@ async function startServer() {
         14000
       );
 
-      // Self-heal expired host token automatically on 401/403 for token-gated mirrors or retry clean headers for IPTV CDNs
       if ((upstream.status === 401 || upstream.status === 403) && !isVidSparkUrl) {
         const freshToken = await getStreamHostToken(currentTargetUrl, true);
         if (freshToken) {
@@ -6199,7 +6699,6 @@ async function startServer() {
         contentType.includes('x-mpegurl') ||
         contentType.includes('text/');
 
-      // For VidSpark PNG/JPG-wrapped segments or playlists or apid-filtered TS segments, inspect header bytes safely
       const upstreamLenHeader = Number(upstream.headers.get('content-length') || 0);
       const shouldBufferForInspection =
         maybePlaylist ||
@@ -6213,7 +6712,7 @@ async function startServer() {
         const headText = rawBuf.subarray(0, 64).toString('utf8').trimStart();
         if (headText.startsWith('#EXTM3U')) {
           const rawStr = rawBuf.toString('utf8');
-          const rewritten = rewriteAndPrioritizeM3u8(rawStr, currentTargetUrl, apid);
+          const rewritten = rewriteAndPrioritizeM3u8(rawStr, currentTargetUrl, apid, strictHd);
           const isLiveMediaPlaylist =
             !rawStr.includes('#EXT-X-ENDLIST') && !rawStr.includes('#EXT-X-STREAM-INF');
           cacheM3u8Playlist(cacheKey, rewritten, isLiveMediaPlaylist ? 1500 : 90 * 1000);
@@ -6228,7 +6727,13 @@ async function startServer() {
 
         let cleanSegment = unwrapTsSegmentIfNeeded(rawBuf);
         if (apid > 0) {
-          cleanSegment = filterTsAudioPid(cleanSegment, apid);
+          let folderPids: number[] | undefined;
+          try {
+            folderPids = knownAudioPidsByOriginPath.get(new URL('.', currentTargetUrl).href);
+          } catch {
+            folderPids = undefined;
+          }
+          cleanSegment = filterTsAudioPid(cleanSegment, apid, folderPids);
         }
         if (cleanSegment.byteLength === 0) {
           res.status(502).send('Empty upstream segment');
@@ -6531,6 +7036,42 @@ async function startServer() {
     res.json({ youtubeId });
   });
 
+  // Background non-blocking pre-warm endpoint so Hero / Detail / Hover / Next Episode open at 0ms
+  app.get('/api/prewarm-stream', (req, res) => {
+    const type = req.query.type === 'tv' ? 'tv' : 'movie';
+    const imdbId = String(req.query.imdbId || '');
+    const tmdbId = String(req.query.tmdbId || '');
+    const season = Math.max(1, Number(req.query.season) || 1);
+    const episode = Math.max(1, Number(req.query.episode) || 1);
+    const title = String(req.query.title || '').trim();
+    const category = String(req.query.category || '');
+    const server = String(req.query.server || 'vidqueen_auto');
+    if (!title && !tmdbId && !imdbId) {
+      res.status(400).json({ warmed: false });
+      return;
+    }
+    const { cleanImdbId, cleanTmdbId } = sanitizeIds(imdbId, tmdbId);
+    const streamKeyId = cleanTmdbId || cleanImdbId || title.toLowerCase().trim();
+    const cacheKey = `v12:${type}:${streamKeyId}:${season}:${episode}:${title}`;
+    const alreadyCached = streamResolveCache.get(cacheKey);
+    if (alreadyCached && Date.now() - alreadyCached.timestamp < 15 * 60 * 1000 && alreadyCached.proxiedStreams.length > 0) {
+      res.status(200).json({ warmed: true, cached: true });
+      return;
+    }
+    void resolveStreamForRequest({
+      type,
+      imdbId,
+      tmdbId,
+      season,
+      episode,
+      title: title || 'Stream',
+      category,
+      trailerKey: 'Way9Dexny3w',
+      server
+    }).catch(() => {});
+    res.status(202).json({ warmed: true, cached: false });
+  });
+
   // JSON endpoint for stream diagnostics / metadata
   app.get('/api/resolve-stream', async (req, res) => {
     const type = req.query.type === 'tv' ? 'tv' : 'movie';
@@ -6541,7 +7082,7 @@ async function startServer() {
     const title = String(req.query.title || 'Featured Stream');
     const category = String(req.query.category || '');
     const trailerKey = String(req.query.trailerKey || 'Way9Dexny3w');
-    const server = String(req.query.server || 'vidsrc_pm');
+    const server = String(req.query.server || 'vidqueen_auto');
     const isLive = req.query.isLive === '1' || category === 'livetv';
     const liveStreamUrls = String(req.query.streamUrls || '')
       .split('|')
@@ -6560,10 +7101,18 @@ async function startServer() {
         trailerKey,
         requireYoutube: server === 'official_cinema' || req.query.requireYoutube === '1',
         isLive,
-        liveStreamUrls
+        liveStreamUrls,
+        server
       });
 
-      let orderedStreams = [...resolved.proxiedStreams];
+      const rankedCandidates =
+        resolved.verifiedCandidates && resolved.verifiedCandidates.length > 0
+          ? rankVidQueenCandidates(resolved.verifiedCandidates, server)
+          : null;
+
+      let orderedStreams = rankedCandidates
+        ? rankedCandidates.map((c) => c.proxiedUrl)
+        : [...resolved.proxiedStreams];
       let responseDubTracks = [...(resolved.dubTracks || [])];
 
       if (server === 'vidhindi' && !isLive) {
@@ -6589,21 +7138,13 @@ async function startServer() {
         }
       }
 
-      const secondaryServers = new Set(['mahalala', 'awsply', 'stremfx', 'citadel', 'vidpro', 'vidsrc_cc', 'multiembed']);
-      const tertiaryServers = new Set(['multibill', 'castvid', 'vixo', 'vidfk', 'vidmv', 'vidbo', 'autoembed', 'videmt']);
-
-      if (orderedStreams.length > 1) {
-        if (secondaryServers.has(server)) {
-          orderedStreams.push(orderedStreams.shift()!);
-        } else if (tertiaryServers.has(server)) {
-          orderedStreams.reverse();
-        }
-      }
-
+      const { verifiedCandidates: _omitCandidates, ...publicResolved } = resolved;
       res.json({
-        ...resolved,
+        ...publicResolved,
+        qualitySources: resolved.qualitySources,
         dubTracks: responseDubTracks,
         isLive,
+        activeServer: server,
         proxiedStreams: orderedStreams
       });
     } catch {
@@ -6628,7 +7169,7 @@ async function startServer() {
     const episode = Math.max(1, Number(req.query.episode) || 1);
     const title = String(req.query.title || 'Stream');
     const category = String(req.query.category || '');
-    const server = String(req.query.server || 'vidsrc_pm');
+    const server = String(req.query.server || 'vidqueen_auto');
     const backdrop = String(req.query.backdrop || '');
 
     const sanitized = sanitizeIds(imdbId, tmdbId);
@@ -6646,7 +7187,7 @@ async function startServer() {
     }
     const cleanId = cleanTmdbId || cleanImdbId || '693134';
 
-    const cacheKey = `v11:${type}:${cleanTmdbId || cleanImdbId || title.toLowerCase().trim()}:${season}:${episode}:${title}`;
+    const cacheKey = `v12:${type}:${cleanTmdbId || cleanImdbId || title.toLowerCase().trim()}:${season}:${episode}:${title}`;
     const cachedResolved = streamResolveCache.get(cacheKey);
     const orderedStreams = cachedResolved ? [...cachedResolved.proxiedStreams] : [];
     const initialSubtitles = cachedResolved?.subtitles || [];
@@ -7656,7 +8197,7 @@ async function startServer() {
 
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
-      server: { middlewareMode: true, hmr: false },
+      server: { middlewareMode: true, hmr: false, ws: false },
       appType: 'spa'
     });
     app.use(vite.middlewares);
@@ -7682,7 +8223,7 @@ async function startServer() {
   }, CATALOG_SYNC_INTERVAL_MS);
   catalogSyncTimer.unref();
 
-  // Pre-warm top 3 featured streams gently on server startup without triggering upstream 429 rate-limits
+  // Pre-warm top featured & popular streams gently on server startup for 0ms initial playback
   const startupWarmupQueue: Array<{
     type: 'movie' | 'tv';
     imdbId: string;
@@ -7691,8 +8232,11 @@ async function startServer() {
     category: string;
   }> = [
     { type: 'movie', imdbId: 'tt15239678', tmdbId: '693134', title: 'Dune: Part Two', category: 'movie' },
-    { type: 'movie', imdbId: 'tt8178634', tmdbId: '579974', title: 'RRR (Rise Roar Revolt)', category: 'bollywood' },
-    { type: 'movie', imdbId: 'tt6263850', tmdbId: '533535', title: 'Deadpool & Wolverine', category: 'movie' }
+    { type: 'movie', imdbId: 'tt1187043', tmdbId: '20453', title: '3 Idiots', category: 'bollywood' },
+    { type: 'movie', imdbId: 'tt6263850', tmdbId: '533535', title: 'Deadpool & Wolverine', category: 'movie' },
+    { type: 'movie', imdbId: 'tt0137523', tmdbId: '550', title: 'Fight Club', category: 'movie' },
+    { type: 'tv', imdbId: 'tt1190634', tmdbId: '76479', title: 'The Boys', category: 'tv' },
+    { type: 'movie', imdbId: 'tt8178634', tmdbId: '579974', title: 'RRR (Rise Roar Revolt)', category: 'bollywood' }
   ];
 
   void (async () => {

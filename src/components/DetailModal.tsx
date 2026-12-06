@@ -25,6 +25,7 @@ import {
 import { API_PATHS, endpointRegistry } from '../ha/endpointRegistry';
 import { haFetch } from '../ha/failoverNetwork';
 import { shareMedia, ShareMediaOptions } from '../utils/mediaSharing';
+import { prewarmMediaStream } from '../utils/streamPrewarmer';
 import { ShareModal } from './ShareModal';
 
 interface DetailModalProps {
@@ -99,6 +100,8 @@ export const DetailModal: React.FC<DetailModalProps> = ({
       setActiveReaction('');
       setComments([]);
     }
+
+    prewarmMediaStream(media, media.initialSeason || 1, media.initialEpisode || 1);
 
     const logoController = new AbortController();
     if (Number.isSafeInteger(media.tmdbId) && media.tmdbId > 0 && media.tmdbId < 90000000) {

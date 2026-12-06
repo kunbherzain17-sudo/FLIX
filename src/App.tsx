@@ -55,6 +55,8 @@ import {
   loadStardustySettings,
   StardustySettings
 } from './components/SettingsModal';
+import { getOptimizedImageUrl } from './utils/mediaEnricher';
+import { cacheImageUrlForInstantLoad } from './utils/hyperSmooth';
 
 const CLEAN_CATALOG_GENRES = [
   'Action',
@@ -824,6 +826,30 @@ export default function App() {
         .slice(0, 24),
     [viewItems]
   );
+
+  // Idle-prewarm first-fold hero & primary shelf artwork for instant visual pop
+  useEffect(() => {
+    if (viewItems.length === 0) return;
+    const warmQueue: string[] = [];
+    if (heroItem) {
+      const heroUrl = getOptimizedImageUrl(heroItem.backdrop_path || heroItem.poster_path, 'original');
+      if (heroUrl) warmQueue.push(heroUrl);
+    }
+    for (const item of [...newIn4KItems.slice(0, 6), ...viewItems.slice(0, 8)]) {
+      const url = getOptimizedImageUrl(item.backdrop_path || item.poster_path, 'w1280');
+      if (url && !warmQueue.includes(url)) warmQueue.push(url);
+      if (warmQueue.length >= 14) break;
+    }
+    const runWarm = () => {
+      for (const u of warmQueue) cacheImageUrlForInstantLoad(u);
+    };
+    if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+      const id = window.requestIdleCallback(runWarm, { timeout: 1200 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const timer = globalThis.setTimeout(runWarm, 250);
+    return () => globalThis.clearTimeout(timer);
+  }, [heroItem, newIn4KItems, viewItems]);
 
   // Lock background page scroll when any modal is active
   useEffect(() => {

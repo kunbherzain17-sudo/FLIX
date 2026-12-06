@@ -19,6 +19,7 @@ export const API_PATHS = {
   resolveDub: '/api/resolve-dub',
   resolveYoutube: '/api/resolve-youtube',
   resolveStream: '/api/resolve-stream',
+  prewarmStream: '/api/prewarm-stream',
   embed: '/api/embed',
 } as const;
 

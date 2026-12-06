@@ -42,6 +42,13 @@ import {
 } from '../ha/endpointRegistry';
 import { haFetchJson } from '../ha/failoverNetwork';
 import { pickBestInitialHlsLevel } from '../utils/mediaPlaybackIntegrity';
+import { computeAutoQualityFloor, QualitySourceMap } from '../utils/vidqueenEngine';
+import {
+  buildStreamCacheKey,
+  getCachedResolvedStream,
+  setCachedResolvedStream,
+  prewarmMediaStream
+} from '../utils/streamPrewarmer';
 import { loadStardustySettings, StardustySettings } from './SettingsModal';
 
 interface VideoPlayerModalProps {
@@ -75,37 +82,85 @@ export type PlayerServer =
   | 'vidsrc_xyz'
   | 'vidsrc_cc'
   | 'multiembed'
-  | 'autoembed';
+  | 'autoembed'
+  | 'vidgold'
+  | 'vidrift'
+  | 'cinezo'
+  | 'vidcine'
+  | 'vidmario'
+  | 'vidbolt'
+  | 'vidora'
+  | 'vidlink_pro'
+  | 'vidup'
+  | 'vsembed'
+  | 'vidqueen_auto'
+  | 'vidqueen_bloodstone'
+  | 'vidqueen_blackhole'
+  | 'vidqueen_obsidian'
+  | 'vidqueen_garnet'
+  | 'vidqueen_ruby'
+  | 'vidqueen_jet';
 
 export interface ServerOption {
   id: PlayerServer;
   name: string;
   status: string;
+  badge?: string;
+  group?: 'vidqueen' | 'primary' | 'backup';
   isMultiLang?: boolean;
   hasSettings?: boolean;
 }
 
+export const VIDQUEEN_CORE_SERVERS: ServerOption[] = [
+  { id: 'vidqueen_auto', name: 'Auto', status: 'Fastest server, picked for you', group: 'vidqueen', isMultiLang: true },
+  { id: 'vidqueen_bloodstone', name: 'Bloodstone', status: 'Tried first', group: 'vidqueen', isMultiLang: true },
+  { id: 'vidqueen_blackhole', name: 'Blackhole', status: 'Tried first', group: 'vidqueen', isMultiLang: true },
+  { id: 'vidqueen_obsidian', name: 'Obsidian', status: 'Tried first', group: 'vidqueen', isMultiLang: true },
+  { id: 'vidqueen_garnet', name: 'Garnet', status: 'Tried first', group: 'vidqueen', isMultiLang: true },
+  { id: 'vidqueen_ruby', name: 'Ruby', status: 'Tried first', group: 'vidqueen', isMultiLang: true },
+  { id: 'vidqueen_jet', name: 'Jet', status: 'Tried first', group: 'vidqueen', isMultiLang: true }
+];
+
+export const VIDQUEEN_PRIMARY_SERVERS: ServerOption[] = [
+  { id: 'vidgold', name: 'VidGold', status: 'Best quality', badge: '4K', group: 'primary', isMultiLang: true },
+  { id: 'vidrift', name: 'VidRift', status: 'Skip intro, subtitles', group: 'primary', isMultiLang: true },
+  { id: 'cinezo', name: 'Cinezo', status: 'Backup server', group: 'primary' },
+  { id: 'vidcine', name: 'VidCine', status: 'Classic films', group: 'primary' },
+  { id: 'vidmario', name: 'VidMario', status: 'Skip intro', badge: '4K', group: 'primary', isMultiLang: true },
+  { id: 'vidbolt', name: 'VidBolt', status: 'Skip intro, multi-audio', group: 'primary', isMultiLang: true },
+  { id: 'vidora', name: 'Vidora', status: 'Backup server', group: 'primary' },
+  { id: 'vidlink_pro', name: 'Vidlink Pro', status: 'Backup server', group: 'primary' },
+  { id: 'vidup', name: 'Vidup', status: 'Backup server', group: 'primary' },
+  { id: 'vsembed', name: 'VsEmbed', status: 'Backup server', group: 'primary' }
+];
+
+export const LEGACY_BACKUP_SERVERS: ServerOption[] = [
+  { id: 'nitro', name: 'Nitro', status: 'Multi-Lang direct HLS', group: 'backup', isMultiLang: true },
+  { id: 'mahalala', name: 'Mahalala', status: 'Multi-Lang mirror', group: 'backup', isMultiLang: true },
+  { id: 'multibill', name: 'Multi-bill', status: 'Multi-Lang mirror', group: 'backup', isMultiLang: true },
+  { id: 'awsply', name: 'AwsPly', status: 'Multi-Lang mirror', group: 'backup', isMultiLang: true },
+  { id: 'castvid', name: 'CastVid', status: 'Backup server', group: 'backup' },
+  { id: 'stremfx', name: 'StremFx', status: 'Backup server', group: 'backup' },
+  { id: 'purewave', name: 'PureWave', status: 'Backup server', group: 'backup' },
+  { id: 'citadel', name: 'Citadel', status: 'Backup server', group: 'backup' },
+  { id: 'vixo', name: 'Vixo', status: 'Backup server', group: 'backup' },
+  { id: 'prvibd', name: 'Prvibd', status: 'Backup server', group: 'backup' },
+  { id: 'ophm', name: 'Ophm', status: 'Backup server', group: 'backup' },
+  { id: 'vidstpm', name: 'VidStpM', status: 'Backup server', group: 'backup' },
+  { id: 'shownitro', name: 'ShowNitro', status: 'Add Febbox cookie', group: 'backup', hasSettings: true },
+  { id: 'vidhindi', name: 'VidHindi', status: 'Hindi & Multi-audio', group: 'backup', isMultiLang: true },
+  { id: 'videmd', name: 'VidEmd', status: 'Backup server', group: 'backup' },
+  { id: 'videmt', name: 'VidEmt', status: 'Backup server', group: 'backup' },
+  { id: 'vidfk', name: 'VidFk', status: 'Backup server', group: 'backup' },
+  { id: 'vidmv', name: 'VidMv', status: 'Backup server', group: 'backup' },
+  { id: 'vidpro', name: 'VidPro', status: 'Backup server', group: 'backup' },
+  { id: 'vidbo', name: 'VidBo', status: 'Backup server', group: 'backup' }
+];
+
 export const STREAMING_SERVERS: ServerOption[] = [
-  { id: 'nitro', name: 'Nitro - [Multi-Lang]', status: 'Ready', isMultiLang: true },
-  { id: 'mahalala', name: 'Mahalala - [Multi-Lang]', status: 'Ready', isMultiLang: true },
-  { id: 'multibill', name: 'Multi-bill-[Multi-Lang]', status: 'Ready', isMultiLang: true },
-  { id: 'awsply', name: 'AwsPly-[Multi-Lang]', status: 'Ready', isMultiLang: true },
-  { id: 'castvid', name: 'CastVid', status: 'Ready' },
-  { id: 'stremfx', name: 'StremFx', status: 'Ready' },
-  { id: 'purewave', name: 'PureWave', status: 'Ready' },
-  { id: 'citadel', name: 'Citadel', status: 'Ready' },
-  { id: 'vixo', name: 'Vixo', status: 'Ready' },
-  { id: 'prvibd', name: 'Prvibd', status: 'Ready' },
-  { id: 'ophm', name: 'Ophm', status: 'Ready' },
-  { id: 'vidstpm', name: 'VidStpM', status: 'Ready' },
-  { id: 'shownitro', name: 'ShowNitro', status: 'Add Febbox cookie', hasSettings: true },
-  { id: 'vidhindi', name: 'VidHindi', status: 'Ready', isMultiLang: true },
-  { id: 'videmd', name: 'VidEmd', status: 'Ready' },
-  { id: 'videmt', name: 'VidEmt', status: 'Ready' },
-  { id: 'vidfk', name: 'VidFk', status: 'Ready' },
-  { id: 'vidmv', name: 'VidMv', status: 'Ready' },
-  { id: 'vidpro', name: 'VidPro', status: 'Ready' },
-  { id: 'vidbo', name: 'VidBo', status: 'Ready' }
+  ...VIDQUEEN_CORE_SERVERS,
+  ...VIDQUEEN_PRIMARY_SERVERS,
+  ...LEGACY_BACKUP_SERVERS
 ];
 
 export const SERVER_LABELS: Record<PlayerServer, string> = {
@@ -133,10 +188,44 @@ export const SERVER_LABELS: Record<PlayerServer, string> = {
   vidsrc_xyz: 'VidSrc v2',
   vidsrc_cc: 'VidSrc v2',
   multiembed: 'MultiEmbed',
-  autoembed: 'AutoEmbed'
+  autoembed: 'AutoEmbed',
+  vidgold: 'VidGold',
+  vidrift: 'VidRift',
+  cinezo: 'Cinezo',
+  vidcine: 'VidCine',
+  vidmario: 'VidMario',
+  vidbolt: 'VidBolt',
+  vidora: 'Vidora',
+  vidlink_pro: 'Vidlink Pro',
+  vidup: 'Vidup',
+  vsembed: 'VsEmbed',
+  vidqueen_auto: 'Auto',
+  vidqueen_bloodstone: 'Bloodstone',
+  vidqueen_blackhole: 'Blackhole',
+  vidqueen_obsidian: 'Obsidian',
+  vidqueen_garnet: 'Garnet',
+  vidqueen_ruby: 'Ruby',
+  vidqueen_jet: 'Jet'
 };
 
 const AUTO_FAILOVER_ORDER: PlayerServer[] = [
+  'vidqueen_auto',
+  'vidgold',
+  'vidmario',
+  'vidbolt',
+  'vidrift',
+  'vidqueen_bloodstone',
+  'vidqueen_blackhole',
+  'vidqueen_obsidian',
+  'vidqueen_garnet',
+  'vidqueen_ruby',
+  'vidqueen_jet',
+  'cinezo',
+  'vidcine',
+  'vidora',
+  'vidlink_pro',
+  'vidup',
+  'vsembed',
   'nitro',
   'mahalala',
   'multibill',
@@ -227,13 +316,12 @@ function resolveClosestHlsLevel(
   return sortedAsc[0].index;
 }
 
-function getQualityPresentation(height: number): { label: string; badge: string } {
+function getQualityPresentation(height: number, width = 0): { label: string; badge: string } {
+  if (width >= 3840 || height >= 2160) return { label: height >= 4320 ? '8K' : '4K', badge: 'Ultra HD' };
+  if (width >= 2560 || height >= 1440) return { label: '1440p', badge: 'QHD' };
+  if (width >= 1900 || height >= 1080) return { label: '1080p', badge: 'Full HD' };
   const canonical = CANONICAL_QUALITY_TIERS.find((tier) => tier.height === height);
   if (canonical) return canonical;
-  if (height === 4320) return { label: '8K', badge: '8K Ultra HD' };
-  if (height >= 2160) return { label: `${height}p`, badge: 'Ultra HD' };
-  if (height >= 1440) return { label: `${height}p`, badge: 'QHD' };
-  if (height >= 1080) return { label: `${height}p`, badge: 'Full HD' };
   if (height >= 720) return { label: `${height}p`, badge: 'HD' };
   if (height >= 480) return { label: `${height}p`, badge: 'SD' };
   return { label: `${height}p`, badge: 'Low Data' };
@@ -318,6 +406,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const [showSettingsMenu, setShowSettingsMenu] = useState<boolean>(false);
   const [showQualityMenu, setShowQualityMenu] = useState<boolean>(false);
   const [selectedQualityHeight, setSelectedQualityHeight] = useState<number | null>(null);
+  const [resolvedQualitySources, setResolvedQualitySources] = useState<QualitySourceMap | null>(null);
   const [nextEpisodeCountdown, setNextEpisodeCountdown] = useState<number | null>(null);
   const [resolvedSeasons, setResolvedSeasons] = useState<Season[]>([]);
   const [isLoadingSeasons, setIsLoadingSeasons] = useState<boolean>(false);
@@ -410,7 +499,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     const decodedWidth = Math.round(video.videoWidth);
     const decodedResolution =
       decodedWidth > 0 && decodedHeight > 0
-        ? { width: decodedWidth, height: decodedHeight, label: getQualityPresentation(decodedHeight).label }
+        ? { width: decodedWidth, height: decodedHeight, label: getQualityPresentation(decodedHeight, decodedWidth).label }
         : null;
 
     const bestByHeight = new Map<number, { index: number; height: number; bitrate: number }>();
@@ -515,11 +604,13 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     triedServersRef.current = new Set();
     pendingResumeTimeRef.current = 0;
     playbackTimeRef.current = 0;
-    preferredDubLangRef.current = null;
+    const isKoreanOnOpen = media.category === 'kdrama' || media.original_language === 'ko';
+    preferredDubLangRef.current = isKoreanOnOpen ? 'ko' : null;
     pendingAudioTrackIndexRef.current = null;
     hasBufferedMediaRef.current = false;
     selectedQualityHeightRef.current = null;
     setSelectedQualityHeight(null);
+    setResolvedQualitySources(null);
     setShowQualityMenu(false);
     setShowSettingsMenu(false);
     setPlayerOptions(EMPTY_PLAYER_OPTIONS);
@@ -656,10 +747,29 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       streamUrls: (media.liveStreamUrls || []).join('|')
     });
 
-    haFetchJson<any>(endpointRegistry.resolveApiUrl(`${API_PATHS.resolveStream}?${params.toString()}`), {
-      signal: controller.signal,
-      timeoutMs: 12000
-    })
+    const clientCacheKey =
+      !media.isLive && media.category !== 'livetv'
+        ? buildStreamCacheKey(media, selectedSeason, selectedEpisode, currentServer)
+        : '';
+    const cachedClientPayload =
+      clientCacheKey && resolveNonce === 0 ? getCachedResolvedStream(clientCacheKey) : null;
+
+    const resolvePromise = cachedClientPayload
+      ? Promise.resolve(cachedClientPayload)
+      : haFetchJson<any>(
+          endpointRegistry.resolveApiUrl(`${API_PATHS.resolveStream}?${params.toString()}`),
+          {
+            signal: controller.signal,
+            timeoutMs: 12000
+          }
+        ).then((payload) => {
+          if (clientCacheKey && payload && Array.isArray(payload.proxiedStreams) && payload.proxiedStreams.length > 0) {
+            setCachedResolvedStream(clientCacheKey, payload);
+          }
+          return payload;
+        });
+
+    resolvePromise
       .then((data) => {
         if (controller.signal.aborted) return;
         const resolvedUrls: string[] = Array.isArray(data?.proxiedStreams)
@@ -667,6 +777,20 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               .filter((u: unknown): u is string => typeof u === 'string' && u.length > 0)
               .map((u: string) => endpointRegistry.resolveMediaAssetUrl(u))
           : [];
+        const rawQualSources = data?.qualitySources as QualitySourceMap | undefined;
+        if (rawQualSources && Array.isArray(rawQualSources.availableHeights)) {
+          const resolveOpt = (u?: string) => (u ? endpointRegistry.resolveMediaAssetUrl(u) : undefined);
+          setResolvedQualitySources({
+            auto: resolveOpt(rawQualSources.auto),
+            '2160': resolveOpt(rawQualSources['2160']),
+            '1080': resolveOpt(rawQualSources['1080']),
+            '720': resolveOpt(rawQualSources['720']),
+            '480': resolveOpt(rawQualSources['480']),
+            availableHeights: rawQualSources.availableHeights
+          });
+        } else {
+          setResolvedQualitySources(null);
+        }
         const subs: ExternalSubtitleTrack[] = Array.isArray(data?.subtitles)
           ? data.subtitles.map((s: ExternalSubtitleTrack) => ({
               ...s,
@@ -695,15 +819,16 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         let effectiveStreamUrls = resolvedUrls.length > 0 ? resolvedUrls : playableFallbackUrls;
 
         setExternalSubtitles(subs);
+        const isKoreanMedia = media.category === 'kdrama' || media.original_language === 'ko';
         const wantedLang =
-          preferredDubLangRef.current || (currentServer === 'vidhindi' ? 'hi' : null);
+          preferredDubLangRef.current ||
+          (currentServer === 'vidhindi' ? 'hi' : isKoreanMedia ? 'ko' : null);
 
         if (initialDubs.length > 0) {
           setDubTracks(initialDubs);
           const preferredMatch = wantedLang
             ? initialDubs.find((d) => d.lang === wantedLang && (Boolean(d.streamUrl) || typeof d.audioTrackIndex === 'number'))
             : undefined;
-          const isKoreanMedia = media.category === 'kdrama' || media.original_language === 'ko';
           const defaultDub =
             preferredMatch ||
             (isKoreanMedia ? initialDubs.find((d) => d.lang === 'ko' || d.isOriginal) : null) ||
@@ -731,6 +856,14 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
         setStreamLinks(effectiveStreamUrls);
         setActiveStreamIndex(0);
+
+        if (!isMovie && !media.isLive && media.category !== 'livetv') {
+          globalThis.setTimeout(() => {
+            if (!controller.signal.aborted) {
+              prewarmMediaStream(media, selectedSeason, selectedEpisode + 1, currentServer);
+            }
+          }, 1500);
+        }
 
         // Background scan for ALL dubbed audio languages (Hindi, French, Spanish, Urdu, Arabic, etc.)
         if (!media.isLive && media.category !== 'livetv') {
@@ -935,23 +1068,23 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         startFragPrefetch: true,
         capLevelToPlayerSize: false,
         startLevel: -1,
-        abrEwmaDefaultEstimate: isLiveChannel ? 12_000_000 : 22_000_000,
+        abrEwmaDefaultEstimate: isLiveChannel ? 14_000_000 : 35_000_000,
         abrBandWidthFactor: 0.92,
         abrBandWidthUpFactor: 0.85,
-        maxBufferLength: isLiveChannel ? 14 : 20,
-        maxMaxBufferLength: isLiveChannel ? 30 : 60,
+        maxBufferLength: isLiveChannel ? 14 : 40,
+        maxMaxBufferLength: isLiveChannel ? 30 : 100,
         backBufferLength: isLiveChannel ? 10 : 30,
         maxBufferHole: 0.4,
         highBufferWatchdogPeriod: 2,
         nudgeOffset: 0.15,
         nudgeMaxRetry: 3,
-        manifestLoadingTimeOut: 6500,
-        manifestLoadingMaxRetry: isLiveChannel ? 2 : 1,
-        levelLoadingTimeOut: 6500,
-        levelLoadingMaxRetry: 1,
-        fragLoadingTimeOut: 8000,
-        fragLoadingMaxRetry: 2,
-        fragLoadingRetryDelay: 250,
+        manifestLoadingTimeOut: 7000,
+        manifestLoadingMaxRetry: 2,
+        levelLoadingTimeOut: 7000,
+        levelLoadingMaxRetry: 2,
+        fragLoadingTimeOut: 9000,
+        fragLoadingMaxRetry: 4,
+        fragLoadingRetryDelay: 200,
         xhrSetup: (xhr, reqUrl) => {
           const pathAndQuery = endpointRegistry.extractPath(reqUrl);
           if (endpointRegistry.isHeavyMediaPath(pathAndQuery)) {
@@ -972,6 +1105,30 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       });
       hlsRef.current = hls;
 
+      const applyPreferredHlsAudio = () => {
+        if (!hls.audioTracks || hls.audioTracks.length === 0) return;
+        const desiredIdx = pendingAudioTrackIndexRef.current;
+        if (desiredIdx !== null && hls.audioTracks.length > desiredIdx) {
+          hls.audioTrack = desiredIdx;
+          pendingAudioTrackIndexRef.current = null;
+          return;
+        }
+        const wanted = preferredDubLangRef.current?.toLowerCase();
+        if (desiredIdx === null && wanted && hls.audioTracks.length > 1) {
+          const matchedIdx = hls.audioTracks.findIndex((t) => {
+            const lang = String(t.lang || '').toLowerCase();
+            const name = String(t.name || '').toLowerCase();
+            if (lang.startsWith(wanted)) return true;
+            if (wanted === 'ko' && /kor|korean|한국/.test(`${lang} ${name}`)) return true;
+            if (wanted === 'hi' && /hin|hindi/.test(`${lang} ${name}`)) return true;
+            return false;
+          });
+          if (matchedIdx >= 0 && hls.audioTrack !== matchedIdx) {
+            hls.audioTrack = matchedIdx;
+          }
+        }
+      };
+
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
         if (cancelled) return;
         if (selectedQualityHeightRef.current !== null && hls.levels && hls.levels.length > 0) {
@@ -982,17 +1139,21 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             hls.nextLevel = matchedIdx;
             hls.loadLevel = matchedIdx;
           }
-        } else if (hls.levels && hls.levels.length > 1) {
+        } else if (hls.levels && hls.levels.length > 0) {
+          const bounds = computeAutoQualityFloor(hls.levels);
           const bestLevel = pickBestInitialHlsLevel(hls.levels);
-          if (bestLevel >= 0) {
-            hls.startLevel = bestLevel;
-            hls.loadLevel = bestLevel;
+          const targetStart = bounds.startLevel >= 0 ? bounds.startLevel : bestLevel;
+          const floorBitrate = Number(hls.levels[bounds.minAutoLevel]?.bitrate) || 0;
+          if (bounds.minAutoLevel > 0 && floorBitrate > 0) {
+            hls.config.minAutoBitrate = Math.max(0, floorBitrate - 1);
+          }
+          if (targetStart >= 0) {
+            hls.startLevel = targetStart;
+            hls.loadLevel = targetStart;
+            hls.nextAutoLevel = targetStart;
           }
         }
-        if (pendingAudioTrackIndexRef.current !== null && hls.audioTracks && hls.audioTracks.length > pendingAudioTrackIndexRef.current) {
-          hls.audioTrack = pendingAudioTrackIndexRef.current;
-          pendingAudioTrackIndexRef.current = null;
-        }
+        applyPreferredHlsAudio();
         applyPendingResumeSeek(video);
         markReady();
         startPlaybackSafe();
@@ -1007,18 +1168,16 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       });
       hls.on(Hls.Events.LEVEL_SWITCHED, syncPlayerOptions);
       hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, () => {
-        if (pendingAudioTrackIndexRef.current !== null && hls.audioTracks && hls.audioTracks.length > pendingAudioTrackIndexRef.current) {
-          hls.audioTrack = pendingAudioTrackIndexRef.current;
-          pendingAudioTrackIndexRef.current = null;
-        }
+        applyPreferredHlsAudio();
         syncPlayerOptions();
       });
       hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, syncPlayerOptions);
       hls.on(Hls.Events.FRAG_BUFFERED, () => {
         hasBufferedMediaRef.current = true;
         applyPendingResumeSeek(video);
-        if (!started && video.readyState >= 2) {
+        if (!started && (video.readyState >= 2 || video.buffered.length > 0)) {
           markReady();
+          startPlaybackSafe();
         } else {
           syncPlayerOptions();
         }
@@ -1178,24 +1337,66 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     setSelectedQualityHeight(targetHeight);
     const hls = hlsRef.current;
     const isLiveChannel = Boolean(media?.isLive || media?.category === 'livetv');
-    if (hls) {
-      if (targetHeight === null) {
+    const activeUrl = streamLinks[activeStreamIndex] || '';
+
+    const switchToQualityMirror = (nextUrl: string) => {
+      const resumePos = captureResumeTimestamp();
+      if (resumePos > 0.25) {
+        pendingResumeTimeRef.current = resumePos;
+        playbackTimeRef.current = resumePos;
+        setPlaybackTime(resumePos);
+      }
+      setIsStreamLoading(true);
+      setLoadingStatusText(
+        targetHeight
+          ? `Switching stream to ${targetHeight >= 2160 ? '4K' : `${targetHeight}p`}...`
+          : 'Switching to Auto (Best Quality)...'
+      );
+      setStreamLinks((prev) => [nextUrl, ...prev.filter((u) => u !== nextUrl)]);
+      setActiveStreamIndex(0);
+    };
+
+    if (targetHeight === null) {
+      const autoMirror = resolvedQualitySources?.auto;
+      if (autoMirror && autoMirror !== activeUrl && streamLinks.length > 0) {
+        switchToQualityMirror(autoMirror);
+      } else if (hls) {
+        const bounds = computeAutoQualityFloor(hls.levels || []);
+        const floorBitrate = Number(hls.levels?.[bounds.minAutoLevel]?.bitrate) || 0;
         hls.autoLevelCapping = -1;
+        hls.config.minAutoBitrate = bounds.minAutoLevel > 0 && floorBitrate > 0 ? Math.max(0, floorBitrate - 1) : 0;
         hls.currentLevel = -1;
         hls.nextLevel = -1;
-        hls.loadLevel = -1;
-        hls.config.maxBufferLength = isLiveChannel ? 14 : 20;
-      } else {
-        const matchedIdx = resolveClosestHlsLevel(hls.levels || [], targetHeight);
+        hls.loadLevel = bounds.startLevel >= 0 ? bounds.startLevel : -1;
+        if (bounds.startLevel >= 0) {
+          hls.nextAutoLevel = bounds.startLevel;
+        }
+        hls.config.maxBufferLength = isLiveChannel ? 14 : 40;
+      }
+    } else {
+      const levels = hls?.levels || [];
+      const hasExactHlsLevel = levels.some((l) => {
+        const h = inferLevelHeight(l);
+        return targetHeight >= 2160 ? h >= 2160 : h === targetHeight;
+      });
+      const tierKey = String(targetHeight) as '2160' | '1080' | '720' | '480';
+      const dedicatedMirror = resolvedQualitySources?.[tierKey];
+
+      if (!hasExactHlsLevel && dedicatedMirror && dedicatedMirror !== activeUrl) {
+        switchToQualityMirror(dedicatedMirror);
+      } else if (hls) {
+        const matchedIdx = resolveClosestHlsLevel(levels, targetHeight);
         if (matchedIdx >= 0) {
+          hls.config.minAutoBitrate = 0;
           hls.autoLevelCapping = matchedIdx;
           hls.currentLevel = matchedIdx;
           hls.nextLevel = matchedIdx;
           hls.loadLevel = matchedIdx;
         }
-        hls.config.maxBufferLength = targetHeight <= 480 ? 12 : targetHeight >= 1080 ? 30 : 20;
+        hls.config.maxBufferLength = targetHeight <= 480 ? 14 : targetHeight >= 1080 ? 45 : 28;
       }
     }
+
     syncPlayerOptions();
     setShowSettingsMenu(false);
     setShowQualityMenu(false);
@@ -1203,8 +1404,8 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     onNotify?.({
       title: tierInfo ? `Quality target: ${tierInfo.label} (${tierInfo.badge})` : 'Quality: Auto (Adaptive HLS)',
       description: tierInfo
-        ? `Requested the ${tierInfo.label} HLS rendition. Decoded output is shown in the player controls.`
-        : 'Adaptive bitrate unlocked for smooth streaming.',
+        ? `Delivering ${tierInfo.label} playback. Active output resolution is shown in controls.`
+        : 'Adaptive bitrate unlocked to highest available quality.',
       type: 'success'
     });
   };
@@ -1310,12 +1511,21 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         typeof dub.audioTrackIndex === 'number' ? dub.audioTrackIndex : null;
 
       if (dub.streamUrl !== activeUrl) {
+        const isDemuxedPidUrl = /[?&]apid=\d+/i.test(dub.streamUrl);
         const sameLangUrls = Array.from(
           new Set(
             [
               dub.streamUrl,
               ...dubTracks
-                .filter((d) => d.lang === dub.lang && d.streamUrl && d.streamUrl !== dub.streamUrl)
+                .filter((d) => {
+                  if (d.lang !== dub.lang || !d.streamUrl || d.streamUrl === dub.streamUrl) {
+                    return false;
+                  }
+                  if (isDemuxedPidUrl && !/[?&]apid=\d+/i.test(d.streamUrl) && d.provider !== 'VidRock') {
+                    return false;
+                  }
+                  return true;
+                })
                 .map((d) => d.streamUrl!)
             ].filter(Boolean)
           )
@@ -1388,13 +1598,13 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         e.preventDefault();
         setShowTitleInfoModal((prev) => !prev);
       } else if (e.key === '1') {
-        handleServerChange('nitro');
+        handleServerChange('vidqueen_auto');
       } else if (e.key === '2') {
-        handleServerChange('mahalala');
+        handleServerChange('vidgold');
       } else if (e.key === '3') {
-        handleServerChange('multibill');
+        handleServerChange('vidmario');
       } else if (e.key === '4') {
-        handleServerChange('vidhindi');
+        handleServerChange('vidbolt');
       } else if (e.key === 'c' || e.key === 'C') {
         e.preventDefault();
         const nextTrackIndex =
@@ -1554,7 +1764,27 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       ? playerOptions.qualities.find((q) => q.height === selectedQualityHeight) ||
         getQualityPresentation(selectedQualityHeight)
       : null;
-  const qualityButtonLabel = activeQualityTier ? `Target ${activeQualityTier.label}` : 'Auto';
+  const qualityButtonLabel = activeQualityTier
+    ? `Target ${activeQualityTier.label}`
+    : playerOptions.decodedResolution && (playerOptions.decodedResolution.height >= 1080 || playerOptions.decodedResolution.width >= 1900)
+      ? `Auto · ${playerOptions.decodedResolution.label}`
+      : 'Auto';
+
+  const has4KAvailable =
+    playerOptions.qualities.some((q) => q.height >= 2160) ||
+    Boolean(resolvedQualitySources?.['2160']) ||
+    Boolean(playerOptions.decodedResolution && (playerOptions.decodedResolution.height >= 2160 || playerOptions.decodedResolution.width >= 3840));
+  const has1080Available =
+    playerOptions.qualities.some((q) => q.height >= 1080 && q.height < 2160) ||
+    Boolean(resolvedQualitySources?.['1080']) ||
+    Boolean(playerOptions.decodedResolution && (playerOptions.decodedResolution.height >= 1080 || playerOptions.decodedResolution.width >= 1900)) ||
+    isStreamLoading ||
+    playerOptions.qualities.length === 0;
+
+  const activeServerChipLabel =
+    currentServer === 'vidqueen_auto'
+      ? 'VidQueen Auto'
+      : SERVER_LABELS[currentServer] || currentServer;
 
   const handleSeasonPick = async (sNum: number) => {
     triedServersRef.current = new Set();
@@ -1662,6 +1892,23 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           )}
 
           <button
+            type="button"
+            onClick={() => {
+              setShowSettingsMenu(false);
+              setShowServerDrawer(true);
+            }}
+            data-testid="player-server-button"
+            className={`flix-player-control ${showServerDrawer ? 'is-active' : ''}`}
+            aria-label={`Servers: ${activeServerChipLabel}`}
+            aria-expanded={showServerDrawer}
+            title="Switch VidQueen streaming server"
+          >
+            <Radio className="w-3.5 h-3.5" />
+            <span>{activeServerChipLabel}</span>
+            <ChevronDown className="w-3 h-3 opacity-70" />
+          </button>
+
+          <button
             onClick={() => setShowShareModal(true)}
             className="flix-player-control flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-white text-xs font-semibold cursor-pointer"
             aria-label="Share video"
@@ -1740,6 +1987,51 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                     : <ChevronRight className="w-4 h-4 shrink-0" />}
                 </button>
 
+                {/* Always-visible Auto / 1080p / 4K quick selector right under Video quality */}
+                <div
+                  data-testid="quick-quality-bar"
+                  role="group"
+                  aria-label="Choose video quality"
+                  className="flix-quality-pills"
+                >
+                  <button
+                    type="button"
+                    data-testid="quick-quality-auto"
+                    aria-label="Auto quality"
+                    aria-pressed={selectedQualityHeight === null}
+                    onClick={() => handleQualityChange(null)}
+                    className={`flix-quality-pill ${selectedQualityHeight === null ? 'is-selected' : ''}`}
+                  >
+                    <span>Auto</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="quick-quality-1080p"
+                    aria-label="1080p quality"
+                    disabled={!has1080Available}
+                    aria-pressed={selectedQualityHeight === 1080}
+                    onClick={() => handleQualityChange(1080)}
+                    title={has1080Available ? 'Switch to 1080p Full HD' : 'No 1080p stream on this server'}
+                    className={`flix-quality-pill ${selectedQualityHeight === 1080 ? 'is-selected' : ''} ${!has1080Available ? 'is-unavailable' : ''}`}
+                  >
+                    <span>1080p</span>
+                    {!has1080Available && <span className="flix-quality-na">N/A</span>}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="quick-quality-4k"
+                    aria-label="4K quality"
+                    disabled={!has4KAvailable}
+                    aria-pressed={selectedQualityHeight === 2160}
+                    onClick={() => handleQualityChange(2160)}
+                    title={has4KAvailable ? 'Switch to 4K Ultra HD' : 'Upstream source does not provide 2160p'}
+                    className={`flix-quality-pill ${selectedQualityHeight === 2160 ? 'is-selected' : ''} ${!has4KAvailable ? 'is-unavailable' : ''}`}
+                  >
+                    <span>4K</span>
+                    {!has4KAvailable && <span className="flix-quality-na">N/A</span>}
+                  </button>
+                </div>
+
                 {showQualityMenu && (
                   <div data-testid="player-quality-menu" className="flix-player-settings-submenu">
                     {playerOptions.decodedResolution && (
@@ -1788,13 +2080,16 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                         {!playerOptions.qualities.some((q) => q.height >= 2160) && (
                           <button
                             type="button"
-                            disabled
+                            disabled={!resolvedQualitySources?.['2160']}
+                            onClick={() => resolvedQualitySources?.['2160'] && handleQualityChange(2160)}
                             data-testid="quality-option-4K"
-                            className="flix-player-settings-option is-unavailable"
-                            title="This source does not provide a 2160p rendition"
+                            className={`flix-player-settings-option ${!resolvedQualitySources?.['2160'] ? 'is-unavailable' : ''}`}
+                            title={resolvedQualitySources?.['2160'] ? 'Switch to 4K Ultra HD mirror' : 'This source does not provide a 2160p rendition'}
                           >
                             <span className="font-bold">4K</span>
-                            <span className="text-[10px]">Unavailable · no 2160p source</span>
+                            <span className="text-[10px]">
+                              {resolvedQualitySources?.['2160'] ? 'Ultra HD · Mirror' : 'Unavailable · no 2160p source'}
+                            </span>
                           </button>
                         )}
                       </>
@@ -1802,13 +2097,16 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                       <>
                         <button
                           type="button"
-                          disabled
+                          disabled={!resolvedQualitySources?.['2160']}
+                          onClick={() => resolvedQualitySources?.['2160'] && handleQualityChange(2160)}
                           data-testid="quality-option-4K"
-                          className="flix-player-settings-option is-unavailable"
-                          title="This source does not provide a 2160p rendition"
+                          className={`flix-player-settings-option ${!resolvedQualitySources?.['2160'] ? 'is-unavailable' : ''}`}
+                          title={resolvedQualitySources?.['2160'] ? 'Switch to 4K Ultra HD mirror' : 'This source does not provide a 2160p rendition'}
                         >
                           <span className="font-bold">4K</span>
-                          <span className="text-[10px]">Unavailable · no 2160p source</span>
+                          <span className="text-[10px]">
+                            {resolvedQualitySources?.['2160'] ? 'Ultra HD · Mirror' : 'Unavailable · no 2160p source'}
+                          </span>
                         </button>
                         <p data-testid="quality-unavailable" className="px-2 py-2 text-neutral-400">
                           This source has no selectable quality variants.
@@ -1982,6 +2280,14 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                 }
                 syncPlayerOptions();
               }}
+              onCanPlay={() => {
+                if (videoRef.current) {
+                  applyPendingResumeSeek(videoRef.current);
+                }
+                setIsStreamLoading(false);
+                setStreamError(null);
+                syncPlayerOptions();
+              }}
               onDurationChange={() => {
                 if (videoRef.current) {
                   if (Number.isFinite(videoRef.current.duration) && videoRef.current.duration > 0) {
@@ -2086,7 +2392,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                       triedServersRef.current = new Set();
                       setStreamError(null);
                       setIsStreamLoading(true);
-                      setCurrentServer('nitro');
+                      setCurrentServer('vidqueen_auto');
                       setResolveNonce((n) => n + 1);
                     }}
                     className="px-4 py-2 rounded-md bg-[#E50914] hover:bg-[#b92736] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
@@ -2099,7 +2405,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                     onClick={() => setShowServerDrawer(true)}
                     className="px-4 py-2 rounded-md bg-[#1d1e28] hover:bg-[#2a2b38] border border-white/15 text-white text-xs font-semibold cursor-pointer"
                   >
-                    Choose Server (20 Online)
+                    Choose Server ({STREAMING_SERVERS.length} Online)
                   </button>
                 </div>
               </div>
@@ -2758,96 +3064,160 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         </div>
       )}
 
-      {/* Server Drawer */}
+      {/* Server Drawer (SweetFox VidQueen Architecture) */}
       {showServerDrawer && (
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="server-drawer-title"
-          className="flix-player-dialog-backdrop fixed inset-0 z-50 flex justify-end bg-black/75 backdrop-blur-sm animate-fade-in"
+          data-testid="server-drawer"
+          className="flix-player-dialog-backdrop fixed inset-0 z-[80] h-dvh max-h-dvh flex justify-end bg-black/75 backdrop-blur-sm"
           onClick={() => setShowServerDrawer(false)}
         >
           <div
-            className="flix-player-server-drawer w-full max-w-sm sm:max-w-md h-full flex flex-col shadow-2xl overflow-hidden text-white animate-fade-in"
+            className="flix-player-server-drawer w-full max-w-[330px] sm:max-w-[360px] h-full max-h-dvh flex flex-col shadow-2xl overflow-hidden text-white"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flix-player-drawer-header flex items-center justify-between p-5 border-b border-neutral-800">
-              <div>
-                <h3 id="server-drawer-title" className="text-xl font-black text-white tracking-wide">
-                  Server
+            <div className="flix-player-drawer-header px-5 pt-5 pb-3.5 border-b border-white/[0.08] flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h3
+                  id="server-drawer-title"
+                  className="text-[11px] font-bold uppercase tracking-[0.07em] text-zinc-200"
+                >
+                  VIDQUEEN SERVERS
                 </h3>
-                <p className="text-xs text-neutral-400 mt-0.5">
-                  Auto-Switch: {autoServerSwitch ? 'Active (Best Stream)' : 'Manual'}
+                <p className="text-[12px] leading-snug text-zinc-400 mt-1">
+                  20 sources listed · Your pick is tried first. If it has nothing, VidQueen tries the others for you.
                 </p>
               </div>
               <button
+                type="button"
                 onClick={() => setShowServerDrawer(false)}
-                className="w-8 h-8 rounded-full bg-neutral-800 hover:bg-neutral-700 text-neutral-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                className="w-7 h-7 rounded-full bg-white/[0.06] hover:bg-white/[0.14] text-zinc-300 hover:text-white flex items-center justify-center transition-colors shrink-0 cursor-pointer"
                 aria-label="Close server drawer"
               >
-                <X className="w-4 h-4" />
+                <X className="w-3.5 h-3.5" />
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-4 space-y-2.5 custom-scrollbar">
-              {STREAMING_SERVERS.map((server) => {
-                const isSelected =
-                  currentServer === server.id ||
-                  (server.id === 'nitro' && currentServer === 'vidsrc_pm');
-                return (
-                  <button
-                    key={server.id}
-                    data-testid={`server-card-${server.id}`}
-                    onClick={() => {
-                      handleServerChange(server.id, true);
-                      setShowServerDrawer(false);
-                    }}
-                    aria-pressed={isSelected}
-                    className={`flix-player-server-option w-full rounded-xl p-4 flex items-center justify-between text-left transition-all duration-150 cursor-pointer ${
-                      isSelected
-                        ? 'is-selected'
-                        : ''
-                    }`}
-                  >
-                    <div className="flex items-center gap-3.5 min-w-0">
-                      <div
-                        className={`flix-player-server-indicator w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${
-                          isSelected ? 'is-selected' : ''
-                        }`}
-                      >
-                        {isSelected && <Check className="w-4 h-4 stroke-[3]" />}
-                      </div>
-
+            <div className="flex-1 overflow-y-auto px-3 py-2.5 custom-scrollbar">
+              {/* Group 1: VidQueen Core Servers */}
+              <div className="space-y-0.5" role="group" aria-label="VidQueen core servers">
+                {VIDQUEEN_CORE_SERVERS.map((server) => {
+                  const isSelected = currentServer === server.id;
+                  return (
+                    <button
+                      key={server.id}
+                      type="button"
+                      data-testid={`server-card-${server.id}`}
+                      onClick={() => {
+                        handleServerChange(server.id, true);
+                        setShowServerDrawer(false);
+                      }}
+                      aria-pressed={isSelected}
+                      className={`flix-player-server-option w-full rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
+                        isSelected ? 'is-selected' : ''
+                      }`}
+                    >
                       <div className="min-w-0">
-                        <p
-                          className="text-sm sm:text-base font-bold truncate leading-snug"
-                        >
+                        <p className="text-[14px] font-semibold text-white leading-tight truncate">
                           {server.name}
                         </p>
-                        <p
-                          className="flix-player-server-status text-xs mt-0.5"
-                        >
+                        <p className="flix-player-server-status text-[12px] text-zinc-400 mt-0.5 leading-snug">
                           {server.status}
                         </p>
                       </div>
-                    </div>
+                      {server.badge && (
+                        <span className="flix-server-quality-badge shrink-0">{server.badge}</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
 
-                    {server.hasSettings && (
-                      <div
-                        className={`flix-player-server-settings p-2 rounded-xl border shrink-0 ${isSelected ? 'is-selected' : ''}`}
-                        title="Server Settings"
-                      >
-                        <Settings className="w-4 h-4" />
+              <div className="my-2.5 border-t border-white/[0.08]" />
+
+              {/* Group 2: Primary Streaming Providers (VidGold 4K, VidRift, Cinezo, VidCine, VidMario 4K, VidBolt, Vidora, Vidlink Pro, Vidup, VsEmbed) */}
+              <div className="space-y-0.5" role="group" aria-label="Primary streaming servers">
+                {VIDQUEEN_PRIMARY_SERVERS.map((server) => {
+                  const isSelected = currentServer === server.id;
+                  return (
+                    <button
+                      key={server.id}
+                      type="button"
+                      data-testid={`server-card-${server.id}`}
+                      onClick={() => {
+                        handleServerChange(server.id, true);
+                        setShowServerDrawer(false);
+                      }}
+                      aria-pressed={isSelected}
+                      className={`flix-player-server-option w-full rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
+                        isSelected ? 'is-selected' : ''
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <p className="text-[14px] font-semibold text-white leading-tight truncate">
+                          {server.name}
+                        </p>
+                        <p className="flix-player-server-status text-[12px] text-zinc-400 mt-0.5 leading-snug">
+                          {server.status}
+                        </p>
                       </div>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
+                      {server.badge && (
+                        <span className="flix-server-quality-badge shrink-0">{server.badge}</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
 
-            <div className="flix-player-drawer-footer p-4 border-t border-neutral-800 text-xs text-neutral-400 flex items-center justify-between">
-              <span>Direct HLS / MP4 playback</span>
-              <span>{STREAMING_SERVERS.length} sources listed</span>
+              <div className="my-2.5 border-t border-white/[0.08]" />
+
+              {/* Group 3: Additional Multi-Lang & Backup Sources */}
+              <div className="space-y-0.5 pt-0.5" role="group" aria-label="Additional backup servers">
+                <p className="px-3.5 pb-1 text-[10px] font-bold uppercase tracking-[0.08em] text-zinc-500">
+                  MORE SERVERS
+                </p>
+                {LEGACY_BACKUP_SERVERS.map((server) => {
+                  const isSelected =
+                    currentServer === server.id ||
+                    (server.id === 'nitro' && currentServer === 'vidsrc_pm');
+                  return (
+                    <button
+                      key={server.id}
+                      type="button"
+                      data-testid={`server-card-${server.id}`}
+                      onClick={() => {
+                        handleServerChange(server.id, true);
+                        setShowServerDrawer(false);
+                      }}
+                      aria-pressed={isSelected}
+                      className={`flix-player-server-option w-full rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
+                        isSelected ? 'is-selected' : ''
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <p className="text-[14px] font-semibold text-white leading-tight truncate">
+                          {server.name}
+                        </p>
+                        <p className="flix-player-server-status text-[12px] text-zinc-400 mt-0.5 leading-snug">
+                          {server.status}
+                        </p>
+                      </div>
+                      {server.hasSettings && (
+                        <span
+                          className={`flix-player-server-settings p-1.5 rounded-lg border shrink-0 ${
+                            isSelected ? 'is-selected' : ''
+                          }`}
+                          title="Server Settings"
+                        >
+                          <Settings className="w-3.5 h-3.5" />
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </div>

@@ -18,7 +18,6 @@ export function initHyperSmoothEngine(): void {
     }
     
     body {
-      transform: translate3d(0, 0, 0);
       overflow-anchor: none;
     }
 

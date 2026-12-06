@@ -4,11 +4,35 @@ import path from 'path';
 import {defineConfig} from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+function disableViteClientWebSocketPlugin() {
+  return {
+    name: 'disable-vite-client-websocket',
+    apply: 'serve' as const,
+    enforce: 'post' as const,
+    transform(code: string, id: string) {
+      const normalizedId = id.replace(/\\/g, '/');
+      if (!normalizedId.includes('vite/dist/client/client.mjs') && !normalizedId.includes('/@vite/client')) {
+        return null;
+      }
+      if (!code.includes('createWebSocketModuleRunnerTransport')) {
+        return null;
+      }
+      const patched = code.replace(
+        /let wsTransport = createWebSocketModuleRunnerTransport\(\{[\s\S]*?\}\);/,
+        'let wsTransport = { async connect() {}, async disconnect() {}, send() {} };'
+      );
+      if (patched === code) return null;
+      return { code: patched, map: null };
+    },
+  };
+}
+
 export default defineConfig(() => {
   return {
     plugins: [
       react(),
       tailwindcss(),
+      disableViteClientWebSocketPlugin(),
       VitePWA({
         registerType: 'autoUpdate',
         includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icon.svg', 'pwa-192x192.png', 'pwa-512x512.png'],
@@ -66,8 +90,9 @@ export default defineConfig(() => {
       host: '0.0.0.0',
       port: 3000,
       allowedHosts: true as const,
-      // HMR is disabled in AI Studio dev environment to prevent WebSocket closed errors behind proxy
-      hmr: false,
+      // HMR and WS are disabled in AI Studio dev environment to prevent WebSocket closed errors behind proxy
+      hmr: false as const,
+      ws: false as const,
       watch: null,
     },
   };

@@ -8,6 +8,7 @@ import {
 } from '../utils/mediaEnricher';
 import { API_PATHS, endpointRegistry } from '../ha/endpointRegistry';
 import { haFetch } from '../ha/failoverNetwork';
+import { prewarmMediaStream } from '../utils/streamPrewarmer';
 
 interface HeroBannerProps {
   media: MediaItem | null;
@@ -91,7 +92,16 @@ export const HeroBannerComponent: React.FC<HeroBannerProps> = ({
         }
       });
 
-    return () => controller.abort();
+    const warmTimer = globalThis.setTimeout(() => {
+      if (!controller.signal.aborted) {
+        prewarmMediaStream(media, media.initialSeason || 1, media.initialEpisode || 1);
+      }
+    }, 300);
+
+    return () => {
+      globalThis.clearTimeout(warmTimer);
+      controller.abort();
+    };
   }, [media?.id, media?.tmdbId, media?.media_type, media?.backdrop_path, media?.poster_path]);
 
   const handlePlayClick = () => {

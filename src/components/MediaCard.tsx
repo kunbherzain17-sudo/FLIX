@@ -7,6 +7,7 @@ import {
   getResponsiveSrcSet
 } from '../utils/mediaEnricher';
 import { shareMedia } from '../utils/mediaSharing';
+import { prewarmMediaStream } from '../utils/streamPrewarmer';
 
 interface MediaCardProps {
   media: MediaItem;
@@ -52,13 +53,37 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
   const imageIdentityRef = useRef(imageIdentity);
   imageIdentityRef.current = imageIdentity;
   const failedUrlsRef = useRef<Set<string>>(new Set());
+  const imgRef = useRef<HTMLImageElement | null>(null);
+  const prewarmTimerRef = useRef<ReturnType<typeof globalThis.setTimeout> | null>(null);
+
+  const scheduleCardPrewarm = () => {
+    if (prewarmTimerRef.current) globalThis.clearTimeout(prewarmTimerRef.current);
+    prewarmTimerRef.current = globalThis.setTimeout(() => {
+      prewarmMediaStream(media, media.initialSeason || 1, media.initialEpisode || 1);
+    }, 160);
+  };
+
+  const cancelCardPrewarm = () => {
+    if (prewarmTimerRef.current) {
+      globalThis.clearTimeout(prewarmTimerRef.current);
+      prewarmTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => cancelCardPrewarm, [media.id]);
 
   useEffect(() => {
     failedUrlsRef.current.clear();
     setPosterSrc((prev) => (prev === nextPosterSrc ? prev : nextPosterSrc));
     setAttemptedLiveResolve(false);
     setIsImageFailed(!nextPosterSrc);
-    setIsImageLoaded(false);
+    const alreadyComplete = Boolean(
+      imgRef.current &&
+      imgRef.current.complete &&
+      imgRef.current.naturalWidth > 0 &&
+      nextPosterSrc
+    );
+    setIsImageLoaded(alreadyComplete);
   }, [imageIdentity, nextPosterSrc]);
 
   useEffect(() => {
@@ -151,7 +176,13 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
           : 'flex-none w-[250px] sm:w-[284px] min-w-0';
 
   return (
-    <article className={`relative ${containerWidthClass} group select-none py-1 flix-butter-card`}>
+    <article
+      className={`relative ${containerWidthClass} group select-none py-1 flix-butter-card`}
+      onMouseEnter={scheduleCardPrewarm}
+      onMouseLeave={cancelCardPrewarm}
+      onFocus={scheduleCardPrewarm}
+      onBlur={cancelCardPrewarm}
+    >
       <div className="relative">
         {/* Top 10 carved-notch rank digit floating in top-left cutout corner */}
         {rank !== undefined && (
@@ -196,6 +227,7 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
           >
             {posterSrc && (
               <img
+                ref={imgRef}
                 src={posterSrc}
                 srcSet={getResponsiveSrcSet(posterSrc, artworkKind)}
                 sizes={imageSizes}
@@ -209,7 +241,7 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
                   isLandscape && (!media.backdrop_path || media.backdrop_path === media.poster_path)
                     ? 'object-[center_20%]'
                     : ''
-                } hd-thumbnail text-transparent transition-all duration-300 group-hover:scale-[1.04] ${
+                } hd-thumbnail text-transparent transition-transform duration-200 group-hover:scale-[1.04] ${
                   isImageFailed ? 'opacity-0 pointer-events-none' : 'opacity-100'
                 }`}
                 loading={eager ? 'eager' : 'lazy'}
