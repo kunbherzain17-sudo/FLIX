@@ -2,6 +2,7 @@ import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { MediaItem } from '../types/media';
 import { MediaCard } from './MediaCard';
+import { formatPlaybackClock, getWatchProgressKey, WatchProgressRecord } from '../utils/watchProgress';
 
 interface MediaRowProps {
   title: string;
@@ -11,6 +12,8 @@ interface MediaRowProps {
   eager?: boolean;
   show4KBadges?: boolean;
   sectionClassName?: string;
+  sectionTestId?: string;
+  progressMap?: Record<string, WatchProgressRecord>;
   onSeeAll?: () => void;
   onPlay: (item: MediaItem) => void;
   onMoreInfo: (item: MediaItem) => void;
@@ -29,6 +32,8 @@ const MediaRowComponent: React.FC<MediaRowProps> = ({
   eager = false,
   show4KBadges = false,
   sectionClassName = 'flix-media-row',
+  sectionTestId,
+  progressMap,
   onSeeAll,
   onPlay,
   onMoreInfo,
@@ -77,7 +82,11 @@ const MediaRowComponent: React.FC<MediaRowProps> = ({
   const displayedItems = items.slice(0, isTop10 ? items.length : visibleCount);
 
   return (
-    <section ref={sectionRef} className={`${sectionClassName} relative group/row`}>
+    <section
+      ref={sectionRef}
+      data-testid={sectionTestId}
+      className={`${sectionClassName} relative group/row`}
+    >
       <div className="flix-page-gutter mb-3 flex items-baseline justify-between gap-4">
         <div className="min-w-0">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -133,23 +142,34 @@ const MediaRowComponent: React.FC<MediaRowProps> = ({
           }}
           className="flix-row-track flex items-start gap-4 overflow-x-auto overscroll-x-contain no-scrollbar py-1"
         >
-          {displayedItems.map((item, index) => (
-            <MediaCard
-              key={`${item.media_type}:${item.id}`}
-              media={item}
-              layout="row"
-              eager={eager && index < 4}
-              show4KBadge={show4KBadges}
-              rank={isTop10 ? index + 1 : undefined}
-              onPlay={onPlay}
-              onMoreInfo={onMoreInfo}
-              isWatchlisted={isInWatchlist(item.id)}
-              onToggleWatchlist={onToggleWatchlist}
-              isLiked={isLiked(item.id)}
-              onToggleLike={onToggleLike}
-              onShare={onShare}
-            />
-          ))}
+          {displayedItems.map((item, index) => {
+            const progress = progressMap?.[getWatchProgressKey(item.media_type, item.id)];
+            const showProgress = Boolean(progress && !progress.completed && progress.percent > 0);
+            const resumeLabel = showProgress && progress
+              ? item.media_type === 'tv' && progress.season && progress.episode
+                ? `S${progress.season}:E${progress.episode} · ${formatPlaybackClock(progress.currentTime)}`
+                : formatPlaybackClock(progress.currentTime)
+              : undefined;
+            return (
+              <MediaCard
+                key={`${item.media_type}:${item.id}`}
+                media={item}
+                layout="row"
+                eager={eager && index < 4}
+                show4KBadge={show4KBadges}
+                progressPercent={showProgress && progress ? progress.percent : undefined}
+                resumeLabel={resumeLabel}
+                rank={isTop10 ? index + 1 : undefined}
+                onPlay={onPlay}
+                onMoreInfo={onMoreInfo}
+                isWatchlisted={isInWatchlist(item.id)}
+                onToggleWatchlist={onToggleWatchlist}
+                isLiked={isLiked(item.id)}
+                onToggleLike={onToggleLike}
+                onShare={onShare}
+              />
+            );
+          })}
         </div>
 
         {/* Frosted Circular Right Scroll Paddle */}
@@ -174,6 +194,8 @@ export const MediaRow = React.memo(MediaRowComponent, (prev, next) => {
     prev.isTop10 !== next.isTop10 ||
     prev.eager !== next.eager ||
     prev.show4KBadges !== next.show4KBadges ||
+    prev.progressMap !== next.progressMap ||
+    prev.sectionTestId !== next.sectionTestId ||
     prev.onSeeAll !== next.onSeeAll ||
     prev.isInWatchlist !== next.isInWatchlist ||
     prev.isLiked !== next.isLiked ||

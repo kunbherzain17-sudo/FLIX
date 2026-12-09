@@ -15,6 +15,8 @@ interface MediaCardProps {
   layout?: 'row' | 'grid' | 'featured';
   eager?: boolean;
   show4KBadge?: boolean;
+  progressPercent?: number;
+  resumeLabel?: string;
   onPlay: (item: MediaItem) => void;
   onMoreInfo: (item: MediaItem) => void;
   isWatchlisted: boolean;
@@ -30,6 +32,8 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
   layout = 'row',
   eager = false,
   show4KBadge = false,
+  progressPercent,
+  resumeLabel,
   onPlay,
   onMoreInfo,
   isWatchlisted,
@@ -333,6 +337,19 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
               </button>
             </div>
           </div>
+
+          {typeof progressPercent === 'number' && progressPercent > 0 && (
+            <div
+              data-testid="card-progress-bar"
+              aria-label={`${progressPercent}% watched`}
+              className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-1 bg-black/75"
+            >
+              <div
+                className="h-full bg-gradient-to-r from-[#ff476c] to-[#c42852] transition-[width] duration-200"
+                style={{ width: `${Math.min(100, Math.max(2, progressPercent))}%` }}
+              />
+            </div>
+          )}
         </div>
       </div>
 
@@ -363,8 +380,10 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
             {' · HD'}
           </p>
         ) : (
-          <p className="mt-0.5 truncate text-[13px] text-[#b89fa8]">
-            {media.isLive ? (
+          <p className="mt-0.5 truncate text-[13px] text-[#b89fa8] tabular-nums">
+            {typeof progressPercent === 'number' && progressPercent > 0 ? (
+              resumeLabel ? `${resumeLabel} · ${progressPercent}% watched` : `${progressPercent}% watched`
+            ) : media.isLive ? (
               `LIVE · ${media.channelGroup || media.genres[1] || media.genres[0] || 'Broadcast'}`
             ) : (
               <>
@@ -392,6 +411,8 @@ export const MediaCard = React.memo(
     prev.media.backdrop_path === next.media.backdrop_path &&
     prev.eager === next.eager &&
     prev.show4KBadge === next.show4KBadge &&
+    prev.progressPercent === next.progressPercent &&
+    prev.resumeLabel === next.resumeLabel &&
     prev.media.catalogStatus === next.media.catalogStatus &&
     prev.media.catalogNote === next.media.catalogNote &&
     prev.rank === next.rank &&

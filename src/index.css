@@ -1866,8 +1866,8 @@ button:hover .stardusty-logo-glow {
 
 .flix-quality-pills {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
   margin: 4px 10px 8px 34px;
   padding: 4px;
   border: 1px solid rgba(226, 151, 173, 0.22);
@@ -1880,8 +1880,8 @@ button:hover .stardusty-logo-glow {
   min-height: 32px;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  padding: 5px 8px;
+  gap: 3px;
+  padding: 5px 6px;
   border: 1px solid transparent;
   border-radius: 7px;
   background: transparent;
@@ -1895,6 +1895,12 @@ button:hover .stardusty-logo-glow {
 .flix-quality-pill:hover:not(:disabled) {
   background: #2b0b17;
   color: #fff;
+}
+
+.flix-quality-pill.is-locked {
+  border-color: rgba(226, 151, 173, 0.24);
+  background: rgba(56, 14, 29, 0.55);
+  color: #f3c6d3;
 }
 
 .flix-quality-pill.is-selected {
@@ -2397,7 +2403,9 @@ button:hover .stardusty-logo-glow {
   .flix-player-control-group {
     position: static;
     display: flex;
+    flex-wrap: wrap;
     width: auto;
+    max-width: 100%;
     min-width: 0;
     gap: 6px;
   }

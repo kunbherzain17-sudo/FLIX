@@ -57,6 +57,13 @@ import {
 } from './components/SettingsModal';
 import { getOptimizedImageUrl } from './utils/mediaEnricher';
 import { cacheImageUrlForInstantLoad } from './utils/hyperSmooth';
+import { SmartGrowthPrompts } from './components/SmartGrowthPrompts';
+import {
+  getContinueWatchingEntries,
+  readWatchProgressMap,
+  WATCH_PROGRESS_EVENT,
+  WatchProgressRecord
+} from './utils/watchProgress';
 
 const CLEAN_CATALOG_GENRES = [
   'Action',
@@ -208,6 +215,9 @@ export default function App() {
   const [ambienceGlow, setAmbienceGlow] = useState<boolean>(
     () => loadStardustySettings().ambienceGlow
   );
+  const [watchProgressMap, setWatchProgressMap] = useState<Record<string, WatchProgressRecord>>(
+    () => readWatchProgressMap()
+  );
   const [selectedOttPlatformId, setSelectedOttPlatformId] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [visibleGridCount, setVisibleGridCount] = useState<number>(60);
@@ -220,6 +230,18 @@ export default function App() {
   const bottomSentinelRef = useRef<HTMLDivElement | null>(null);
   const allItemsRef = useRef<MediaItem[]>(allItems);
   allItemsRef.current = allItems;
+
+  useEffect(() => {
+    const syncProgress = () => {
+      setWatchProgressMap(readWatchProgressMap());
+    };
+    window.addEventListener(WATCH_PROGRESS_EVENT, syncProgress);
+    window.addEventListener('storage', syncProgress);
+    return () => {
+      window.removeEventListener(WATCH_PROGRESS_EVENT, syncProgress);
+      window.removeEventListener('storage', syncProgress);
+    };
+  }, []);
 
   useEffect(() => {
     const handleSettingsChange = (event: Event) => {
@@ -376,6 +398,30 @@ export default function App() {
     return watchHistory
       .map((item) => itemsByKey.get(getMediaKey(item)) || item);
   }, [viewItems, watchHistory]);
+  const continueWatchingItems = useMemo(() => {
+    void watchProgressMap;
+    const entries = getContinueWatchingEntries();
+    if (entries.length === 0) return [];
+    const itemsByKey = new Map<string, MediaItem>();
+    for (const item of watchHistory) {
+      itemsByKey.set(getMediaKey(item), item);
+    }
+    for (const item of viewItems) {
+      itemsByKey.set(getMediaKey(item), item);
+    }
+    const resolved: MediaItem[] = [];
+    for (const entry of entries) {
+      const base = itemsByKey.get(entry.key) || entry.mediaSnapshot;
+      if (!base) continue;
+      resolved.push(
+        base.media_type === 'tv' && entry.season && entry.episode
+          ? { ...base, initialSeason: entry.season, initialEpisode: entry.episode }
+          : base
+      );
+      if (resolved.length >= 20) break;
+    }
+    return resolved;
+  }, [watchProgressMap, viewItems, watchHistory]);
   const trailerItems = useMemo(() => {
     const itemsByKey = new Map(viewItems.map((item) => [getMediaKey(item), item]));
     return trailerHistory
@@ -1180,8 +1226,8 @@ export default function App() {
             {[
               {
                 title: 'Continue Watching',
-                subtitle: 'Titles you started',
-                items: historyItems.slice(0, 12)
+                subtitle: 'Resume where you left off',
+                items: continueWatchingItems.length > 0 ? continueWatchingItems : historyItems.slice(0, 12)
               },
               {
                 title: 'My List',
@@ -1205,6 +1251,7 @@ export default function App() {
                     title={section.title}
                     subtitle={section.subtitle}
                     items={section.items}
+                    progressMap={watchProgressMap}
                     eager={idx < 2}
                     onPlay={handlePlayMedia}
                     onMoreInfo={setSelectedMediaForDetail}
@@ -1475,6 +1522,23 @@ export default function App() {
             <div className={activeTab === 'home' ? 'flix-home-feed relative z-20' : 'relative z-20'}>
               {activeTab === 'home' ? (
                 <>
+                  {continueWatchingItems.length > 0 && (
+                    <MediaRow
+                      title="Continue Watching"
+                      subtitle="Resume right where you left off"
+                      sectionTestId="continue-watching-row"
+                      items={continueWatchingItems}
+                      progressMap={watchProgressMap}
+                      eager
+                      onPlay={handlePlayMedia}
+                      onMoreInfo={setSelectedMediaForDetail}
+                      isInWatchlist={isInWatchlist}
+                      onToggleWatchlist={handleWatchlistToggle}
+                      isLiked={isLiked}
+                      onToggleLike={handleLikeToggle}
+                      onShare={handleOpenShare}
+                    />
+                  )}
                   {homeCategories.map((category, idx) => (
                     <React.Fragment key={category.id}>
                       <MediaRow
@@ -1932,6 +1996,9 @@ export default function App() {
 
       {/* Toast Notification Container */}
       <Toast toasts={toasts} onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))} />
+
+      {/* Smart PWA Install Banner & Web Push Release Alerts Prompt */}
+      <SmartGrowthPrompts />
 
       <Footer
         onSelectTab={handleSelectTab}

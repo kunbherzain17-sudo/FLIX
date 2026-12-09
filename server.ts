@@ -20,6 +20,9 @@ import {
   QualitySourceMap,
   VidQueenCandidate
 } from './src/utils/vidqueenEngine';
+import { MOCK_MEDIA_CATALOG } from './src/data/mockCatalog';
+import { SOUTH_ASIA_CATALOG } from './src/data/southAsiaCatalog';
+import { buildRobotsTxt, buildSitemapXml, SitemapCatalogEntry } from './src/utils/seoHelpers';
 
 process.env.DISABLE_HMR = 'true';
 
@@ -8193,6 +8196,40 @@ async function startServer() {
 
   app.all(['/api/live-channels', '/api/channel-art'], (_req, res) => {
     res.sendStatus(404);
+  });
+
+  app.get('/robots.txt', (req, res) => {
+    const forwardedProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
+    const proto = forwardedProto || req.protocol || 'https';
+    const host = String(req.get('host') || 'stardusty.app');
+    const origin = `${proto}://${host}`;
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(buildRobotsTxt(origin));
+  });
+
+  app.get('/sitemap.xml', (req, res) => {
+    const forwardedProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
+    const proto = forwardedProto || req.protocol || 'https';
+    const host = String(req.get('host') || 'stardusty.app');
+    const origin = `${proto}://${host}`;
+    const dynamicEntries: SitemapCatalogEntry[] = [
+      ...MOCK_MEDIA_CATALOG,
+      ...SOUTH_ASIA_CATALOG,
+      ...(catalogUpdatesSnapshot?.comingSoon || []).map((item) => ({
+        id: item.id,
+        media_type: item.media_type,
+        release_date: item.catalog_date
+      })),
+      ...(catalogUpdatesSnapshot?.newEpisodes || []).map((item) => ({
+        id: item.id,
+        media_type: item.media_type,
+        first_air_date: item.catalog_date
+      }))
+    ];
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=1800');
+    res.send(buildSitemapXml(origin, dynamicEntries));
   });
 
   if (process.env.NODE_ENV !== 'production') {

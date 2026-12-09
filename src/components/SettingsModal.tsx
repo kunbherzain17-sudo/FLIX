@@ -1,6 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { X, Monitor, PlayCircle, Subtitles, UserRound } from 'lucide-react';
+import { X, Monitor, PlayCircle, Subtitles, UserRound, BellRing } from 'lucide-react';
 import { PWAInstallButton } from './PWAInstallButton';
+import {
+  getPushAlertPreference,
+  isPushNotificationSupported,
+  requestReleaseAlertsPermission
+} from '../utils/pushNotifications';
 
 export interface StardustySettings {
   ambienceGlow: boolean;
@@ -14,8 +19,8 @@ export interface StardustySettings {
 const SETTINGS_STORAGE_KEY = 'stardusty_settings_v1';
 
 export const DEFAULT_STARDUSTY_SETTINGS: StardustySettings = {
-  ambienceGlow: true,
-  playerAmbientGlow: true,
+  ambienceGlow: false,
+  playerAmbientGlow: false,
   heroAutoAdvance: true,
   autoplayNextEpisode: true,
   preferredAudio: 'Original',
@@ -28,9 +33,9 @@ export function loadStardustySettings(): StardustySettings {
     if (!raw) return DEFAULT_STARDUSTY_SETTINGS;
     const parsed = JSON.parse(raw);
     return {
-      ambienceGlow: typeof parsed.ambienceGlow === 'boolean' ? parsed.ambienceGlow : true,
+      ambienceGlow: typeof parsed.ambienceGlow === 'boolean' ? parsed.ambienceGlow : false,
       playerAmbientGlow:
-        typeof parsed.playerAmbientGlow === 'boolean' ? parsed.playerAmbientGlow : true,
+        typeof parsed.playerAmbientGlow === 'boolean' ? parsed.playerAmbientGlow : false,
       heroAutoAdvance: typeof parsed.heroAutoAdvance === 'boolean' ? parsed.heroAutoAdvance : true,
       autoplayNextEpisode:
         typeof parsed.autoplayNextEpisode === 'boolean' ? parsed.autoplayNextEpisode : true,
@@ -79,6 +84,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       return 'My Profile';
     }
   });
+  const [pushPref, setPushPref] = useState(() => getPushAlertPreference());
 
   useEffect(() => {
     if (!isOpen) return;
@@ -392,6 +398,42 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </p>
                   <PWAInstallButton variant="pill" onInstalled={() => onClose()} />
                 </div>
+
+                {isPushNotificationSupported() && (
+                  <div className="pt-4 border-t border-[#e297ad]/15 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <h3 className="text-sm font-bold text-white">New 4K Releases Alerts</h3>
+                      <p className="text-xs text-[#b89fa8] mt-0.5">
+                        Get browser alerts when new 4K movies and episodes drop.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      data-testid="settings-push-alerts-button"
+                      onClick={async () => {
+                        const res = await requestReleaseAlertsPermission();
+                        setPushPref(
+                          res.status === 'granted'
+                            ? 'enabled'
+                            : res.status === 'denied'
+                              ? 'denied'
+                              : getPushAlertPreference()
+                        );
+                      }}
+                      disabled={pushPref === 'enabled' || pushPref === 'denied'}
+                      className="inline-flex items-center gap-2 rounded-full border border-[#e297ad]/25 bg-[#16060b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#380e1d] disabled:opacity-60 cursor-pointer shrink-0"
+                    >
+                      <BellRing className="h-3.5 w-3.5 text-[#e297ad]" />
+                      <span>
+                        {pushPref === 'enabled'
+                          ? 'Alerts Enabled'
+                          : pushPref === 'denied'
+                            ? 'Blocked in Browser'
+                            : 'Enable 4K Alerts'}
+                      </span>
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </div>

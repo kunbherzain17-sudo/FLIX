@@ -1,0 +1,242 @@
+export function sanitizeDownloadFilename(
+  title: string,
+  season?: number,
+  episode?: number,
+  ext = 'mp4'
+): string {
+  const cleanTitle = (title || 'Stardusty-Video')
+    .replace(/[<>:"/\\|?*\x00-\x1f]/g, '')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 72) || 'Stardusty-Video';
+
+  const episodeTag =
+    typeof season === 'number' && typeof episode === 'number' && season > 0 && episode > 0
+      ? `-S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}`
+      : '';
+
+  const safeExt = ext.replace(/[^a-z0-9]/gi, '').toLowerCase() || 'mp4';
+  return `${cleanTitle}${episodeTag}-Stardusty.${safeExt}`;
+}
+
+export function resolvePlaylistUrl(baseUrl: string, line: string): string {
+  const trimmed = line.trim();
+  if (!trimmed) return '';
+  try {
+    return new URL(trimmed, baseUrl).toString();
+  } catch {
+    return trimmed;
+  }
+}
+
+export function pickBestVariantFromMasterM3u8(m3u8Text: string, masterUrl: string): string | null {
+  if (!m3u8Text || !m3u8Text.includes('#EXT-X-STREAM-INF')) return null;
+  const lines = m3u8Text.split(/\r?\n/);
+  let bestUrl: string | null = null;
+  let bestScore = -1;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (!line.startsWith('#EXT-X-STREAM-INF')) continue;
+
+    let height = 0;
+    const resMatch = line.match(/RESOLUTION=\d+x(\d+)/i);
+    if (resMatch) height = Number(resMatch[1]) || 0;
+
+    let bandwidth = 0;
+    const bwMatch = line.match(/BANDWIDTH=(\d+)/i);
+    if (bwMatch) bandwidth = Number(bwMatch[1]) || 0;
+
+    let uriLine = '';
+    for (let j = i + 1; j < lines.length; j++) {
+      const candidate = lines[j].trim();
+      if (!candidate) continue;
+      if (candidate.startsWith('#')) continue;
+      uriLine = candidate;
+      break;
+    }
+
+    if (!uriLine) continue;
+    const score = height * 1_000_000 + bandwidth;
+    if (score > bestScore) {
+      bestScore = score;
+      bestUrl = resolvePlaylistUrl(masterUrl, uriLine);
+    }
+  }
+
+  return bestUrl;
+}
+
+export function parseMediaSegmentsFromM3u8(m3u8Text: string, playlistUrl: string): string[] {
+  if (!m3u8Text) return [];
+  const lines = m3u8Text.split(/\r?\n/);
+  const segments: string[] = [];
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    if (line.startsWith('#EXT-X-MAP:')) {
+      const uriMatch = line.match(/URI="([^"]+)"/i);
+      if (uriMatch?.[1]) {
+        const resolved = resolvePlaylistUrl(playlistUrl, uriMatch[1]);
+        if (resolved) segments.push(resolved);
+      }
+      continue;
+    }
+    if (line.startsWith('#')) continue;
+    const resolved = resolvePlaylistUrl(playlistUrl, line);
+    if (resolved) segments.push(resolved);
+  }
+
+  return segments;
+}
+
+export interface OfflineDownloadProgress {
+  percent: number;
+  downloadedBytes: number;
+  completedSegments?: number;
+  totalSegments?: number;
+}
+
+function triggerBrowserBlobDownload(blob: Blob, filename: string): void {
+  const objectUrl = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = objectUrl;
+  anchor.download = filename;
+  anchor.rel = 'noopener';
+  anchor.style.display = 'none';
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+  globalThis.setTimeout(() => {
+    URL.revokeObjectURL(objectUrl);
+  }, 60_000);
+}
+
+export async function downloadStreamOffline(params: {
+  streamUrl: string;
+  title: string;
+  season?: number;
+  episode?: number;
+  signal?: AbortSignal;
+  onProgress?: (progress: OfflineDownloadProgress) => void;
+}): Promise<{ filename: string; bytes: number }> {
+  const { streamUrl, title, season, episode, signal, onProgress } = params;
+  if (!streamUrl) {
+    throw new Error('No playable stream is ready to download yet.');
+  }
+
+  const isMp4 = /\.mp4(?:$|[?#&%])/i.test(streamUrl) || streamUrl.includes('/api/mp4-proxy');
+  onProgress?.({ percent: 1, downloadedBytes: 0 });
+
+  if (isMp4) {
+    const response = await fetch(streamUrl, { signal, credentials: 'same-origin' });
+    if (!response.ok) {
+      throw new Error(`Download failed (HTTP ${response.status})`);
+    }
+    const contentLength = Number(response.headers.get('content-length') || 0);
+    const reader = response.body?.getReader();
+
+    let downloadedBytes = 0;
+    const chunks: Uint8Array[] = [];
+
+    if (reader) {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value) {
+          chunks.push(value);
+          downloadedBytes += value.byteLength;
+          const percent = contentLength > 0
+            ? Math.min(99, Math.max(2, Math.round((downloadedBytes / contentLength) * 100)))
+            : Math.min(95, Math.max(5, Math.round((downloadedBytes / (10 * 1024 * 1024)) * 100)));
+          onProgress?.({ percent, downloadedBytes });
+        }
+      }
+    } else {
+      const buf = new Uint8Array(await response.arrayBuffer());
+      chunks.push(buf);
+      downloadedBytes = buf.byteLength;
+    }
+
+    const blob = new Blob(chunks as unknown as BlobPart[], { type: 'video/mp4' });
+    const filename = sanitizeDownloadFilename(title, season, episode, 'mp4');
+    triggerBrowserBlobDownload(blob, filename);
+    onProgress?.({ percent: 100, downloadedBytes });
+    return { filename, bytes: downloadedBytes };
+  }
+
+  // HLS (.m3u8) direct blob assembly
+  let activePlaylistUrl = streamUrl;
+  const initialRes = await fetch(activePlaylistUrl, { signal, credentials: 'same-origin' });
+  if (!initialRes.ok) {
+    throw new Error(`Playlist request failed (HTTP ${initialRes.status})`);
+  }
+  let playlistText = await initialRes.text();
+
+  if (playlistText.includes('#EXT-X-STREAM-INF')) {
+    const bestVariant = pickBestVariantFromMasterM3u8(playlistText, activePlaylistUrl);
+    if (!bestVariant) {
+      throw new Error('Could not find a downloadable stream variant.');
+    }
+    activePlaylistUrl = bestVariant;
+    const variantRes = await fetch(activePlaylistUrl, { signal, credentials: 'same-origin' });
+    if (!variantRes.ok) {
+      throw new Error(`Variant playlist failed (HTTP ${variantRes.status})`);
+    }
+    playlistText = await variantRes.text();
+  }
+
+  const segmentUrls = parseMediaSegmentsFromM3u8(playlistText, activePlaylistUrl);
+  if (segmentUrls.length === 0) {
+    throw new Error('No downloadable media segments were found.');
+  }
+
+  const segmentBuffers = new Array<Uint8Array>(segmentUrls.length);
+  let completed = 0;
+  let downloadedBytes = 0;
+  let cursor = 0;
+  const concurrency = Math.min(4, segmentUrls.length);
+
+  const worker = async () => {
+    while (cursor < segmentUrls.length) {
+      if (signal?.aborted) {
+        throw new DOMException('Aborted', 'AbortError');
+      }
+      const idx = cursor++;
+      const segUrl = segmentUrls[idx];
+      const segRes = await fetch(segUrl, { signal, credentials: 'same-origin' });
+      if (!segRes.ok) {
+        throw new Error(`Segment ${idx + 1} failed (HTTP ${segRes.status})`);
+      }
+      const bytes = new Uint8Array(await segRes.arrayBuffer());
+      segmentBuffers[idx] = bytes;
+      downloadedBytes += bytes.byteLength;
+      completed += 1;
+      onProgress?.({
+        percent: Math.min(99, Math.max(2, Math.round((completed / segmentUrls.length) * 100))),
+        downloadedBytes,
+        completedSegments: completed,
+        totalSegments: segmentUrls.length
+      });
+    }
+  };
+
+  await Promise.all(Array.from({ length: concurrency }, () => worker()));
+
+  const isFmp4 = segmentUrls.some((u) => /\.m4s|\.mp4/i.test(u));
+  const mime = isFmp4 ? 'video/mp4' : 'video/mp2t';
+  const ext = isFmp4 ? 'mp4' : 'ts';
+  const blob = new Blob(segmentBuffers as unknown as BlobPart[], { type: mime });
+  const filename = sanitizeDownloadFilename(title, season, episode, ext);
+  triggerBrowserBlobDownload(blob, filename);
+  onProgress?.({
+    percent: 100,
+    downloadedBytes,
+    completedSegments: segmentUrls.length,
+    totalSegments: segmentUrls.length
+  });
+
+  return { filename, bytes: downloadedBytes };
+}

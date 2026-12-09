@@ -93,6 +93,9 @@ export const Footer: React.FC<FooterProps> = ({ onSelectTab, onOpenOttModal, onO
         <p className="mt-6 text-xs text-[#8c6976]">
           Stardusty aggregates movies, series, dramas, and multi-language streams into one discovery showcase.
         </p>
+        <p data-testid="legal-safe-harbor-disclaimer" className="mt-2 text-xs text-[#b89fa8]">
+          This site does not host any streams; it links to content on third-party sites.
+        </p>
       </div>
     </footer>
   );
