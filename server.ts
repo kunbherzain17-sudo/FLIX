@@ -5,7 +5,6 @@ import fs from 'fs';
 import path from 'path';
 import { Readable } from 'stream';
 import { fileURLToPath } from 'url';
-import { createServer as createViteServer } from 'vite';
 import { getDistinctHlsVariants } from './src/utils/mediaPlaybackIntegrity';
 import {
   isPreviewOrShortClipUrl,
@@ -8234,6 +8233,7 @@ async function startServer() {
 
   const isProd = process.env.NODE_ENV === 'production' || fs.existsSync(path.join(__dirname, 'dist'));
   if (!isProd) {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true, hmr: false, ws: false },
       appType: 'spa'
