@@ -8232,7 +8232,8 @@ async function startServer() {
     res.send(buildSitemapXml(origin, dynamicEntries));
   });
 
-  if (process.env.NODE_ENV !== 'production') {
+  const isProd = process.env.NODE_ENV === 'production' || fs.existsSync(path.join(__dirname, 'dist'));
+  if (!isProd) {
     const vite = await createViteServer({
       server: { middlewareMode: true, hmr: false, ws: false },
       appType: 'spa'
