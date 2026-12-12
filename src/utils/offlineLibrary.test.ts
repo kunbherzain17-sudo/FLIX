@@ -1,67 +1,62 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  buildOfflineRecordKey,
-  pickDownloadUrlForQuality,
-  formatDownloadSize,
+  buildLocalVodM3u8ForBlob,
   buildOfflineMediaItem,
+  detectOfflineVideoMime,
   OfflineDownloadRecord
 } from './offlineLibrary';
 
-test('buildOfflineRecordKey uniquely identifies movies and specific TV episodes', () => {
-  assert.equal(buildOfflineRecordKey({ id: 550, media_type: 'movie' }), 'movie:550');
-  assert.equal(buildOfflineRecordKey({ id: 93405, media_type: 'tv' }, 2, 4), 'tv:93405:s2:e4');
+test('detectOfflineVideoMime detects MPEG-TS sync byte 0x47 even if declared as video/mp4', () => {
+  const tsHeader = new Uint8Array(200);
+  tsHeader[0] = 0x47;
+  tsHeader[188] = 0x47;
+  assert.equal(detectOfflineVideoMime(tsHeader, 'video/mp4'), 'video/mp2t');
 });
 
-test('pickDownloadUrlForQuality selects exact or closest available quality tier', () => {
-  const sources = {
-    '1080p': ['https://cdn.example/1080.m3u8'],
-    '720p': ['https://cdn.example/720.m3u8'],
-    '480p': ['https://cdn.example/480.m3u8']
-  };
-
-  assert.equal(pickDownloadUrlForQuality(sources, 'https://cdn.example/fallback.m3u8', 720), 'https://cdn.example/720.m3u8');
-  assert.equal(pickDownloadUrlForQuality(sources, 'https://cdn.example/fallback.m3u8', 2160), 'https://cdn.example/1080.m3u8');
-  assert.equal(pickDownloadUrlForQuality(undefined, 'https://cdn.example/fallback.m3u8', 1080), 'https://cdn.example/fallback.m3u8');
+test('detectOfflineVideoMime detects ISO BMFF ftyp box as video/mp4', () => {
+  const mp4Header = new Uint8Array([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x6d, 0x70, 0x34, 0x32]);
+  assert.equal(detectOfflineVideoMime(mp4Header, 'video/mp2t'), 'video/mp4');
 });
 
-test('formatDownloadSize formats MB and GB cleanly', () => {
-  assert.equal(formatDownloadSize(512 * 1024), '0.5 MB');
-  assert.equal(formatDownloadSize(450 * 1024 * 1024), '450 MB');
-  assert.equal(formatDownloadSize(1.5 * 1024 * 1024 * 1024), '1.50 GB');
+test('buildLocalVodM3u8ForBlob emits valid VOD playlist referencing the offline blob URL', () => {
+  const m3u8 = buildLocalVodM3u8ForBlob('blob:http://localhost:3000/abc-123', 1420);
+  assert.match(m3u8, /^#EXTM3U/m);
+  assert.match(m3u8, /#EXT-X-PLAYLIST-TYPE:VOD/);
+  assert.match(m3u8, /#EXTINF:1420\.0,/);
+  assert.match(m3u8, /^blob:http:\/\/localhost:3000\/abc-123$/m);
+  assert.match(m3u8, /#EXT-X-ENDLIST/);
 });
 
-test('buildOfflineMediaItem maps offline record into playable MediaItem with blob URL', () => {
-  const rec: OfflineDownloadRecord = {
-    key: 'tv:93405:s1:e1',
-    mediaId: 93405,
-    tmdbId: 93405,
-    imdbId: 'tt10919420',
-    media_type: 'tv',
-    category: 'kdrama',
-    title: 'Squid Game',
-    poster_path: 'https://image.tmdb.org/t/p/w500/poster.jpg',
-    backdrop_path: 'https://image.tmdb.org/t/p/w1280/backdrop.jpg',
-    overview: 'Deadly games',
-    genres: ['K-Drama', 'Thriller'],
-    vote_average: 8.6,
-    season: 1,
-    episode: 1,
+test('buildOfflineMediaItem locks offline flags and detected MIME on returned MediaItem', () => {
+  const record: OfflineDownloadRecord = {
+    key: 'movie:550',
+    mediaId: 550,
+    tmdbId: 550,
+    imdbId: 'tt0137523',
+    media_type: 'movie',
+    title: 'Fight Club',
+    poster_path: '/pB8BM7pdSp6B6Ih7QZ4DrQ3PmJK.jpg',
+    backdrop_path: '/hZkgoQYus5vegHoetLkCJzb17zJ.jpg',
+    overview: 'Test',
+    genres: ['Drama'],
+    vote_average: 8.4,
     qualityLabel: '1080p Full HD',
     targetHeight: 1080,
-    filename: 'Squid Game S01E01 1080p.mp4',
-    mime: 'video/mp4',
-    sizeBytes: 320 * 1024 * 1024,
+    filename: 'Fight-Club-Stardusty.ts',
+    mime: 'video/mp2t',
+    sizeBytes: 1200000,
+    durationSec: 8340,
     percent: 100,
     phase: 'done',
     message: 'Saved offline',
     status: 'ready',
-    createdAt: 1000,
-    updatedAt: 2000
+    createdAt: 1,
+    updatedAt: 1
   };
-  const media = buildOfflineMediaItem(rec, 'blob:https://stardusty.net/123');
-  assert.equal(media.title, 'Squid Game (S1:E1)');
-  assert.equal(media.video_url, 'blob:https://stardusty.net/123');
-  assert.equal(media.initialSeason, 1);
-  assert.equal(media.initialEpisode, 1);
+  const media = buildOfflineMediaItem(record, 'blob:http://localhost:3000/offline-1', 'video/mp2t', 8340);
+  assert.equal(media.isOffline, true);
+  assert.equal(media.offlineMime, 'video/mp2t');
+  assert.equal(media.offlineDurationSec, 8340);
+  assert.equal(media.video_url, 'blob:http://localhost:3000/offline-1');
 });

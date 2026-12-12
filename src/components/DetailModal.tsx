@@ -423,7 +423,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                 {isUpcomingTrailerOnly && (
                   <p
                     data-testid="coming-soon-notice"
-                    className="inline-flex items-center gap-2 rounded-full border border-[#e6537a]/45 bg-[#271823]/90 px-3.5 py-1 text-xs font-semibold text-[#ffd7e2]"
+                    className="inline-flex items-center gap-2 rounded-full border border-[#e297ad]/35 bg-[#16060b]/92 px-3.5 py-1 text-xs font-semibold text-[#ffd7e2]"
                   >
                     <span>
                       Coming Soon · Official Trailer Only
@@ -460,7 +460,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                     aria-label={isWatchlisted ? 'Remove from My List' : 'Add to My List'}
                     title={isWatchlisted ? 'Remove from My List' : 'Add to My List'}
                   >
-                    {isWatchlisted ? <Check className="h-4 w-4 text-[#f3b8c8]" /> : <Plus className="h-4 w-4" />}
+                    {isWatchlisted ? <Check className="h-4 w-4 text-[#e297ad]" /> : <Plus className="h-4 w-4" />}
                   </button>
 
                   <button

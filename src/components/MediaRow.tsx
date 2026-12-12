@@ -92,7 +92,7 @@ const MediaRowComponent: React.FC<MediaRowProps> = ({
           <div className="flex items-center gap-2.5 min-w-0">
             <span
               aria-hidden="true"
-              className="h-5 w-1 shrink-0 rounded-full bg-gradient-to-b from-[#e6537a] to-[#861e3b] shadow-[0_0_10px_rgba(196,40,82,0.55)]"
+              className="h-5 w-1 shrink-0 rounded-full bg-gradient-to-b from-[#c42852] to-[#861e3b] shadow-[0_0_10px_rgba(196,40,82,0.55)]"
             />
             <h2 className="flix-row-title truncate text-white transition-colors">
               {title}

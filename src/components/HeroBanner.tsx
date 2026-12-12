@@ -112,7 +112,7 @@ export const HeroBannerComponent: React.FC<HeroBannerProps> = ({
   };
 
   if (!media) {
-    return <div className="flix-hero w-full bg-[#0f090e]" aria-busy="true" />;
+    return <div className="flix-hero w-full bg-[#000000]" aria-busy="true" />;
   }
 
   const ratingText =
@@ -124,7 +124,7 @@ export const HeroBannerComponent: React.FC<HeroBannerProps> = ({
   const isUpcomingTrailerOnly = isComingSoonMedia(media);
 
   return (
-    <section className="flix-hero relative w-full overflow-hidden select-none bg-[#0f090e]">
+    <section className="flix-hero relative w-full overflow-hidden select-none bg-[#000000]">
       <div className="absolute inset-0 z-0">
         {!heroFailed && (heroSrc || media.backdrop_path || media.poster_path) && (
           <img
@@ -172,12 +172,12 @@ export const HeroBannerComponent: React.FC<HeroBannerProps> = ({
           className="pointer-events-none absolute inset-0 z-10"
           style={{
             background:
-              'radial-gradient(ellipse 48% 44% at 14% 78%, rgba(230, 83, 122, 0.22), transparent 72%)'
+              'radial-gradient(ellipse 48% 44% at 14% 78%, rgba(196, 40, 82, 0.22), transparent 72%)'
           }}
         />
-        <div className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-r from-[#0f090e]/60 via-[#0f090e]/18 to-transparent md:w-[54%]" />
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-[250px] bg-gradient-to-t from-[#0f090e] via-[#0f090e]/45 to-transparent" />
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-20 bg-gradient-to-b from-[#0f090e]/30 to-transparent" />
+        <div className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-r from-[#000000]/65 via-[#000000]/20 to-transparent md:w-[54%]" />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-[250px] bg-gradient-to-t from-[#000000] via-[#000000]/50 to-transparent" />
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-20 bg-gradient-to-b from-[#000000]/35 to-transparent" />
       </div>
 
       <div className="flix-hero-content flix-page-gutter relative z-20 flex h-full flex-col justify-end">
@@ -251,7 +251,7 @@ export const HeroBannerComponent: React.FC<HeroBannerProps> = ({
                 title={isWatchlisted ? 'Remove from My List' : 'Add to My List'}
               >
                 {isWatchlisted ? (
-                  <Check className="h-[18px] w-[18px] text-[#f3b8c8]" />
+                  <Check className="h-[18px] w-[18px] text-[#e297ad]" />
                 ) : (
                   <Plus className="h-[18px] w-[18px]" />
                 )}

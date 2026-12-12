@@ -46,6 +46,9 @@ export interface MediaItem {
   catalogStatusDate?: string;
   catalogNote?: string;
   video_url?: string;
+  isOffline?: boolean;
+  offlineMime?: string;
+  offlineDurationSec?: number;
   isLive?: boolean;
   liveStreamUrls?: string[];
   channelCountry?: 'PK' | 'IN' | 'GLOBAL';

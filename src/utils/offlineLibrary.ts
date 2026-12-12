@@ -37,6 +37,7 @@ export interface OfflineDownloadRecord {
   filename: string;
   mime: string;
   sizeBytes: number;
+  durationSec?: number;
   percent: number;
   phase: 'playlist' | 'downloading' | 'saving' | 'done' | 'error';
   message: string;
@@ -106,7 +107,56 @@ export function pickDownloadUrlForQuality(
   return fallbackStreamUrl;
 }
 
-export function buildOfflineMediaItem(record: OfflineDownloadRecord, objectUrl?: string): MediaItem {
+export function detectOfflineVideoMime(
+  headerBytes: Uint8Array,
+  declaredMime?: string
+): 'video/mp2t' | 'video/mp4' {
+  // Check ISO BMFF / MP4 'ftyp' box at bytes 4..7 first
+  if (
+    headerBytes.length >= 8 &&
+    headerBytes[4] === 0x66 &&
+    headerBytes[5] === 0x74 &&
+    headerBytes[6] === 0x79 &&
+    headerBytes[7] === 0x70
+  ) {
+    return 'video/mp4';
+  }
+  // MPEG-TS sync byte 0x47 at start (and at byte 188 when >= 189 bytes are available)
+  if (headerBytes.length >= 1 && headerBytes[0] === 0x47) {
+    if (headerBytes.length < 189 || headerBytes[188] === 0x47) {
+      return 'video/mp2t';
+    }
+  }
+  if (declaredMime && declaredMime.toLowerCase().includes('mp2t')) {
+    return 'video/mp2t';
+  }
+  return 'video/mp4';
+}
+
+export function buildLocalVodM3u8ForBlob(segmentBlobUrl: string, durationSec?: number): string {
+  const safeDuration =
+    typeof durationSec === 'number' && Number.isFinite(durationSec) && durationSec > 0
+      ? Math.max(1, Math.ceil(durationSec))
+      : 7200;
+  return [
+    '#EXTM3U',
+    '#EXT-X-VERSION:3',
+    `#EXT-X-TARGETDURATION:${safeDuration}`,
+    '#EXT-X-MEDIA-SEQUENCE:0',
+    '#EXT-X-PLAYLIST-TYPE:VOD',
+    `#EXTINF:${safeDuration}.0,`,
+    segmentBlobUrl,
+    '#EXT-X-ENDLIST',
+    ''
+  ].join('\n');
+}
+
+export function buildOfflineMediaItem(
+  record: OfflineDownloadRecord,
+  objectUrl?: string,
+  detectedMime?: 'video/mp2t' | 'video/mp4',
+  durationSec?: number
+): MediaItem {
   return {
     id: record.mediaId,
     tmdbId: record.tmdbId,
@@ -130,7 +180,10 @@ export function buildOfflineMediaItem(record: OfflineDownloadRecord, objectUrl?:
     badge: `${record.qualityLabel} · Offline`,
     initialSeason: record.season,
     initialEpisode: record.episode,
-    video_url: objectUrl
+    video_url: objectUrl,
+    isOffline: true,
+    offlineMime: detectedMime || (record.mime?.includes('mp2t') ? 'video/mp2t' : 'video/mp4'),
+    offlineDurationSec: durationSec ?? record.durationSec
   };
 }
 
@@ -329,14 +382,32 @@ export async function deleteOfflineDownload(key: string): Promise<void> {
   notifyListeners();
 }
 
-export async function resolveOfflinePlaybackUrl(key: string): Promise<string | null> {
-  const cached = objectUrlCache.get(key);
-  if (cached) return cached;
+export async function resolveOfflinePlaybackSource(
+  key: string
+): Promise<{ url: string; mime: 'video/mp2t' | 'video/mp4'; durationSec?: number } | null> {
   const blob = await idbGetBlob(key);
   if (!blob || typeof URL === 'undefined') return null;
-  const url = URL.createObjectURL(blob);
-  objectUrlCache.set(key, url);
-  return url;
+  const rec = recordsMap.get(key);
+  let headerBytes = new Uint8Array(0);
+  try {
+    const slice = blob.slice(0, 256);
+    headerBytes = new Uint8Array(await slice.arrayBuffer());
+  } catch {
+    headerBytes = new Uint8Array(0);
+  }
+  const detectedMime = detectOfflineVideoMime(headerBytes, blob.type || rec?.mime);
+
+  let url = objectUrlCache.get(key);
+  if (!url) {
+    url = URL.createObjectURL(blob);
+    objectUrlCache.set(key, url);
+  }
+  return { url, mime: detectedMime, durationSec: rec?.durationSec };
+}
+
+export async function resolveOfflinePlaybackUrl(key: string): Promise<string | null> {
+  const resolved = await resolveOfflinePlaybackSource(key);
+  return resolved?.url || null;
 }
 
 export async function saveOfflineItemToDevice(key: string): Promise<boolean> {
@@ -467,6 +538,7 @@ export async function startBackgroundDownload(params: {
       filename: result.filename,
       mime: result.mime,
       sizeBytes: result.bytes,
+      durationSec: result.durationSec,
       percent: 100,
       phase: 'done',
       status: 'ready',

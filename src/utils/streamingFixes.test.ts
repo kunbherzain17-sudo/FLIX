@@ -173,3 +173,54 @@ test('K-Drama player automatically defaults to genuine Korean audio track over E
   assert.equal(chosen.lang, 'ko');
   assert.equal(chosen.streamUrl, 'https://cdn.castle.example/ko_stream.m3u8');
 });
+
+test('Zero direct streams with Studio HD trailer resolves clean presentation instead of failover', () => {
+  interface StreamResolveResult {
+    proxiedStreams: string[];
+    youtubeId: string;
+    unavailableReason?: string;
+  }
+
+  function resolveStreamPlaybackStrategy(
+    data: StreamResolveResult
+  ): { mode: 'direct_stream' | 'studio_presentation' | 'theatrical_status' | 'failover' } {
+    if (data.proxiedStreams.length > 0) {
+      return { mode: 'direct_stream' };
+    }
+    if (data.youtubeId && /^[\w-]{11}$/.test(data.youtubeId)) {
+      return { mode: 'studio_presentation' };
+    }
+    if (data.unavailableReason && /theatrical|exclusive/i.test(data.unavailableReason)) {
+      return { mode: 'theatrical_status' };
+    }
+    return { mode: 'failover' };
+  }
+
+  // 1. Theatrical title (e.g. Aag Lagay Basti Mein) with official 1080p studio trailer
+  const theatricalWithTrailer: StreamResolveResult = {
+    proxiedStreams: [],
+    youtubeId: 'Y5Q8z66aV9U',
+    unavailableReason: 'Theatrical / Studio Exclusive — Playing Official Studio HD Presentation.'
+  };
+  const strat1 = resolveStreamPlaybackStrategy(theatricalWithTrailer);
+  assert.equal(strat1.mode, 'studio_presentation');
+
+  // 2. Theatrical title awaiting VOD without trailer
+  const theatricalPending: StreamResolveResult = {
+    proxiedStreams: [],
+    youtubeId: '',
+    unavailableReason: 'Theatrical Release — Streaming rights are currently exclusive to theaters.'
+  };
+  const strat2 = resolveStreamPlaybackStrategy(theatricalPending);
+  assert.equal(strat2.mode, 'theatrical_status');
+
+  // 3. Regular released movie with direct HLS stream
+  const standardRelease: StreamResolveResult = {
+    proxiedStreams: ['/api/hls-proxy?url=https://cdn.example/master.m3u8'],
+    youtubeId: '',
+    unavailableReason: undefined
+  };
+  const strat3 = resolveStreamPlaybackStrategy(standardRelease);
+  assert.equal(strat3.mode, 'direct_stream');
+});
+

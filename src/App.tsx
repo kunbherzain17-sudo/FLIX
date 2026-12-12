@@ -23,7 +23,6 @@ import {
   ChevronRight,
   ArrowUpRight,
   Download,
-  Send,
   X
 } from 'lucide-react';
 import { dailyShuffle } from './utils/dailyRotation';
@@ -64,7 +63,6 @@ import { getOptimizedImageUrl } from './utils/mediaEnricher';
 import { cacheImageUrlForInstantLoad } from './utils/hyperSmooth';
 import { SmartGrowthPrompts } from './components/SmartGrowthPrompts';
 import { getDynamicSeoMetadata } from './utils/seoHelpers';
-import { TELEGRAM_CHANNEL_URL, TELEGRAM_HANDLE } from './config/community';
 import { notifyNewReleases } from './utils/pushNotifications';
 import {
   OfflineDownloadRecord,
@@ -108,11 +106,11 @@ const CLEAN_CATALOG_GENRES = [
 
 const ModalLoadingFallback = () => (
   <div
-    className="fixed inset-0 z-[200] flex items-center justify-center bg-[#0f090e]/88"
+    className="fixed inset-0 z-[200] flex items-center justify-center bg-[#000000]/90"
     role="status"
     aria-label="Loading"
   >
-    <span className="h-9 w-9 animate-spin rounded-full border-2 border-[#e6537a]/30 border-t-[#e6537a]" />
+    <span className="h-9 w-9 animate-spin rounded-full border-2 border-[#e297ad]/30 border-t-[#c42852]" />
   </div>
 );
 
@@ -1052,7 +1050,7 @@ export default function App() {
 
   return (
     <div
-      className={`nova-theme min-h-screen w-full overflow-x-hidden bg-[#0f090e] pb-16 text-white font-sans selection:bg-[#a9264c] selection:text-white flex flex-col md:pb-0 ${
+      className={`nova-theme min-h-screen w-full overflow-x-hidden bg-[#000000] text-white font-sans selection:bg-[#861e3b] selection:text-white flex flex-col ${
         ambienceGlow ? 'flix-ambience-on' : ''
       }`}
     >
@@ -1195,12 +1193,12 @@ export default function App() {
                     <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white">
                       {selectedOttPlatform.name}
                     </h1>
-                    <span className="text-[11px] bg-[#4c243a] border border-[#e6537a]/35 text-[#ffd7e2] font-semibold px-2.5 py-0.5 rounded-full">
+                    <span className="text-[11px] bg-[#380e1d] border border-[#e297ad]/30 text-[#ffd7e2] font-semibold px-2.5 py-0.5 rounded-full">
                       {ottShowcaseItems.length.toLocaleString()}{' '}
                       {ottShowcaseItems.length === 1 ? 'title' : 'titles'}
                     </span>
                   </div>
-                  <p className="text-xs sm:text-sm text-[#d6c0ca] mt-1">
+                  <p className="text-xs sm:text-sm text-[#b89fa8] mt-1">
                     {selectedOttPlatform.tagline}
                   </p>
                 </div>
@@ -1247,7 +1245,7 @@ export default function App() {
                     setSelectedOttPlatformId(null);
                     setOttTypeFilter('all');
                   }}
-                  className="rounded-full bg-[#a9264c] hover:bg-[#e6537a] px-4 py-2 text-xs font-bold text-white transition-colors cursor-pointer shadow-sm"
+                  className="rounded-full bg-[#861e3b] hover:bg-[#c42852] px-4 py-2 text-xs font-bold text-white transition-colors cursor-pointer shadow-sm"
                 >
                   Clear Service
                 </button>
@@ -1288,21 +1286,21 @@ export default function App() {
           <div className="max-w-[1600px] mx-auto flix-myflix-page pt-28 sm:pt-32 xl:pt-24 pb-16">
             <div className="flix-page-heading pb-6 flex flex-wrap items-end justify-between gap-4">
               <div>
-                <div className="flex items-center gap-2 text-sm font-semibold text-[#faf2f6]">
+                <div className="flex items-center gap-2 text-sm font-semibold text-[#efe4e8]">
                   <span className="flix-kicker-mark">S</span>
                   <span>Your activity</span>
                 </div>
                 <h1 className="flix-display text-3xl sm:text-5xl font-normal text-white mt-2">My Stardusty</h1>
-                <p className="text-sm text-[#d6c0ca] mt-1">
+                <p className="text-sm text-[#b89fa8] mt-1">
                   Your viewing activity, saved titles, and offline downloads stay on this device.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => handleSelectTab('downloads')}
-                className="inline-flex items-center gap-2 rounded-full border border-[#e6537a]/35 bg-[#271823] px-4 py-2 text-xs font-bold text-white hover:bg-[#35212f] cursor-pointer"
+                className="inline-flex items-center gap-2 rounded-full border border-[#e297ad]/25 bg-[#16060b] px-4 py-2 text-xs font-bold text-white hover:bg-[#260914] cursor-pointer"
               >
-                <Download className="h-3.5 w-3.5 text-[#f3b8c8]" />
+                <Download className="h-3.5 w-3.5 text-[#e297ad]" />
                 <span>Offline Downloads ({readyDownloadsCount})</span>
               </button>
             </div>
@@ -1674,7 +1672,7 @@ export default function App() {
                             <div className="flex min-w-0 items-center gap-2.5">
                               <span
                                 aria-hidden="true"
-                                className="h-5 w-1 shrink-0 rounded-full bg-gradient-to-b from-[#e6537a] to-[#a9264c] shadow-[0_0_10px_rgba(230,83,122,0.55)]"
+                                className="h-5 w-1 shrink-0 rounded-full bg-gradient-to-b from-[#c42852] to-[#861e3b] shadow-[0_0_10px_rgba(196,40,82,0.55)]"
                               />
                               <h2 className="flix-row-title truncate text-white">Browse by OTT Platforms</h2>
                             </div>
@@ -1703,8 +1701,8 @@ export default function App() {
                                   }}
                                   className={`group relative flex-none w-[220px] sm:w-[250px] aspect-[16/10] rounded-2xl border p-4 flex flex-col justify-between text-left transition-all cursor-pointer overflow-hidden ${
                                     isSelected
-                                      ? 'border-[#e6537a] bg-[#35212f] shadow-[0_0_24px_rgba(230,83,122,0.34)]'
-                                      : 'border-[#e6537a]/22 bg-[#271823] hover:border-[#e6537a]/55 hover:bg-[#35212f]'
+                                      ? 'border-[#e297ad] bg-[#260914] shadow-[0_0_24px_rgba(196,40,82,0.34)]'
+                                      : 'border-[#e297ad]/18 bg-[#16060b] hover:border-[#e297ad]/50 hover:bg-[#260914]'
                                   }`}
                                 >
                                   <div className="flex flex-1 items-center justify-center">
@@ -1714,9 +1712,9 @@ export default function App() {
                                       className="transition-transform duration-200 group-hover:scale-105"
                                     />
                                   </div>
-                                  <div className="flex items-center justify-between text-xs font-semibold text-[#faf2f6] group-hover:text-white">
+                                  <div className="flex items-center justify-between text-xs font-semibold text-[#efe4e8] group-hover:text-white">
                                     <span className="truncate">{platform.name}</span>
-                                    <ArrowUpRight className="h-3.5 w-3.5 text-[#f3b8c8] group-hover:text-white shrink-0" />
+                                    <ArrowUpRight className="h-3.5 w-3.5 text-[#e297ad] group-hover:text-white shrink-0" />
                                   </div>
                                 </button>
                               );
@@ -1745,25 +1743,15 @@ export default function App() {
                       )}
                     </React.Fragment>
                   ))}
-                  <div className="flix-home-next-page flex flex-wrap items-center justify-center gap-3 px-4">
+                  <div className="flix-home-next-page flex items-center justify-center px-4">
                     <button
                       type="button"
                       onClick={() => handleSelectTab('nextpage')}
-                      className="inline-flex items-center gap-2 rounded-full border border-[#e6537a]/35 bg-[#271823] px-7 py-3 text-sm font-semibold text-white transition-all hover:bg-[#4c243a] hover:border-[#e6537a]/65 shadow-[0_8px_24px_rgba(0,0,0,0.45)] cursor-pointer"
+                      className="inline-flex items-center gap-2 rounded-full border border-[#e297ad]/30 bg-[#16060b] px-7 py-3 text-sm font-semibold text-white transition-all hover:bg-[#380e1d] hover:border-[#e297ad]/60 shadow-[0_8px_24px_rgba(0,0,0,0.65)] cursor-pointer"
                     >
-                      <Sparkles className="h-4 w-4 text-[#f3b8c8]" />
+                      <Sparkles className="h-4 w-4 text-[#e297ad]" />
                       Discover
                     </button>
-                    <a
-                      href={TELEGRAM_CHANNEL_URL}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      data-testid="home-telegram-cta"
-                      className="inline-flex items-center gap-2 rounded-full border border-[#38bdf8]/40 bg-[#172c3c] px-6 py-3 text-sm font-semibold text-[#e0f2fe] transition-all hover:bg-[#1e3a52] shadow-[0_8px_24px_rgba(0,0,0,0.45)]"
-                    >
-                      <Send className="h-4 w-4 text-[#38bdf8]" />
-                      <span>Join Telegram ({TELEGRAM_HANDLE})</span>
-                    </a>
                   </div>
                 </>
               ) : activeTab === 'movies' || activeTab === 'tv' || activeTab === 'nextpage' ? (
@@ -2057,7 +2045,7 @@ export default function App() {
       {activeBackgroundDownloads.length > 0 && !selectedMediaForPlay && (
         <div
           data-testid="global-download-pill"
-          className="fixed bottom-20 md:bottom-5 left-3 z-40 max-w-xs sm:max-w-sm rounded-2xl border border-[#e6537a]/40 bg-[#271823]/95 px-3.5 py-2.5 shadow-[0_14px_38px_rgba(0,0,0,0.65)] backdrop-blur-xl animate-fade-in"
+          className="fixed bottom-4 left-3 z-40 max-w-xs sm:max-w-sm rounded-2xl border border-[#e297ad]/35 bg-[#16060b]/96 px-3.5 py-2.5 shadow-[0_14px_38px_rgba(0,0,0,0.8)] animate-fade-in"
         >
           <div className="flex items-center gap-2.5">
             <button
@@ -2065,14 +2053,14 @@ export default function App() {
               onClick={() => handleSelectTab('downloads')}
               className="flex items-center gap-2.5 text-left min-w-0 flex-1 cursor-pointer"
             >
-              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-[#4c243a] text-[#ffd7e2]">
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-[#380e1d] text-[#ffd7e2]">
                 <Download className="h-4 w-4 animate-bounce" />
               </span>
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-bold text-white truncate">
                   {activeBackgroundDownloads[0].title}
                 </p>
-                <p className="text-[11px] text-[#d6c0ca] truncate">
+                <p className="text-[11px] text-[#b89fa8] truncate">
                   {activeBackgroundDownloads[0].qualityLabel} · {activeBackgroundDownloads[0].percent}%
                 </p>
               </div>
@@ -2081,14 +2069,14 @@ export default function App() {
               type="button"
               onClick={() => cancelBackgroundDownload(activeBackgroundDownloads[0].key)}
               aria-label={`Cancel download for ${activeBackgroundDownloads[0].title}`}
-              className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-[#d6c0ca] hover:bg-white/10 hover:text-white cursor-pointer"
+              className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-[#b89fa8] hover:bg-white/10 hover:text-white cursor-pointer"
             >
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
-          <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-[#150c12]">
+          <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-[#100409]">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-[#ff476c] to-[#e6537a] transition-all duration-300"
+              className="h-full rounded-full bg-gradient-to-r from-[#ff2e54] to-[#c42852] transition-all duration-300"
               style={{ width: `${activeBackgroundDownloads[0].percent}%` }}
             />
           </div>

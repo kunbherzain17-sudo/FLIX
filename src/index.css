@@ -4,22 +4,22 @@
 
 :root {
   color-scheme: dark;
-  --flix-bg: #0f090e;
-  --flix-panel: #1c1119;
-  --flix-surface: #271823;
-  --flix-surface-raised: #35212f;
-  --flix-surface-active: #4c243a;
-  --flix-border: rgba(238, 174, 196, 0.24);
+  --flix-bg: #000000;
+  --flix-panel: #100409;
+  --flix-surface: #16060b;
+  --flix-surface-raised: #260914;
+  --flix-surface-active: #380e1d;
+  --flix-border: rgba(215, 138, 158, 0.16);
   --flix-text: #ffffff;
-  --flix-text-secondary: #faf2f6;
-  --flix-muted: #d6c0ca;
-  --flix-subtle: #a78c98;
-  --flix-accent: #a9264c;
-  --flix-accent-bright: #e6537a;
-  --flix-accent-strong: #861e3b;
-  --flix-rose: #f3b8c8;
+  --flix-text-secondary: #efe4e8;
+  --flix-muted: #b89fa8;
+  --flix-subtle: #876e78;
+  --flix-accent: #861e3b;
+  --flix-accent-bright: #c42852;
+  --flix-accent-strong: #68172e;
+  --flix-rose: #e297ad;
   --flix-match: #f5b53f;
-  --flix-cyan: #ff4267;
+  --flix-cyan: #ff2e54;
   --flix-header-height: 4.5rem;
   --flix-page-max: 1680px;
 }
@@ -38,7 +38,7 @@
     font-family: 'Manrope', system-ui, sans-serif;
     overflow-x: hidden;
     overscroll-behavior-y: none;
-    letter-spacing: normal;
+    letter-spacing: -0.005em;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
@@ -48,8 +48,22 @@
     -webkit-user-drag: none;
   }
 
-  * {
+  *, *::before, *::after {
     -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  img, video {
+    content-visibility: auto;
+    contain-intrinsic-size: 160px 240px;
+  }
+
+  .media-card-frame, .flix-row-track, .flix-hero, .flix-grid > *, .glass-panel, article, section, div {
+    will-change: transform, opacity;
+    transform: translate3d(0, 0, 0);
+    backface-visibility: hidden;
+    perspective: 1000px;
+    contain: layout style paint;
   }
 }
 
@@ -186,7 +200,7 @@ button:hover .stardusty-logo-glow {
 
 /* Zero-repaint static placeholder surface so scrolling never triggers main-thread paint invalidation */
 .cinema-shimmer {
-  background: linear-gradient(135deg, #22141e 0%, #35212f 50%, #22141e 100%);
+  background: linear-gradient(135deg, #16060b 0%, #260a14 50%, #16060b 100%);
 }
 
 .media-card-frame {
@@ -551,35 +565,35 @@ button:hover .stardusty-logo-glow {
   display: inline-flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
   width: max-content;
-  max-width: calc(100vw - 24px);
-  height: 60px;
-  padding: 7px 12px 7px 16px;
-  border: 1px solid rgba(238, 174, 196, 0.28);
+  max-width: calc(100vw - 32px);
+  height: 62px;
+  padding: 8px 14px 8px 18px;
+  border: 1px solid rgba(226, 151, 173, 0.20);
   border-radius: 999px;
-  background: rgba(28, 17, 25, 0.84);
+  background: rgba(16, 4, 9, 0.86);
   box-shadow:
-    inset 0 1px rgba(255, 224, 234, 0.16),
-    0 14px 44px rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(26px) saturate(170%);
-  -webkit-backdrop-filter: blur(26px) saturate(170%);
-  transition: background-color 220ms ease, border-color 220ms ease, box-shadow 220ms ease;
+    inset 0 1px rgba(255, 224, 234, 0.10),
+    0 12px 36px rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  transition: background-color 180ms ease, border-color 180ms ease;
 }
 
 .flix-floating-header.is-scrolled .flix-header-inner {
-  border-color: rgba(238, 174, 196, 0.36);
-  background: rgba(28, 17, 25, 0.94);
+  border-color: rgba(226, 151, 173, 0.30);
+  background: rgba(16, 4, 9, 0.94);
   box-shadow:
-    inset 0 1px rgba(255, 224, 234, 0.18),
-    0 18px 48px rgba(0, 0, 0, 0.65),
-    0 0 36px rgba(230, 83, 122, 0.22);
+    inset 0 1px rgba(255, 224, 234, 0.12),
+    0 16px 40px rgba(0, 0, 0, 0.85),
+    0 0 28px rgba(134, 30, 59, 0.20);
 }
 
 .flix-pill-divider {
   width: 1px;
   height: 22px;
-  background: rgba(238, 174, 196, 0.25);
+  background: rgba(226, 151, 173, 0.20);
   flex: 0 0 auto;
 }
 
@@ -601,28 +615,28 @@ button:hover .stardusty-logo-glow {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 42px;
-  padding-inline: 12px;
+  height: 44px;
+  padding-inline: 16px;
   border-radius: 999px;
-  color: rgba(250, 242, 246, 0.86);
-  font-size: 14px;
+  color: rgba(239, 228, 232, 0.80);
+  font-size: 15px;
   font-weight: 500;
   letter-spacing: -0.01em;
-  transition: color 160ms ease, background 160ms ease, box-shadow 160ms ease;
+  transition: color 140ms ease, background-color 140ms ease;
 }
 
 .flix-nav-link:hover:not([aria-current="page"]) {
-  background: rgba(238, 174, 196, 0.16);
+  background: rgba(226, 151, 173, 0.12);
   color: #ffffff;
 }
 
 .flix-nav-link[aria-current="page"] {
-  border: 1px solid rgba(243, 184, 200, 0.55);
-  background-color: #a9264c;
-  background-image: linear-gradient(135deg, #e6537a 0%, #a9264c 70%, #861e3b 100%);
+  border: 1px solid rgba(240, 165, 185, 0.48);
+  background-color: #861e3b;
+  background-image: linear-gradient(135deg, #b8244b 0%, #861e3b 65%, #68172e 100%);
   box-shadow:
-    inset 0 1px rgba(255, 225, 235, 0.36),
-    0 4px 18px rgba(230, 83, 122, 0.44);
+    inset 0 1px rgba(255, 225, 235, 0.30),
+    0 4px 16px rgba(196, 40, 82, 0.42);
   color: #ffffff;
   font-weight: 600;
 }
@@ -665,11 +679,6 @@ button:hover .stardusty-logo-glow {
   border-color: var(--flix-border);
   border-radius: 16px;
   background: rgba(16, 4, 9, 0.96);
-}
-
-.flix-mobile-nav,
-.flix-mobile-category-strip {
-  display: none;
 }
 
 /* =========================================================
@@ -1373,157 +1382,110 @@ button:hover .stardusty-logo-glow {
 @media (max-width: 1023px) {
   .flix-floating-header {
     display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 8px;
-    padding: 12px 14px 0;
+    justify-content: center;
+    padding: 12px 12px 0;
   }
 
   .flix-header-inner {
-    width: min(100%, 740px);
+    width: 100%;
+    max-width: min(860px, calc(100vw - 20px));
     height: 54px;
-    padding: 6px 12px;
+    padding: 6px 10px 6px 12px;
     gap: 8px;
   }
 
-  .flix-primary-nav,
-  .flix-pill-divider {
-    display: none;
-  }
-
-  .flix-mobile-category-strip {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    max-width: calc(100vw - 24px);
+  .flix-primary-nav {
+    flex: 1 1 auto;
+    min-width: 0;
+    width: auto;
+    height: 40px;
     overflow-x: auto;
     overscroll-behavior-x: contain;
-    padding: 5px 8px;
-    border: 1px solid rgba(238, 174, 196, 0.24);
-    border-radius: 999px;
-    background: rgba(24, 13, 21, 0.88);
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
   }
 
-  .flix-quick-cat-pill {
-    flex: 0 0 auto;
-    border-radius: 999px;
-    padding: 5px 12px;
-    font-size: 12px;
-    font-weight: 600;
-    color: rgba(250, 242, 246, 0.86);
-    white-space: nowrap;
-    transition: background-color 150ms ease, color 150ms ease;
-    cursor: pointer;
-  }
-
-  .flix-quick-cat-pill:hover {
-    color: #ffffff;
-    background: rgba(238, 174, 196, 0.14);
-  }
-
-  .flix-quick-cat-pill.is-active,
-  .flix-quick-cat-pill[aria-current="page"] {
-    background: linear-gradient(135deg, #e6537a 0%, #a9264c 100%);
-    color: #ffffff;
-    box-shadow: 0 4px 12px rgba(230, 83, 122, 0.4);
+  .flix-nav-link {
+    height: 36px;
+    padding-inline: 11px;
+    font-size: 13px;
   }
 
   .flix-hero-content {
-    padding-top: 126px;
+    padding-top: 96px;
   }
 }
 
 @media (max-width: 767px) {
-  :root { --flix-header-height: 60px; }
+  :root { --flix-header-height: 58px; }
 
   .nova-theme {
-    padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px)) !important;
+    padding-bottom: 0 !important;
   }
 
   .flix-floating-header {
     display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 6px;
-    padding: 0 0 6px;
-    background: linear-gradient(180deg, rgba(15, 9, 14, 0.72) 0%, transparent 100%) !important;
+    justify-content: center;
+    padding: 10px 8px 0;
+    background: transparent !important;
   }
 
   .flix-header-inner {
-    display: flex;
+    display: inline-flex;
+    align-items: center;
     justify-content: space-between;
-    width: 100%;
-    max-width: none;
-    height: var(--flix-header-height);
-    padding: 0 16px;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-    box-shadow: none;
-    backdrop-filter: none;
-  }
-
-  .flix-mobile-category-strip {
-    align-self: center;
-    margin-inline: 12px;
+    width: calc(100vw - 16px);
+    max-width: calc(100vw - 16px);
+    height: 48px;
+    padding: 4px 6px 4px 10px;
+    gap: 6px;
+    border: 1px solid rgba(226, 151, 173, 0.22);
+    border-radius: 999px;
+    background: rgba(16, 4, 9, 0.92);
+    box-shadow:
+      inset 0 1px rgba(255, 224, 234, 0.08),
+      0 10px 24px rgba(0, 0, 0, 0.72);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
   }
 
   .flix-floating-header.is-scrolled .flix-header-inner {
-    background: rgba(28, 17, 25, 0.94);
-    border-bottom: 1px solid rgba(238, 174, 196, 0.25);
-    backdrop-filter: blur(18px);
+    background: rgba(16, 4, 9, 0.96);
+    border-color: rgba(226, 151, 173, 0.30);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
   }
 
-  .flix-header-tools [aria-label="Search titles"],
-  .flix-header-tools [aria-label="Updates and notifications"],
-  .flix-header-tools [aria-label="Account profile"] > div {
-    background: rgba(39, 24, 35, 0.86);
-    border: 1px solid rgba(238, 174, 196, 0.25);
-    backdrop-filter: blur(14px);
+  .flix-header-brand {
+    flex: 0 0 auto;
+    margin-right: 4px;
   }
 
   .flix-primary-nav {
-    display: none;
+    flex: 1 1 auto;
+    min-width: 0;
+    width: auto;
+    height: 36px;
+    gap: 2px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
   }
 
-  /* Floating bottom obsidian-plum glass pill dock */
-  .flix-mobile-nav {
-    position: fixed;
-    z-index: 45;
-    left: 10px;
-    right: 10px;
-    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
-    max-width: 440px;
-    margin-inline: auto;
-    display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    min-height: 60px;
-    padding: 5px;
-    border: 1px solid rgba(238, 174, 196, 0.28);
-    border-radius: 999px;
-    background: rgba(28, 17, 25, 0.94);
-    box-shadow:
-      inset 0 1px rgba(255, 224, 234, 0.14),
-      0 14px 36px rgba(0, 0, 0, 0.65);
-    backdrop-filter: blur(22px);
+  .flix-nav-link {
+    height: 32px;
+    padding-inline: 10px;
+    font-size: 12px;
   }
 
-  .flix-mobile-nav button {
-    min-height: 46px;
-    margin-inline: 1px;
-    border-radius: 999px;
-    color: var(--flix-muted);
-    transition: background-color 160ms ease, color 160ms ease;
+  .flix-header-tools {
+    gap: 1px;
   }
 
-  .flix-mobile-nav button[aria-current="page"] {
-    background-color: #a9264c;
-    background-image: linear-gradient(135deg, #e6537a 0%, #a9264c 100%);
-    box-shadow: 0 4px 14px rgba(230, 83, 122, 0.45);
-    color: #ffffff;
+  .flix-header-tools [aria-label="Search titles"],
+  .flix-header-tools [aria-label="Notifications"],
+  .flix-header-tools [aria-label="Account profile"] > div {
+    width: 30px;
+    height: 30px;
+    background: transparent;
+    border: 0;
   }
 
   .flix-page-gutter,
@@ -1535,12 +1497,12 @@ button:hover .stardusty-logo-glow {
   }
 
   .flix-detail-body {
-    padding: 20px 16px 84px;
+    padding: 20px 16px 48px;
   }
 
   .flix-hero {
-    height: min(86svh, 760px);
-    min-height: 600px;
+    height: min(84svh, 740px);
+    min-height: 580px;
   }
 
   .flix-hero-content {
@@ -2355,23 +2317,23 @@ button:hover .stardusty-logo-glow {
 
 .flix-player-surface {
   border-radius: 12px;
-  background: #1c1119;
+  background: #100409;
 }
 
 .flix-player-episode-option {
-  border-color: rgba(238, 174, 196, 0.2);
-  background: #271823;
+  border-color: rgba(215, 138, 158, 0.14);
+  background: #16060b;
 }
 
 .flix-player-episode-option:hover {
-  border-color: rgba(238, 174, 196, 0.5);
-  background: #35212f;
+  border-color: rgba(226, 151, 173, 0.45);
+  background: #2b0b17;
 }
 
 .flix-player-episode-option.is-current {
-  border-color: rgba(238, 174, 196, 0.78);
-  background: #4c243a;
-  box-shadow: inset 0 0 0 1px rgba(238, 174, 196, 0.25);
+  border-color: rgba(226, 151, 173, 0.72);
+  background: #380e1d;
+  box-shadow: inset 0 0 0 1px rgba(226, 151, 173, 0.18);
 }
 
 .flix-player-details {
@@ -2383,7 +2345,7 @@ button:hover .stardusty-logo-glow {
 .flix-player-modal [class*="bg-[#171717]"],
 .flix-player-modal [class*="bg-[#16161c]"],
 .flix-player-modal [class*="bg-[#121212]"] {
-  background-color: #271823 !important;
+  background-color: #16060b !important;
 }
 
 @media (max-width: 1100px) {
@@ -2625,17 +2587,16 @@ button:hover .stardusty-logo-glow {
 }
 
 
-/* 100x Butter Smooth GPU Acceleration & Zero Latency Performance */
+/* Fast GPU-composited card & carousel track helpers (2GB RAM friendly) */
 .flix-butter-smooth {
   transform: translate3d(0, 0, 0);
   backface-visibility: hidden;
-  perspective: 1000px;
 }
 
 .flix-butter-card {
   transform: translate3d(0, 0, 0);
   backface-visibility: hidden;
-  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 220ms ease;
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .flix-butter-track {
@@ -2644,4 +2605,5 @@ button:hover .stardusty-logo-glow {
   overflow-x: auto;
   scroll-behavior: smooth;
   -webkit-overflow-scrolling: touch;
+  contain: layout style;
 }

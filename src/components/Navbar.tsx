@@ -7,20 +7,14 @@ import {
   LogOut,
   ChevronDown,
   Clapperboard,
-  Compass,
-  House,
-  Film,
-  Tv,
   UserRound,
   Settings,
-  Download,
-  Send
+  Download
 } from 'lucide-react';
 import { MediaItem } from '../types/media';
 import { getOptimizedImageUrl } from '../utils/mediaEnricher';
 import { StardustyLogo } from './StardustyLogo';
 import { PWAInstallButton } from './PWAInstallButton';
-import { TELEGRAM_CHANNEL_URL, TELEGRAM_HANDLE } from '../config/community';
 
 export type NavTab =
   | 'home'
@@ -63,15 +57,6 @@ const PRIMARY_NAV_ITEMS: ReadonlyArray<{ id: NavTab; label: string }> = [
   { id: 'kdrama', label: 'K-Drama' },
   { id: 'bollywood', label: 'Bollywood' },
   { id: 'anime', label: 'Anime' },
-  { id: 'downloads', label: 'Downloads' },
-  { id: 'nextpage', label: 'Discover' }
-];
-
-const MOBILE_NAV_ITEMS: ReadonlyArray<{ id: NavTab; label: string }> = [
-  { id: 'home', label: 'Home' },
-  { id: 'movies', label: 'Movies' },
-  { id: 'tv', label: 'Series' },
-  { id: 'kdrama', label: 'K-Drama' },
   { id: 'downloads', label: 'Downloads' },
   { id: 'nextpage', label: 'Discover' }
 ];
@@ -271,18 +256,23 @@ const NavbarComponent: React.FC<NavbarProps> = ({
       >
         <div className="flix-header-inner pointer-events-auto">
           {/* Brand */}
-          <div className="flex items-center shrink-0 min-w-0">
+          <div className="flix-header-brand flex items-center shrink-0">
             <button
               onClick={() => handleNavigation('home')}
               className="flex items-center group text-left focus:outline-none cursor-pointer shrink-0 rounded-full px-1 py-0.5"
               aria-label="Stardusty home"
             >
-              <StardustyLogo size="md" />
+              <span className="hidden sm:inline-flex">
+                <StardustyLogo size="md" />
+              </span>
+              <span className="inline-flex sm:hidden">
+                <StardustyLogo size="sm" />
+              </span>
             </button>
           </div>
 
           {/* Primary destinations inside the floating pill */}
-          <nav aria-label="Primary Navigation" className="flix-primary-nav">
+          <nav aria-label="Primary Navigation" className="flix-primary-nav no-scrollbar">
             {PRIMARY_NAV_ITEMS.map((item) => {
               const isActive = activeTab === item.id;
               return (
@@ -304,8 +294,8 @@ const NavbarComponent: React.FC<NavbarProps> = ({
             })}
           </nav>
 
-          {/* Hairline divider inside desktop floating pill */}
-          <span className="flix-pill-divider hidden md:block" aria-hidden="true" />
+          {/* Hairline divider inside floating pill */}
+          <span className="flix-pill-divider hidden sm:block" aria-hidden="true" />
 
           {/* Right: Search, Notifications, Profile */}
           <div
@@ -346,10 +336,10 @@ const NavbarComponent: React.FC<NavbarProps> = ({
               </button>
 
               {isNotificationsOpen && (
-                <div className="flix-notification-menu absolute right-0 mt-3 w-72 sm:w-80 max-w-[calc(100vw-1.5rem)] bg-[#1c1119]/96 backdrop-blur-2xl border border-[#e6537a]/28 rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.75)] py-2 z-50 text-xs animate-fade-in">
-                  <div className="px-4 py-2.5 border-b border-[#e6537a]/18 flex items-center justify-between">
+                <div className="flix-notification-menu absolute right-0 mt-3 w-72 sm:w-80 max-w-[calc(100vw-1.5rem)] bg-[#100409]/96 backdrop-blur-xl border border-[#e297ad]/20 rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.92)] py-2 z-50 text-xs animate-fade-in">
+                  <div className="px-4 py-2.5 border-b border-[#e297ad]/15 flex items-center justify-between">
                     <span className="font-bold text-white tracking-wide">Stardusty Updates</span>
-                    <span className="text-[10px] text-[#d6c0ca]">New releases &amp; episodes</span>
+                    <span className="text-[10px] text-[#b89fa8]">New releases &amp; episodes</span>
                   </div>
                   <div className="max-h-72 overflow-y-auto divide-y divide-[#e297ad]/10">
                     {notifications.map((item) => (
@@ -426,14 +416,14 @@ const NavbarComponent: React.FC<NavbarProps> = ({
               </button>
 
               {isProfileOpen && (
-                <div className="flix-profile-menu absolute right-0 mt-3 max-h-[calc(100vh-var(--flix-header-height)-1.5rem)] w-72 max-w-[calc(100vw-1.5rem)] overflow-y-auto bg-[#1c1119]/96 backdrop-blur-2xl border border-[#e6537a]/28 rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.75)] py-2 z-50 text-xs animate-fade-in">
-                  <div className="px-4 py-3 border-b border-[#e6537a]/18 flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-full bg-[#35212f] border border-[#e6537a]/35 flex items-center justify-center text-white font-semibold text-sm">
+                <div className="flix-profile-menu absolute right-0 mt-3 max-h-[calc(100vh-var(--flix-header-height)-1.5rem)] w-72 max-w-[calc(100vw-1.5rem)] overflow-y-auto bg-[#100409]/96 backdrop-blur-xl border border-[#e297ad]/20 rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.92)] py-2 z-50 text-xs animate-fade-in">
+                  <div className="px-4 py-3 border-b border-[#e297ad]/15 flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-full bg-[#260914] border border-[#e297ad]/30 flex items-center justify-center text-white font-semibold text-sm">
                       {profileName.slice(0, 1).toUpperCase()}
                     </div>
                     <div className="min-w-0">
                       <p className="font-semibold text-white truncate">{profileName}</p>
-                      <p className="text-[10px] text-[#d6c0ca] font-semibold truncate">This device</p>
+                      <p className="text-[10px] text-[#b89fa8] font-semibold truncate">This device</p>
                     </div>
                   </div>
 
@@ -477,7 +467,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                       aria-label="Explore options"
                       className="flex w-full items-center gap-2 px-4 py-2 text-left text-[#efe4e8] transition-colors hover:bg-[#861e3b]/25 hover:text-white cursor-pointer"
                     >
-                      <Compass className="h-4 w-4 text-[#e297ad]" />
+                      <Clapperboard className="h-4 w-4 text-[#e297ad]" />
                       <span>Explore categories</span>
                       <ChevronDown className={`ml-auto h-3.5 w-3.5 transition-transform ${isExploreOpen ? 'rotate-180' : ''}`} />
                     </button>
@@ -536,9 +526,9 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                         handleNavigation('downloads');
                         setIsProfileOpen(false);
                       }}
-                      className="w-full text-left px-4 py-2 hover:bg-[#4c243a]/55 text-[#faf2f6] hover:text-white flex items-center gap-2.5 cursor-pointer"
+                      className="w-full text-left px-4 py-2 hover:bg-[#861e3b]/25 text-[#efe4e8] hover:text-white flex items-center gap-2.5 cursor-pointer"
                     >
-                      <Download className="w-4 h-4 text-[#f3b8c8]" />
+                      <Download className="w-4 h-4 text-[#e297ad]" />
                       <span>Offline Downloads ({downloadsCount})</span>
                     </button>
                     <button
@@ -546,21 +536,11 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                         handleNavigation('myflix');
                         setIsProfileOpen(false);
                       }}
-                      className="w-full text-left px-4 py-2 hover:bg-[#4c243a]/55 text-[#faf2f6] hover:text-white flex items-center gap-2.5 cursor-pointer"
+                      className="w-full text-left px-4 py-2 hover:bg-[#861e3b]/25 text-[#efe4e8] hover:text-white flex items-center gap-2.5 cursor-pointer"
                     >
-                      <Heart className="w-4 h-4 text-[#f3b8c8]" />
+                      <Heart className="w-4 h-4 text-[#e297ad]" />
                       <span>My Stardusty</span>
                     </button>
-                    <a
-                      href={TELEGRAM_CHANNEL_URL}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={() => setIsProfileOpen(false)}
-                      className="w-full text-left px-4 py-2 hover:bg-[#1e3a52]/70 text-[#bae6fd] hover:text-white flex items-center gap-2.5 transition-colors"
-                    >
-                      <Send className="w-4 h-4 text-[#38bdf8]" />
-                      <span>Join Telegram ({TELEGRAM_HANDLE})</span>
-                    </a>
                     <button
                       type="button"
                       onClick={() => {
@@ -569,10 +549,10 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                         setIsNotificationsOpen(true);
                         markNotificationsRead();
                       }}
-                      className="w-full cursor-pointer px-4 py-2 text-left text-[#faf2f6] transition-colors hover:bg-[#4c243a]/55 hover:text-white flex items-center gap-2.5"
+                      className="w-full cursor-pointer px-4 py-2 text-left text-[#efe4e8] transition-colors hover:bg-[#861e3b]/25 hover:text-white flex items-center gap-2.5"
                       aria-label="View notifications"
                     >
-                      <Bell className="h-4 w-4 text-[#f3b8c8]" />
+                      <Bell className="h-4 w-4 text-[#e297ad]" />
                       <span>Updates</span>
                       {unreadNotificationCount > 0 && (
                         <span className="ml-auto rounded-full bg-[#ff2e54] px-1.5 text-[10px] font-bold text-white">
@@ -592,18 +572,18 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                           setIsExploreOpen(false);
                           onOpenSettings();
                         }}
-                        className="w-full cursor-pointer px-4 py-2 text-left text-[#faf2f6] transition-colors hover:bg-[#4c243a]/55 hover:text-white flex items-center gap-2.5"
+                        className="w-full cursor-pointer px-4 py-2 text-left text-[#efe4e8] transition-colors hover:bg-[#861e3b]/25 hover:text-white flex items-center gap-2.5"
                       >
-                        <Settings className="h-4 w-4 text-[#f3b8c8]" />
+                        <Settings className="h-4 w-4 text-[#e297ad]" />
                         <span>Settings</span>
                       </button>
                     )}
                   </div>
 
-                  <div className="pt-1 border-t border-[#e6537a]/18">
+                  <div className="pt-1 border-t border-[#e297ad]/15">
                     <button
                       onClick={() => setIsProfileOpen(false)}
-                      className="w-full text-left px-4 py-2 hover:bg-[#4c243a]/55 text-[#d6c0ca] hover:text-white flex items-center gap-2.5 transition-colors cursor-pointer"
+                      className="w-full text-left px-4 py-2 hover:bg-[#861e3b]/25 text-[#b89fa8] hover:text-white flex items-center gap-2.5 transition-colors cursor-pointer"
                     >
                       <LogOut className="w-4 h-4" />
                       <span>Close Menu</span>
@@ -614,71 +594,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
             </div>
           </div>
         </div>
-
-        {/* Responsive Quick Category Strip for Mobile & Tablet (< 1024px) */}
-        <nav
-          aria-label="Quick Categories"
-          className="flix-mobile-category-strip pointer-events-auto no-scrollbar"
-        >
-          {[
-            { id: 'home' as NavTab, label: 'Home' },
-            { id: 'movies' as NavTab, label: 'Movies' },
-            { id: 'tv' as NavTab, label: 'Series' },
-            { id: 'kdrama' as NavTab, label: 'K-Drama' },
-            { id: 'bollywood' as NavTab, label: 'Bollywood' },
-            { id: 'anime' as NavTab, label: 'Anime' },
-            { id: 'downloads' as NavTab, label: 'Downloads' },
-            { id: 'nextpage' as NavTab, label: 'Discover' }
-          ].map((item) => {
-            const isActive = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                data-testid={`quick-tab-${item.id}`}
-                onClick={() => handleNavigation(item.id)}
-                aria-current={isActive ? 'page' : undefined}
-                className={`flix-quick-cat-pill ${isActive ? 'is-active' : ''}`}
-              >
-                {item.label}
-              </button>
-            );
-          })}
-        </nav>
       </header>
-
-      {/* Mobile Floating Bottom Pill Dock */}
-      <nav aria-label="Mobile Navigation" className="flix-mobile-nav">
-        {MOBILE_NAV_ITEMS.map((item) => {
-          const Icon =
-            item.id === 'home'
-              ? House
-              : item.id === 'movies'
-                ? Film
-                : item.id === 'tv'
-                  ? Tv
-                  : item.id === 'downloads'
-                    ? Download
-                    : item.id === 'nextpage'
-                      ? Compass
-                      : Clapperboard;
-          const isActive = activeTab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => handleNavigation(item.id)}
-              aria-current={isActive ? 'page' : undefined}
-              className={`flex min-w-0 flex-col items-center justify-center gap-0.5 text-[10px] font-semibold ${
-                isActive ? 'text-white' : 'text-[#d6c0ca]'
-              }`}
-            >
-              <Icon className="h-[18px] w-[18px]" />
-              <span className="truncate max-w-full px-0.5">{item.label}</span>
-            </button>
-          );
-        })}
-      </nav>
     </>
   );
 };

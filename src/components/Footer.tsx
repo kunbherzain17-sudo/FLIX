@@ -17,7 +17,7 @@ export const Footer: React.FC<FooterProps> = ({ onSelectTab, onOpenOttModal, onO
   };
 
   return (
-    <footer className="flix-footer mt-16 border-t border-[#e6537a]/22 bg-[#160e14]">
+    <footer className="flix-footer mt-16 border-t border-[#e297ad]/16 bg-[#000000]">
       <div className="flix-page-gutter py-10">
         <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
           <button
@@ -29,53 +29,53 @@ export const Footer: React.FC<FooterProps> = ({ onSelectTab, onOpenOttModal, onO
             <StardustyLogo size="md" />
           </button>
 
-          <nav aria-label="Site" className="flex flex-wrap items-center gap-x-5 gap-y-2.5 text-[13px] font-medium text-[#d6c0ca]">
+          <nav aria-label="Site" className="flex flex-wrap items-center gap-x-5 gap-y-2.5 text-[13px] font-medium text-[#b89fa8]">
             <button
               type="button"
               onClick={() => scrollAndSelect('movies')}
-              className="transition-colors hover:text-[#f3b8c8] cursor-pointer"
+              className="transition-colors hover:text-[#e297ad] cursor-pointer"
             >
               Movies
             </button>
             <button
               type="button"
               onClick={() => scrollAndSelect('tv')}
-              className="transition-colors hover:text-[#f3b8c8] cursor-pointer"
+              className="transition-colors hover:text-[#e297ad] cursor-pointer"
             >
               Series
             </button>
             <button
               type="button"
               onClick={() => scrollAndSelect('kdrama')}
-              className="transition-colors hover:text-[#f3b8c8] cursor-pointer"
+              className="transition-colors hover:text-[#e297ad] cursor-pointer"
             >
               K-Drama
             </button>
             <button
               type="button"
               onClick={() => scrollAndSelect('bollywood')}
-              className="transition-colors hover:text-[#f3b8c8] cursor-pointer"
+              className="transition-colors hover:text-[#e297ad] cursor-pointer"
             >
               Bollywood
             </button>
             <button
               type="button"
               onClick={() => scrollAndSelect('anime')}
-              className="transition-colors hover:text-[#f3b8c8] cursor-pointer"
+              className="transition-colors hover:text-[#e297ad] cursor-pointer"
             >
               Anime
             </button>
             <button
               type="button"
               onClick={() => scrollAndSelect('downloads')}
-              className="transition-colors hover:text-[#f3b8c8] cursor-pointer"
+              className="transition-colors hover:text-[#e297ad] cursor-pointer"
             >
               Downloads
             </button>
             <button
               type="button"
               onClick={() => scrollAndSelect('mylist')}
-              className="transition-colors hover:text-[#f3b8c8] cursor-pointer"
+              className="transition-colors hover:text-[#e297ad] cursor-pointer"
             >
               Watchlist
             </button>
@@ -83,14 +83,14 @@ export const Footer: React.FC<FooterProps> = ({ onSelectTab, onOpenOttModal, onO
               type="button"
               onClick={() => scrollAndSelect('myflix')}
               aria-label="Footer My Stardusty"
-              className="transition-colors hover:text-[#f3b8c8] cursor-pointer"
+              className="transition-colors hover:text-[#e297ad] cursor-pointer"
             >
               My Stardusty
             </button>
             <button
               type="button"
               onClick={onOpenOttModal}
-              className="transition-colors hover:text-[#f3b8c8] cursor-pointer"
+              className="transition-colors hover:text-[#e297ad] cursor-pointer"
             >
               Streaming Services
             </button>
@@ -98,7 +98,7 @@ export const Footer: React.FC<FooterProps> = ({ onSelectTab, onOpenOttModal, onO
               <button
                 type="button"
                 onClick={onOpenSettings}
-                className="transition-colors hover:text-[#f3b8c8] cursor-pointer"
+                className="transition-colors hover:text-[#e297ad] cursor-pointer"
               >
                 Settings
               </button>
@@ -108,7 +108,7 @@ export const Footer: React.FC<FooterProps> = ({ onSelectTab, onOpenOttModal, onO
               target="_blank"
               rel="noopener noreferrer"
               data-testid="footer-telegram-link"
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#38bdf8]/40 bg-[#172c3c] px-3 py-1 text-xs font-bold text-[#e0f2fe] hover:bg-[#1e3a52] transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#38bdf8]/40 bg-[#10202e] px-3.5 py-1 text-xs font-bold text-[#e0f2fe] hover:bg-[#163046] transition-colors"
             >
               <Send className="h-3 w-3 text-[#38bdf8]" />
               <span>Join Telegram ({TELEGRAM_HANDLE})</span>
@@ -116,10 +116,10 @@ export const Footer: React.FC<FooterProps> = ({ onSelectTab, onOpenOttModal, onO
           </nav>
         </div>
 
-        <p className="mt-6 text-xs text-[#b89fa8]">
+        <p className="mt-6 text-xs text-[#876e78]">
           Stardusty streams movies, TV series, K-Dramas, anime, and regional cinema in HD with background offline downloads.
         </p>
-        <p data-testid="legal-safe-harbor-disclaimer" className="mt-2 text-xs text-[#d6c0ca]">
+        <p data-testid="legal-safe-harbor-disclaimer" className="mt-2 text-xs text-[#b89fa8]">
           This site does not host any streams; it links to content on third-party sites.
         </p>
       </div>

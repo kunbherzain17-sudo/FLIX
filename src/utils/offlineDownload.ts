@@ -147,7 +147,7 @@ export async function downloadStreamOffline(params: {
   autoSaveFile?: boolean;
   signal?: AbortSignal;
   onProgress?: (progress: OfflineDownloadProgress) => void;
-}): Promise<{ filename: string; bytes: number; blob: Blob; mime: string }> {
+}): Promise<{ filename: string; bytes: number; blob: Blob; mime: string; durationSec?: number }> {
   const { streamUrl, title, season, episode, targetHeight, autoSaveFile = true, signal, onProgress } = params;
   if (!streamUrl) {
     throw new Error('No playable stream is ready to download yet.');
@@ -217,6 +217,15 @@ export async function downloadStreamOffline(params: {
     playlistText = await variantRes.text();
   }
 
+  let totalDurationSec = 0;
+  for (const line of playlistText.split(/\r?\n/)) {
+    const match = line.trim().match(/^#EXTINF:\s*([\d.]+)/i);
+    if (match) {
+      const val = Number(match[1]);
+      if (Number.isFinite(val) && val > 0) totalDurationSec += val;
+    }
+  }
+
   const segmentUrls = parseMediaSegmentsFromM3u8(playlistText, activePlaylistUrl);
   if (segmentUrls.length === 0) {
     throw new Error('No downloadable media segments were found.');
@@ -269,5 +278,11 @@ export async function downloadStreamOffline(params: {
     totalSegments: segmentUrls.length
   });
 
-  return { filename, bytes: downloadedBytes, blob, mime };
+  return {
+    filename,
+    bytes: downloadedBytes,
+    blob,
+    mime,
+    durationSec: totalDurationSec > 0 ? Math.round(totalDurationSec) : undefined
+  };
 }

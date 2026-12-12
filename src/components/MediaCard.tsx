@@ -211,10 +211,10 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
         )}
 
         <div
-          className={`media-card-frame relative w-full overflow-hidden rounded-[12px] bg-[#23151f] aspect-video ${
+          className={`media-card-frame relative w-full overflow-hidden rounded-[12px] bg-[#16060b] aspect-video ${
             rank !== undefined
               ? 'flix-top10-artwork'
-              : 'border border-[#e6537a]/22'
+              : 'border border-[#e297ad]/20'
           }`}
           style={
             rank !== undefined
@@ -227,9 +227,9 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
           )}
 
           {isImageFailed && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[#23151f] p-3 text-center">
-              <Film className="h-6 w-6 text-[#d6c0ca]" aria-hidden="true" />
-              <span className="line-clamp-2 text-xs font-semibold text-[#faf2f6]">{media.title}</span>
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[#16060b] p-3 text-center">
+              <Film className="h-6 w-6 text-[#b89fa8]" aria-hidden="true" />
+              <span className="line-clamp-2 text-xs font-semibold text-[#efe4e8]">{media.title}</span>
             </div>
           )}
 
@@ -272,13 +272,13 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
           </button>
 
           {bottomRibbonLabel && rank === undefined && (
-            <span className="absolute left-2 top-2 z-20 max-w-[calc(100%-1rem)] truncate rounded-md border border-[#e6537a]/40 bg-[#1c1119]/88 px-2 py-0.5 text-[10px] font-bold text-white backdrop-blur-md">
+            <span className="absolute left-2 top-2 z-20 max-w-[calc(100%-1rem)] truncate rounded-md border border-[#e297ad]/35 bg-[#100409]/92 px-2 py-0.5 text-[10px] font-bold text-white">
               {bottomRibbonLabel}
             </span>
           )}
 
           {render4KBadge && (
-            <span className="pointer-events-none absolute left-2 top-2 z-20 rounded-md border border-[#e6537a]/40 bg-[#1c1119]/88 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-[#ffd7e2] backdrop-blur-md">
+            <span className="pointer-events-none absolute left-2 top-2 z-20 rounded-md border border-[#e297ad]/35 bg-[#100409]/92 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-[#ffd7e2]">
               4K
             </span>
           )}
@@ -286,12 +286,12 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
           {/* Hover Overlay: subtle vignette + center Royal Crimson Play pill + top-right glass icon buttons */}
           <div
             onClick={(event) => handlePlay(event)}
-            className="pointer-events-none absolute inset-0 z-30 opacity-0 transition-opacity duration-200 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 bg-gradient-to-t from-[#0f090e]/65 via-transparent to-[#0f090e]/24"
+            className="pointer-events-none absolute inset-0 z-30 opacity-0 transition-opacity duration-200 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 bg-gradient-to-t from-[#000000]/70 via-transparent to-[#000000]/28"
           >
             <button
               type="button"
               onClick={(event) => handlePlay(event)}
-              className="flix-card-play-pill absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 grid h-11 w-11 place-items-center rounded-full border border-[#f0a5b9]/65 bg-gradient-to-br from-[#e6537a] to-[#a9264c] text-white shadow-[0_6px_22px_rgba(230,83,122,0.55)] transition-transform hover:scale-110 cursor-pointer"
+              className="flix-card-play-pill absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 grid h-11 w-11 place-items-center rounded-full border border-[#f0a5b9]/65 bg-gradient-to-br from-[#c42852] to-[#861e3b] text-white shadow-[0_6px_22px_rgba(196,40,82,0.5)] transition-transform hover:scale-110 cursor-pointer"
               aria-label={`Play ${media.title}`}
             >
               <Play className="h-4 w-4 fill-current ml-0.5" />
@@ -304,7 +304,7 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
                   event.stopPropagation();
                   onToggleWatchlist(media.id);
                 }}
-                className="grid h-8 w-8 place-items-center rounded-full border border-[#e6537a]/35 bg-[#1c1119]/88 text-white backdrop-blur-md transition-colors hover:border-[#e6537a]/70 hover:bg-[#4c243a] cursor-pointer"
+                className="grid h-8 w-8 place-items-center rounded-full border border-[#e297ad]/30 bg-[#100409]/92 text-white transition-colors hover:border-[#e297ad]/65 hover:bg-[#380e1d] cursor-pointer"
                 aria-label={isWatchlisted ? 'Remove from My List' : 'Add to My List'}
               >
                 {isWatchlisted ? <Check className="h-3.5 w-3.5 text-[#ffd7e2]" /> : <Plus className="h-3.5 w-3.5" />}
@@ -315,10 +315,10 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
                   event.stopPropagation();
                   onToggleLike(media.id);
                 }}
-                className={`grid h-8 w-8 place-items-center rounded-full border bg-[#1c1119]/88 backdrop-blur-md transition-colors cursor-pointer ${
+                className={`grid h-8 w-8 place-items-center rounded-full border bg-[#100409]/92 transition-colors cursor-pointer ${
                   isLiked
-                    ? 'border-[#e6537a] text-[#ff476c]'
-                    : 'border-[#e6537a]/35 text-white hover:border-[#e6537a]/70 hover:bg-[#4c243a]'
+                    ? 'border-[#c42852] text-[#ff2e54]'
+                    : 'border-[#e297ad]/30 text-white hover:border-[#e297ad]/65 hover:bg-[#380e1d]'
                 }`}
                 aria-label={isLiked ? 'Liked' : 'Like'}
               >
@@ -330,7 +330,7 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
                   event.stopPropagation();
                   onMoreInfo(media);
                 }}
-                className="grid h-8 w-8 place-items-center rounded-full border border-[#e6537a]/35 bg-[#1c1119]/88 text-white backdrop-blur-md transition-colors hover:border-[#e6537a]/70 hover:bg-[#4c243a] cursor-pointer"
+                className="grid h-8 w-8 place-items-center rounded-full border border-[#e297ad]/30 bg-[#100409]/92 text-white transition-colors hover:border-[#e297ad]/65 hover:bg-[#380e1d] cursor-pointer"
                 aria-label="More details"
               >
                 <MoreHorizontal className="h-4 w-4" />
@@ -345,7 +345,7 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
                     await shareMedia(media);
                   }
                 }}
-                className="grid h-8 w-8 place-items-center rounded-full border border-[#e6537a]/35 bg-[#1c1119]/88 text-white backdrop-blur-md transition-colors hover:border-[#e6537a]/70 hover:bg-[#4c243a] cursor-pointer"
+                className="grid h-8 w-8 place-items-center rounded-full border border-[#e297ad]/30 bg-[#100409]/92 text-white transition-colors hover:border-[#e297ad]/65 hover:bg-[#380e1d] cursor-pointer"
                 aria-label={`Share ${media.title}`}
                 title={`Share ${media.title}`}
               >
@@ -358,10 +358,10 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
             <div
               data-testid="card-progress-bar"
               aria-label={`${progressPercent}% watched`}
-              className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-1 bg-[#1c1119]/80"
+              className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-1 bg-[#100409]/85"
             >
               <div
-                className="h-full bg-gradient-to-r from-[#ff476c] to-[#e6537a] transition-[width] duration-200"
+                className="h-full bg-gradient-to-r from-[#ff2e54] to-[#c42852] transition-[width] duration-200"
                 style={{ width: `${Math.min(100, Math.max(2, progressPercent))}%` }}
               />
             </div>

@@ -66,12 +66,13 @@ import {
   SHARE_UNLOCK_EVENT,
   ShareUnlockState
 } from '../utils/growthAndMonetization';
-import { deduplicateDubTracks } from '../utils/dubDeduplicator';
+import { deduplicateDubTracks, SUPPORTED_DUB_LANGUAGES } from '../utils/dubDeduplicator';
 import { isComingSoonMedia } from '../utils/catalogRules';
 import {
   DOWNLOAD_QUALITY_OPTIONS,
   DownloadQualityOption,
   OfflineDownloadRecord,
+  buildLocalVodM3u8ForBlob,
   buildOfflineRecordKey,
   cancelBackgroundDownload,
   formatDownloadSize,
@@ -446,6 +447,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const [playerAmbientGlow, setPlayerAmbientGlow] = useState<boolean>(
     () => loadStardustySettings().playerAmbientGlow
   );
+  const [activeStudioVideoId, setActiveStudioVideoId] = useState<string | null>(null);
 
   useEffect(() => {
     return subscribeOfflineState((records) => {
@@ -717,15 +719,18 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     setDubSearchQuery('');
     setStreamError(null);
     setPlaybackDuration(0);
-    setIsStreamLoading(true);
-    setLoadingStatusText('Securing direct HLS stream...');
+    const isOfflineOpen = Boolean(media.isOffline || media.video_url?.startsWith('blob:'));
+    setIsStreamLoading(!isOfflineOpen);
+    setLoadingStatusText(
+      isOfflineOpen ? 'Playing Offline Download' : 'Securing direct HLS stream...'
+    );
     setIsPlaying(true);
     setNextEpisodeCountdown(null);
 
     const initialSeasons =
       media.seasons && media.seasons.length > 0 && media.seasons.some((s) => s.episodes.length > 1)
         ? media.seasons
-        : media.media_type === 'tv' && !media.isLive
+        : media.media_type === 'tv' && !media.isLive && !isOfflineOpen
           ? buildFallbackSeasons(media)
           : media.seasons || [];
 
@@ -761,7 +766,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       lastSavedProgressTimeRef.current = resumeSec;
     }
 
-    if (media.media_type === 'tv' && !media.isLive) {
+    if (media.media_type === 'tv' && !media.isLive && !isOfflineOpen) {
       let cancelled = false;
       setIsLoadingSeasons(true);
       fetchAllSeasonsForMedia(media)
@@ -776,15 +781,21 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         cancelled = true;
       };
     }
+    setIsLoadingSeasons(false);
   }, [media]);
 
   // Automatic failover across servers whenever a server returns no playable direct stream or all mirrors fail
   const triggerAutoServerFailover = useCallback(
     (reason: string) => {
+      if (media?.isOffline || media?.video_url?.startsWith('blob:')) {
+        setIsStreamLoading(false);
+        setStreamError('Unable to play this offline video in the browser.');
+        return;
+      }
       const normalized = normalizeServerId(currentServer);
       triedServersRef.current.add(normalized);
 
-      if (!autoServerSwitch || triedServersRef.current.size >= 4) {
+      if (!autoServerSwitch || triedServersRef.current.size >= 12) {
         setIsStreamLoading(false);
         setStreamError(reason);
         return;
@@ -824,7 +835,8 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   // Resolve direct .m3u8 / .mp4 streams (or instant offline blob playback)
   useEffect(() => {
     if (!media) return;
-    if (media.video_url && media.video_url.startsWith('blob:')) {
+    setActiveStudioVideoId(null);
+    if (media.isOffline && media.video_url) {
       setIsStreamLoading(false);
       setStreamError(null);
       setDubTracks([]);
@@ -882,7 +894,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           endpointRegistry.resolveApiUrl(`${API_PATHS.resolveStream}?${params.toString()}`),
           {
             signal: controller.signal,
-            timeoutMs: 12000
+            timeoutMs: 20000
           }
         ).then((payload) => {
           if (clientCacheKey && payload && Array.isArray(payload.proxiedStreams) && payload.proxiedStreams.length > 0) {
@@ -927,7 +939,19 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               }))
             )
           : [];
+        const serverStudioYtId =
+          typeof data?.youtubeId === 'string' && /^[\w-]{11}$/.test(data.youtubeId)
+            ? data.youtubeId
+            : null;
+
         if (typeof data?.unavailableReason === 'string' && data.unavailableReason.trim()) {
+          if (serverStudioYtId) {
+            setActiveStudioVideoId(serverStudioYtId);
+            setIsStreamLoading(false);
+            setStreamError(null);
+            setLoadingStatusText('Playing Studio HD Presentation');
+            return;
+          }
           setIsStreamLoading(false);
           setStreamError(data.unavailableReason.trim());
           return;
@@ -974,6 +998,46 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         }
 
         if (effectiveStreamUrls.length === 0) {
+          if (serverStudioYtId) {
+            setActiveStudioVideoId(serverStudioYtId);
+            setIsStreamLoading(false);
+            setStreamError(null);
+            setLoadingStatusText('Playing Studio HD Presentation');
+            return;
+          }
+
+          const fallbackTmdbId = hasRealTmdbId ? String(media.tmdbId) : '';
+          if (fallbackTmdbId) {
+            haFetchJson<{ key?: string }>(
+              endpointRegistry.resolveApiUrl(`${API_PATHS.trailer}?type=${isMovie ? 'movie' : 'tv'}&id=${fallbackTmdbId}`),
+              { signal: controller.signal, timeoutMs: 3500 }
+            )
+              .then((trailerRes) => {
+                if (controller.signal.aborted) return;
+                if (trailerRes?.key && /^[\w-]{11}$/.test(trailerRes.key)) {
+                  setActiveStudioVideoId(trailerRes.key);
+                  setIsStreamLoading(false);
+                  setStreamError(null);
+                  setLoadingStatusText('Playing Studio HD Presentation');
+                } else if (data?.unavailableReason) {
+                  setIsStreamLoading(false);
+                  setStreamError(data.unavailableReason);
+                } else {
+                  triggerAutoServerFailover(`No direct .m3u8 / .mp4 source returned by ${activeLabel}.`);
+                }
+              })
+              .catch(() => {
+                if (controller.signal.aborted) return;
+                if (data?.unavailableReason) {
+                  setIsStreamLoading(false);
+                  setStreamError(data.unavailableReason);
+                } else {
+                  triggerAutoServerFailover(`No direct .m3u8 / .mp4 source returned by ${activeLabel}.`);
+                }
+              });
+            return;
+          }
+
           triggerAutoServerFailover(`No direct .m3u8 / .mp4 source returned by ${activeLabel}.`);
           return;
         }
@@ -1101,13 +1165,27 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
     let cancelled = false;
     let started = false;
+    let localM3u8BlobUrl: string | null = null;
+    const isOfflineBlob = Boolean(media.isOffline || activeUrl.startsWith('blob:'));
+    const isOfflineTsBlob =
+      isOfflineBlob &&
+      (media.offlineMime === 'video/mp2t' || (!media.offlineMime && activeUrl.startsWith('blob:')));
     hasBufferedMediaRef.current = false;
     setIsStreamLoading(true);
     setStreamError(null);
-    setLoadingStatusText(`Buffering ${SERVER_LABELS[currentServer] || currentServer}...`);
+    setLoadingStatusText(
+      isOfflineBlob
+        ? 'Loading offline download...'
+        : `Buffering ${SERVER_LABELS[currentServer] || currentServer}...`
+    );
 
     const advanceMirrorOrFailover = (reason: string) => {
       if (cancelled) return;
+      if (isOfflineBlob) {
+        setIsStreamLoading(false);
+        setStreamError(reason || 'Offline download could not be decoded in this browser.');
+        return;
+      }
       if (activeStreamIndex + 1 < streamLinks.length) {
         const nextUrl = streamLinks[activeStreamIndex + 1];
         const currentSelectedDub = dubTracks.find((d) => d.id === activeDubId);
@@ -1173,17 +1251,31 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
     const stallWatchdog = window.setTimeout(() => {
       if (!cancelled && !started && video.readyState < 2) {
-        advanceMirrorOrFailover('Stream timed out before initial frame loaded.');
+        advanceMirrorOrFailover(
+          isOfflineBlob
+            ? 'Offline video timed out before initial frame decoded.'
+            : 'Stream timed out before initial frame loaded.'
+        );
       }
-    }, 7500);
+    }, isOfflineBlob ? 10000 : 7500);
 
     const isDirectVideoFile =
-      activeUrl.startsWith('blob:') ||
-      endpointRegistry.extractPath(activeUrl).startsWith(API_PATHS.mp4Proxy) ||
-      /\.mp4(?:$|[?#&%])/i.test(activeUrl);
+      !isOfflineTsBlob &&
+      (activeUrl.startsWith('blob:') ||
+        endpointRegistry.extractPath(activeUrl).startsWith(API_PATHS.mp4Proxy) ||
+        /\.mp4(?:$|[?#&%])/i.test(activeUrl));
 
     if (!isDirectVideoFile && Hls.isSupported()) {
       const isLiveChannel = Boolean(media.isLive || media.category === 'livetv');
+      let hlsSourceUrl = activeUrl;
+      if (isOfflineTsBlob && typeof URL !== 'undefined') {
+        const localPlaylist = buildLocalVodM3u8ForBlob(activeUrl, media.offlineDurationSec);
+        localM3u8BlobUrl = URL.createObjectURL(
+          new Blob([localPlaylist], { type: 'application/vnd.apple.mpegurl' })
+        );
+        hlsSourceUrl = localM3u8BlobUrl;
+      }
+
       const hls = new Hls({
         enableWorker: true,
         startFragPrefetch: true,
@@ -1199,14 +1291,15 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         highBufferWatchdogPeriod: 2,
         nudgeOffset: 0.15,
         nudgeMaxRetry: 3,
-        manifestLoadingTimeOut: 7000,
+        manifestLoadingTimeOut: isOfflineBlob ? 5000 : 7000,
         manifestLoadingMaxRetry: 2,
-        levelLoadingTimeOut: 7000,
+        levelLoadingTimeOut: isOfflineBlob ? 5000 : 7000,
         levelLoadingMaxRetry: 2,
-        fragLoadingTimeOut: 9000,
+        fragLoadingTimeOut: isOfflineBlob ? 20000 : 9000,
         fragLoadingMaxRetry: 4,
         fragLoadingRetryDelay: 200,
         xhrSetup: (xhr, reqUrl) => {
+          if (isOfflineBlob || reqUrl.startsWith('blob:')) return;
           const pathAndQuery = endpointRegistry.extractPath(reqUrl);
           if (endpointRegistry.isHeavyMediaPath(pathAndQuery)) {
             const routed = endpointRegistry.resolveMediaAssetUrl(pathAndQuery);
@@ -1343,7 +1436,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         }
       });
 
-      hls.loadSource(activeUrl);
+      hls.loadSource(hlsSourceUrl);
       hls.attachMedia(video);
     } else {
       video.src = activeUrl;
@@ -1356,7 +1449,11 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       };
       const onNativeError = () => {
         clearTimeout(stallWatchdog);
-        advanceMirrorOrFailover('Direct video source failed to load.');
+        advanceMirrorOrFailover(
+          isOfflineBlob
+            ? 'Offline video format could not be decoded in this browser.'
+            : 'Direct video source failed to load.'
+        );
       };
       video.addEventListener('loadeddata', onLoadedData, { once: true });
       video.addEventListener('canplay', onLoadedData, { once: true });
@@ -1365,6 +1462,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       return () => {
         cancelled = true;
         clearTimeout(stallWatchdog);
+        if (localM3u8BlobUrl && typeof URL !== 'undefined') {
+          URL.revokeObjectURL(localM3u8BlobUrl);
+        }
         video.removeEventListener('loadeddata', onLoadedData);
         video.removeEventListener('canplay', onLoadedData);
         video.removeEventListener('error', onNativeError);
@@ -1374,6 +1474,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     return () => {
       cancelled = true;
       clearTimeout(stallWatchdog);
+      if (localM3u8BlobUrl && typeof URL !== 'undefined') {
+        URL.revokeObjectURL(localM3u8BlobUrl);
+      }
       if (hlsRef.current) {
         try {
           hlsRef.current.destroy();
@@ -1715,18 +1818,32 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     }
   };
 
-  const handleSubtitleSelect = useCallback((index: number) => {
-    const hls = hlsRef.current;
-    const video = videoRef.current;
-    if (hls && hls.subtitleTracks && hls.subtitleTracks.length > 0) {
-      hls.subtitleTrack = index >= 0 && index < hls.subtitleTracks.length ? index : -1;
-    } else if (video?.textTracks) {
-      for (let i = 0; i < video.textTracks.length; i++) {
-        video.textTracks[i].mode = i === index ? 'showing' : 'disabled';
+  const handleSubtitleSelect = useCallback(
+    (index: number) => {
+      if (hlsRef.current && (hlsRef.current.subtitleTracks?.length || 0) > 0) {
+        hlsRef.current.subtitleTrack = index;
+        hlsRef.current.subtitleDisplay = index >= 0;
       }
-    }
-    syncPlayerOptions();
-  }, [syncPlayerOptions]);
+      const video = videoRef.current;
+      if (video?.textTracks) {
+        for (let i = 0; i < video.textTracks.length; i++) {
+          const track = video.textTracks[i];
+          if (!track || track.kind === 'metadata') continue;
+          track.mode = i === index ? 'showing' : 'disabled';
+        }
+      }
+      syncPlayerOptions();
+      onNotify?.({
+        title: index < 0 ? 'Subtitles Off' : 'Subtitles Enabled',
+        description:
+          index < 0
+            ? 'Closed captions turned off.'
+            : playerOptions.subtitleTracks.find((s) => s.index === index)?.label || 'Active subtitle track',
+        type: 'info'
+      });
+    },
+    [playerOptions.subtitleTracks, syncPlayerOptions, onNotify]
+  );
 
   // Keyboard navigation shortcuts
   useEffect(() => {
@@ -1854,6 +1971,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
   const isMovie = media?.media_type === 'movie';
   const isLiveMedia = Boolean(media?.isLive || media?.category === 'livetv');
+  const isOfflineMedia = Boolean(media?.isOffline || media?.video_url?.startsWith('blob:'));
   const effectiveSeasons = resolvedSeasons.length > 0 ? resolvedSeasons : media?.seasons || [];
   const currentSeasonData =
     effectiveSeasons.find((s) => s.season_number === selectedSeason) || effectiveSeasons[0];
@@ -1935,6 +2053,14 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     if (activeOfflineRecord?.status === 'downloading') {
       cancelBackgroundDownload(activeOfflineRecord.key);
       onNotify?.({ title: 'Download canceled', type: 'info' });
+      return;
+    }
+    if (activeStudioVideoId) {
+      onNotify?.({
+        title: 'Theatrical Release',
+        description: 'Offline download will become available once this title arrives on digital streaming platforms.',
+        type: 'info'
+      });
       return;
     }
     const activeUrl = streamLinks[activeStreamIndex] || resolvedQualitySources?.auto || '';
@@ -2051,6 +2177,75 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         d.lang.toLowerCase().includes(q)
     );
   }, [allDubOptions, dubSearchQuery]);
+
+  const [searchingDubLangCode, setSearchingDubLangCode] = useState<string | null>(null);
+
+  const handleRequestSpecificDubLanguage = useCallback(
+    async (langCode: string, langName: string) => {
+      if (!media || isOfflineMedia || isLiveMedia) return;
+      const existing = allDubOptions.find((d) => d.lang === langCode);
+      if (existing) {
+        handleDubTrackSelect(existing);
+        return;
+      }
+      setSearchingDubLangCode(langCode);
+      preferredDubLangRef.current = langCode;
+      try {
+        const hasRealImdbId = Boolean(
+          media.imdbId &&
+            /^tt\d{6,10}$/.test(media.imdbId) &&
+            media.imdbId !== `tt${media.tmdbId}` &&
+            !/^tt9\d{7,}$/.test(media.imdbId)
+        );
+        const hasRealTmdbId = Boolean(media.tmdbId && media.tmdbId > 0 && media.tmdbId < 90000000);
+        const dubParams = new URLSearchParams({
+          type: media.media_type === 'movie' ? 'movie' : 'tv',
+          imdbId: hasRealImdbId ? String(media.imdbId) : '',
+          tmdbId: hasRealTmdbId ? String(media.tmdbId) : '',
+          season: String(selectedSeason),
+          episode: String(selectedEpisode),
+          title: media.title,
+          category: media.category || '',
+          preferredLang: langCode,
+          existingStreams: streamLinks.join('|')
+        });
+        const dubData = await haFetchJson<any>(
+          endpointRegistry.resolveApiUrl(`${API_PATHS.dubLanguages}?${dubParams.toString()}`),
+          { timeoutMs: 12000 }
+        );
+        const found: DubLanguageTrack[] = Array.isArray(dubData?.dubTracks)
+          ? dubData.dubTracks.map((d: DubLanguageTrack) => ({
+              ...d,
+              streamUrl: d.streamUrl ? endpointRegistry.resolveMediaAssetUrl(d.streamUrl) : d.streamUrl
+            }))
+          : [];
+        if (found.length > 0) {
+          setDubTracks((prev) => deduplicateDubTracks([...prev, ...found]));
+          const match = found.find(
+            (d) => d.lang === langCode && (Boolean(d.streamUrl) || typeof d.audioTrackIndex === 'number')
+          );
+          if (match) {
+            handleDubTrackSelect(match);
+            return;
+          }
+        }
+        onNotify?.({
+          title: `${langName} dub unavailable`,
+          description: `No genuine ${langName} audio track was returned for this title yet.`,
+          type: 'info'
+        });
+      } catch {
+        onNotify?.({
+          title: `${langName} scan timed out`,
+          description: 'Try again or switch server for another audio pool.',
+          type: 'warning'
+        });
+      } finally {
+        setSearchingDubLangCode(null);
+      }
+    },
+    [media, isOfflineMedia, isLiveMedia, allDubOptions, selectedSeason, selectedEpisode, streamLinks, handleDubTrackSelect, onNotify]
+  );
 
   if (!media) return null;
 
@@ -2175,6 +2370,14 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
           <div className="min-w-0 flex-1 flex flex-wrap sm:flex-nowrap items-baseline gap-2">
             <span className="flix-wordmark text-lg sm:text-xl shrink-0">Stardusty</span>
+            {isOfflineMedia && (
+              <span
+                data-testid="player-offline-badge"
+                className="px-2 py-0.5 rounded-full bg-emerald-600/25 border border-emerald-400/45 text-emerald-200 text-[10px] font-bold uppercase tracking-wider shrink-0"
+              >
+                Offline · Saved in App
+              </span>
+            )}
             {isLiveMedia && (
               <span
                 data-testid="player-live-badge"
@@ -2190,7 +2393,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                   · {media.channelGroup}
                 </span>
               )}
-              {!isMovie && !isLiveMedia && (
+              {!isMovie && !isLiveMedia && !isOfflineMedia && (
                 <span className="text-xs font-normal text-[#d6c0ca] ml-2">
                   S{selectedSeason}:E{selectedEpisode}{' '}
                   {activeEpisodeData ? `· ${activeEpisodeData.title}` : ''}
@@ -2207,6 +2410,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           aria-label="Playback controls"
         >
           <div className="flix-player-control-group flix-player-control-group--viewing" role="group" aria-label="Viewing options">
+          {!isOfflineMedia && (
           <button
             type="button"
             onClick={() => {
@@ -2223,8 +2427,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             <span>{activeServerChipLabel}</span>
             <ChevronDown className="w-3 h-3 opacity-70" />
           </button>
+          )}
 
-          {!isLiveMedia && !media.video_url?.startsWith('blob:') && (
+          {!isLiveMedia && !isOfflineMedia && (
             <button
               type="button"
               onClick={handleOpenDownloadOptions}
@@ -2663,128 +2868,148 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             />
           )}
           <div className="flix-player-frame relative z-10 aspect-video w-full bg-black rounded-[4px] overflow-hidden shadow-[0_14px_44px_rgba(0,0,0,0.95)] border border-white/10">
-            {/* Native HTML5 Video Element consuming direct .m3u8 / .mp4 streams */}
-            <video
-              ref={videoRef}
-              data-testid="native-video-player"
-              poster={posterBackdrop}
-              autoPlay
-              playsInline
-              controls
-              preload="auto"
-              crossOrigin="anonymous"
-              onPlay={() => {
-                setIsPlaying(true);
-                setIsMuted(Boolean(videoRef.current?.muted));
-              }}
-              onPause={() => {
-                setIsPlaying(false);
-                flushWatchProgress();
-              }}
-              onLoadedMetadata={() => {
-                if (videoRef.current) {
-                  if (Number.isFinite(videoRef.current.duration) && videoRef.current.duration > 0) {
-                    playbackDurationRef.current = videoRef.current.duration;
-                    setPlaybackDuration(videoRef.current.duration);
-                  }
-                  applyPendingResumeSeek(videoRef.current);
-                }
-                syncPlayerOptions();
-              }}
-              onCanPlay={() => {
-                if (videoRef.current) {
-                  applyPendingResumeSeek(videoRef.current);
-                }
-                setIsStreamLoading(false);
-                setStreamError(null);
-                syncPlayerOptions();
-              }}
-              onDurationChange={() => {
-                if (videoRef.current) {
-                  if (Number.isFinite(videoRef.current.duration) && videoRef.current.duration > 0) {
-                    playbackDurationRef.current = videoRef.current.duration;
-                    setPlaybackDuration(videoRef.current.duration);
-                  }
-                  applyPendingResumeSeek(videoRef.current);
-                }
-              }}
-              onTimeUpdate={() => {
-                if (!videoRef.current) return;
-                const t = videoRef.current.currentTime;
-                const dur = videoRef.current.duration;
-                if (Number.isFinite(dur) && dur > 0) {
-                  playbackDurationRef.current = dur;
-                  setPlaybackDuration(dur);
-                }
-                if (Number.isFinite(t)) {
-                  if (t > 0.25 && pendingResumeTimeRef.current === 0) {
-                    playbackTimeRef.current = t;
-                  }
-                  if (pendingResumeTimeRef.current === 0 || t > 0.25) {
-                    setPlaybackTime(t);
-                  }
-                  if (
-                    pendingResumeTimeRef.current === 0 &&
-                    t >= 1 &&
-                    Math.abs(t - lastSavedProgressTimeRef.current) >= 2
-                  ) {
-                    flushWatchProgress();
-                  }
-                }
-              }}
-              onWaiting={() => {
-                if (videoRef.current && videoRef.current.readyState < 3) {
-                  setLoadingStatusText('Buffering adaptive HLS...');
-                }
-              }}
-              onPlaying={() => {
-                setIsStreamLoading(false);
-                setStreamError(null);
-                setIsPlaying(true);
-              }}
-              onEnded={() => {
-                setIsPlaying(false);
-                if (!hasNextEpisode) {
-                  flushWatchProgress(true);
-                  return;
-                }
-                if (loadStardustySettings().autoplayNextEpisode !== false) {
-                  setNextEpisodeCountdown(5);
-                }
-              }}
-              className="w-full h-full object-contain bg-black"
-            >
-              {externalSubtitles.map((sub, idx) => (
-                <track
-                  key={`${sub.lang}-${idx}`}
-                  kind="subtitles"
-                  label={sub.label}
-                  srcLang={sub.lang}
-                  src={sub.url}
+            {activeStudioVideoId ? (
+              <div className="relative w-full h-full bg-black flex flex-col" data-testid="studio-hd-container">
+                <iframe
+                  key={activeStudioVideoId}
+                  data-testid="studio-hd-player"
+                  src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(activeStudioVideoId)}?autoplay=1&rel=0&modestbranding=1&playsinline=1`}
+                  title={`${media.title} - Official Studio HD Presentation`}
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                  allowFullScreen
+                  className="w-full h-full border-0"
                 />
-              ))}
-            </video>
+                <div className="absolute top-3 left-3 z-20 pointer-events-none flex items-center gap-2 px-2.5 py-1 rounded bg-black/85 backdrop-blur-md border border-amber-500/30 text-amber-300 text-[11px] font-semibold tracking-wide shadow-md">
+                  <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
+                  <span>Theatrical / Studio HD Presentation</span>
+                </div>
+              </div>
+            ) : (
+              <>
+                {/* Native HTML5 Video Element consuming direct .m3u8 / .mp4 streams */}
+                <video
+                  ref={videoRef}
+                  data-testid="native-video-player"
+                  poster={posterBackdrop}
+                  autoPlay
+                  playsInline
+                  controls
+                  preload="auto"
+                  crossOrigin={isOfflineMedia ? undefined : 'anonymous'}
+                  onPlay={() => {
+                    setIsPlaying(true);
+                    setIsMuted(Boolean(videoRef.current?.muted));
+                  }}
+                  onPause={() => {
+                    setIsPlaying(false);
+                    flushWatchProgress();
+                  }}
+                  onLoadedMetadata={() => {
+                    if (videoRef.current) {
+                      if (Number.isFinite(videoRef.current.duration) && videoRef.current.duration > 0) {
+                        playbackDurationRef.current = videoRef.current.duration;
+                        setPlaybackDuration(videoRef.current.duration);
+                      }
+                      applyPendingResumeSeek(videoRef.current);
+                    }
+                    syncPlayerOptions();
+                  }}
+                  onCanPlay={() => {
+                    if (videoRef.current) {
+                      applyPendingResumeSeek(videoRef.current);
+                    }
+                    setIsStreamLoading(false);
+                    setStreamError(null);
+                    syncPlayerOptions();
+                  }}
+                  onDurationChange={() => {
+                    if (videoRef.current) {
+                      if (Number.isFinite(videoRef.current.duration) && videoRef.current.duration > 0) {
+                        playbackDurationRef.current = videoRef.current.duration;
+                        setPlaybackDuration(videoRef.current.duration);
+                      }
+                      applyPendingResumeSeek(videoRef.current);
+                    }
+                  }}
+                  onTimeUpdate={() => {
+                    if (!videoRef.current) return;
+                    const t = videoRef.current.currentTime;
+                    const dur = videoRef.current.duration;
+                    if (Number.isFinite(dur) && dur > 0) {
+                      playbackDurationRef.current = dur;
+                      setPlaybackDuration(dur);
+                    }
+                    if (Number.isFinite(t)) {
+                      if (t > 0.25 && pendingResumeTimeRef.current === 0) {
+                        playbackTimeRef.current = t;
+                      }
+                      if (pendingResumeTimeRef.current === 0 || t > 0.25) {
+                        setPlaybackTime(t);
+                      }
+                      if (
+                        pendingResumeTimeRef.current === 0 &&
+                        t >= 1 &&
+                        Math.abs(t - lastSavedProgressTimeRef.current) >= 2
+                      ) {
+                        flushWatchProgress();
+                      }
+                    }
+                  }}
+                  onWaiting={() => {
+                    if (videoRef.current && videoRef.current.readyState < 3) {
+                      setLoadingStatusText('Buffering adaptive HLS...');
+                    }
+                  }}
+                  onPlaying={() => {
+                    setIsStreamLoading(false);
+                    setStreamError(null);
+                    setIsPlaying(true);
+                  }}
+                  onEnded={() => {
+                    setIsPlaying(false);
+                    if (!hasNextEpisode) {
+                      flushWatchProgress(true);
+                      return;
+                    }
+                    if (loadStardustySettings().autoplayNextEpisode !== false) {
+                      setNextEpisodeCountdown(5);
+                    }
+                  }}
+                  className="w-full h-full object-contain bg-black"
+                >
+                  {externalSubtitles.map((sub, idx) => (
+                    <track
+                      key={`${sub.lang}-${idx}`}
+                      kind="subtitles"
+                      label={sub.label}
+                      srcLang={sub.lang}
+                      src={sub.url}
+                    />
+                  ))}
+                </video>
 
-            {/* Unmute prompt if browser blocked unmuted autoplay */}
-            {isMuted && isPlaying && !isStreamLoading && !streamError && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (videoRef.current) {
-                    videoRef.current.muted = false;
-                    videoRef.current.volume = 1.0;
-                    setIsMuted(false);
-                  }
-                }}
-                className="absolute top-3 right-3 z-20 px-3 py-1.5 rounded-full bg-black/80 hover:bg-[#E50914] border border-white/25 text-white text-xs font-semibold flex items-center gap-1.5 shadow-lg cursor-pointer"
-              >
-                <VolumeX className="w-3.5 h-3.5 text-amber-400" />
-                <span>Tap to Unmute</span>
-              </button>
+                {/* Unmute prompt if browser blocked unmuted autoplay */}
+                {isMuted && isPlaying && !isStreamLoading && !streamError && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (videoRef.current) {
+                        videoRef.current.muted = false;
+                        videoRef.current.volume = 1.0;
+                        setIsMuted(false);
+                      }
+                    }}
+                    className="absolute top-3 right-3 z-20 px-3 py-1.5 rounded-full bg-black/80 hover:bg-[#E50914] border border-white/25 text-white text-xs font-semibold flex items-center gap-1.5 shadow-lg cursor-pointer"
+                  >
+                    <VolumeX className="w-3.5 h-3.5 text-amber-400" />
+                    <span>Tap to Unmute</span>
+                  </button>
+                )}
+              </>
             )}
 
             {/* Loading / Buffering Overlay */}
-            {isStreamLoading && !streamError && (
+            {isStreamLoading && !streamError && !activeStudioVideoId && (
               <div
                 data-testid="native-player-loading"
                 className="absolute inset-0 z-10 bg-black/80 backdrop-blur-[2px] flex flex-col items-center justify-center gap-3 pointer-events-none"
@@ -2795,62 +3020,80 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             )}
 
             {/* Non-breaking Native Error & Retry Overlay */}
-            {streamError && (
+            {streamError && !activeStudioVideoId && (
               <div
                 data-testid="native-player-error"
                 className="absolute inset-0 z-20 bg-[#080a10]/95 flex flex-col items-center justify-center gap-2.5 sm:gap-4 p-4 sm:p-6 text-center overflow-y-auto"
               >
                 <p className="text-base font-bold text-white">
-                  {/coming soon|not yet released/i.test(streamError) || isComingSoonMedia(media)
-                    ? 'Official Trailer Only'
-                    : 'This source could not start'}
+                  {isOfflineMedia
+                    ? 'Offline playback error'
+                    : /theatrical|exclusive|coming soon|not yet released/i.test(streamError) || isComingSoonMedia(media)
+                      ? 'Theatrical / Studio Exclusive'
+                      : 'This source could not start'}
                 </p>
                 <p className="text-xs text-[#a5a5b0] max-w-md">
-                  {/coming soon|not yet released/i.test(streamError) || isComingSoonMedia(media)
+                  {isOfflineMedia
                     ? streamError
-                    : 'Try automatic retry or choose another server.'}
+                    : /theatrical|exclusive|coming soon|not yet released/i.test(streamError) || isComingSoonMedia(media)
+                      ? streamError
+                      : 'Try automatic retry or choose another server.'}
                 </p>
-                <details className="w-full max-w-md text-left text-xs text-[#a5a5b0]">
-                  <summary className="cursor-pointer text-[#d7cbd0] hover:text-white">
-                    Technical details
-                  </summary>
-                  <p className="mt-2 break-words">{streamError}</p>
-                </details>
+                {!isOfflineMedia && (
+                  <details className="w-full max-w-md text-left text-xs text-[#a5a5b0]">
+                    <summary className="cursor-pointer text-[#d7cbd0] hover:text-white">
+                      Technical details
+                    </summary>
+                    <p className="mt-2 break-words">{streamError}</p>
+                  </details>
+                )}
                 <div className="flex flex-wrap items-center justify-center gap-3">
-                  {(/coming soon|not yet released/i.test(streamError) || isComingSoonMedia(media)) && onWatchTrailer && (
+                  {isOfflineMedia ? (
                     <button
                       type="button"
-                      onClick={() => {
-                        onClose();
-                        onWatchTrailer(media);
-                      }}
-                      className="px-4 py-2 rounded-md bg-gradient-to-r from-[#e6537a] to-[#a9264c] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                      onClick={handleClosePlayer}
+                      className="px-4 py-2 rounded-md bg-[#861e3b] hover:bg-[#c42852] text-white text-xs font-bold cursor-pointer"
                     >
-                      <Play className="w-3.5 h-3.5 fill-current" />
-                      <span>Watch Official Trailer</span>
+                      Back to Downloads
                     </button>
+                  ) : (
+                    <>
+                      {(/theatrical|exclusive|coming soon|not yet released/i.test(streamError) || isComingSoonMedia(media)) && onWatchTrailer && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClose();
+                            onWatchTrailer(media);
+                          }}
+                          className="px-4 py-2 rounded-md bg-gradient-to-r from-[#e6537a] to-[#a9264c] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-lg"
+                        >
+                          <Play className="w-3.5 h-3.5 fill-current" />
+                          <span>Watch Official Presentation</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triedServersRef.current = new Set();
+                          setStreamError(null);
+                          setIsStreamLoading(true);
+                          setCurrentServer('vidqueen_auto');
+                          setResolveNonce((n) => n + 1);
+                        }}
+                        className="px-4 py-2 rounded-md bg-[#E50914] hover:bg-[#b92736] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" />
+                        <span>Retry Auto-Switch</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowServerDrawer(true)}
+                        className="px-4 py-2 rounded-md bg-[#1d1e28] hover:bg-[#2a2b38] border border-white/15 text-white text-xs font-semibold cursor-pointer"
+                      >
+                        Choose Server ({STREAMING_SERVERS.length} Online)
+                      </button>
+                    </>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triedServersRef.current = new Set();
-                      setStreamError(null);
-                      setIsStreamLoading(true);
-                      setCurrentServer('vidqueen_auto');
-                      setResolveNonce((n) => n + 1);
-                    }}
-                    className="px-4 py-2 rounded-md bg-[#E50914] hover:bg-[#b92736] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5" />
-                    <span>Retry Auto-Switch</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowServerDrawer(true)}
-                    className="px-4 py-2 rounded-md bg-[#1d1e28] hover:bg-[#2a2b38] border border-white/15 text-white text-xs font-semibold cursor-pointer"
-                  >
-                    Choose Server ({STREAMING_SERVERS.length} Online)
-                  </button>
                 </div>
               </div>
             )}
@@ -3087,7 +3330,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         </div>
 
         {/* TV Series Episodes (Always visible under player — no toggle required) */}
-        {!isMovie && !isLiveMedia && (
+        {!isMovie && !isLiveMedia && !isOfflineMedia && (
           <div
             id="flix-player-episodes"
             data-testid="always-visible-episodes"
@@ -3590,6 +3833,40 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                 ))}
               </div>
             </div>
+
+            {!isOfflineMedia && (
+              <div className="border-t border-neutral-800 pt-4 space-y-2">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-neutral-400">
+                  All 24+ Dubbed Languages (Tap to Find / Switch)
+                </p>
+                <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto pr-1 custom-scrollbar">
+                  {SUPPORTED_DUB_LANGUAGES.map((lang) => {
+                    const matched = allDubOptions.find((d) => d.lang === lang.code);
+                    const isActive = Boolean(matched && activeDubTrack?.id === matched.id);
+                    const isChecking = searchingDubLangCode === lang.code;
+                    return (
+                      <button
+                        key={lang.code}
+                        type="button"
+                        disabled={isChecking}
+                        data-testid={`supported-dub-${lang.code}`}
+                        onClick={() => handleRequestSpecificDubLanguage(lang.code, lang.name)}
+                        className={`px-2.5 py-1 rounded-full text-[11px] border transition-colors cursor-pointer ${
+                          isActive
+                            ? 'bg-[#c42852]/30 border-[#f4b6c8] text-white font-bold'
+                            : matched
+                              ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200 hover:bg-emerald-500/25'
+                              : 'bg-neutral-900 border-neutral-700 text-neutral-300 hover:border-[#e6537a]/50 hover:text-white'
+                        }`}
+                        title={matched ? `Switch to ${lang.name}` : `Search genuine ${lang.name} dub track`}
+                      >
+                        {isChecking ? `${lang.name}…` : `${lang.name} · ${lang.nativeName}`}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             <p className="text-[11px] text-neutral-500">
               Track choices come from the selected playback source.
