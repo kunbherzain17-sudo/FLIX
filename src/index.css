@@ -58,12 +58,10 @@
     contain-intrinsic-size: 160px 240px;
   }
 
-  .media-card-frame, .flix-row-track, .flix-hero, .flix-grid > *, .glass-panel, article, section, div {
-    will-change: transform, opacity;
-    transform: translate3d(0, 0, 0);
+  .media-card-frame, .flix-row-track, .flix-hero, .flix-grid > *, .glass-panel {
+    will-change: transform;
+    transform: translateZ(0);
     backface-visibility: hidden;
-    perspective: 1000px;
-    contain: layout style paint;
   }
 }
 
