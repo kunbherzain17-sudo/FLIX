@@ -26,6 +26,11 @@ import { API_PATHS, endpointRegistry } from '../ha/endpointRegistry';
 import { haFetch } from '../ha/failoverNetwork';
 import { shareMedia, ShareMediaOptions } from '../utils/mediaSharing';
 import { prewarmMediaStream } from '../utils/streamPrewarmer';
+import {
+  ensureCleanSynopsis,
+  isComingSoonMedia,
+  isSynthesizedOrEmptyOverview
+} from '../utils/catalogRules';
 import { ShareModal } from './ShareModal';
 
 interface DetailModalProps {
@@ -71,6 +76,13 @@ export const DetailModal: React.FC<DetailModalProps> = ({
   const [commentDraft, setCommentDraft] = useState<string>('');
   const [comments, setComments] = useState<Array<{ id: string; text: string; createdAt: string }>>([]);
   const [activeReaction, setActiveReaction] = useState<string>('');
+  const [hydratedDetails, setHydratedDetails] = useState<{
+    overview?: string;
+    runtime?: string;
+    cast?: string[];
+    director?: string;
+    releaseDate?: string;
+  } | null>(null);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -90,6 +102,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
     setIsOverviewExpanded(false);
     setIsCommentsOpen(false);
     setEpisodeSortOrder('oldest');
+    setHydratedDetails(null);
 
     const storageKey = `stardusty_detail_social:${media.media_type}:${media.id}`;
     try {
@@ -101,9 +114,50 @@ export const DetailModal: React.FC<DetailModalProps> = ({
       setComments([]);
     }
 
-    prewarmMediaStream(media, media.initialSeason || 1, media.initialEpisode || 1);
+    const isUpcoming = isComingSoonMedia(media);
+    if (!isUpcoming) {
+      prewarmMediaStream(media, media.initialSeason || 1, media.initialEpisode || 1);
+    }
 
     const logoController = new AbortController();
+    if (
+      isSynthesizedOrEmptyOverview(media.overview) ||
+      !media.cast?.length ||
+      !media.director ||
+      !media.runtime
+    ) {
+      const detailsParams = new URLSearchParams({
+        type: media.media_type,
+        id: String(media.tmdbId || ''),
+        title: media.title,
+        imdbId: media.imdbId || ''
+      });
+      haFetch(endpointRegistry.resolveApiUrl(`/api/media-details?${detailsParams.toString()}`), {
+        signal: logoController.signal,
+        timeoutMs: 7000
+      })
+        .then(async (response) => (response.ok ? response.json() : null))
+        .then((payload: unknown) => {
+          if (
+            !logoController.signal.aborted &&
+            payload &&
+            typeof payload === 'object'
+          ) {
+            const record = payload as Record<string, unknown>;
+            setHydratedDetails({
+              overview: typeof record.overview === 'string' ? record.overview : undefined,
+              runtime: typeof record.runtime === 'string' ? record.runtime : undefined,
+              director: typeof record.director === 'string' ? record.director : undefined,
+              releaseDate: typeof record.releaseDate === 'string' ? record.releaseDate : undefined,
+              cast: Array.isArray(record.cast)
+                ? record.cast.filter((c): c is string => typeof c === 'string')
+                : undefined
+            });
+          }
+        })
+        .catch(() => {});
+    }
+
     if (Number.isSafeInteger(media.tmdbId) && media.tmdbId > 0 && media.tmdbId < 90000000) {
       haFetch(
         endpointRegistry.resolveApiUrl(`${API_PATHS.titleLogo}?type=${media.media_type}&id=${media.tmdbId}`),
@@ -184,11 +238,12 @@ export const DetailModal: React.FC<DetailModalProps> = ({
   if (!media) return null;
 
   const isMovie = media.media_type === 'movie';
+  const isUpcomingTrailerOnly = isComingSoonMedia(media);
   const detailBackdrop =
     backdropSrc || getOptimizedImageUrl(media.backdrop_path || media.poster_path, 'original');
   const activeSeason =
     seasons.find((s) => s.season_number === selectedSeasonNum) || seasons[0];
-  const releaseDate = media.release_date || media.first_air_date;
+  const releaseDate = hydratedDetails?.releaseDate || media.release_date || media.first_air_date;
   const parsedReleaseDate = releaseDate ? new Date(`${releaseDate}T12:00:00`) : undefined;
   const formattedReleaseDate =
     releaseDate &&
@@ -199,6 +254,21 @@ export const DetailModal: React.FC<DetailModalProps> = ({
       ? new Intl.DateTimeFormat('en', { dateStyle: 'long' }).format(parsedReleaseDate)
       : undefined;
   const releaseYear = formattedReleaseDate && releaseDate ? releaseDate.slice(0, 4) : releaseDate?.slice(0, 4);
+  const effectiveDirector = hydratedDetails?.director || media.director;
+  const effectiveCast =
+    hydratedDetails?.cast && hydratedDetails.cast.length > 0 ? hydratedDetails.cast : media.cast;
+  const effectiveRuntime = hydratedDetails?.runtime || media.runtime;
+  const effectiveOverview = ensureCleanSynopsis(
+    hydratedDetails?.overview || media.overview,
+    {
+      title: media.title,
+      media_type: media.media_type,
+      year: releaseYear,
+      genres: media.genres,
+      original_language: media.original_language,
+      category: media.category
+    }
+  );
   const originalLanguage = media.original_language
     ? new Intl.DisplayNames(['en'], { type: 'language' }).of(media.original_language) ||
       media.original_language.toUpperCase()
@@ -350,9 +420,26 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                   </p>
                 )}
 
+                {isUpcomingTrailerOnly && (
+                  <p
+                    data-testid="coming-soon-notice"
+                    className="inline-flex items-center gap-2 rounded-full border border-[#e6537a]/45 bg-[#271823]/90 px-3.5 py-1 text-xs font-semibold text-[#ffd7e2]"
+                  >
+                    <span>
+                      Coming Soon · Official Trailer Only
+                      {formattedReleaseDate ? ` · Premieres ${formattedReleaseDate}` : ''}
+                    </span>
+                  </p>
+                )}
+
                 <div className="flix-detail-actions flex flex-wrap items-center gap-2.5 pt-1">
                   <button
+                    data-testid="detail-primary-cta"
                     onClick={() => {
+                      if (isUpcomingTrailerOnly) {
+                        onWatchTrailer(media);
+                        return;
+                      }
                       onClose();
                       onPlay({
                         ...media,
@@ -364,7 +451,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                     className="flix-detail-action-play flex items-center justify-center gap-2 rounded-full px-7 text-sm sm:text-base font-bold transition-all cursor-pointer"
                   >
                     <Play className="h-4 w-4 fill-current" />
-                    Play
+                    {isUpcomingTrailerOnly ? 'Official Trailer' : 'Play'}
                   </button>
 
                   <button
@@ -442,10 +529,10 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                       <span>{releaseYear}</span>
                     </>
                   )}
-                  {media.runtime && (
+                  {effectiveRuntime && (
                     <>
                       <span aria-hidden="true">·</span>
-                      <span>{media.runtime}</span>
+                      <span>{effectiveRuntime}</span>
                     </>
                   )}
                   {media.age_rating && (
@@ -458,19 +545,19 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                   )}
                 </p>
 
-                {media.director && (
+                {effectiveDirector && (
                   <p className="text-sm text-[#efe4e8]/90">
                     <span className="font-semibold text-[#b89fa8] mr-2">
                       {isMovie ? 'Director' : 'Created by'}
                     </span>
-                    <span className="text-white">{media.director}</span>
+                    <span className="text-white">{effectiveDirector}</span>
                   </p>
                 )}
 
-                {media.cast && media.cast.length > 0 && (
+                {effectiveCast && effectiveCast.length > 0 && (
                   <p className="text-sm leading-relaxed text-[#efe4e8]/90">
                     <span className="font-semibold text-[#b89fa8] mr-2">Starring</span>
-                    <span className="text-white">{media.cast.slice(0, 6).join(', ')}</span>
+                    <span className="text-white">{effectiveCast.slice(0, 6).join(', ')}</span>
                   </p>
                 )}
 
@@ -480,9 +567,9 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                       isOverviewExpanded ? '' : 'line-clamp-2'
                     }`}
                   >
-                    {media.overview}
+                    {effectiveOverview}
                   </p>
-                  {media.overview && media.overview.length > 130 && (
+                  {effectiveOverview && effectiveOverview.length > 130 && (
                     <button
                       type="button"
                       onClick={() => setIsOverviewExpanded((prev) => !prev)}
@@ -498,10 +585,10 @@ export const DetailModal: React.FC<DetailModalProps> = ({
               <div className="lg:col-span-5 lg:justify-self-end w-full lg:max-w-md">
                 <div className="flix-detail-metadata rounded-2xl border border-[#e297ad]/20 bg-[#100409]/85 backdrop-blur-2xl p-5 shadow-[0_18px_50px_rgba(0,0,0,0.7)]">
                   <dl className="divide-y divide-[#e297ad]/12">
-                    {media.runtime && (
+                    {effectiveRuntime && (
                       <div className="py-2.5 first:pt-0">
                         <dt>Runtime</dt>
-                        <dd>{media.runtime}</dd>
+                        <dd>{effectiveRuntime}</dd>
                       </div>
                     )}
                     {originalLanguage && (
@@ -654,7 +741,17 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                             {ep.episode_number}. {ep.title}
                           </p>
                           <p className="text-[11px] sm:text-xs text-[#b89fa8] line-clamp-2 mt-1">
-                            {ep.overview}
+                            {ensureCleanSynopsis(ep.overview, {
+                              title: `${media.title} — ${ep.title}`,
+                              media_type: 'tv',
+                              year: releaseYear,
+                              genres: media.genres,
+                              original_language: media.original_language,
+                              category: media.category,
+                              isEpisode: true,
+                              seasonNumber: selectedSeasonNum,
+                              episodeNumber: ep.episode_number
+                            })}
                           </p>
                         </div>
                       </div>
@@ -740,11 +837,11 @@ export const DetailModal: React.FC<DetailModalProps> = ({
           )}
 
           {/* Cast & Crew Circular Strip */}
-          {media.cast && media.cast.length > 0 && (
+          {effectiveCast && effectiveCast.length > 0 && (
             <div className="pt-6 border-t border-[#e297ad]/15">
               <h3 className="text-lg sm:text-xl font-bold text-white mb-4">Cast &amp; crew</h3>
               <div className="flex items-start gap-5 overflow-x-auto no-scrollbar pb-2">
-                {media.cast.slice(0, 12).map((actor) => {
+                {effectiveCast.slice(0, 12).map((actor) => {
                   const initials = actor
                     .split(/\s+/)
                     .filter(Boolean)
@@ -820,7 +917,16 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                           </span>
                           <span className="text-[#f5b53f] shrink-0 font-semibold">★ {item.vote_average.toFixed(1)}</span>
                         </div>
-                        <p className="text-[11px] text-[#b89fa8] line-clamp-2">{item.overview}</p>
+                        <p className="text-[11px] text-[#b89fa8] line-clamp-2">
+                          {ensureCleanSynopsis(item.overview, {
+                            title: item.title,
+                            media_type: item.media_type,
+                            year: (item.release_date || item.first_air_date || '').slice(0, 4),
+                            genres: item.genres,
+                            original_language: item.original_language,
+                            category: item.category
+                          })}
+                        </p>
                       </div>
                     </div>
                   );

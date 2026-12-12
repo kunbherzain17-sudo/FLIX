@@ -48,7 +48,7 @@ const MediaRowComponent: React.FC<MediaRowProps> = ({
   const rafRef = useRef<number | null>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(true);
-  const [visibleCount, setVisibleCount] = useState(8);
+  const [visibleCount, setVisibleCount] = useState(16);
 
   const checkScroll = useCallback(() => {
     if (rowRef.current) {

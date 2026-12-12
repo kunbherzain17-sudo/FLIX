@@ -6,41 +6,57 @@
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png" />
     <link rel="icon" type="image/png" href="/assets/aistudio/sojBrU_a2038fef.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="canonical" href="https://stardusty.net/" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <meta name="theme-color" content="#080205" />
+    <meta name="theme-color" content="#1c1119" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Stardusty" />
-    <title>Stardusty (Star Dusty) — Stream 4K Movies &amp; Series</title>
-    <meta name="description" content="Stream 4K UHD &amp; 1080p movies, TV series, anime, Bollywood, and Pakistani dramas on Stardusty (Star Dusty Streaming)." />
-    <meta name="keywords" content="Stardusty, Star Dusty, Stardusty 4K, Stardusty Movies, Star Dusty Streaming, Watch 4K Movies Online, Stardusty Series, Star Dusty Anime" />
-    <meta name="robots" content="index, follow" />
-    <meta property="og:title" content="Stardusty (Star Dusty) — Stream 4K Movies &amp; Series" />
-    <meta property="og:description" content="Stream 4K UHD &amp; 1080p movies, TV series, anime, Bollywood, and Pakistani dramas on Stardusty (Star Dusty Streaming)." />
+    <title>Stardusty (Star Dusty) — Watch 4K Movies, Series, K-Drama, Anime &amp; Bollywood</title>
+    <meta name="description" content="Stardusty (Star Dusty) is your fast ad-free streaming app for 4K &amp; 1080p Movies, TV Series, K-Drama, Anime, Bollywood &amp; Offline Downloads in multi-language dubs." />
+    <meta name="keywords" content="Stardusty, Star Dusty, stardusty.net, Stardusty movies, Stardusty K-Drama, Star Dusty streaming, Stardusty apk, Watch 4K Movies Free, Stardusty download offline, Star Dusty anime" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+    <meta property="og:site_name" content="Stardusty" />
+    <meta property="og:url" content="https://stardusty.net/" />
+    <meta property="og:title" content="Stardusty (Star Dusty) — Watch 4K Movies, Series, K-Drama &amp; Anime" />
+    <meta property="og:description" content="Watch &amp; download 4K Movies, TV Series, K-Dramas, Bollywood, and Anime on Stardusty (Star Dusty) with background offline mode." />
+    <meta property="og:image" content="/pwa-512x512.png" />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Stardusty (Star Dusty) — Stream 4K Movies &amp; Series" />
-    <meta name="twitter:description" content="Stream 4K UHD &amp; 1080p movies, TV series, anime, and regional dramas on Stardusty 4K." />
+    <meta name="twitter:title" content="Stardusty (Star Dusty) — Stream &amp; Download 4K Cinema" />
+    <meta name="twitter:description" content="Stream &amp; download 4K Movies, K-Drama, TV Series, Anime &amp; Bollywood offline on Stardusty." />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
         "@graph": [
           {
-            "@type": "WebSite",
+            "@type": "Organization",
+            "@id": "https://stardusty.net/#organization",
             "name": "Stardusty",
-            "alternateName": ["Star Dusty", "Stardusty 4K", "Star Dusty Streaming"],
-            "description": "Stream 4K movies, top-rated TV series, anime, Bollywood, and Pakistani dramas on Stardusty (Star Dusty).",
+            "alternateName": ["Star Dusty", "Stardusty Streaming", "Stardusty 4K"],
+            "url": "https://stardusty.net/",
+            "logo": "https://stardusty.net/pwa-512x512.png"
+          },
+          {
+            "@type": "WebSite",
+            "@id": "https://stardusty.net/#website",
+            "name": "Stardusty",
+            "alternateName": ["Star Dusty", "Stardusty Movies", "Stardusty K-Drama"],
+            "url": "https://stardusty.net/",
+            "description": "Stream and download 4K movies, TV series, K-Dramas, anime, and Bollywood on Stardusty (Star Dusty).",
             "potentialAction": {
               "@type": "SearchAction",
-              "target": "/?q={search_term_string}",
+              "target": "https://stardusty.net/?q={search_term_string}",
               "query-input": "required name=search_term_string"
             }
           },
           {
             "@type": "WebApplication",
-            "name": "Stardusty 4K",
-            "alternateName": "Star Dusty Movies",
+            "@id": "https://stardusty.net/#app",
+            "name": "Stardusty — Star Dusty Streaming",
+            "alternateName": "Stardusty APK & Web App",
             "applicationCategory": "EntertainmentApplication",
             "operatingSystem": "All",
             "offers": {
@@ -132,7 +148,7 @@
       }
     </style>
   </head>
-  <body class="bg-black text-white antialiased selection:bg-[#801d37] selection:text-white overflow-x-hidden">
+  <body class="bg-[#0f090e] text-white antialiased selection:bg-[#a9264c] selection:text-white overflow-x-hidden">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

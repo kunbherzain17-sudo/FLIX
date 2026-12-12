@@ -74,7 +74,8 @@ export function filterAndSortSearchItems(
   const cleanQuery = query.trim().toLowerCase();
 
   let results = items.filter((item) => {
-    if (item.isLive || item.catalogStatus === 'coming-soon') return false;
+    if (item.isLive) return false;
+    if (!cleanQuery && item.catalogStatus === 'coming-soon') return false;
 
     // Type filter
     if (typeFilter === 'movie' && item.media_type !== 'movie') return false;

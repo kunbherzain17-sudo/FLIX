@@ -1353,7 +1353,10 @@ export const CRICKET_AND_SOUTH_ASIAN_SPORTS: MediaItem[] = [
 ];
 
 export const SOUTH_ASIA_CATALOG: MediaItem[] = [
-  ...PAKISTANI_DRAMAS_AND_MOVIES,
+  ...PAKISTANI_DRAMAS_AND_MOVIES.map((item) => ({
+    ...item,
+    recommendationMarkets: Array.from(new Set([...(item.recommendationMarkets || []), 'PK']))
+  })),
   ...INDIAN_DRAMAS_AND_CINEMA,
   ...CRICKET_AND_SOUTH_ASIAN_SPORTS
 ];

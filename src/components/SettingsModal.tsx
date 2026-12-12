@@ -1,11 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { X, Monitor, PlayCircle, Subtitles, UserRound, BellRing } from 'lucide-react';
+import { X, Monitor, PlayCircle, Subtitles, UserRound, BellRing, Send } from 'lucide-react';
 import { PWAInstallButton } from './PWAInstallButton';
 import {
   getPushAlertPreference,
   isPushNotificationSupported,
-  requestReleaseAlertsPermission
+  requestReleaseAlertsPermission,
+  triggerTestReleaseNotification
 } from '../utils/pushNotifications';
+import { TELEGRAM_CHANNEL_URL, TELEGRAM_HANDLE } from '../config/community';
 
 export interface StardustySettings {
   ambienceGlow: boolean;
@@ -129,7 +131,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[70] overflow-y-auto bg-black/90 backdrop-blur-2xl animate-fade-in"
+      className="fixed inset-0 z-[70] overflow-y-auto bg-[#0f090e]/88 backdrop-blur-2xl animate-fade-in"
       role="dialog"
       aria-modal="true"
       aria-label="Settings"
@@ -144,13 +146,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
               Settings
             </h1>
-            <p className="mt-1.5 text-sm text-[#b89fa8]">Saved automatically on this device.</p>
+            <p className="mt-1.5 text-sm text-[#d6c0ca]">Saved automatically on this device.</p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close settings"
-            className="grid h-10 w-10 place-items-center rounded-full border border-[#e297ad]/22 bg-[#16060b] text-[#efe4e8] transition-colors hover:bg-[#380e1d] hover:text-white cursor-pointer"
+            className="grid h-10 w-10 place-items-center rounded-full border border-[#e6537a]/28 bg-[#271823] text-[#faf2f6] transition-colors hover:bg-[#4c243a] hover:text-white cursor-pointer"
           >
             <X className="h-5 w-5" />
           </button>
@@ -171,8 +173,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   onClick={() => setSection(item.id)}
                   className={`flex items-center gap-2.5 rounded-full px-4 py-2.5 text-sm font-semibold whitespace-nowrap transition-all cursor-pointer ${
                     active
-                      ? 'bg-gradient-to-r from-[#c42852] to-[#861e3b] text-white shadow-[0_6px_22px_rgba(196,40,82,0.45)]'
-                      : 'text-[#b89fa8] hover:bg-[#260914] hover:text-white'
+                      ? 'bg-gradient-to-r from-[#e6537a] to-[#a9264c] text-white shadow-[0_6px_22px_rgba(230,83,122,0.42)]'
+                      : 'text-[#d6c0ca] hover:bg-[#35212f] hover:text-white'
                   }`}
                 >
                   {item.icon}
@@ -183,7 +185,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </nav>
 
           {/* Right stacked rounded preference panel */}
-          <div className="md:col-span-9 rounded-2xl border border-[#e297ad]/18 bg-[#100409]/95 divide-y divide-[#e297ad]/12 overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.85)]">
+          <div className="md:col-span-9 rounded-2xl border border-[#e6537a]/24 bg-[#1c1119]/96 divide-y divide-[#e6537a]/15 overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.65)]">
             {section === 'browsing' && (
               <>
                 <div className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -400,40 +402,69 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
 
                 {isPushNotificationSupported() && (
-                  <div className="pt-4 border-t border-[#e297ad]/15 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="pt-4 border-t border-[#e6537a]/18 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
-                      <h3 className="text-sm font-bold text-white">New 4K Releases Alerts</h3>
-                      <p className="text-xs text-[#b89fa8] mt-0.5">
-                        Get browser alerts when new 4K movies and episodes drop.
+                      <h3 className="text-sm font-bold text-white">New Releases Alerts (All Categories)</h3>
+                      <p className="text-xs text-[#d6c0ca] mt-0.5">
+                        Get instant notifications for new Movies, Series, Episodes, Anime &amp; K-Dramas.
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      data-testid="settings-push-alerts-button"
-                      onClick={async () => {
-                        const res = await requestReleaseAlertsPermission();
-                        setPushPref(
-                          res.status === 'granted'
-                            ? 'enabled'
-                            : res.status === 'denied'
-                              ? 'denied'
-                              : getPushAlertPreference()
-                        );
-                      }}
-                      disabled={pushPref === 'enabled' || pushPref === 'denied'}
-                      className="inline-flex items-center gap-2 rounded-full border border-[#e297ad]/25 bg-[#16060b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#380e1d] disabled:opacity-60 cursor-pointer shrink-0"
-                    >
-                      <BellRing className="h-3.5 w-3.5 text-[#e297ad]" />
-                      <span>
-                        {pushPref === 'enabled'
-                          ? 'Alerts Enabled'
-                          : pushPref === 'denied'
-                            ? 'Blocked in Browser'
-                            : 'Enable 4K Alerts'}
-                      </span>
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        data-testid="settings-push-alerts-button"
+                        onClick={async () => {
+                          const res = await requestReleaseAlertsPermission();
+                          setPushPref(
+                            res.status === 'granted'
+                              ? 'enabled'
+                              : res.status === 'denied'
+                                ? 'denied'
+                                : getPushAlertPreference()
+                          );
+                        }}
+                        disabled={pushPref === 'enabled' || pushPref === 'denied'}
+                        className="inline-flex items-center gap-2 rounded-full border border-[#e6537a]/30 bg-[#271823] px-4 py-2 text-xs font-semibold text-white hover:bg-[#4c243a] disabled:opacity-60 cursor-pointer shrink-0"
+                      >
+                        <BellRing className="h-3.5 w-3.5 text-[#f3b8c8]" />
+                        <span>
+                          {pushPref === 'enabled'
+                            ? 'Alerts Enabled'
+                            : pushPref === 'denied'
+                              ? 'Blocked in Browser'
+                              : 'Enable Release Alerts'}
+                        </span>
+                      </button>
+                      {pushPref === 'enabled' && (
+                        <button
+                          type="button"
+                          onClick={() => void triggerTestReleaseNotification()}
+                          className="rounded-full border border-[#e6537a]/30 bg-[#35212f] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#4c243a] cursor-pointer"
+                        >
+                          Send Test Alert
+                        </button>
+                      )}
+                    </div>
                   </div>
                 )}
+
+                <div className="pt-4 border-t border-[#e6537a]/18 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-bold text-white">Join Stardusty Telegram</h3>
+                    <p className="text-xs text-[#d6c0ca] mt-0.5">
+                      Get latest movie drops, request titles &amp; official APK updates.
+                    </p>
+                  </div>
+                  <a
+                    href={TELEGRAM_CHANNEL_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 rounded-full border border-[#38bdf8]/40 bg-[#172c3c] px-4 py-2 text-xs font-bold text-[#e0f2fe] hover:bg-[#1e3a52] transition-colors shrink-0"
+                  >
+                    <Send className="h-3.5 w-3.5 text-[#38bdf8]" />
+                    <span>Join {TELEGRAM_HANDLE}</span>
+                  </a>
+                </div>
               </div>
             )}
           </div>

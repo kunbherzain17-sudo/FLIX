@@ -1,0 +1,37 @@
+{
+  "name": "Stardusty",
+  "short_name": "Stardusty",
+  "description": "Stardusty (Star Dusty) — Watch 4K Movies, TV Series, K-Drama, Bollywood & Anime with Offline Downloads.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0f090e",
+  "theme_color": "#1c1119",
+  "categories": ["entertainment", "video"],
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

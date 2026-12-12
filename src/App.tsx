@@ -21,7 +21,10 @@ import {
   Sparkles,
   ChevronDown,
   ChevronRight,
-  ArrowUpRight
+  ArrowUpRight,
+  Download,
+  Send,
+  X
 } from 'lucide-react';
 import { dailyShuffle } from './utils/dailyRotation';
 import { isLiveChannel } from './utils/mediaFilters';
@@ -50,6 +53,8 @@ import { BrowseByStudioRow } from './components/BrowseByStudioRow';
 import { FilterDropdownPill } from './components/FilterDropdownPill';
 import { SearchExperience } from './components/SearchExperience';
 import { Footer } from './components/Footer';
+import { DownloadsView } from './components/DownloadsView';
+import { ServiceBrandLogo } from './components/ServiceBrandLogo';
 import {
   SettingsModal,
   loadStardustySettings,
@@ -58,12 +63,31 @@ import {
 import { getOptimizedImageUrl } from './utils/mediaEnricher';
 import { cacheImageUrlForInstantLoad } from './utils/hyperSmooth';
 import { SmartGrowthPrompts } from './components/SmartGrowthPrompts';
+import { getDynamicSeoMetadata } from './utils/seoHelpers';
+import { TELEGRAM_CHANNEL_URL, TELEGRAM_HANDLE } from './config/community';
+import { notifyNewReleases } from './utils/pushNotifications';
+import {
+  OfflineDownloadRecord,
+  subscribeOfflineState,
+  cancelBackgroundDownload
+} from './utils/offlineLibrary';
 import {
   getContinueWatchingEntries,
   readWatchProgressMap,
   WATCH_PROGRESS_EVENT,
   WatchProgressRecord
 } from './utils/watchProgress';
+import {
+  buildDailyTop10,
+  buildLegitPakistanTrending,
+  buildModernPopularMovies,
+  buildNewIn4KItems,
+  buildNewReleasesItems,
+  buildTopRatedModernSeries,
+  isComingSoonMedia,
+  matchesOttPlatform,
+  sortOttShowcaseItems
+} from './utils/catalogRules';
 
 const CLEAN_CATALOG_GENRES = [
   'Action',
@@ -84,11 +108,11 @@ const CLEAN_CATALOG_GENRES = [
 
 const ModalLoadingFallback = () => (
   <div
-    className="fixed inset-0 z-[200] flex items-center justify-center bg-black/90"
+    className="fixed inset-0 z-[200] flex items-center justify-center bg-[#0f090e]/88"
     role="status"
     aria-label="Loading"
   >
-    <span className="h-9 w-9 animate-spin rounded-full border-2 border-[#e297ad]/25 border-t-[#e297ad]" />
+    <span className="h-9 w-9 animate-spin rounded-full border-2 border-[#e6537a]/30 border-t-[#e6537a]" />
   </div>
 );
 
@@ -182,6 +206,16 @@ export default function App() {
   } = useTrendingMedia();
 
   const [activeTab, setActiveTab] = useState<NavTab>(() => {
+    try {
+      const urlTab = new URLSearchParams(window.location.search).get('tab');
+      const allowedTabs = new Set<string>([
+        'home', 'tv', 'movies', 'bollywood', 'sports', 'anime',
+        'kdrama', 'pakistani', 'atoz', 'popular', 'nextpage', 'downloads', 'mylist', 'myflix'
+      ]);
+      if (urlTab && allowedTabs.has(urlTab)) return urlTab as NavTab;
+    } catch {
+      // ignore URL parse issues
+    }
     const saved = sessionStorage.getItem('flix_active_tab');
     return (saved === 'livetv' ? 'home' : saved || 'home') as NavTab;
   });
@@ -218,7 +252,9 @@ export default function App() {
   const [watchProgressMap, setWatchProgressMap] = useState<Record<string, WatchProgressRecord>>(
     () => readWatchProgressMap()
   );
+  const [offlineRecords, setOfflineRecords] = useState<OfflineDownloadRecord[]>([]);
   const [selectedOttPlatformId, setSelectedOttPlatformId] = useState<string | null>(null);
+  const [ottTypeFilter, setOttTypeFilter] = useState<'all' | 'movie' | 'tv'>('all');
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [visibleGridCount, setVisibleGridCount] = useState<number>(60);
   const [isHeroAutoAdvancePaused, setIsHeroAutoAdvancePaused] = useState(
@@ -230,6 +266,10 @@ export default function App() {
   const bottomSentinelRef = useRef<HTMLDivElement | null>(null);
   const allItemsRef = useRef<MediaItem[]>(allItems);
   allItemsRef.current = allItems;
+
+  useEffect(() => {
+    return subscribeOfflineState(setOfflineRecords);
+  }, []);
 
   useEffect(() => {
     const syncProgress = () => {
@@ -255,6 +295,23 @@ export default function App() {
       window.removeEventListener('stardusty:settings-changed', handleSettingsChange);
     };
   }, []);
+
+  // Dynamic SEO title, description, OpenGraph, and canonical URL per active route/title
+  useEffect(() => {
+    const activeTitle = selectedMediaForPlay?.title || selectedMediaForDetail?.title || null;
+    const seo = getDynamicSeoMetadata(activeTab, searchQuery, activeTitle);
+    document.title = seo.title;
+    const descEl = document.querySelector('meta[name="description"]');
+    if (descEl) descEl.setAttribute('content', seo.description);
+    const ogTitle = document.querySelector('meta[property="og:title"]');
+    if (ogTitle) ogTitle.setAttribute('content', seo.title);
+    const ogDesc = document.querySelector('meta[property="og:description"]');
+    if (ogDesc) ogDesc.setAttribute('content', seo.description);
+    const canonicalEl = document.querySelector('link[rel="canonical"]');
+    if (canonicalEl && typeof window !== 'undefined') {
+      canonicalEl.setAttribute('href', `${window.location.origin}${seo.canonicalPath}`);
+    }
+  }, [activeTab, searchQuery, selectedMediaForPlay?.title, selectedMediaForDetail?.title]);
 
   useEffect(() => {
     try {
@@ -293,45 +350,16 @@ export default function App() {
     } catch {}
   }, [recentSearches]);
 
-  const handlePlayMedia = useCallback((item: MediaItem) => {
-    const key = getMediaKey(item);
-    const snapshot = makeHistorySnapshot(item);
-    setWatchHistory((previous) =>
-      [snapshot, ...previous.filter((entry) => getMediaKey(entry) !== key)].slice(0, 50)
-    );
-    setSelectedMediaForPlay(item);
-  }, []);
-
-  const [shareTarget, setShareTarget] = useState<{ media: MediaItem; options?: ShareMediaOptions } | null>(null);
-  const handleOpenShare = useCallback((item: MediaItem, options?: ShareMediaOptions) => {
-    setShareTarget({ media: item, options });
-  }, []);
-
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const watchParam = params.get('watch');
-    if (watchParam && allItems.length > 0) {
-      let targetItem: MediaItem | undefined;
-      if (watchParam.includes(':')) {
-        const [type, idStr] = watchParam.split(':');
-        targetItem = allItems.find((i) => i.media_type === type && String(i.id) === idStr);
-      } else {
-        targetItem = allItems.find((i) => String(i.id) === watchParam || String(i.tmdbId) === watchParam);
-      }
-      if (targetItem) {
-        handlePlayMedia(targetItem);
-        const cleanUrl = window.location.pathname;
-        window.history.replaceState({}, document.title, cleanUrl);
-      }
-    }
-  }, [allItems, handlePlayMedia]);
-
   const handleWatchTrailer = useCallback(async (item: MediaItem) => {
     try {
+      const trailerParams = new URLSearchParams({
+        type: item.media_type,
+        id: String(item.tmdbId || ''),
+        title: item.title,
+        imdbId: item.imdbId || ''
+      });
       const response = await haFetch(
-        endpointRegistry.resolveApiUrl(
-          `${API_PATHS.trailer}?type=${encodeURIComponent(item.media_type)}&id=${encodeURIComponent(String(item.tmdbId))}`
-        )
+        endpointRegistry.resolveApiUrl(`${API_PATHS.trailer}?${trailerParams.toString()}`)
       );
       if (!response.ok) {
         const message = response.status === 404
@@ -359,6 +387,48 @@ export default function App() {
       });
     }
   }, [addToast]);
+
+  const handlePlayMedia = useCallback((item: MediaItem) => {
+    if (isComingSoonMedia(item)) {
+      addToast({
+        title: 'Coming Soon · Official Trailer',
+        description: `${item.title} releases ${item.catalogStatusDate || item.release_date || item.first_air_date || 'soon'}. Opening official trailer.`,
+        type: 'info'
+      });
+      void handleWatchTrailer(item);
+      return;
+    }
+    const key = getMediaKey(item);
+    const snapshot = makeHistorySnapshot(item);
+    setWatchHistory((previous) =>
+      [snapshot, ...previous.filter((entry) => getMediaKey(entry) !== key)].slice(0, 50)
+    );
+    setSelectedMediaForPlay(item);
+  }, [addToast, handleWatchTrailer]);
+
+  const [shareTarget, setShareTarget] = useState<{ media: MediaItem; options?: ShareMediaOptions } | null>(null);
+  const handleOpenShare = useCallback((item: MediaItem, options?: ShareMediaOptions) => {
+    setShareTarget({ media: item, options });
+  }, []);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const watchParam = params.get('watch');
+    if (watchParam && allItems.length > 0) {
+      let targetItem: MediaItem | undefined;
+      if (watchParam.includes(':')) {
+        const [type, idStr] = watchParam.split(':');
+        targetItem = allItems.find((i) => i.media_type === type && String(i.id) === idStr);
+      } else {
+        targetItem = allItems.find((i) => String(i.id) === watchParam || String(i.tmdbId) === watchParam);
+      }
+      if (targetItem) {
+        handlePlayMedia(targetItem);
+        const cleanUrl = window.location.pathname;
+        window.history.replaceState({}, document.title, cleanUrl);
+      }
+    }
+  }, [allItems, handlePlayMedia]);
 
   const handleTrailerViewed = useCallback((item: MediaItem) => {
     const key = getMediaKey(item);
@@ -541,15 +611,7 @@ export default function App() {
 
     // OTT Platform filtering
     if (selectedOttPlatformId) {
-      const pid = selectedOttPlatformId.toLowerCase();
-      result = result.filter((item) => {
-        if (item.ott_platform === pid || item.ott_platforms?.includes(pid)) return true;
-        if (pid === 'crunchyroll' && (item.category === 'anime' || item.genres.includes('Anime'))) return true;
-        if ((pid === 'zee5' || pid === 'sony_liv' || pid === 'jio_hotstar' || pid === 'goldmines_play' || pid === 'shemaroome') && (item.category === 'bollywood' || item.genres.includes('Bollywood') || item.category === 'pakistani')) return true;
-        if ((pid === 'curiosity_stream' || pid === 'discovery_plus' || pid === 'guidedoc' || pid === 'docsville' || pid === 'magellan_tv') && (item.category === 'sports' || item.genres.includes('Documentary'))) return true;
-        if (pid === 'netflix' || pid === 'prime_video' || pid === 'apple_tv') return item.match_score >= 94;
-        return true;
-      });
+      result = result.filter((item) => matchesOttPlatform(item, selectedOttPlatformId));
     }
 
     if (selectedYearFilter !== 'all') {
@@ -595,6 +657,17 @@ export default function App() {
     return getOttPlatformById(selectedOttPlatformId || undefined);
   }, [selectedOttPlatformId]);
 
+  const ottShowcaseItems = useMemo(() => {
+    if (!selectedOttPlatformId) return [];
+    const filtered = viewItems.filter((item) => {
+      if (item.isLive) return false;
+      if (!matchesOttPlatform(item, selectedOttPlatformId)) return false;
+      if (ottTypeFilter !== 'all' && item.media_type !== ottTypeFilter) return false;
+      return true;
+    });
+    return sortOttShowcaseItems(filtered, selectedOttPlatformId);
+  }, [viewItems, selectedOttPlatformId, ottTypeFilter]);
+
   // Tab specific hero item
   const currentTabHero = useMemo(() => {
     if (activeTab === 'bollywood') {
@@ -607,7 +680,18 @@ export default function App() {
       return viewItems.find((i) => i.category === 'anime' && i.backdrop_path) || heroItem;
     }
     if (activeTab === 'kdrama') {
-      return viewItems.find((i) => i.category === 'kdrama' && i.backdrop_path) || heroItem;
+      return (
+        viewItems.find(
+          (i) =>
+            i.category === 'kdrama' &&
+            i.backdrop_path &&
+            !i.genres.includes('Reality') &&
+            (i.match_score >= 95 || i.vote_average >= 8.1)
+        ) ||
+        viewItems.find((i) => i.category === 'kdrama' && i.backdrop_path && !i.genres.includes('Reality')) ||
+        viewItems.find((i) => i.category === 'kdrama' && i.backdrop_path) ||
+        heroItem
+      );
     }
     if (activeTab === 'pakistani') {
       return viewItems.find((i) => i.category === 'pakistani' && !i.isLive && i.backdrop_path) || heroItem;
@@ -666,152 +750,65 @@ export default function App() {
   }, [viewItems, selectedStudio]);
 
   const homeCategories = useMemo(() => {
-    const top10 = visibleCategories.find((category) => category.id === 'top_10');
-    const isEligibleForTop10 = (item: MediaItem) =>
-      !item.isLive && item.catalogStatus !== 'coming-soon';
-    const marketItems = viewItems
-      .filter(
-        (item) =>
-          recommendationMarket.code !== 'GLOBAL' &&
-          isEligibleForTop10(item) &&
-          item.recommendationMarkets?.includes(recommendationMarket.code)
-      )
-      .sort((left, right) => getPopularityRank(right) - getPopularityRank(left));
-    const marketItemKeys = new Set(marketItems.map(getMediaKey));
-    const globalTop10Items = viewItems
-      .filter(
-        (item) =>
-          isEligibleForTop10(item) &&
-          !marketItemKeys.has(getMediaKey(item)) &&
-          (recommendationMarket.code === 'GLOBAL' ||
-            ((!item.recommendationMarkets?.length ||
-              item.recommendationMarkets.includes(recommendationMarket.code)) &&
-              (recommendationMarket.code === 'PK' ||
-                (item.category !== 'pakistani' && item.channelCountry !== 'PK'))))
-      )
-      .sort(
-        (left, right) =>
-          recommendationMarket.code === 'GLOBAL'
-            ? right.vote_average * right.match_score - left.vote_average * left.match_score
-            : getPopularityRank(right) - getPopularityRank(left)
-      )
-      .slice(0, 60);
-    const top10Pool =
-      recommendationMarket.code === 'GLOBAL'
-        ? globalTop10Items
-        : [...marketItems, ...globalTop10Items].slice(0, 60);
-    const popularMovies = viewItems
-      .filter((item) => item.media_type === 'movie' && !item.isLive && item.catalogStatus !== 'coming-soon')
-      .sort(
-        (left, right) =>
-          right.vote_average * Math.log10(right.vote_count + 10) -
-          left.vote_average * Math.log10(left.vote_count + 10)
-      )
-      .slice(0, 60);
-    const topRatedSeries = viewItems
-      .filter(
-        (item) =>
-          item.media_type === 'tv' &&
-          !item.isLive &&
-          item.category !== 'anime' &&
-          item.catalogStatus !== 'coming-soon'
-      )
-      .sort(
-        (left, right) =>
-          right.vote_average * Math.log10(right.vote_count + 10) -
-          left.vote_average * Math.log10(left.vote_count + 10)
-      )
-      .slice(0, 60);
-    const regionalItems = viewItems
-      .filter(
-        (item) =>
-          item.recommendationMarkets?.includes(recommendationMarket.code) &&
-          !item.isLive &&
-          item.catalogStatus !== 'coming-soon'
-      )
-      .sort(
-        (left, right) =>
-          right.vote_average * Math.log10(right.vote_count + 10) -
-          left.vote_average * Math.log10(left.vote_count + 10)
-      )
-      .slice(0, 60);
-    const today = new Date().toISOString().slice(0, 10);
-    const newReleases = viewItems
-      .filter((item) => {
-        if (item.isLive) return false;
-        if (item.catalogStatus === 'coming-soon') return true;
-        const releaseDate = item.release_date || item.first_air_date || '';
-        return Boolean(releaseDate) && releaseDate <= today;
-      })
-      .sort((left, right) =>
-        (right.release_date || right.first_air_date || '').localeCompare(
-          left.release_date || left.first_air_date || ''
-        )
-      )
-      .slice(0, 60);
-    const pinnedCatalogUpdates = newReleases
-      .filter(
-        (item) => item.catalogStatus === 'coming-soon' || item.catalogStatus === 'new-episode'
-      )
-      .sort(
-        (left, right) =>
-          (right.catalogStatus === 'coming-soon' ? 1 : 0) -
-            (left.catalogStatus === 'coming-soon' ? 1 : 0) ||
-          (right.catalogStatusDate || '').localeCompare(left.catalogStatusDate || '')
-      );
-    const pinnedCatalogKeys = new Set(
-      pinnedCatalogUpdates.map((item) => `${item.media_type}:${item.id}`)
-    );
-    const rotatingNewReleases = dailyShuffle(
-      newReleases.filter((item) => !pinnedCatalogKeys.has(`${item.media_type}:${item.id}`)),
-      refreshSeed,
-      'new-releases'
-    );
+    const top10Meta = visibleCategories.find((category) => category.id === 'top_10');
+    const top10Items = buildDailyTop10(viewItems, recommendationMarket.code);
+    const regionalItems =
+      recommendationMarket.code === 'PK'
+        ? buildLegitPakistanTrending(viewItems)
+        : viewItems
+            .filter(
+              (item) =>
+                item.recommendationMarkets?.includes(recommendationMarket.code) &&
+                !item.isLive &&
+                !isComingSoonMedia(item)
+            )
+            .sort((left, right) => getPopularityRank(right) - getPopularityRank(left))
+            .slice(0, 48);
+    const popularMovies = buildModernPopularMovies(viewItems);
+    const topRatedSeries = buildTopRatedModernSeries(viewItems);
+    const newReleases = buildNewReleasesItems(viewItems);
+
     return [
-      ...(top10
+      ...(top10Items.length > 0
         ? [{
-            ...top10,
+            id: 'top_10',
+            isTop10: true,
+            subtitle: top10Meta?.subtitle || 'Ranked by live daily charts',
             title:
               recommendationMarket.code === 'GLOBAL'
                 ? 'Top 10 today'
                 : `Top 10 in ${recommendationMarket.name} today`,
-            items:
-              recommendationMarket.code === 'GLOBAL'
-                ? dailyShuffle(top10Pool, refreshSeed, 'top-10')
-                    .slice(0, 10)
-                    .sort(
-                      (left, right) =>
-                        right.vote_average * right.match_score -
-                        left.vote_average * left.match_score
-                    )
-                : top10Pool.slice(0, 10)
+            items: top10Items
           }]
         : []),
       ...(regionalItems.length > 0
         ? [{
             id: 'regional_recommendations',
             title: `Popular in ${recommendationMarket.name}`,
-            subtitle: 'Stories from your region, ranked by popularity',
+            subtitle:
+              recommendationMarket.code === 'PK'
+                ? 'Trending Pakistani dramas, blockbusters & regional favorites'
+                : 'Stories from your region, ranked by popularity',
             items: regionalItems
           }]
         : []),
       {
         id: 'popular_movies',
         title: 'Popular movies',
-        items: dailyShuffle(popularMovies, refreshSeed, 'popular-movies')
+        items: popularMovies
       },
       {
         id: 'top_rated_series',
         title: 'Top rated series',
-        items: dailyShuffle(topRatedSeries, refreshSeed, 'top-rated-series')
+        items: topRatedSeries
       },
       {
         id: 'new_releases',
         title: 'New releases',
-        items: [...pinnedCatalogUpdates, ...rotatingNewReleases]
+        items: newReleases
       }
     ];
-  }, [refreshSeed, visibleCategories, viewItems, recommendationMarket]);
+  }, [visibleCategories, viewItems, recommendationMarket]);
 
   const recommendationSeed = useMemo(() => {
     if (watchHistory[0]) return watchHistory[0];
@@ -860,16 +857,28 @@ export default function App() {
     [viewItems]
   );
 
+  // Trigger real OS notifications when new movies, series, episodes, anime, or K-Dramas arrive
+  useEffect(() => {
+    const releaseCandidates = [
+      ...catalogUpdateItems.filter((item) => item.catalogStatus === 'new-episode'),
+      ...viewItems.filter((item) => item.category === 'kdrama' || item.category === 'anime').slice(0, 4)
+    ];
+    if (releaseCandidates.length > 0) {
+      void notifyNewReleases(releaseCandidates);
+    }
+  }, [catalogUpdateItems, viewItems]);
+
+  const activeBackgroundDownloads = useMemo(
+    () => offlineRecords.filter((r) => r.status === 'downloading'),
+    [offlineRecords]
+  );
+  const readyDownloadsCount = useMemo(
+    () => offlineRecords.filter((r) => r.status === 'ready').length,
+    [offlineRecords]
+  );
+
   const newIn4KItems = useMemo(
-    () =>
-      viewItems
-        .filter(
-          (item) =>
-            !item.isLive &&
-            item.catalogStatus !== 'coming-soon' &&
-            item.vote_average >= 7.7
-        )
-        .slice(0, 24),
+    () => buildNewIn4KItems(viewItems),
     [viewItems]
   );
 
@@ -1005,6 +1014,8 @@ export default function App() {
     setBrowseSort('popular');
     setDiscoverTypeFilter('all');
     setSelectedStudio(null);
+    setSelectedOttPlatformId(null);
+    setOttTypeFilter('all');
     setIsSearchOpen(false);
     window.scrollTo(0, 0);
   }, [setSearchQuery]);
@@ -1030,6 +1041,8 @@ export default function App() {
   }, [setSearchQuery]);
 
   const handleSelectStudio = useCallback((studio: StudioMetadata) => {
+    setSelectedOttPlatformId(null);
+    setOttTypeFilter('all');
     setSelectedStudio(studio);
     setActiveTab('home');
     setIsSearchOpen(false);
@@ -1039,7 +1052,7 @@ export default function App() {
 
   return (
     <div
-      className={`nova-theme min-h-screen w-full overflow-x-hidden bg-black pb-16 text-white font-sans selection:bg-[#861e3b] selection:text-white flex flex-col md:pb-0 ${
+      className={`nova-theme min-h-screen w-full overflow-x-hidden bg-[#0f090e] pb-16 text-white font-sans selection:bg-[#a9264c] selection:text-white flex flex-col md:pb-0 ${
         ambienceGlow ? 'flix-ambience-on' : ''
       }`}
     >
@@ -1060,6 +1073,7 @@ export default function App() {
         onOpenSearch={handleOpenSearch}
         onCloseSearch={handleCloseSearch}
         watchlistCount={watchlist.length}
+        downloadsCount={readyDownloadsCount}
         onPlayMedia={handlePlayMedia}
         onShowDetails={setSelectedMediaForDetail}
         recentItems={catalogUpdateItems}
@@ -1067,50 +1081,6 @@ export default function App() {
         onOpenSettings={() => setIsSettingsOpen(true)}
         selectedOttPlatform={selectedOttPlatform?.name || null}
       />
-
-      {/* Active OTT Filter Banner */}
-      {selectedOttPlatform && (
-        <div className="pt-28 sm:pt-32 xl:pt-24 max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-12 animate-fade-in">
-          <div className="bg-[#16060b] border border-[#e297ad]/22 rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4 shadow-2xl">
-            <div className="flex items-center gap-3.5 min-w-0">
-              <div
-                className="w-12 h-12 rounded-xl flex items-center justify-center font-black text-white text-sm shadow-md shrink-0 uppercase"
-                style={{ backgroundColor: selectedOttPlatform.bgColor }}
-              >
-                {selectedOttPlatform.logoText.slice(0, 4)}
-              </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h2 className="text-base sm:text-lg font-bold text-white">
-                    Showing catalog for {selectedOttPlatform.name}
-                  </h2>
-                  <span className="text-[10px] bg-[#380e1d]/80 border border-[#e297ad]/25 text-[#f2b8c8] font-semibold px-2 py-0.5 rounded-full">
-                    Catalog filter
-                  </span>
-                </div>
-                <p className="text-xs text-[#b89fa8] truncate mt-0.5">
-                  {selectedOttPlatform.tagline}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                onClick={() => setIsOttModalOpen(true)}
-                className="px-3 py-1.5 rounded-lg border border-[#e297ad]/20 bg-[#260914] hover:bg-[#380e1d] text-xs font-semibold text-[#efe4e8] hover:text-white transition-colors cursor-pointer"
-              >
-                Switch Provider
-              </button>
-              <button
-                onClick={() => setSelectedOttPlatformId(null)}
-                className="px-3 py-1.5 rounded-lg bg-[#861e3b] hover:bg-[#a82449] text-xs font-bold text-white transition-colors shadow-sm cursor-pointer"
-              >
-                Clear Filter (✕)
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Main Streaming View */}
       <main className="flix-content flex-1 pb-16">
@@ -1194,11 +1164,12 @@ export default function App() {
               </button>
             </div>
             <div className="flix-grid grid gap-x-[18px] gap-y-7">
-              {studioFilteredItems.slice(0, visibleGridCount).map((item) => (
+              {studioFilteredItems.slice(0, visibleGridCount).map((item, idx) => (
                 <div key={`${item.media_type}:${item.id}`} className="w-full min-w-0">
                   <MediaCard
                     media={item}
                     layout="grid"
+                    eager={idx < 12}
                     onPlay={handlePlayMedia}
                     onMoreInfo={setSelectedMediaForDetail}
                     isWatchlisted={isInWatchlist(item.id)}
@@ -1211,17 +1182,129 @@ export default function App() {
               ))}
             </div>
           </section>
+        ) : selectedOttPlatform && activeTab === 'home' ? (
+          <section
+            data-testid="ott-showcase-view"
+            className="flix-page-gutter pt-32 sm:pt-36 lg:pt-28 pb-16"
+          >
+            <div className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-[#e297ad]/20 pb-6">
+              <div className="flex items-center gap-4 min-w-0">
+                <ServiceBrandLogo platform={selectedOttPlatform} size="md" />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2.5 flex-wrap">
+                    <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white">
+                      {selectedOttPlatform.name}
+                    </h1>
+                    <span className="text-[11px] bg-[#4c243a] border border-[#e6537a]/35 text-[#ffd7e2] font-semibold px-2.5 py-0.5 rounded-full">
+                      {ottShowcaseItems.length.toLocaleString()}{' '}
+                      {ottShowcaseItems.length === 1 ? 'title' : 'titles'}
+                    </span>
+                  </div>
+                  <p className="text-xs sm:text-sm text-[#d6c0ca] mt-1">
+                    {selectedOttPlatform.tagline}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <div
+                  role="tablist"
+                  aria-label="Filter service titles"
+                  className="inline-flex h-9 items-center rounded-full border border-[#e297ad]/20 bg-[#16060b] p-0.5"
+                >
+                  {[
+                    { id: 'all', label: 'All' },
+                    { id: 'movie', label: 'Movies' },
+                    { id: 'tv', label: 'Series' }
+                  ].map((chip) => (
+                    <button
+                      key={chip.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={ottTypeFilter === chip.id}
+                      onClick={() => setOttTypeFilter(chip.id as typeof ottTypeFilter)}
+                      className={`h-full rounded-full px-3 text-xs font-semibold transition-colors cursor-pointer ${
+                        ottTypeFilter === chip.id
+                          ? 'bg-[#861e3b] text-white font-bold shadow-sm'
+                          : 'text-[#b89fa8] hover:text-white'
+                      }`}
+                    >
+                      {chip.label}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsOttModalOpen(true)}
+                  className="rounded-full border border-[#e297ad]/25 bg-[#16060b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#380e1d] hover:border-[#e297ad]/55 transition-colors cursor-pointer"
+                >
+                  Switch Service
+                </button>
+                <button
+                  type="button"
+                  data-testid="clear-ott-showcase"
+                  onClick={() => {
+                    setSelectedOttPlatformId(null);
+                    setOttTypeFilter('all');
+                  }}
+                  className="rounded-full bg-[#a9264c] hover:bg-[#e6537a] px-4 py-2 text-xs font-bold text-white transition-colors cursor-pointer shadow-sm"
+                >
+                  Clear Service
+                </button>
+              </div>
+            </div>
+            {ottShowcaseItems.length > 0 ? (
+              <div className="flix-grid grid gap-x-[18px] gap-y-7">
+                {ottShowcaseItems.slice(0, visibleGridCount).map((item, idx) => (
+                  <div key={`${item.media_type}:${item.id}`} className="w-full min-w-0">
+                    <MediaCard
+                      media={item}
+                      layout="grid"
+                      eager={idx < 12}
+                      onPlay={handlePlayMedia}
+                      onMoreInfo={setSelectedMediaForDetail}
+                      isWatchlisted={isInWatchlist(item.id)}
+                      onToggleWatchlist={handleWatchlistToggle}
+                      isLiked={isLiked(item.id)}
+                      onToggleLike={handleLikeToggle}
+                      onShare={handleOpenShare}
+                    />
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="rounded-2xl border border-[#e297ad]/18 bg-[#16060b] px-5 py-10 text-center text-sm text-[#b89fa8]">
+                No titles found for {selectedOttPlatform.name} with this filter.
+              </p>
+            )}
+          </section>
+        ) : activeTab === 'downloads' ? (
+          <DownloadsView
+            onPlayMedia={handlePlayMedia}
+            onSelectTab={handleSelectTab}
+            onNotify={addToast}
+          />
         ) : activeTab === 'myflix' ? (
           <div className="max-w-[1600px] mx-auto flix-myflix-page pt-28 sm:pt-32 xl:pt-24 pb-16">
-            <div className="flix-page-heading pb-6">
-              <div className="flex items-center gap-2 text-sm font-semibold text-[#d7cbd0]">
-                <span className="flix-kicker-mark">S</span>
-                <span>Your activity</span>
+            <div className="flix-page-heading pb-6 flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <div className="flex items-center gap-2 text-sm font-semibold text-[#faf2f6]">
+                  <span className="flix-kicker-mark">S</span>
+                  <span>Your activity</span>
+                </div>
+                <h1 className="flix-display text-3xl sm:text-5xl font-normal text-white mt-2">My Stardusty</h1>
+                <p className="text-sm text-[#d6c0ca] mt-1">
+                  Your viewing activity, saved titles, and offline downloads stay on this device.
+                </p>
               </div>
-              <h1 className="flix-display text-3xl sm:text-5xl font-normal text-white mt-2">My Stardusty</h1>
-              <p className="text-sm text-[#b3b3b3] mt-1">
-                Your viewing activity and saved titles stay on this device.
-              </p>
+              <button
+                type="button"
+                onClick={() => handleSelectTab('downloads')}
+                className="inline-flex items-center gap-2 rounded-full border border-[#e6537a]/35 bg-[#271823] px-4 py-2 text-xs font-bold text-white hover:bg-[#35212f] cursor-pointer"
+              >
+                <Download className="h-3.5 w-3.5 text-[#f3b8c8]" />
+                <span>Offline Downloads ({readyDownloadsCount})</span>
+              </button>
             </div>
             {[
               {
@@ -1552,9 +1635,11 @@ export default function App() {
                             ? () => setActiveTab('movies')
                             : category.id === 'top_rated_series'
                               ? () => setActiveTab('tv')
-                              : category.id === 'new_releases'
-                                ? () => setActiveTab('popular')
-                                : undefined
+                              : category.id === 'asian_drama'
+                                ? () => setActiveTab('kdrama')
+                                : category.id === 'new_releases'
+                                  ? () => setActiveTab('popular')
+                                  : undefined
                         }
                         onPlay={handlePlayMedia}
                         onMoreInfo={setSelectedMediaForDetail}
@@ -1564,40 +1649,7 @@ export default function App() {
                         onToggleLike={handleLikeToggle}
                         onShare={handleOpenShare}
                       />
-                      {idx === 0 && (
-                        <div className="flix-page-gutter mt-2 mb-1 flex items-center justify-between gap-4">
-                          <div className="hidden sm:block w-36" aria-hidden="true" />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const target = document.getElementById('flix-home-shelves-start');
-                              target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                            }}
-                            aria-label="Scroll to shelves"
-                            className="mx-auto grid h-10 w-10 place-items-center rounded-full border border-[#e297ad]/30 bg-[#100409]/80 text-white backdrop-blur-xl transition-all hover:bg-[#861e3b]/70 hover:border-[#e297ad]/65 cursor-pointer shadow-lg"
-                          >
-                            <ChevronDown className="h-5 w-5" />
-                          </button>
-                          <div className="flex items-center justify-end gap-2 shrink-0">
-                            <label htmlFor="flix-recommendation-market" className="text-xs text-[#b89fa8]">
-                              Recommendations for
-                            </label>
-                            <select
-                              id="flix-recommendation-market"
-                              aria-label="Recommendation region"
-                              value={recommendationMarket.code}
-                              onChange={(event) => setRecommendationMarket(event.target.value)}
-                              className="max-w-[145px] rounded-full border border-[#e297ad]/22 bg-[#16060b] px-3 py-1.5 text-xs text-white outline-none focus-visible:border-[#e297ad] sm:max-w-none cursor-pointer"
-                            >
-                              {RECOMMENDATION_MARKETS.map((market) => (
-                                <option key={market.code} value={market.code}>
-                                  {market.name}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                        </div>
-                      )}
+
                       {idx === 0 && (
                         <div id="flix-home-shelves-start" className="scroll-mt-24">
                           {recommendationSeed && recommendationItems.length > 0 && (
@@ -1617,14 +1669,14 @@ export default function App() {
                         </div>
                       )}
                       {idx === 1 && (
-                        <section className="flix-service-row mt-11">
+                        <section className="flix-service-row mt-11" data-testid="browse-by-service-section">
                           <div className="flix-page-gutter mb-3 flex items-baseline justify-between gap-4">
                             <div className="flex min-w-0 items-center gap-2.5">
                               <span
                                 aria-hidden="true"
-                                className="h-5 w-1 shrink-0 rounded-full bg-gradient-to-b from-[#e6537a] to-[#861e3b] shadow-[0_0_10px_rgba(196,40,82,0.55)]"
+                                className="h-5 w-1 shrink-0 rounded-full bg-gradient-to-b from-[#e6537a] to-[#a9264c] shadow-[0_0_10px_rgba(230,83,122,0.55)]"
                               />
-                              <h2 className="flix-row-title truncate text-white">Browse by service</h2>
+                              <h2 className="flix-row-title truncate text-white">Browse by OTT Platforms</h2>
                             </div>
                             <button
                               type="button"
@@ -1641,31 +1693,30 @@ export default function App() {
                                 <button
                                   key={platform.id}
                                   type="button"
+                                  data-testid={`service-tile-${platform.id}`}
                                   onClick={() => {
+                                    setSelectedStudio(null);
+                                    setActiveTab('home');
+                                    setOttTypeFilter('all');
                                     setSelectedOttPlatformId(platform.id);
-                                    addToast({
-                                      title: `Selected ${platform.name}`,
-                                      description: `Catalog filtered for ${platform.name} titles.`,
-                                      type: 'success'
-                                    });
+                                    window.scrollTo({ top: 0, behavior: 'smooth' });
                                   }}
                                   className={`group relative flex-none w-[220px] sm:w-[250px] aspect-[16/10] rounded-2xl border p-4 flex flex-col justify-between text-left transition-all cursor-pointer overflow-hidden ${
                                     isSelected
-                                      ? 'border-[#e297ad] bg-[#260914] shadow-[0_0_24px_rgba(196,40,82,0.34)]'
-                                      : 'border-[#e297ad]/16 bg-[#16060b] hover:border-[#e297ad]/50 hover:bg-[#260914]'
+                                      ? 'border-[#e6537a] bg-[#35212f] shadow-[0_0_24px_rgba(230,83,122,0.34)]'
+                                      : 'border-[#e6537a]/22 bg-[#271823] hover:border-[#e6537a]/55 hover:bg-[#35212f]'
                                   }`}
                                 >
                                   <div className="flex flex-1 items-center justify-center">
-                                    <span
-                                      className="inline-flex h-12 min-w-[3.25rem] items-center justify-center rounded-xl px-3 font-black tracking-tight shadow-md transition-transform group-hover:scale-105"
-                                      style={{ backgroundColor: platform.bgColor, color: platform.textColor }}
-                                    >
-                                      {platform.logoText}
-                                    </span>
+                                    <ServiceBrandLogo
+                                      platform={platform}
+                                      size="md"
+                                      className="transition-transform duration-200 group-hover:scale-105"
+                                    />
                                   </div>
-                                  <div className="flex items-center justify-between text-xs font-semibold text-[#efe4e8] group-hover:text-white">
+                                  <div className="flex items-center justify-between text-xs font-semibold text-[#faf2f6] group-hover:text-white">
                                     <span className="truncate">{platform.name}</span>
-                                    <ArrowUpRight className="h-3.5 w-3.5 text-[#e297ad] group-hover:text-white shrink-0" />
+                                    <ArrowUpRight className="h-3.5 w-3.5 text-[#f3b8c8] group-hover:text-white shrink-0" />
                                   </div>
                                 </button>
                               );
@@ -1690,24 +1741,29 @@ export default function App() {
                               onToggleLike={handleLikeToggle}
                             />
                           )}
-                          <BrowseByStudioRow
-                            entries={browseStudioShelf}
-                            selectedStudioId={selectedStudio?.id || null}
-                            onSelectStudio={handleSelectStudio}
-                          />
                         </>
                       )}
                     </React.Fragment>
                   ))}
-                  <div className="flix-home-next-page">
+                  <div className="flix-home-next-page flex flex-wrap items-center justify-center gap-3 px-4">
                     <button
                       type="button"
                       onClick={() => handleSelectTab('nextpage')}
-                      className="inline-flex items-center gap-2 rounded-full border border-[#e297ad]/28 bg-[#16060b] px-7 py-3 text-sm font-semibold text-white transition-all hover:bg-[#380e1d] hover:border-[#e297ad]/60 shadow-[0_8px_24px_rgba(0,0,0,0.65)] cursor-pointer"
+                      className="inline-flex items-center gap-2 rounded-full border border-[#e6537a]/35 bg-[#271823] px-7 py-3 text-sm font-semibold text-white transition-all hover:bg-[#4c243a] hover:border-[#e6537a]/65 shadow-[0_8px_24px_rgba(0,0,0,0.45)] cursor-pointer"
                     >
-                      <Sparkles className="h-4 w-4 text-[#e297ad]" />
+                      <Sparkles className="h-4 w-4 text-[#f3b8c8]" />
                       Discover
                     </button>
+                    <a
+                      href={TELEGRAM_CHANNEL_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-testid="home-telegram-cta"
+                      className="inline-flex items-center gap-2 rounded-full border border-[#38bdf8]/40 bg-[#172c3c] px-6 py-3 text-sm font-semibold text-[#e0f2fe] transition-all hover:bg-[#1e3a52] shadow-[0_8px_24px_rgba(0,0,0,0.45)]"
+                    >
+                      <Send className="h-4 w-4 text-[#38bdf8]" />
+                      <span>Join Telegram ({TELEGRAM_HANDLE})</span>
+                    </a>
                   </div>
                 </>
               ) : activeTab === 'movies' || activeTab === 'tv' || activeTab === 'nextpage' ? (
@@ -1916,6 +1972,7 @@ export default function App() {
           <VideoPlayerModal
             media={selectedMediaForPlay}
             onClose={() => setSelectedMediaForPlay(null)}
+            onWatchTrailer={handleWatchTrailer}
             onNotify={addToast}
           />
         </React.Suspense>
@@ -1960,16 +2017,12 @@ export default function App() {
             onClose={() => setIsOttModalOpen(false)}
             selectedPlatformId={selectedOttPlatformId}
             onSelectPlatform={(platformId) => {
+              setSelectedStudio(null);
+              setActiveTab('home');
+              setOttTypeFilter('all');
               setSelectedOttPlatformId(platformId);
               if (platformId) {
-                const p = getOttPlatformById(platformId);
-                if (p) {
-                  addToast({
-                    title: `Selected ${p.name}`,
-                    description: `Catalog filtered for ${p.name} titles.`,
-                    type: 'success'
-                  });
-                }
+                window.scrollTo({ top: 0, behavior: 'smooth' });
               }
             }}
           />
@@ -1999,6 +2052,48 @@ export default function App() {
 
       {/* Smart PWA Install Banner & Web Push Release Alerts Prompt */}
       <SmartGrowthPrompts />
+
+      {/* Floating Global Background Download Pill (persists when navigating away from player) */}
+      {activeBackgroundDownloads.length > 0 && !selectedMediaForPlay && (
+        <div
+          data-testid="global-download-pill"
+          className="fixed bottom-20 md:bottom-5 left-3 z-40 max-w-xs sm:max-w-sm rounded-2xl border border-[#e6537a]/40 bg-[#271823]/95 px-3.5 py-2.5 shadow-[0_14px_38px_rgba(0,0,0,0.65)] backdrop-blur-xl animate-fade-in"
+        >
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => handleSelectTab('downloads')}
+              className="flex items-center gap-2.5 text-left min-w-0 flex-1 cursor-pointer"
+            >
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-[#4c243a] text-[#ffd7e2]">
+                <Download className="h-4 w-4 animate-bounce" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-bold text-white truncate">
+                  {activeBackgroundDownloads[0].title}
+                </p>
+                <p className="text-[11px] text-[#d6c0ca] truncate">
+                  {activeBackgroundDownloads[0].qualityLabel} · {activeBackgroundDownloads[0].percent}%
+                </p>
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => cancelBackgroundDownload(activeBackgroundDownloads[0].key)}
+              aria-label={`Cancel download for ${activeBackgroundDownloads[0].title}`}
+              className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-[#d6c0ca] hover:bg-white/10 hover:text-white cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-[#150c12]">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-[#ff476c] to-[#e6537a] transition-all duration-300"
+              style={{ width: `${activeBackgroundDownloads[0].percent}%` }}
+            />
+          </div>
+        </div>
+      )}
 
       <Footer
         onSelectTab={handleSelectTab}

@@ -3,6 +3,7 @@ import compression from 'compression';
 import { createDecipheriv, createHash, randomBytes } from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import { spawn } from 'child_process';
 import { Readable } from 'stream';
 import { fileURLToPath } from 'url';
 import { getDistinctHlsVariants } from './src/utils/mediaPlaybackIntegrity';
@@ -21,7 +22,14 @@ import {
 } from './src/utils/vidqueenEngine';
 import { MOCK_MEDIA_CATALOG } from './src/data/mockCatalog';
 import { SOUTH_ASIA_CATALOG } from './src/data/southAsiaCatalog';
-import { buildRobotsTxt, buildSitemapXml, SitemapCatalogEntry } from './src/utils/seoHelpers';
+import { KDRAMA_CATALOG } from './src/data/kdramaCatalog';
+import { deduplicateDubTracks } from './src/utils/dubDeduplicator';
+import {
+  buildRobotsTxt,
+  buildSitemapXml,
+  DEFAULT_SEO_CATEGORY_PATHS,
+  SitemapCatalogEntry
+} from './src/utils/seoHelpers';
 
 process.env.DISABLE_HMR = 'true';
 
@@ -289,6 +297,42 @@ const DUB_LANGUAGE_CATALOG: DubLanguageDef[] = [
     dmLangCodes: ['mr'],
     archiveKeywords: ['marathi'],
     titleMarkers: /\b(marathi|mar)\b/i
+  },
+  {
+    code: 'zh',
+    name: 'Chinese',
+    nativeName: '中文',
+    dmKeywords: ['Mandarin dubbed', 'Chinese dubbed', 'Chinese'],
+    dmLangCodes: ['zh'],
+    archiveKeywords: ['chinese', 'mandarin', 'cantonese'],
+    titleMarkers: /\b(chinese|mandarin|cantonese|zho|cmn|chi)\b/i
+  },
+  {
+    code: 'th',
+    name: 'Thai',
+    nativeName: 'ไทย',
+    dmKeywords: ['Thai dubbed', 'พากย์ไทย', 'Thai'],
+    dmLangCodes: ['th'],
+    archiveKeywords: ['thai dubbed', 'thai'],
+    titleMarkers: /\b(thai|tha|พากย์ไทย)\b/i
+  },
+  {
+    code: 'vi',
+    name: 'Vietnamese',
+    nativeName: 'Tiếng Việt',
+    dmKeywords: ['Thuyết minh', 'Lồng tiếng', 'Vietnamese'],
+    dmLangCodes: ['vi'],
+    archiveKeywords: ['vietnamese', 'thuyết minh', 'lồng tiếng'],
+    titleMarkers: /\b(vietnamese|vie|thuyet minh|long tieng)\b/i
+  },
+  {
+    code: 'ku',
+    name: 'Kurdish',
+    nativeName: 'Kurdî',
+    dmKeywords: ['Kurdish dubbed', 'Kurdish', 'دۆبلاژکراو'],
+    dmLangCodes: ['ku'],
+    archiveKeywords: ['kurdish', 'sorani', 'kurmanji'],
+    titleMarkers: /\b(kurdish|kurd|sorani|kurmanji|ckb|kmr|دۆبلاژکراو)\b/i
   }
 ];
 
@@ -314,13 +358,16 @@ function findDubLangMeta(
   const iso3Map: Record<string, string> = {
     eng: 'en', hin: 'hi', urd: 'ur', fre: 'fr', fra: 'fr', spa: 'es', deu: 'de', ger: 'de',
     por: 'pt', ita: 'it', ara: 'ar', tur: 'tr', jpn: 'ja', kor: 'ko', tam: 'ta', tel: 'te',
-    ben: 'bn', pan: 'pa', ind: 'id', rus: 'ru', chi: 'zh', zho: 'zh', kan: 'kn', mal: 'ml', mar: 'mr',
+    ben: 'bn', pan: 'pa', ind: 'id', rus: 'ru', chi: 'zh', zho: 'zh', cmn: 'zh', yue: 'zh',
+    kan: 'kn', mal: 'ml', mar: 'mr', tha: 'th', vie: 'vi', kur: 'ku', ckb: 'ku', kmr: 'ku',
     english: 'en', hindi: 'hi', urdu: 'ur', french: 'fr', français: 'fr', francais: 'fr',
     spanish: 'es', español: 'es', espanol: 'es', latino: 'es', castellano: 'es',
     german: 'de', deutsch: 'de', portuguese: 'pt', português: 'pt', dublado: 'pt',
     italian: 'it', italiano: 'it', arabic: 'ar', turkish: 'tr', türkçe: 'tr',
     japanese: 'ja', korean: 'ko', tamil: 'ta', telugu: 'te', bengali: 'bn', bangla: 'bn',
-    punjabi: 'pa', indonesian: 'id', russian: 'ru', kannada: 'kn', malayalam: 'ml', marathi: 'mr'
+    punjabi: 'pa', indonesian: 'id', bahasa: 'id', russian: 'ru', kannada: 'kn',
+    malayalam: 'ml', marathi: 'mr', chinese: 'zh', mandarin: 'zh', cantonese: 'zh',
+    thai: 'th', vietnamese: 'vi', kurdish: 'ku', sorani: 'ku', kurmanji: 'ku'
   };
   const mappedCode = iso3Map[clean] || normalizeSubtitleLangCode(clean);
   const found = DUB_LANGUAGE_CATALOG.find(
@@ -1454,14 +1501,18 @@ async function refreshCatalogUpdates(): Promise<CatalogUpdatesSnapshot> {
       throw new Error('TMDB catalog feeds are unavailable');
     }
 
+    const upcomingMovieHorizon = new Date(now.getTime() + 270 * 24 * 60 * 60 * 1000)
+      .toISOString()
+      .slice(0, 10);
+
     const upcomingCandidates: CatalogUpdateItem[] = [
       ...getCatalogResults(upcomingMoviesResponse, 'movie').flatMap((item) => {
         const releaseDate = item.release_date;
-        if (typeof releaseDate !== 'string' || releaseDate <= today || releaseDate > upcomingLimit) return [];
-        if (!item.poster_path || !item.backdrop_path) return [];
+        if (typeof releaseDate !== 'string' || releaseDate <= today || releaseDate > upcomingMovieHorizon) return [];
+        if (!item.poster_path && !item.backdrop_path) return [];
         const votes = Number(item.vote_count) || 0;
-        // Skip 0-vote unfilmed placeholders and already-released films with high vote counts
-        if (votes < 15 || votes >= 80) return [];
+        const pop = Number(item.popularity) || 0;
+        if (votes < 5 && pop < 15) return [];
         return [{ ...item, catalog_status: 'coming-soon' as const, catalog_date: releaseDate }];
       }),
       ...getCatalogResults(upcomingShowsResponse, 'tv').flatMap((item) => {
@@ -1469,8 +1520,7 @@ async function refreshCatalogUpdates(): Promise<CatalogUpdatesSnapshot> {
         if (typeof firstAirDate !== 'string' || firstAirDate <= today || firstAirDate > upcomingLimit) return [];
         if (!item.poster_path && !item.backdrop_path) return [];
         const votes = Number(item.vote_count) || 0;
-        // Skip 0-vote reboot placeholders (e.g. Harry Potter 2026 TV, Baywatch 2027 TV)
-        if (votes < 15 || votes >= 50) return [];
+        if (votes < 10 && (Number(item.popularity) || 0) < 12) return [];
         return [{ ...item, catalog_status: 'coming-soon' as const, catalog_date: firstAirDate }];
       })
     ];
@@ -5310,6 +5360,7 @@ async function resolveStreamForRequest(params: {
   trailerKey: string;
   requireYoutube?: boolean;
   isLive?: boolean;
+  comingSoon?: boolean;
   liveStreamUrls?: string[];
   server?: string;
 }): Promise<ResolvedStreamPayload> {
@@ -5452,6 +5503,46 @@ async function resolveStreamForRequest(params: {
         alternateTitles: [] as string[],
         releaseYear: undefined as string | undefined
       };
+      const todayStr = new Date().toISOString().slice(0, 10);
+      let isComingSoonRelease = Boolean(params.comingSoon);
+      let comingSoonReleaseDate = '';
+      if (!isComingSoonRelease && bestTmdbId && /^\d{1,9}$/.test(bestTmdbId)) {
+        try {
+          const relDetails = await fetchTmdbServerJson(`/${effectiveType}/${bestTmdbId}?language=en-US`);
+          const relDate = String(relDetails?.release_date || relDetails?.first_air_date || '').trim();
+          const status = String(relDetails?.status || '').toLowerCase();
+          if (
+            (/^\d{4}-\d{2}-\d{2}$/.test(relDate) && relDate > todayStr) ||
+            /planned|in production|post production|upcoming/.test(status)
+          ) {
+            isComingSoonRelease = true;
+            comingSoonReleaseDate = relDate;
+          }
+        } catch {
+          // ignore release probe timeout
+        }
+      }
+
+      if (isComingSoonRelease) {
+        const officialTrailerKey =
+          (bestTmdbId ? await fetchOfficialTmdbYouTubeId(effectiveType, bestTmdbId) : '') ||
+          (params.trailerKey && /^[\w-]{11}$/.test(params.trailerKey) ? params.trailerKey : '');
+        const dateLabel = comingSoonReleaseDate ? ` (${comingSoonReleaseDate})` : '';
+        return {
+          streams: [],
+          proxiedStreams: [],
+          subtitles: [],
+          dubTracks: [],
+          originalLanguage: fallbackLangInfo.originalLanguage,
+          youtubeId: officialTrailerKey,
+          title,
+          tmdbId: bestTmdbId,
+          imdbId: bestImdbId,
+          unavailableReason: `Coming Soon${dateLabel} — Watch the Official Trailer until premiere.`,
+          timestamp: Date.now()
+        };
+      }
+
       const tmdbLangInfo = bestTmdbId
         ? await Promise.race([
             getTmdbLanguageInfo(effectiveType, bestTmdbId).catch(() => fallbackLangInfo),
@@ -6230,10 +6321,34 @@ async function startServer() {
   });
 
   app.get('/api/trailer', async (req, res) => {
-    const type = req.query.type === 'tv' ? 'tv' : req.query.type === 'movie' ? 'movie' : null;
-    const id = Number(req.query.id);
-    if (!type || !Number.isSafeInteger(id) || id <= 0 || id >= 90000000) {
-      res.status(400).json({ error: 'A valid title type and TMDB ID are required.' });
+    const rawType = req.query.type === 'tv' ? 'tv' : req.query.type === 'movie' ? 'movie' : null;
+    const rawId = Number(req.query.id);
+    const title = String(req.query.title || '').trim();
+    const imdbId = String(req.query.imdbId || '').trim();
+    if (!rawType && !title) {
+      res.status(400).json({ error: 'A valid title type and TMDB ID or title are required.' });
+      return;
+    }
+
+    let type: 'movie' | 'tv' = rawType || 'movie';
+    let id = Number.isSafeInteger(rawId) && rawId > 0 && rawId < 90000000 ? rawId : 0;
+
+    if (!id && (title || imdbId)) {
+      const canonical = await resolveCanonicalIds({
+        title,
+        type,
+        imdbId,
+        tmdbId: ''
+      }).catch(() => ({ tmdbId: '', imdbId, resolvedType: type }));
+      const resolvedNum = Number(canonical.tmdbId);
+      if (Number.isSafeInteger(resolvedNum) && resolvedNum > 0 && resolvedNum < 90000000) {
+        id = resolvedNum;
+        type = canonical.resolvedType || type;
+      }
+    }
+
+    if (!id) {
+      res.status(404).json({ error: 'No official trailer is available for this title.' });
       return;
     }
 
@@ -6244,30 +6359,98 @@ async function startServer() {
       return;
     }
 
-    const response = await fetchTmdbServerJson(`/${type}/${id}/videos?language=en-US`);
-    if (!response) {
-      res.status(503).json({ error: 'Trailer metadata is temporarily unavailable.' });
-      return;
-    }
-
-    const trailer = (Array.isArray(response.results) ? response.results : []).find(
-      (video: any) =>
-        video?.site === 'YouTube' &&
-        video?.type === 'Trailer' &&
-        video?.official === true &&
-        typeof video?.key === 'string' &&
-        /^[\w-]{11}$/.test(video.key)
-    );
-    if (!trailer) {
+    const key = await fetchOfficialTmdbYouTubeId(type, String(id));
+    if (!key) {
       res.status(404).json({ error: 'No official trailer is available for this title.' });
       return;
     }
 
     trailerLookupCache.set(cacheKey, {
-      key: trailer.key,
+      key,
       expiresAt: Date.now() + 24 * 60 * 60 * 1000
     });
-    sendCachedJson(req, res, { key: trailer.key }, 'public, max-age=86400, stale-while-revalidate=21600');
+    sendCachedJson(req, res, { key }, 'public, max-age=86400, stale-while-revalidate=21600');
+  });
+
+  app.get('/api/media-details', async (req, res) => {
+    const rawType = req.query.type === 'tv' ? 'tv' : 'movie';
+    const rawId = Number(req.query.id);
+    const title = String(req.query.title || '').trim();
+    const imdbId = String(req.query.imdbId || '').trim();
+
+    let type: 'movie' | 'tv' = rawType;
+    let tmdbId = Number.isSafeInteger(rawId) && rawId > 0 && rawId < 90000000 ? rawId : 0;
+    if (!tmdbId && (title || imdbId)) {
+      const canonical = await resolveCanonicalIds({
+        title,
+        type,
+        imdbId,
+        tmdbId: ''
+      }).catch(() => ({ tmdbId: '', imdbId, resolvedType: type }));
+      const num = Number(canonical.tmdbId);
+      if (Number.isSafeInteger(num) && num > 0 && num < 90000000) {
+        tmdbId = num;
+        type = canonical.resolvedType || type;
+      }
+    }
+
+    if (!tmdbId) {
+      res.status(404).json({ error: 'Title details unavailable.' });
+      return;
+    }
+
+    const data = await fetchTmdbServerJson(
+      `/${type}/${tmdbId}?language=en-US&append_to_response=credits,videos,external_ids`
+    );
+    if (!data) {
+      res.status(503).json({ error: 'Metadata temporarily unavailable.' });
+      return;
+    }
+
+    const overview = typeof data.overview === 'string' && data.overview.trim().length > 0 ? data.overview.trim() : '';
+    const runtimeMinutes = Number(data.runtime || (Array.isArray(data.episode_run_time) ? data.episode_run_time[0] : 0)) || 0;
+    const runtime =
+      type === 'movie'
+        ? runtimeMinutes >= 60
+          ? `${Math.floor(runtimeMinutes / 60)}h ${runtimeMinutes % 60}m`
+          : runtimeMinutes > 0
+          ? `${runtimeMinutes}m`
+          : undefined
+        : data.number_of_seasons
+        ? `${data.number_of_seasons} ${data.number_of_seasons === 1 ? 'Season' : 'Seasons'}`
+        : undefined;
+    const cast = Array.isArray(data.credits?.cast)
+      ? data.credits.cast.slice(0, 6).map((c: any) => String(c?.name || '')).filter(Boolean)
+      : undefined;
+    const crewDir = Array.isArray(data.credits?.crew)
+      ? data.credits.crew.find((c: any) => c?.job === 'Director')?.name
+      : undefined;
+    const creator = Array.isArray(data.created_by) ? data.created_by[0]?.name : undefined;
+    const ytVideos = Array.isArray(data.videos?.results)
+      ? data.videos.results.filter((v: any) => v?.site === 'YouTube' && /^[\w-]{11}$/.test(String(v?.key || '')))
+      : [];
+    const trailerKey =
+      ytVideos.find((v: any) => v.type === 'Trailer' && v.official)?.key ||
+      ytVideos.find((v: any) => v.type === 'Trailer')?.key ||
+      ytVideos.find((v: any) => v.type === 'Teaser')?.key ||
+      undefined;
+
+    sendCachedJson(
+      req,
+      res,
+      {
+        tmdbId,
+        imdbId: data.external_ids?.imdb_id || data.imdb_id || imdbId || '',
+        overview,
+        runtime,
+        releaseDate: data.release_date || data.first_air_date || '',
+        status: data.status || '',
+        cast,
+        director: crewDir || creator || undefined,
+        trailerKey
+      },
+      'public, max-age=21600, stale-while-revalidate=86400'
+    );
   });
 
   app.get('/api/title-logo', async (req, res) => {
@@ -6442,8 +6625,8 @@ async function startServer() {
         let resCandidate: { buf: Buffer; ct: string } | null = null;
 
         if (!isMetahubUrl) {
-          // Hedge race direct origin vs wsrv CDN after 650ms for ultra-fast thumbnail paint
-          const primaryPromise = fetchImageCandidate(effectiveTargetUrl, 2600).then((attempt) => {
+          // Hedge race direct origin vs wsrv CDN after 1350ms so healthy TMDB responses resolve on one connection
+          const primaryPromise = fetchImageCandidate(effectiveTargetUrl, 4500).then((attempt) => {
             if (attempt?.notFound) primaryNotFound = true;
             if (attempt && !attempt.notFound) return attempt;
             throw new Error('Primary miss');
@@ -6456,11 +6639,11 @@ async function startServer() {
               }
               const attempt = await fetchImageCandidate(
                 `https://wsrv.nl/?url=${encodeURIComponent(effectiveTargetUrl)}`,
-                2200
+                3200
               );
               if (attempt && !attempt.notFound) resolve(attempt);
               else reject(new Error('Hedge miss'));
-            }, 650);
+            }, 1350);
             primaryPromise.then(() => clearTimeout(t)).catch(() => {});
           });
           try {
@@ -6469,7 +6652,7 @@ async function startServer() {
             resCandidate = null;
           }
         } else {
-          const primaryAttempt = await fetchImageCandidate(effectiveTargetUrl, 2200);
+          const primaryAttempt = await fetchImageCandidate(effectiveTargetUrl, 3400);
           if (primaryAttempt?.notFound) primaryNotFound = true;
           else if (primaryAttempt) resCandidate = primaryAttempt;
         }
@@ -6478,7 +6661,7 @@ async function startServer() {
           for (const ytSize of ['sddefault', 'hqdefault']) {
             const ytFallback = effectiveTargetUrl.replace(/\/maxresdefault\.(jpg|webp)/i, `/${ytSize}.$1`);
             if (ytFallback !== effectiveTargetUrl) {
-              const attempt = await fetchImageCandidate(ytFallback, 2400);
+              const attempt = await fetchImageCandidate(ytFallback, 3000);
               if (attempt && !attempt.notFound) {
                 resCandidate = attempt;
                 break;
@@ -6506,7 +6689,7 @@ async function startServer() {
                   ? `https://image.tmdb.org/t/p/original${tmdbHit.backdrop_path}`
                   : '';
               if (tmdbArtUrl) {
-                const attempt = await fetchImageCandidate(tmdbArtUrl, 3000);
+                const attempt = await fetchImageCandidate(tmdbArtUrl, 3400);
                 if (attempt && !attempt.notFound) resCandidate = attempt;
               }
             }
@@ -6515,15 +6698,17 @@ async function startServer() {
             cacheImageBuffer(targetUrl, resCandidate.buf, resCandidate.ct);
             return resCandidate;
           }
-          if (imageMissCache.size > 500) imageMissCache.clear();
-          imageMissCache.set(targetUrl, Date.now());
+          if (primaryNotFound) {
+            if (imageMissCache.size > 500) imageMissCache.clear();
+            imageMissCache.set(targetUrl, Date.now());
+          }
           return null;
         }
 
         if (!resCandidate && !primaryNotFound) {
           const mirrorAttempt = await fetchImageCandidate(
             `https://images.weserv.nl/?url=${encodeURIComponent(effectiveTargetUrl)}`,
-            2200
+            3000
           );
           if (mirrorAttempt && !mirrorAttempt.notFound) {
             resCandidate = mirrorAttempt;
@@ -6537,7 +6722,7 @@ async function startServer() {
             : ['w500'];
           for (const nextSize of stepDowns) {
             const downgraded = effectiveTargetUrl.replace(/\/t\/p\/(?:original|w1280|w780)\//i, `/t/p/${nextSize}/`);
-            const attempt = await fetchImageCandidate(downgraded, 2200);
+            const attempt = await fetchImageCandidate(downgraded, 2800);
             if (attempt && !attempt.notFound) {
               resCandidate = attempt;
               break;
@@ -6548,8 +6733,11 @@ async function startServer() {
           cacheImageBuffer(targetUrl, resCandidate.buf, resCandidate.ct);
           return resCandidate;
         }
-        if (imageMissCache.size > 500) imageMissCache.clear();
-        imageMissCache.set(targetUrl, Date.now());
+        // Only cache negative hits on genuine upstream 404/410 responses so transient load timeouts never poison images
+        if (primaryNotFound) {
+          if (imageMissCache.size > 500) imageMissCache.clear();
+          imageMissCache.set(targetUrl, Date.now());
+        }
         return null;
       })().finally(() => {
         inflightImageRequests.delete(targetUrl);
@@ -6967,7 +7155,10 @@ async function startServer() {
         existingProxiedStreams
       });
       res.setHeader('Cache-Control', 'public, max-age=1800');
-      res.json(result);
+      res.json({
+        ...result,
+        dubTracks: deduplicateDubTracks(result.dubTracks || [])
+      });
     } catch {
       res.json({ dubTracks: [] });
     }
@@ -6995,14 +7186,15 @@ async function startServer() {
         category,
         preferredLang: audioLang
       });
+      const uniqueDubs = deduplicateDubTracks(result.dubTracks || []);
       const langMeta = findDubLangMeta(audioLang);
-      const matchingStreams = result.dubTracks
+      const matchingStreams = uniqueDubs
         .map((d) => d.streamUrl)
         .filter((u): u is string => Boolean(u));
       res.json({
         audioLang: langMeta.code,
         dubLabel: `${langMeta.name} (${langMeta.nativeName}) Dubbed`,
-        dubTracks: result.dubTracks,
+        dubTracks: uniqueDubs,
         proxiedStreams: matchingStreams
       });
     } catch {
@@ -7086,6 +7278,7 @@ async function startServer() {
     const trailerKey = String(req.query.trailerKey || 'Way9Dexny3w');
     const server = String(req.query.server || 'vidqueen_auto');
     const isLive = req.query.isLive === '1' || category === 'livetv';
+    const comingSoon = req.query.comingSoon === '1';
     const liveStreamUrls = String(req.query.streamUrls || '')
       .split('|')
       .map((u) => u.trim())
@@ -7103,6 +7296,7 @@ async function startServer() {
         trailerKey,
         requireYoutube: server === 'official_cinema' || req.query.requireYoutube === '1',
         isLive,
+        comingSoon,
         liveStreamUrls,
         server
       });
@@ -7141,10 +7335,11 @@ async function startServer() {
       }
 
       const { verifiedCandidates: _omitCandidates, ...publicResolved } = resolved;
+      const deduplicatedDubTracks = deduplicateDubTracks(responseDubTracks);
       res.json({
         ...publicResolved,
         qualitySources: resolved.qualitySources,
-        dubTracks: responseDubTracks,
+        dubTracks: deduplicatedDubTracks,
         isLive,
         activeServer: server,
         proxiedStreams: orderedStreams
@@ -8197,6 +8392,22 @@ async function startServer() {
     res.sendStatus(404);
   });
 
+  app.all('/api/auto-deploy', (req, res) => {
+    const authKey = String(req.query.key || req.headers['x-deploy-key'] || '');
+    const expectedKey = process.env.DEPLOY_KEY || 'stardusty_auto_deploy_2026';
+    if (authKey !== expectedKey) {
+      return res.status(401).json({ error: 'Unauthorized: Invalid deploy key' });
+    }
+    res.json({ ok: true, message: 'Auto-deployment started in background' });
+
+    const deployProc = spawn('sh', ['-c', 'git pull && npm run build && pm2 restart flix'], {
+      cwd: path.resolve(__dirname),
+      detached: true,
+      stdio: 'ignore'
+    });
+    deployProc.unref();
+  });
+
   app.get('/robots.txt', (req, res) => {
     const forwardedProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
     const proto = forwardedProto || req.protocol || 'https';
@@ -8210,11 +8421,12 @@ async function startServer() {
   app.get('/sitemap.xml', (req, res) => {
     const forwardedProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
     const proto = forwardedProto || req.protocol || 'https';
-    const host = String(req.get('host') || 'stardusty.app');
+    const host = String(req.get('host') || 'stardusty.net');
     const origin = `${proto}://${host}`;
     const dynamicEntries: SitemapCatalogEntry[] = [
       ...MOCK_MEDIA_CATALOG,
       ...SOUTH_ASIA_CATALOG,
+      ...KDRAMA_CATALOG,
       ...(catalogUpdatesSnapshot?.comingSoon || []).map((item) => ({
         id: item.id,
         media_type: item.media_type,
@@ -8228,12 +8440,16 @@ async function startServer() {
     ];
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=1800');
-    res.send(buildSitemapXml(origin, dynamicEntries));
+    res.send(buildSitemapXml(origin, dynamicEntries, undefined, DEFAULT_SEO_CATEGORY_PATHS));
   });
 
   const isProd = process.env.NODE_ENV === 'production' || fs.existsSync(path.join(__dirname, 'dist'));
   if (!isProd) {
-    const { createServer: createViteServer } = await import('vite');
+    const viteModule = (await import('vite')) as any;
+    const createViteServer =
+      typeof viteModule.createServer === 'function'
+        ? viteModule.createServer
+        : viteModule.default?.createServer || viteModule.default;
     const vite = await createViteServer({
       server: { middlewareMode: true, hmr: false, ws: false },
       appType: 'spa'

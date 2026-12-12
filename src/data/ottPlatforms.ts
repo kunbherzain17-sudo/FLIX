@@ -11,15 +11,15 @@ export interface OttPlatform {
 }
 
 export const OTT_PLATFORMS: OttPlatform[] = [
-  // Top Global & Indian Giants
+  // Top Recognizable Global & Regional Giants
   {
     id: 'netflix',
     name: 'Netflix',
-    tagline: 'Global Leader in Originals & Blockbusters',
+    tagline: 'Global Leader in Originals, K-Dramas & Blockbusters',
     bgColor: '#E50914',
     textColor: '#ffffff',
     badgeColor: 'bg-[#E50914] text-white',
-    logoText: 'N',
+    logoText: 'NETFLIX',
     iconType: 'netflix',
     category: 'global'
   },
@@ -27,12 +27,67 @@ export const OTT_PLATFORMS: OttPlatform[] = [
     id: 'prime_video',
     name: 'Amazon Prime Video',
     tagline: 'Top Movies, Award Winners & Regional Hits',
-    bgColor: '#00A8E1',
+    bgColor: '#0B263C',
     textColor: '#ffffff',
     badgeColor: 'bg-[#00A8E1] text-white',
     logoText: 'prime video',
     iconType: 'prime',
     category: 'global'
+  },
+  {
+    id: 'hbo_max',
+    name: 'HBO Max',
+    tagline: 'Flagship HBO Series, DC Cinema & Warner Hits',
+    bgColor: '#2E1065',
+    textColor: '#ffffff',
+    badgeColor: 'bg-[#6D28D9] text-white',
+    logoText: 'HBO max',
+    iconType: 'hbomax',
+    category: 'global'
+  },
+  {
+    id: 'disney_plus',
+    name: 'Disney+',
+    tagline: 'Marvel, Star Wars, Pixar, Animation & K-Dramas',
+    bgColor: '#07224D',
+    textColor: '#ffffff',
+    badgeColor: 'bg-[#0284C7] text-white',
+    logoText: 'Disney+',
+    iconType: 'disneyplus',
+    category: 'global'
+  },
+  {
+    id: 'apple_tv',
+    name: 'Apple TV+',
+    tagline: 'Critically Acclaimed Originals in 4K HDR',
+    bgColor: '#1B1B22',
+    textColor: '#ffffff',
+    badgeColor: 'bg-[#27272a] text-white',
+    logoText: 'tv+',
+    iconType: 'appletv',
+    category: 'global'
+  },
+  {
+    id: 'hulu',
+    name: 'Hulu',
+    tagline: 'Trending US TV Series, Anime & Exclusive Originals',
+    bgColor: '#0B1F1C',
+    textColor: '#1CE783',
+    badgeColor: 'bg-[#10B981] text-black',
+    logoText: 'hulu',
+    iconType: 'hulu',
+    category: 'global'
+  },
+  {
+    id: 'crunchyroll',
+    name: 'Crunchyroll',
+    tagline: 'The World’s Largest Anime & Manga Library',
+    bgColor: '#F47521',
+    textColor: '#ffffff',
+    badgeColor: 'bg-[#F47521] text-white',
+    logoText: 'Crunchyroll',
+    iconType: 'crunchyroll',
+    category: 'anime'
   },
   {
     id: 'jio_hotstar',
@@ -49,34 +104,23 @@ export const OTT_PLATFORMS: OttPlatform[] = [
     id: 'zee5',
     name: 'Zee5',
     tagline: 'Top Indian Originals, Movies & Web Series',
-    bgColor: '#8230C6',
+    bgColor: '#6D28D9',
     textColor: '#ffffff',
     badgeColor: 'bg-[#8230C6] text-white',
-    logoText: 'Z5',
+    logoText: 'ZEE5',
     iconType: 'zee5',
     category: 'indian'
   },
   {
     id: 'sony_liv',
-    name: 'Sony Liv',
+    name: 'Sony LIV',
     tagline: 'Scam Series, Hindi Cinema & Premium Sports',
-    bgColor: '#1F2937',
+    bgColor: '#1E293B',
     textColor: '#ffffff',
     badgeColor: 'bg-[#1F2937] text-white',
-    logoText: 'SONY liv',
+    logoText: 'SONY LIV',
     iconType: 'sonyliv',
     category: 'indian'
-  },
-  {
-    id: 'apple_tv',
-    name: 'Apple TV',
-    tagline: 'Critically Acclaimed Originals in 4K HDR',
-    bgColor: '#000000',
-    textColor: '#ffffff',
-    badgeColor: 'bg-[#27272a] text-white',
-    logoText: 'tv',
-    iconType: 'appletv',
-    category: 'global'
   },
   {
     id: 'apple_tv_store',
@@ -88,17 +132,6 @@ export const OTT_PLATFORMS: OttPlatform[] = [
     logoText: 'tv STORE',
     iconType: 'appletv',
     category: 'global'
-  },
-  {
-    id: 'crunchyroll',
-    name: 'Crunchyroll',
-    tagline: 'The World’s Largest Anime & Manga Library',
-    bgColor: '#F47521',
-    textColor: '#ffffff',
-    badgeColor: 'bg-[#F47521] text-white',
-    logoText: 'CR',
-    iconType: 'crunchyroll',
-    category: 'anime'
   },
   {
     id: 'sun_nxt',

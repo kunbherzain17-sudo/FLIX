@@ -20,10 +20,6 @@ export function initHyperSmoothEngine(): void {
     body {
       overflow-anchor: none;
     }
-
-    img {
-      content-visibility: auto;
-    }
   `;
   document.head.appendChild(styleEl);
 

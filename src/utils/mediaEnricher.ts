@@ -15,6 +15,7 @@
 
 import { MediaItem, Season, Episode } from '../types/media';
 import { areSearchTitlesEquivalent } from './mediaSearch';
+import { ensureCleanSynopsis } from './catalogRules';
 import {
   API_PATHS,
   EXTERNAL_METADATA_ENDPOINTS,
@@ -215,7 +216,16 @@ export function buildFallbackSeasons(media: MediaItem): Season[] {
         episode_number: e,
         title: `Episode ${e}`,
         duration: media.category === 'anime' ? '24m' : '48m',
-        overview: 'No episode synopsis available.',
+        overview: ensureCleanSynopsis(undefined, {
+          title: media.title,
+          media_type: media.media_type,
+          genres: media.genres,
+          original_language: media.original_language,
+          category: media.category,
+          isEpisode: true,
+          seasonNumber: s,
+          episodeNumber: e
+        }),
         thumbnail: media.backdrop_path || media.poster_path || ''
       });
     }

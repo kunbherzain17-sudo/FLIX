@@ -56,3 +56,16 @@ test('filterAndSortSearchItems filters by type, genre, and relevance sorting', (
   const relevance = filterAndSortSearchItems(items, { query: 'Doctor Strange' });
   assert.equal(relevance[0].title, 'Doctor Strange');
 });
+
+test('filterAndSortSearchItems surfaces coming-soon titles on explicit query while hiding them when query is empty', () => {
+  const upcoming = makeItem({
+    id: 1003596,
+    title: 'Avengers: Doomsday',
+    catalogStatus: 'coming-soon',
+    release_date: '2026-12-15'
+  });
+  assert.equal(filterAndSortSearchItems([upcoming], { query: '' }).length, 0);
+  const found = filterAndSortSearchItems([upcoming], { query: 'Avengers: Doomsday' });
+  assert.equal(found.length, 1);
+  assert.equal(found[0].title, 'Avengers: Doomsday');
+});

@@ -20,10 +20,12 @@ import { useState, useEffect, useCallback, useMemo, useRef, startTransition } fr
 import { MediaItem, CategorySection } from '../types/media';
 import { MOCK_MEDIA_CATALOG } from '../data/mockCatalog';
 import { SOUTH_ASIA_CATALOG } from '../data/southAsiaCatalog';
+import { KDRAMA_CATALOG } from '../data/kdramaCatalog';
 import { dailyShuffle } from '../utils/dailyRotation';
 import { selectHollywoodHeroCandidates } from '../utils/heroFilter';
 import { isLiveChannel } from '../utils/mediaFilters';
 import { rankSearchResults, evaluateItemSearch } from '../utils/mediaSearch';
+import { buildDailyTop10, ensureCleanSynopsis, isSynthesizedOrEmptyOverview } from '../utils/catalogRules';
 import {
   TMDB_GENRE_MAP,
   calculateBayesianRating,
@@ -115,7 +117,7 @@ const FETCH_TIMEOUT_MS = 6500;
 const FETCH_RETRIES = 1;
 const FLUSH_INTERVAL_MS = 240;
 const DEFAULT_TTL_MS = 20 * 60 * 1000;
-const STORAGE_KEY = 'flix_enterprise_catalog_v13_clean';
+const STORAGE_KEY = 'flix_enterprise_catalog_v14_clean';
 const STORAGE_MAX_AGE_MS = 30 * 60 * 1000;
 const STORAGE_MAX_ITEMS = 400;
 
@@ -253,10 +255,12 @@ function mergeMediaItems(existing: MediaItem, incoming: MediaItem): MediaItem {
       ? existing.poster_path
       : incoming.poster_path || existing.poster_path;
 
+  const existingRealOverview = !isSynthesizedOrEmptyOverview(existing.overview) ? existing.overview.trim() : '';
+  const incomingRealOverview = !isSynthesizedOrEmptyOverview(incoming.overview) ? incoming.overview.trim() : '';
   const overview =
-    (existing.overview?.length || 0) >= (incoming.overview?.length || 0)
-      ? existing.overview
-      : incoming.overview;
+    existingRealOverview.length >= incomingRealOverview.length && existingRealOverview
+      ? existingRealOverview
+      : incomingRealOverview || existing.overview || incoming.overview;
 
   return {
     ...existing,
@@ -270,6 +274,10 @@ function mergeMediaItems(existing: MediaItem, incoming: MediaItem): MediaItem {
     vote_average: Math.max(existing.vote_average, incoming.vote_average),
     vote_count: Math.max(existing.vote_count, incoming.vote_count),
     popularity: Math.max(existing.popularity || 0, incoming.popularity || 0),
+    trendingRank:
+      existing.trendingRank && incoming.trendingRank
+        ? Math.min(existing.trendingRank, incoming.trendingRank)
+        : existing.trendingRank ?? incoming.trendingRank,
     match_score: Math.max(existing.match_score, incoming.match_score),
     catalogStatus:
       incoming.catalogStatus === 'new-episode' || existing.catalogStatus === 'new-episode'
@@ -376,6 +384,7 @@ interface TmdbParseOptions {
   extraGenres?: string[];
   badge?: string;
   recommendationMarket?: string;
+  trackDailyRank?: boolean;
   userFavoriteGenres: string[];
 }
 
@@ -448,19 +457,32 @@ function parseTmdbResults(json: any, opts: TmdbParseOptions): MediaItem[] {
     if (!backdrop_path && !poster_path) continue;
 
     const releaseStr = String(raw.release_date || raw.first_air_date || '2024-01-01');
-    const isFutureUnreleased =
-      !raw.catalog_status && releaseStr >= '2025-04-01' && (Number(raw.vote_count) || 0) < 50;
-    if (isFutureUnreleased) continue;
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const isFutureRelease = /^\d{4}-\d{2}-\d{2}$/.test(releaseStr) && releaseStr > todayStr;
+    if (isFutureRelease && !raw.catalog_status && voteCnt < 5 && (Number(raw.popularity) || 0) < 5) {
+      continue;
+    }
+
+    const effectiveStatus: MediaItem['catalogStatus'] =
+      raw.catalog_status === 'coming-soon' || raw.catalog_status === 'new-episode'
+        ? raw.catalog_status
+        : isFutureRelease
+        ? 'coming-soon'
+        : undefined;
 
     out.push({
       id: tmdbId,
       tmdbId,
       imdbId: typeof raw.imdb_id === 'string' && /^tt\d{6,10}$/.test(raw.imdb_id) ? raw.imdb_id : '',
       title,
-      overview:
-        typeof raw.overview === 'string' && raw.overview.trim().length > 0
-          ? raw.overview.trim()
-          : 'No synopsis available.',
+      overview: ensureCleanSynopsis(raw.overview, {
+        title,
+        media_type,
+        genres,
+        year: releaseStr.slice(0, 4),
+        original_language: lang,
+        category
+      }),
       backdrop_path: backdrop_path || poster_path,
       poster_path: poster_path || backdrop_path,
       media_type,
@@ -470,19 +492,21 @@ function parseTmdbResults(json: any, opts: TmdbParseOptions): MediaItem[] {
       vote_average: bayesianVote,
       vote_count: voteCnt,
       popularity: Number(raw.popularity) || 0,
+      trendingRank: opts.trackDailyRank ? i + 1 : undefined,
       original_language: lang || undefined,
       recommendationMarkets: opts.recommendationMarket ? [opts.recommendationMarket] : undefined,
       genres,
       runtime: isMovie ? '2h 12m' : 'Multi-Season',
       age_rating: raw.adult ? '18+' : '16+',
       match_score: matchScore,
-      badge: opts.badge,
-      catalogStatus:
-        raw.catalog_status === 'coming-soon' || raw.catalog_status === 'new-episode'
-          ? raw.catalog_status
-          : undefined,
+      badge: effectiveStatus === 'coming-soon' ? (opts.badge || 'Coming Soon') : opts.badge,
+      catalogStatus: effectiveStatus,
       catalogStatusDate:
-        typeof raw.catalog_date === 'string' ? raw.catalog_date : undefined,
+        typeof raw.catalog_date === 'string'
+          ? raw.catalog_date
+          : effectiveStatus === 'coming-soon'
+          ? releaseStr
+          : undefined,
       catalogNote: typeof raw.catalog_note === 'string' ? raw.catalog_note : undefined,
       trailer_key: 'Way9Dexny3w'
     });
@@ -580,10 +604,13 @@ function parseStremioMetas(json: any, opts: StremioParseOptions): MediaItem[] {
       tmdbId: numericId,
       imdbId,
       title,
-      overview:
-        typeof raw.description === 'string' && raw.description.trim().length > 0
-          ? raw.description.trim()
-          : 'No synopsis available.',
+      overview: ensureCleanSynopsis(raw.description, {
+        title,
+        media_type: resolvedItemType,
+        genres,
+        year: yearStr.slice(0, 4),
+        category
+      }),
       backdrop_path: backdrop_path || poster_path,
       poster_path: poster_path || backdrop_path,
       media_type: resolvedItemType,
@@ -774,6 +801,22 @@ function buildBatchSources(
         return parseTmdbResults(json, {
           forcedMediaType: 'movie',
           recommendationMarket: recommendationMarket.code,
+          userFavoriteGenres
+        });
+      }
+    });
+  }
+
+  if (batchNumber === 1) {
+    sources.push({
+      id: 'tmdb:trending:day:1',
+      provider: 'tmdb',
+      tier: 0,
+      execute: async () => {
+        const json = await fetchTmdbWithKeyFailover('/trending/all/day?page=1');
+        return parseTmdbResults(json, {
+          trackDailyRank: true,
+          badge: 'Top 10 Today',
           userFavoriteGenres
         });
       }
@@ -1162,6 +1205,7 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
     const initialStore = new GlobalMediaStore();
     initialStore.ingest(MOCK_MEDIA_CATALOG);
     initialStore.ingest(SOUTH_ASIA_CATALOG);
+    initialStore.ingest(KDRAMA_CATALOG);
     const cached = readSessionCache();
     if (cached.length > 0) {
       initialStore.ingest(cached);
@@ -1521,10 +1565,17 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
       (item) => watchlistSet.has(item.id) || watchlistSet.has(item.tmdbId)
     );
 
-    const top10 = [...playableItems]
+    const top10 = buildDailyTop10(playableItems, recommendationMarket.code, currentDate);
+
+    const trendingNow = [...playableItems]
       .filter((item) => !item.isLive)
-      .sort((a, b) => b.vote_average * b.match_score - a.vote_average * a.match_score)
-      .slice(0, 10);
+      .sort(
+        (a, b) =>
+          (a.trendingRank || 9999) - (b.trendingRank || 9999) ||
+          (b.popularity || 0) - (a.popularity || 0) ||
+          b.match_score - a.match_score
+      )
+      .slice(0, 60);
 
     const bollywoodItems = playableItems.filter(
       (item) =>
@@ -1589,7 +1640,7 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
       {
         id: 'trending',
         title: 'Trending Now',
-        items: playableItems.filter((item) => !item.isLive).slice(0, 60)
+        items: trendingNow
       },
       {
         id: 'top_10',
@@ -1601,6 +1652,12 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
         id: 'bollywood',
         title: 'Bollywood Blockbusters & Hindi Series',
         items: bollywoodItems.slice(0, 80)
+      },
+      {
+        id: 'asian_drama',
+        title: 'K-Drama Hits & Korean Cinema',
+        subtitle: 'Subtitles, Hindi & English Dubs',
+        items: kdramaItems.slice(0, 80)
       },
       {
         id: 'new_episodes',
@@ -1618,11 +1675,6 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
         id: 'action_thrillers',
         title: 'Action & Sci-Fi Thrillers',
         items: actionSciFiItems.slice(0, 80)
-      },
-      {
-        id: 'asian_drama',
-        title: 'K-Dramas & Asian Series',
-        items: kdramaItems.slice(0, 80)
       },
       {
         id: 'anime',

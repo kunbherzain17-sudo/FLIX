@@ -1,4 +1,5 @@
 export const PUSH_ALERTS_STORAGE_KEY = 'stardusty_push_alerts_v1';
+export const NOTIFIED_RELEASES_KEY = 'stardusty_notified_releases_v1';
 
 export type PushAlertPreference = 'default' | 'enabled' | 'dismissed' | 'denied';
 
@@ -52,6 +53,50 @@ export function setPushAlertPreference(pref: PushAlertPreference, storage?: Stor
   }
 }
 
+async function dispatchPlatformNotification(
+  title: string,
+  body: string,
+  url: string = '/',
+  tag: string = 'stardusty-release-alert'
+): Promise<boolean> {
+  if (!isPushNotificationSupported() || window.Notification.permission !== 'granted') {
+    return false;
+  }
+  try {
+    if ('serviceWorker' in navigator) {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg && typeof reg.showNotification === 'function') {
+        await reg.showNotification(title, {
+          body,
+          icon: '/pwa-192x192.png',
+          badge: '/pwa-192x192.png',
+          tag,
+          data: { url }
+        });
+        return true;
+      }
+    }
+    const notif = new window.Notification(title, {
+      body,
+      icon: '/pwa-192x192.png',
+      tag
+    });
+    notif.onclick = () => {
+      try {
+        window.focus();
+        if (url && url !== '/') {
+          window.location.href = url;
+        }
+      } catch {
+        // ignore focus restriction
+      }
+    };
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function requestReleaseAlertsPermission(
   storage?: Storage
 ): Promise<{ status: 'granted' | 'denied' | 'default' | 'unsupported' }> {
@@ -63,25 +108,12 @@ export async function requestReleaseAlertsPermission(
     const result = await window.Notification.requestPermission();
     if (result === 'granted') {
       setPushAlertPreference('enabled', storage);
-      const title = 'New 4K Releases Alerts Enabled';
-      const body = 'You will receive alerts when new 4K movies and series episodes arrive on Stardusty.';
-      try {
-        if ('serviceWorker' in navigator) {
-          const reg = await navigator.serviceWorker.getRegistration();
-          if (reg && typeof reg.showNotification === 'function') {
-            await reg.showNotification(title, {
-              body,
-              icon: '/pwa-192x192.png',
-              badge: '/pwa-192x192.png',
-              tag: 'stardusty-4k-alerts'
-            });
-            return { status: 'granted' };
-          }
-        }
-        new window.Notification(title, { body, icon: '/pwa-192x192.png' });
-      } catch {
-        // Notification display blocked in restricted context, permission itself granted
-      }
+      await dispatchPlatformNotification(
+        'Stardusty Release Alerts Enabled',
+        'You will be notified about new movies, series, episodes, anime & K-Dramas.',
+        '/?tab=popular',
+        'stardusty-alerts-welcome'
+      );
       return { status: 'granted' };
     }
 
@@ -95,3 +127,65 @@ export async function requestReleaseAlertsPermission(
     return { status: 'denied' };
   }
 }
+
+export async function triggerTestReleaseNotification(): Promise<boolean> {
+  return dispatchPlatformNotification(
+    'New on Stardusty: Latest Releases',
+    'Movies, Series, New Episodes, Anime & K-Drama drops are ready to stream or download.',
+    '/?tab=popular',
+    `stardusty-test-${Date.now()}`
+  );
+}
+
+export async function notifyNewReleases(
+  items: Array<{ id: number | string; title: string; media_type: 'movie' | 'tv'; category?: string }>,
+  storage?: Storage
+): Promise<void> {
+  if (!isPushNotificationSupported() || window.Notification.permission !== 'granted') return;
+  if (!items.length) return;
+
+  const store = getSafeStorage(storage);
+  let notifiedIds: string[] = [];
+  if (store) {
+    try {
+      const raw = JSON.parse(store.getItem(NOTIFIED_RELEASES_KEY) || '[]');
+      if (Array.isArray(raw)) {
+        notifiedIds = raw.filter((v): v is string => typeof v === 'string');
+      }
+    } catch {
+      notifiedIds = [];
+    }
+  }
+
+  const seenSet = new Set(notifiedIds);
+  const fresh = items.find((item) => !seenSet.has(`${item.media_type}:${item.id}`));
+  if (!fresh) return;
+
+  const nextKeys = [`${fresh.media_type}:${fresh.id}`, ...notifiedIds].slice(0, 60);
+  if (store) {
+    try {
+      store.setItem(NOTIFIED_RELEASES_KEY, JSON.stringify(nextKeys));
+    } catch {
+      // ignore storage quota
+    }
+  }
+
+  const categoryTag =
+    fresh.category === 'kdrama'
+      ? 'K-Drama'
+      : fresh.category === 'anime'
+        ? 'Anime'
+        : fresh.category === 'bollywood'
+          ? 'Bollywood'
+          : fresh.media_type === 'tv'
+            ? 'New Episode / Series'
+            : 'New Movie';
+
+  await dispatchPlatformNotification(
+    `New ${categoryTag} on Stardusty`,
+    `${fresh.title} is now ready to watch in HD & offline download. Tap to open Stardusty.`,
+    `/?watch=${encodeURIComponent(`${fresh.media_type}:${fresh.id}`)}`,
+    `stardusty-drop-${fresh.media_type}-${fresh.id}`
+  );
+}
+

@@ -7,7 +7,6 @@ import {
   ChevronDown,
   ChevronRight,
   Star,
-  Layers,
   FastForward,
   Keyboard,
   Check,
@@ -67,11 +66,23 @@ import {
   SHARE_UNLOCK_EVENT,
   ShareUnlockState
 } from '../utils/growthAndMonetization';
-import { downloadStreamOffline } from '../utils/offlineDownload';
+import { deduplicateDubTracks } from '../utils/dubDeduplicator';
+import { isComingSoonMedia } from '../utils/catalogRules';
+import {
+  DOWNLOAD_QUALITY_OPTIONS,
+  DownloadQualityOption,
+  OfflineDownloadRecord,
+  buildOfflineRecordKey,
+  cancelBackgroundDownload,
+  formatDownloadSize,
+  startBackgroundDownload,
+  subscribeOfflineState
+} from '../utils/offlineLibrary';
 
 interface VideoPlayerModalProps {
   media: MediaItem | null;
   onClose: () => void;
+  onWatchTrailer?: (media: MediaItem) => void;
   onNotify?: (msg: { title: string; description?: string; type?: 'info' | 'success' | 'warning' }) => void;
 }
 
@@ -390,6 +401,7 @@ const EMPTY_PLAYER_OPTIONS: PlayerOptions = {
 export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   media,
   onClose,
+  onWatchTrailer,
   onNotify
 }) => {
   const [currentServer, setCurrentServer] = useState<PlayerServer>('nitro');
@@ -415,12 +427,12 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const [resolveNonce, setResolveNonce] = useState<number>(0);
   const [isPlaying, setIsPlaying] = useState<boolean>(true);
   const [isMuted, setIsMuted] = useState<boolean>(false);
-  const [showEpisodeDrawer, setShowEpisodeDrawer] = useState<boolean>(false);
   const [showHotkeysModal, setShowHotkeysModal] = useState<boolean>(false);
   const [showShareModal, setShowShareModal] = useState<boolean>(false);
   const [shareUnlockReason, setShareUnlockReason] = useState<string | null>(null);
   const [shareUnlockState, setShareUnlockState] = useState<ShareUnlockState>(() => getShareUnlockState());
-  const [offlineDownloadProgress, setOfflineDownloadProgress] = useState<number | null>(null);
+  const [showDownloadQualityModal, setShowDownloadQualityModal] = useState<boolean>(false);
+  const [offlineRecords, setOfflineRecords] = useState<OfflineDownloadRecord[]>([]);
   const [showTitleInfoModal, setShowTitleInfoModal] = useState<boolean>(false);
   const [showAudioSubsModal, setShowAudioSubsModal] = useState<boolean>(false);
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(1);
@@ -434,6 +446,12 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const [playerAmbientGlow, setPlayerAmbientGlow] = useState<boolean>(
     () => loadStardustySettings().playerAmbientGlow
   );
+
+  useEffect(() => {
+    return subscribeOfflineState((records) => {
+      setOfflineRecords(records);
+    });
+  }, []);
 
   useEffect(() => {
     setPlayerAmbientGlow(loadStardustySettings().playerAmbientGlow);
@@ -478,7 +496,6 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const playbackTimeRef = useRef<number>(0);
   const playbackDurationRef = useRef<number>(0);
   const lastSavedProgressTimeRef = useRef<number>(0);
-  const offlineAbortRef = useRef<AbortController | null>(null);
   const preferredDubLangRef = useRef<string | null>(null);
   const pendingAudioTrackIndexRef = useRef<number | null>(null);
   const hasBufferedMediaRef = useRef<boolean>(false);
@@ -511,11 +528,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
   const handleClosePlayer = useCallback(() => {
     flushWatchProgress();
-    if (offlineAbortRef.current) {
-      offlineAbortRef.current.abort();
-      offlineAbortRef.current = null;
-    }
-    setOfflineDownloadProgress(null);
+    setShowDownloadQualityModal(false);
     onClose();
   }, [flushWatchProgress, onClose]);
 
@@ -808,9 +821,22 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     [autoServerSwitch, captureResumeTimestamp, currentServer, onNotify]
   );
 
-  // Resolve direct .m3u8 / .mp4 streams from backend /api/resolve-stream
+  // Resolve direct .m3u8 / .mp4 streams (or instant offline blob playback)
   useEffect(() => {
     if (!media) return;
+    if (media.video_url && media.video_url.startsWith('blob:')) {
+      setIsStreamLoading(false);
+      setStreamError(null);
+      setDubTracks([]);
+      setActiveDubId(null);
+      setIsScanningDubs(false);
+      setExternalSubtitles([]);
+      setResolvedQualitySources(null);
+      setLoadingStatusText('Playing Offline Download');
+      setStreamLinks([media.video_url]);
+      setActiveStreamIndex(0);
+      return;
+    }
     const isMovie = media.media_type === 'movie';
     const hasRealImdbId = Boolean(
       media.imdbId &&
@@ -839,6 +865,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       category: media.category || '',
       server: currentServer,
       isLive: media.isLive ? '1' : '',
+      comingSoon: isComingSoonMedia(media) ? '1' : '0',
       streamUrls: (media.liveStreamUrls || []).join('|')
     });
 
@@ -893,10 +920,12 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             }))
           : [];
         const initialDubs: DubLanguageTrack[] = Array.isArray(data?.dubTracks)
-          ? data.dubTracks.map((d: DubLanguageTrack) => ({
-              ...d,
-              streamUrl: d.streamUrl ? endpointRegistry.resolveMediaAssetUrl(d.streamUrl) : d.streamUrl
-            }))
+          ? deduplicateDubTracks(
+              data.dubTracks.map((d: DubLanguageTrack) => ({
+                ...d,
+                streamUrl: d.streamUrl ? endpointRegistry.resolveMediaAssetUrl(d.streamUrl) : d.streamUrl
+              }))
+            )
           : [];
         if (typeof data?.unavailableReason === 'string' && data.unavailableReason.trim()) {
           setIsStreamLoading(false);
@@ -986,11 +1015,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                   }))
                 : [];
               if (discovered.length > 0) {
-                const mergedMap = new Map<string, DubLanguageTrack>();
-                for (const item of [...initialDubs, ...discovered]) {
-                  if (!mergedMap.has(item.id)) mergedMap.set(item.id, item);
-                }
-                const mergedList = Array.from(mergedMap.values());
+                const mergedList = deduplicateDubTracks([...initialDubs, ...discovered]);
                 setDubTracks(mergedList);
 
                 const activeLangWanted =
@@ -1152,11 +1177,12 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       }
     }, 7500);
 
-    const isMp4 =
+    const isDirectVideoFile =
+      activeUrl.startsWith('blob:') ||
       endpointRegistry.extractPath(activeUrl).startsWith(API_PATHS.mp4Proxy) ||
       /\.mp4(?:$|[?#&%])/i.test(activeUrl);
 
-    if (!isMp4 && Hls.isSupported()) {
+    if (!isDirectVideoFile && Hls.isSupported()) {
       const isLiveChannel = Boolean(media.isLive || media.category === 'livetv');
       const hls = new Hls({
         enableWorker: true,
@@ -1552,8 +1578,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     });
   };
 
-  const handleAudioBoostCycle = () => {
-    const nextBoost = audioBoost < 2 ? 2.2 : audioBoost < 3 ? 3.2 : 1.0;
+  const applyAudioBoostValue = (nextBoost: number) => {
     setAudioBoost(nextBoost);
     const video = videoRef.current;
     if (video) {
@@ -1584,9 +1609,14 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     }
     onNotify?.({
       title: `Audio boost: ${nextBoost.toFixed(1)}x`,
-      description: 'Applied to native audio output.',
+      description: nextBoost > 1 ? 'Loudness enhanced directly for speakers & headphones.' : 'Standard volume level.',
       type: 'success'
     });
+  };
+
+  const handleAudioBoostCycle = () => {
+    const nextBoost = audioBoost < 1.4 ? 1.5 : audioBoost < 2.1 ? 2.2 : audioBoost < 3.0 ? 3.2 : 1.0;
+    applyAudioBoostValue(nextBoost);
   };
 
   const handleSpeedSelect = (speed: number) => {
@@ -1704,7 +1734,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
 
       if (e.key === 'Escape') {
-        if (showShareModal) {
+        if (showDownloadQualityModal) {
+          setShowDownloadQualityModal(false);
+        } else if (showShareModal) {
           setShowShareModal(false);
           setShareUnlockReason(null);
         } else if (showQualityMenu) {
@@ -1719,8 +1751,6 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           setShowTitleInfoModal(false);
         } else if (showAudioSubsModal) {
           setShowAudioSubsModal(false);
-        } else if (showEpisodeDrawer) {
-          setShowEpisodeDrawer(false);
         } else {
           handleClosePlayer();
         }
@@ -1816,7 +1846,6 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     showServerDrawer,
     showTitleInfoModal,
     showAudioSubsModal,
-    showEpisodeDrawer,
     playerOptions,
     handleTogglePlayPause,
     handleSeekRelative,
@@ -1892,58 +1921,78 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     handleSpeedSelect(nextSpeed);
   };
 
-  const handleOfflineDownload = async () => {
+  const currentOfflineKey = media
+    ? buildOfflineRecordKey(media, !isMovie ? selectedSeason : 1, !isMovie ? selectedEpisode : 1)
+    : '';
+  const activeOfflineRecord = offlineRecords.find((r) => r.key === currentOfflineKey) || null;
+  const offlineDownloadProgress =
+    activeOfflineRecord && activeOfflineRecord.status === 'downloading'
+      ? activeOfflineRecord.percent
+      : null;
+
+  const handleOpenDownloadOptions = () => {
     if (!media || isLiveMedia) return;
-    if (offlineDownloadProgress !== null && offlineAbortRef.current) {
-      offlineAbortRef.current.abort();
-      offlineAbortRef.current = null;
-      setOfflineDownloadProgress(null);
+    if (activeOfflineRecord?.status === 'downloading') {
+      cancelBackgroundDownload(activeOfflineRecord.key);
       onNotify?.({ title: 'Download canceled', type: 'info' });
       return;
     }
     const activeUrl = streamLinks[activeStreamIndex] || resolvedQualitySources?.auto || '';
     if (!activeUrl) {
       onNotify?.({
-        title: 'Stream not ready yet',
-        description: 'Wait a moment for the video source to connect before downloading.',
+        title: 'Stream connecting…',
+        description: 'Wait a moment for the stream to connect, then pick download quality.',
         type: 'warning'
       });
       return;
     }
-    const controller = new AbortController();
-    offlineAbortRef.current = controller;
-    setOfflineDownloadProgress(1);
+    setShowDownloadQualityModal(true);
+  };
+
+  const handleStartQualityDownload = (qualityOption: DownloadQualityOption) => {
+    if (!media || isLiveMedia) return;
+    const activeUrl = streamLinks[activeStreamIndex] || resolvedQualitySources?.auto || '';
+    if (!activeUrl) {
+      onNotify?.({ title: 'Stream not ready yet', type: 'warning' });
+      return;
+    }
+    setShowDownloadQualityModal(false);
+    const qualityMap: Partial<Record<string, string[]>> = {};
+    if (resolvedQualitySources?.['2160']) qualityMap['2160p'] = [resolvedQualitySources['2160']];
+    if (resolvedQualitySources?.['1080']) qualityMap['1080p'] = [resolvedQualitySources['1080']];
+    if (resolvedQualitySources?.['720']) qualityMap['720p'] = [resolvedQualitySources['720']];
+    if (resolvedQualitySources?.['480']) qualityMap['480p'] = [resolvedQualitySources['480']];
+
     onNotify?.({
-      title: 'Starting direct download',
-      description: 'Saving stream directly to your device...',
+      title: `Downloading ${qualityOption.label} in background`,
+      description: 'You can close this player or browse other movies while it downloads.',
       type: 'info'
     });
-    try {
-      const result = await downloadStreamOffline({
-        streamUrl: activeUrl,
-        title: media.title,
-        season: !isMovie ? selectedSeason : undefined,
-        episode: !isMovie ? selectedEpisode : undefined,
-        signal: controller.signal,
-        onProgress: (prog) => setOfflineDownloadProgress(prog.percent)
-      });
-      onNotify?.({
-        title: 'Download ready',
-        description: `${result.filename} saved for offline viewing.`,
-        type: 'success'
-      });
-    } catch (err) {
-      if ((err as Error)?.name !== 'AbortError') {
+
+    void startBackgroundDownload({
+      media,
+      season: !isMovie ? selectedSeason : undefined,
+      episode: !isMovie ? selectedEpisode : undefined,
+      streamUrl: activeUrl,
+      qualitySources: qualityMap,
+      qualityOption
+    })
+      .then((saved) => {
         onNotify?.({
-          title: 'Download failed',
-          description: err instanceof Error ? err.message : 'Unable to save this stream.',
-          type: 'warning'
+          title: 'Saved to Offline Downloads',
+          description: `${saved.title} (${saved.qualityLabel} · ${formatDownloadSize(saved.sizeBytes)}) is ready to watch offline.`,
+          type: 'success'
         });
-      }
-    } finally {
-      offlineAbortRef.current = null;
-      setOfflineDownloadProgress(null);
-    }
+      })
+      .catch((err) => {
+        if ((err as Error)?.name !== 'AbortError') {
+          onNotify?.({
+            title: 'Download failed',
+            description: err instanceof Error ? err.message : 'Unable to save this stream.',
+            type: 'warning'
+          });
+        }
+      });
   };
 
   // Next Episode Countdown Timer
@@ -1988,7 +2037,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         });
       }
     }
-    return out;
+    return deduplicateDubTracks(out);
   }, [dubTracks, playerOptions.audioTracks, streamLinks, activeStreamIndex]);
 
   const filteredDubOptions = React.useMemo(() => {
@@ -2107,17 +2156,17 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     <div
       ref={playerModalRef}
       data-testid="video-player-modal"
-      className="flix-player-modal fixed inset-0 z-50 h-dvh max-h-dvh min-h-0 bg-black flex flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain animate-fade-in"
+      className="flix-player-modal fixed inset-0 z-50 h-dvh max-h-dvh min-h-0 bg-[#120b10] flex flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain animate-fade-in"
       role="dialog"
       aria-modal="true"
     >
       {/* Player header */}
-      <div className="flix-player-header sticky top-0 z-40 bg-black/95 backdrop-blur-md border-b border-white/10 px-3 sm:px-6 py-2.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-4">
+      <div className="flix-player-header sticky top-0 z-40 bg-[#1a1017]/95 backdrop-blur-md border-b border-[#e8a4ba]/20 px-3 sm:px-6 py-2.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-4">
         {/* Left: Back/Close button and Title */}
         <div className="flix-player-heading flex items-center gap-3 min-w-0 flex-1">
           <button
             onClick={handleClosePlayer}
-            className="flix-player-close w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#2a2a2a] hover:bg-[#3a3a3a] text-white flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+            className="flix-player-close w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#2e1c28] hover:bg-[#432638] text-white flex items-center justify-center transition-colors shrink-0 cursor-pointer"
             aria-label="Close player"
             title="Close player"
           >
@@ -2137,12 +2186,12 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             <h2 className="text-sm sm:text-base font-bold text-white truncate">
               {media.title}
               {isLiveMedia && media.channelGroup && (
-                <span className="text-xs font-normal text-[#b3b3b3] ml-2">
+                <span className="text-xs font-normal text-[#d6c0ca] ml-2">
                   · {media.channelGroup}
                 </span>
               )}
               {!isMovie && !isLiveMedia && (
-                <span className="text-xs font-normal text-[#b3b3b3] ml-2">
+                <span className="text-xs font-normal text-[#d6c0ca] ml-2">
                   S{selectedSeason}:E{selectedEpisode}{' '}
                   {activeEpisodeData ? `· ${activeEpisodeData.title}` : ''}
                 </span>
@@ -2158,21 +2207,6 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           aria-label="Playback controls"
         >
           <div className="flix-player-control-group flix-player-control-group--viewing" role="group" aria-label="Viewing options">
-          {/* Episode Drawer toggle for TV series (hidden for Live TV broadcasts) */}
-          {!isMovie && !isLiveMedia && (
-            <button
-              onClick={() => setShowEpisodeDrawer(!showEpisodeDrawer)}
-              className={`flix-player-control ${showEpisodeDrawer ? 'is-active' : ''}`}
-              aria-label="Episodes"
-              aria-expanded={showEpisodeDrawer}
-              aria-controls="flix-player-episodes"
-              title="Choose episode"
-            >
-              <Layers className="w-3.5 h-3.5" />
-              <span>Episodes</span>
-            </button>
-          )}
-
           <button
             type="button"
             onClick={() => {
@@ -2190,24 +2224,28 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             <ChevronDown className="w-3 h-3 opacity-70" />
           </button>
 
-          {!isLiveMedia && (
+          {!isLiveMedia && !media.video_url?.startsWith('blob:') && (
             <button
               type="button"
-              onClick={handleOfflineDownload}
+              onClick={handleOpenDownloadOptions}
               data-testid="offline-download-button"
-              className={`flix-player-control ${offlineDownloadProgress !== null ? 'is-active' : ''}`}
+              className={`flix-player-control ${offlineDownloadProgress !== null || activeOfflineRecord?.status === 'ready' ? 'is-active' : ''}`}
               aria-label={
                 offlineDownloadProgress !== null
-                  ? `Cancel offline download (${offlineDownloadProgress}%)`
-                  : 'Download offline'
+                  ? `Cancel background download (${offlineDownloadProgress}%)`
+                  : activeOfflineRecord?.status === 'ready'
+                    ? `Saved offline (${activeOfflineRecord.qualityLabel})`
+                    : 'Choose quality & download for offline playback'
               }
-              title="1-Click Offline Download"
+              title="Download in 4K / 1080p / 720p (continues in background)"
             >
               <Download className="w-3.5 h-3.5" />
               <span>
                 {offlineDownloadProgress !== null
-                  ? `${offlineDownloadProgress}%`
-                  : 'Download'}
+                  ? `Downloading ${offlineDownloadProgress}%`
+                  : activeOfflineRecord?.status === 'ready'
+                    ? 'Saved Offline'
+                    : 'Download'}
               </span>
             </button>
           )}
@@ -2762,9 +2800,15 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                 data-testid="native-player-error"
                 className="absolute inset-0 z-20 bg-[#080a10]/95 flex flex-col items-center justify-center gap-2.5 sm:gap-4 p-4 sm:p-6 text-center overflow-y-auto"
               >
-                <p className="text-base font-bold text-white">This source could not start</p>
+                <p className="text-base font-bold text-white">
+                  {/coming soon|not yet released/i.test(streamError) || isComingSoonMedia(media)
+                    ? 'Official Trailer Only'
+                    : 'This source could not start'}
+                </p>
                 <p className="text-xs text-[#a5a5b0] max-w-md">
-                  Try automatic retry or choose another server.
+                  {/coming soon|not yet released/i.test(streamError) || isComingSoonMedia(media)
+                    ? streamError
+                    : 'Try automatic retry or choose another server.'}
                 </p>
                 <details className="w-full max-w-md text-left text-xs text-[#a5a5b0]">
                   <summary className="cursor-pointer text-[#d7cbd0] hover:text-white">
@@ -2773,6 +2817,19 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                   <p className="mt-2 break-words">{streamError}</p>
                 </details>
                 <div className="flex flex-wrap items-center justify-center gap-3">
+                  {(/coming soon|not yet released/i.test(streamError) || isComingSoonMedia(media)) && onWatchTrailer && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onWatchTrailer(media);
+                      }}
+                      className="px-4 py-2 rounded-md bg-gradient-to-r from-[#e6537a] to-[#a9264c] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Play className="w-3.5 h-3.5 fill-current" />
+                      <span>Watch Official Trailer</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
@@ -2824,7 +2881,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             )}
           </div>
 
-          <div className="flix-player-transport mt-2 flex flex-wrap items-center gap-3 px-2 text-xs text-neutral-300">
+          <div className="flix-player-transport mt-2 flex flex-wrap items-center gap-2 sm:gap-3 px-2 text-xs text-[#efe4e8]">
             <button
               onClick={() => handleSeekRelative(-10)}
               data-testid="player-rewind-10-button"
@@ -2837,7 +2894,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               onClick={handleTogglePlayPause}
               data-testid="player-play-pause-button"
               aria-label={isPlaying ? 'Pause' : 'Play'}
-              className="text-white hover:text-[#E50914] cursor-pointer"
+              className="text-white hover:text-[#e6537a] cursor-pointer"
             >
               {isPlaying ? (
                 <Pause className="w-4 h-4 fill-current" />
@@ -2863,22 +2920,67 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               aria-label="Playback position"
               data-testid="player-seekbar"
               disabled={!playbackDuration}
-              className="flex-1 accent-[#E50914] disabled:opacity-40"
+              className="flex-1 min-w-[110px] accent-[#d43662] disabled:opacity-40"
             />
             <span data-testid="playback-time" className="tabular-nums whitespace-nowrap">
               {formatPlaybackTime(playbackTime)} / {formatPlaybackTime(playbackDuration)}
             </span>
+
+            {/* Direct On-Screen Essential Controls (No digging in Settings!) */}
+            <button
+              type="button"
+              onClick={handleAudioBoostCycle}
+              data-testid="quick-audio-boost-button"
+              aria-label={`Audio boost ${audioBoost.toFixed(1)}x`}
+              aria-pressed={audioBoost > 1}
+              title="Tap to boost volume (1.0x → 1.5x → 2.2x → 3.2x)"
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 border transition-colors cursor-pointer ${
+                audioBoost > 1
+                  ? 'bg-[#c42852]/30 border-[#f4b6c8]/55 text-white font-bold'
+                  : 'bg-[#2a1a24] border-[#e8a4ba]/20 text-[#efe4e8] hover:text-white'
+              }`}
+            >
+              <Volume2 className="w-3.5 h-3.5 text-[#f4b6c8]" />
+              <span>Boost {audioBoost.toFixed(1)}x</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (playerOptions.subtitleTracks.length > 0) {
+                  const nextSub =
+                    playerOptions.subtitleIndex < 0 ? playerOptions.subtitleTracks[0].index : -1;
+                  handleSubtitleSelect(nextSub);
+                } else {
+                  setShowAudioSubsModal(true);
+                }
+              }}
+              data-testid="quick-cc-button"
+              aria-label={`Subtitles ${activeSubtitle ? activeSubtitle.label : 'Off'}`}
+              aria-pressed={Boolean(activeSubtitle)}
+              title="Toggle Subtitles / Captions"
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 border transition-colors cursor-pointer ${
+                activeSubtitle
+                  ? 'bg-[#c42852]/30 border-[#f4b6c8]/55 text-white font-bold'
+                  : 'bg-[#2a1a24] border-[#e8a4ba]/20 text-[#efe4e8] hover:text-white'
+              }`}
+            >
+              <Captions className="w-3.5 h-3.5 text-[#f4b6c8]" />
+              <span>{activeSubtitle ? 'CC On' : 'CC'}</span>
+            </button>
+
             <button
               type="button"
               onClick={handleSpeedCycle}
               data-testid="quick-speed-button"
               aria-label={`Playback speed: ${playbackSpeed}x`}
               title="Cycle playback speed (0.5x – 2x)"
-              className="text-neutral-300 hover:text-white tabular-nums cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 bg-[#2a1a24] border border-[#e8a4ba]/20 text-[#efe4e8] hover:text-white tabular-nums cursor-pointer"
             >
-              <Gauge className="w-3.5 h-3.5 text-[#e297ad]" />
+              <Gauge className="w-3.5 h-3.5 text-[#f4b6c8]" />
               <span>{playbackSpeed}x</span>
             </button>
+
             <button
               type="button"
               onClick={() => {
@@ -2888,30 +2990,33 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               data-testid="quick-quality-trigger"
               aria-label={`Quality: ${selectedQualityHeight ? (selectedQualityHeight >= 2160 ? '4K' : `${selectedQualityHeight}p`) : 'Auto'}`}
               title="Switch resolution (4K / 1080p / 720p)"
-              className="text-neutral-300 hover:text-white cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 bg-[#2a1a24] border border-[#e8a4ba]/20 text-[#efe4e8] hover:text-white cursor-pointer"
             >
+              <SlidersHorizontal className="w-3.5 h-3.5 text-[#f4b6c8]" />
               <span>
                 {selectedQualityHeight ? (selectedQualityHeight >= 2160 ? '4K' : `${selectedQualityHeight}p`) : 'Quality'}
               </span>
             </button>
+
             <button
               type="button"
               onClick={toggleFullscreen}
-              className="text-neutral-400 hover:text-white cursor-pointer"
+              className="inline-flex items-center justify-center rounded-full p-1.5 bg-[#2a1a24] border border-[#e8a4ba]/20 text-[#efe4e8] hover:text-white cursor-pointer"
               aria-label="Fullscreen"
               title="Fullscreen (F)"
             >
               <Maximize2 className="w-3.5 h-3.5" />
             </button>
+
             {hasNextEpisode && (
               <button
                 type="button"
                 data-testid="next-episode-button"
                 onClick={handleTriggerNextEpisode}
-                className="flex items-center gap-1.5 text-neutral-300 hover:text-white transition-colors cursor-pointer"
+                className="flex items-center gap-1.5 rounded-full px-2.5 py-1 bg-[#a82449]/35 border border-[#f4b6c8]/40 text-white font-semibold hover:bg-[#c42852]/55 transition-colors cursor-pointer"
               >
-                <FastForward className="w-3.5 h-3.5 text-[#E50914]" />
-                <span>Next episode</span>
+                <FastForward className="w-3.5 h-3.5 text-[#f4b6c8]" />
+                <span>Next Ep</span>
               </button>
             )}
           </div>
@@ -2981,13 +3086,13 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           )}
         </div>
 
-        {/* TV Series Episode Drawer with 16:9 HD Episode Thumbnails */}
+        {/* TV Series Episodes (Always visible under player — no toggle required) */}
         {!isMovie && !isLiveMedia && (
           <div
             id="flix-player-episodes"
+            data-testid="always-visible-episodes"
             role="region"
             aria-label="Episode picker"
-            hidden={!showEpisodeDrawer}
             className="flix-player-episodes max-w-6xl mx-auto w-full px-4 sm:px-6 py-4"
           >
             <div className="flix-player-surface rounded-xl p-4 sm:p-6 shadow-xl">
@@ -3049,7 +3154,6 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                         setPlaybackDuration(0);
                         setIsStreamLoading(true);
                         setNextEpisodeCountdown(null);
-                        setShowEpisodeDrawer(false);
                         playerModalRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
                       }}
                       onKeyDown={(event) => {
@@ -3652,6 +3756,64 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           </div>
         </div>
       )}
+
+      {/* Download Quality Picker Modal */}
+      {showDownloadQualityModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="download-quality-title"
+          data-testid="download-quality-modal"
+          className="fixed inset-0 z-[85] flex items-center justify-center bg-[#0f090e]/80 backdrop-blur-md p-4"
+          onClick={() => setShowDownloadQualityModal(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-[#e8a4ba]/28 bg-[#1f131c] p-5 text-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 pb-3 border-b border-[#e8a4ba]/16">
+              <div>
+                <h3 id="download-quality-title" className="text-lg font-extrabold text-white">
+                  Choose Download Quality
+                </h3>
+                <p className="text-xs text-[#d6c0ca] mt-0.5">
+                  Downloads run smoothly in the background so you can keep browsing &amp; watch offline anytime.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowDownloadQualityModal(false)}
+                className="w-8 h-8 rounded-full bg-[#34202e] hover:bg-[#4c243a] text-white flex items-center justify-center cursor-pointer shrink-0"
+                aria-label="Close download options"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-2.5">
+              {DOWNLOAD_QUALITY_OPTIONS.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  data-testid={`download-quality-${opt.id}`}
+                  onClick={() => handleStartQualityDownload(opt)}
+                  className="w-full rounded-xl border border-[#e8a4ba]/22 bg-[#2a1925] hover:bg-[#3d2134] hover:border-[#f4b6c8]/55 px-4 py-3 flex items-center justify-between gap-3 text-left transition-all cursor-pointer"
+                >
+                  <div>
+                    <p className="text-sm font-bold text-white">{opt.label}</p>
+                    <p className="text-xs text-[#d6c0ca] mt-0.5">{opt.sublabel}</p>
+                  </div>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#c42852]/30 border border-[#f4b6c8]/35 px-3 py-1 text-xs font-bold text-white">
+                    <Download className="w-3.5 h-3.5" />
+                    Save
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
       {showShareModal && (
         <ShareModal
           media={media}

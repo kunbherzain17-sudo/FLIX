@@ -30,11 +30,14 @@ export function resolvePlaylistUrl(baseUrl: string, line: string): string {
   }
 }
 
-export function pickBestVariantFromMasterM3u8(m3u8Text: string, masterUrl: string): string | null {
+export function pickVariantForQuality(
+  m3u8Text: string,
+  masterUrl: string,
+  targetHeight?: number
+): string | null {
   if (!m3u8Text || !m3u8Text.includes('#EXT-X-STREAM-INF')) return null;
   const lines = m3u8Text.split(/\r?\n/);
-  let bestUrl: string | null = null;
-  let bestScore = -1;
+  const variants: { url: string; height: number; bandwidth: number }[] = [];
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].trim();
@@ -58,14 +61,35 @@ export function pickBestVariantFromMasterM3u8(m3u8Text: string, masterUrl: strin
     }
 
     if (!uriLine) continue;
-    const score = height * 1_000_000 + bandwidth;
-    if (score > bestScore) {
-      bestScore = score;
-      bestUrl = resolvePlaylistUrl(masterUrl, uriLine);
+    variants.push({
+      url: resolvePlaylistUrl(masterUrl, uriLine),
+      height,
+      bandwidth
+    });
+  }
+
+  if (variants.length === 0) return null;
+
+  if (targetHeight && targetHeight > 0) {
+    const knownHeights = variants.filter((v) => v.height > 0);
+    if (knownHeights.length > 0) {
+      const underOrEqual = knownHeights
+        .filter((v) => v.height <= targetHeight)
+        .sort((a, b) => (b.height - a.height) || (b.bandwidth - a.bandwidth));
+      if (underOrEqual.length > 0) {
+        return underOrEqual[0].url;
+      }
+      const smallestAbove = knownHeights.sort((a, b) => (a.height - b.height) || (b.bandwidth - a.bandwidth));
+      return smallestAbove[0].url;
     }
   }
 
-  return bestUrl;
+  variants.sort((a, b) => (b.height - a.height) || (b.bandwidth - a.bandwidth));
+  return variants[0].url;
+}
+
+export function pickBestVariantFromMasterM3u8(m3u8Text: string, masterUrl: string): string | null {
+  return pickVariantForQuality(m3u8Text, masterUrl);
 }
 
 export function parseMediaSegmentsFromM3u8(m3u8Text: string, playlistUrl: string): string[] {
@@ -119,10 +143,12 @@ export async function downloadStreamOffline(params: {
   title: string;
   season?: number;
   episode?: number;
+  targetHeight?: number;
+  autoSaveFile?: boolean;
   signal?: AbortSignal;
   onProgress?: (progress: OfflineDownloadProgress) => void;
-}): Promise<{ filename: string; bytes: number }> {
-  const { streamUrl, title, season, episode, signal, onProgress } = params;
+}): Promise<{ filename: string; bytes: number; blob: Blob; mime: string }> {
+  const { streamUrl, title, season, episode, targetHeight, autoSaveFile = true, signal, onProgress } = params;
   if (!streamUrl) {
     throw new Error('No playable stream is ready to download yet.');
   }
@@ -160,11 +186,14 @@ export async function downloadStreamOffline(params: {
       downloadedBytes = buf.byteLength;
     }
 
-    const blob = new Blob(chunks as unknown as BlobPart[], { type: 'video/mp4' });
+    const mime = 'video/mp4';
+    const blob = new Blob(chunks as unknown as BlobPart[], { type: mime });
     const filename = sanitizeDownloadFilename(title, season, episode, 'mp4');
-    triggerBrowserBlobDownload(blob, filename);
+    if (autoSaveFile) {
+      triggerBrowserBlobDownload(blob, filename);
+    }
     onProgress?.({ percent: 100, downloadedBytes });
-    return { filename, bytes: downloadedBytes };
+    return { filename, bytes: downloadedBytes, blob, mime };
   }
 
   // HLS (.m3u8) direct blob assembly
@@ -176,11 +205,11 @@ export async function downloadStreamOffline(params: {
   let playlistText = await initialRes.text();
 
   if (playlistText.includes('#EXT-X-STREAM-INF')) {
-    const bestVariant = pickBestVariantFromMasterM3u8(playlistText, activePlaylistUrl);
-    if (!bestVariant) {
+    const pickedVariant = pickVariantForQuality(playlistText, activePlaylistUrl, targetHeight);
+    if (!pickedVariant) {
       throw new Error('Could not find a downloadable stream variant.');
     }
-    activePlaylistUrl = bestVariant;
+    activePlaylistUrl = pickedVariant;
     const variantRes = await fetch(activePlaylistUrl, { signal, credentials: 'same-origin' });
     if (!variantRes.ok) {
       throw new Error(`Variant playlist failed (HTTP ${variantRes.status})`);
@@ -230,7 +259,9 @@ export async function downloadStreamOffline(params: {
   const ext = isFmp4 ? 'mp4' : 'ts';
   const blob = new Blob(segmentBuffers as unknown as BlobPart[], { type: mime });
   const filename = sanitizeDownloadFilename(title, season, episode, ext);
-  triggerBrowserBlobDownload(blob, filename);
+  if (autoSaveFile) {
+    triggerBrowserBlobDownload(blob, filename);
+  }
   onProgress?.({
     percent: 100,
     downloadedBytes,
@@ -238,5 +269,5 @@ export async function downloadStreamOffline(params: {
     totalSegments: segmentUrls.length
   });
 
-  return { filename, bytes: downloadedBytes };
+  return { filename, bytes: downloadedBytes, blob, mime };
 }

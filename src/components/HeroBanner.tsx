@@ -9,6 +9,7 @@ import {
 import { API_PATHS, endpointRegistry } from '../ha/endpointRegistry';
 import { haFetch } from '../ha/failoverNetwork';
 import { prewarmMediaStream } from '../utils/streamPrewarmer';
+import { isComingSoonMedia } from '../utils/catalogRules';
 
 interface HeroBannerProps {
   media: MediaItem | null;
@@ -111,7 +112,7 @@ export const HeroBannerComponent: React.FC<HeroBannerProps> = ({
   };
 
   if (!media) {
-    return <div className="flix-hero w-full bg-black" aria-busy="true" />;
+    return <div className="flix-hero w-full bg-[#0f090e]" aria-busy="true" />;
   }
 
   const ratingText =
@@ -120,9 +121,10 @@ export const HeroBannerComponent: React.FC<HeroBannerProps> = ({
       : null;
   const yearText = media.release_date ? media.release_date.slice(0, 4) : null;
   const primaryGenres = media.genres?.slice(0, 2).join(' · ') || null;
+  const isUpcomingTrailerOnly = isComingSoonMedia(media);
 
   return (
-    <section className="flix-hero relative w-full overflow-hidden select-none bg-black">
+    <section className="flix-hero relative w-full overflow-hidden select-none bg-[#0f090e]">
       <div className="absolute inset-0 z-0">
         {!heroFailed && (heroSrc || media.backdrop_path || media.poster_path) && (
           <img
@@ -161,21 +163,21 @@ export const HeroBannerComponent: React.FC<HeroBannerProps> = ({
               }
               setHeroFailed(true);
             }}
-            className="relative z-10 h-full w-full object-cover object-center hd-thumbnail brightness-[1.03] text-transparent"
+            className="relative z-10 h-full w-full object-cover object-center hd-thumbnail brightness-[1.08] contrast-[1.03] text-transparent"
           />
         )}
 
-        {/* Luminous directional cinema scrims + subtle Stardusty crimson corner glow keeping 4K artwork vivid */}
+        {/* Luminous directional cinema scrims + subtle Stardusty rose-crimson corner glow keeping artwork bright */}
         <div
           className="pointer-events-none absolute inset-0 z-10"
           style={{
             background:
-              'radial-gradient(ellipse 46% 42% at 14% 78%, rgba(196, 40, 82, 0.16), transparent 70%)'
+              'radial-gradient(ellipse 48% 44% at 14% 78%, rgba(230, 83, 122, 0.22), transparent 72%)'
           }}
         />
-        <div className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-r from-black/74 via-black/26 to-transparent md:w-[54%]" />
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-[270px] bg-gradient-to-t from-black via-black/65 to-transparent" />
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-24 bg-gradient-to-b from-black/40 to-transparent" />
+        <div className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-r from-[#0f090e]/60 via-[#0f090e]/18 to-transparent md:w-[54%]" />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-[250px] bg-gradient-to-t from-[#0f090e] via-[#0f090e]/45 to-transparent" />
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-20 bg-gradient-to-b from-[#0f090e]/30 to-transparent" />
       </div>
 
       <div className="flix-hero-content flix-page-gutter relative z-20 flex h-full flex-col justify-end">
@@ -211,7 +213,9 @@ export const HeroBannerComponent: React.FC<HeroBannerProps> = ({
               )}
               {primaryGenres && <span>{primaryGenres}</span>}
               <span className="text-[#e297ad]/55">·</span>
-              <span className="font-semibold tracking-wide text-[#e297ad]">4K HDR</span>
+              <span className="font-semibold tracking-wide text-[#e297ad]">
+                {isUpcomingTrailerOnly ? 'Coming Soon' : '4K HDR'}
+              </span>
             </p>
           )}
 
@@ -221,10 +225,14 @@ export const HeroBannerComponent: React.FC<HeroBannerProps> = ({
                 onClick={handlePlayClick}
                 data-testid="hero-play-button"
                 className="flix-hero-play flex items-center justify-center gap-2.5 rounded-full text-base sm:text-[18px] font-semibold transition-all focus:outline-none cursor-pointer"
-                aria-label={`Play ${media.title}`}
+                aria-label={
+                  isUpcomingTrailerOnly
+                    ? `Watch official trailer for ${media.title}`
+                    : `Play ${media.title}`
+                }
               >
                 <Play className="h-4 w-4 sm:h-[18px] sm:w-[18px] fill-current" />
-                <span>Play</span>
+                <span>{isUpcomingTrailerOnly ? 'Official Trailer' : 'Play'}</span>
               </button>
 
               <button

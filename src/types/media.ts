@@ -29,6 +29,7 @@ export interface MediaItem {
   vote_average: number;
   vote_count: number;
   popularity?: number;
+  trendingRank?: number;
   original_language?: string;
   recommendationMarkets?: string[];
   genres: string[];

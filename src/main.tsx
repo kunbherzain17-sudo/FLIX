@@ -12,4 +12,12 @@ void loadRemoteConfig();
 startHealthMonitor();
 initHyperSmoothEngine();
 
+if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {
+      // ignore registration error in restricted preview frames
+    });
+  });
+}
+
 createRoot(document.getElementById('root')!).render(<App />);
