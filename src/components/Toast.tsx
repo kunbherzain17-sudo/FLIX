@@ -21,11 +21,11 @@ export const Toast: React.FC<ToastProps> = ({ toasts, onDismiss }) => {
       {toasts.map((toast) => (
         <div
           key={toast.id}
-          className="pointer-events-auto flex items-start gap-3 p-4 bg-[#181818] border border-white/15 text-white shadow-2xl rounded-[4px] animate-fade-in transition-all"
+          className="pointer-events-auto flex items-start gap-3 p-4 bg-[#151518]/95 border border-white/10 backdrop-blur-md text-white shadow-2xl rounded-xl animate-fade-in transition-all"
         >
           {toast.type === 'success' && <CheckCircle2 className="w-5 h-5 text-[#46d369] shrink-0 mt-0.5" />}
           {toast.type === 'warning' && <AlertCircle className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />}
-          {(!toast.type || toast.type === 'info') && <Info className="w-5 h-5 text-[#E50914] shrink-0 mt-0.5" />}
+          {(!toast.type || toast.type === 'info') && <Info className="w-5 h-5 text-white shrink-0 mt-0.5" />}
 
           <div className="flex-1 text-sm">
             <p className="font-semibold text-white tracking-wide">{toast.title}</p>

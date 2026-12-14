@@ -46,13 +46,7 @@ const BrowseByStudioRowComponent: React.FC<BrowseByStudioRowProps> = ({
   return (
     <section className="flix-studio-row relative group/row mt-11" aria-label="Browse by studio">
       <div className="flix-page-gutter mb-3 flex items-baseline justify-between gap-4">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <span
-            aria-hidden="true"
-            className="h-5 w-1 shrink-0 rounded-full bg-gradient-to-b from-[#e6537a] to-[#861e3b] shadow-[0_0_10px_rgba(196,40,82,0.55)]"
-          />
-          <h2 className="flix-row-title truncate text-white">Browse by studio</h2>
-        </div>
+        <h2 className="flix-row-title truncate text-white">Browse by studio</h2>
       </div>
 
       <div className="relative w-full">
@@ -60,7 +54,7 @@ const BrowseByStudioRowComponent: React.FC<BrowseByStudioRowProps> = ({
           <button
             type="button"
             onClick={() => scrollByDirection('left')}
-            className="hidden sm:grid place-items-center absolute left-3 top-1/2 -translate-y-1/2 z-30 h-10 w-10 rounded-full border border-[#e297ad]/25 bg-[#100409]/82 backdrop-blur-md text-white opacity-95 hover:opacity-100 hover:bg-[#861e3b]/85 hover:border-[#e297ad]/60 transition-all duration-200 cursor-pointer shadow-lg"
+            className="hidden sm:grid place-items-center absolute left-4 top-1/2 -translate-y-1/2 z-30 h-10 w-10 rounded-full border border-white/15 bg-[#121216]/85 backdrop-blur-md text-white opacity-90 hover:opacity-100 hover:bg-white/20 transition-all duration-200 cursor-pointer shadow-lg"
             aria-label="Scroll studios left"
           >
             <ChevronLeft className="h-5 w-5" />
@@ -70,7 +64,7 @@ const BrowseByStudioRowComponent: React.FC<BrowseByStudioRowProps> = ({
         <div
           ref={rowRef}
           onScroll={checkScroll}
-          className="flix-row-track flex items-stretch gap-4 overflow-x-auto overscroll-x-contain no-scrollbar py-1"
+          className="flix-row-track flex items-stretch overflow-x-auto overscroll-x-contain no-scrollbar py-1"
         >
           {entries.map(({ studio, count, thumbnailItem, fallbackItem }) => {
             const isSelected = selectedStudioId === studio.id;
@@ -85,10 +79,10 @@ const BrowseByStudioRowComponent: React.FC<BrowseByStudioRowProps> = ({
                 onClick={() => onSelectStudio(studio)}
                 data-testid={`studio-card-${studio.id}`}
                 aria-pressed={isSelected}
-                className={`group relative flex-none w-[220px] sm:w-[250px] aspect-[16/10] rounded-2xl border p-4 flex flex-col justify-between text-left transition-all cursor-pointer overflow-hidden ${
+                className={`group relative flex-none w-[220px] sm:w-[252px] aspect-[16/10] rounded-2xl border p-4 flex flex-col justify-between text-left transition-all cursor-pointer overflow-hidden ${
                   isSelected
-                    ? 'border-[#e297ad] shadow-[0_0_26px_rgba(196,40,82,0.36)]'
-                    : 'border-[#e297ad]/16 bg-[#16060b] hover:border-[#e297ad]/55'
+                    ? 'border-white/80 bg-[#1c1c22]'
+                    : 'border-white/10 bg-[#141418] hover:border-white/35'
                 }`}
               >
                 {primaryPath && (
@@ -137,10 +131,7 @@ const BrowseByStudioRowComponent: React.FC<BrowseByStudioRowProps> = ({
                 />
 
                 <div className="relative z-10 flex items-center justify-between gap-2">
-                  <span
-                    className="inline-flex items-center rounded-lg border border-[#e297ad]/25 bg-[#100409]/82 px-2.5 py-1 text-[11px] font-black tracking-tight text-white shadow-md backdrop-blur-md transition-transform group-hover:scale-105"
-                    style={{ borderColor: `${studio.accentColor}66` }}
-                  >
+                  <span className="inline-flex items-center rounded-lg border border-white/18 bg-[#121216]/85 px-2.5 py-1 text-[11px] font-black tracking-tight text-white shadow-md backdrop-blur-md transition-transform group-hover:scale-105">
                     {studio.badge}
                   </span>
                 </div>
@@ -150,12 +141,12 @@ const BrowseByStudioRowComponent: React.FC<BrowseByStudioRowProps> = ({
                     <p className="truncate text-sm font-bold text-white drop-shadow">
                       {studio.name}
                     </p>
-                    <p className="truncate text-[11px] text-[#efe4e8]/85 drop-shadow">
+                    <p className="truncate text-[11px] text-white/75 drop-shadow">
                       {count.toLocaleString()} {count === 1 ? 'title' : 'titles'}
                     </p>
                   </div>
                   <ArrowUpRight
-                    className="h-4 w-4 shrink-0 text-[#e297ad] transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-white"
+                    className="h-4 w-4 shrink-0 text-white/70 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-white"
                     aria-hidden="true"
                   />
                 </div>
@@ -168,7 +159,7 @@ const BrowseByStudioRowComponent: React.FC<BrowseByStudioRowProps> = ({
           <button
             type="button"
             onClick={() => scrollByDirection('right')}
-            className="hidden sm:grid place-items-center absolute right-3 top-1/2 -translate-y-1/2 z-30 h-10 w-10 rounded-full border border-[#e297ad]/25 bg-[#100409]/82 backdrop-blur-md text-white opacity-95 hover:opacity-100 hover:bg-[#861e3b]/85 hover:border-[#e297ad]/60 transition-all duration-200 cursor-pointer shadow-lg"
+            className="hidden sm:grid place-items-center absolute right-4 top-1/2 -translate-y-1/2 z-30 h-10 w-10 rounded-full border border-white/15 bg-[#121216]/85 backdrop-blur-md text-white opacity-90 hover:opacity-100 hover:bg-white/20 transition-all duration-200 cursor-pointer shadow-lg"
             aria-label="Scroll studios right"
           >
             <ChevronRight className="h-5 w-5" />

@@ -20,7 +20,6 @@ import {
   Film,
   Sparkles,
   ChevronDown,
-  ChevronRight,
   ArrowUpRight,
   Download,
   X
@@ -106,11 +105,11 @@ const CLEAN_CATALOG_GENRES = [
 
 const ModalLoadingFallback = () => (
   <div
-    className="fixed inset-0 z-[200] flex items-center justify-center bg-[#000000]/90"
+    className="fixed inset-0 z-[200] flex items-center justify-center bg-[#070707]/90"
     role="status"
     aria-label="Loading"
   >
-    <span className="h-9 w-9 animate-spin rounded-full border-2 border-[#e297ad]/30 border-t-[#c42852]" />
+    <span className="h-9 w-9 animate-spin rounded-full border-2 border-white/20 border-t-white" />
   </div>
 );
 
@@ -207,7 +206,7 @@ export default function App() {
     try {
       const urlTab = new URLSearchParams(window.location.search).get('tab');
       const allowedTabs = new Set<string>([
-        'home', 'tv', 'movies', 'bollywood', 'sports', 'anime',
+        'home', 'tv', 'movies', '4k', 'bollywood', 'sports', 'anime',
         'kdrama', 'pakistani', 'atoz', 'popular', 'nextpage', 'downloads', 'mylist', 'myflix'
       ]);
       if (urlTab && allowedTabs.has(urlTab)) return urlTab as NavTab;
@@ -255,6 +254,7 @@ export default function App() {
   const [ottTypeFilter, setOttTypeFilter] = useState<'all' | 'movie' | 'tv'>('all');
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [visibleGridCount, setVisibleGridCount] = useState<number>(60);
+  const [isTop10Collapsed, setIsTop10Collapsed] = useState<boolean>(false);
   const [isHeroAutoAdvancePaused, setIsHeroAutoAdvancePaused] = useState(
     () =>
       (typeof window !== 'undefined' &&
@@ -324,14 +324,23 @@ export default function App() {
   }, [searchQuery]);
 
   const addToast = useCallback((msg: { title: string; description?: string; type?: 'info' | 'success' | 'warning' }) => {
+    const isTransientServerNotice = /^(Auto-switching|Connecting|Switched to |Direct VidQueen)/i.test(msg.title);
     const newToast: ToastMessage = {
       id: `${Date.now()}-${Math.random()}`,
       ...msg
     };
-    setToasts((prev) => [...prev.slice(-3), newToast]);
+    setToasts((prev) => {
+      if (isTransientServerNotice) {
+        const withoutOldServerToasts = prev.filter(
+          (t) => !/^(Auto-switching|Connecting|Switched to |Direct VidQueen)/i.test(t.title)
+        );
+        return [...withoutOldServerToasts.slice(-2), newToast];
+      }
+      return [...prev.slice(-2), newToast];
+    });
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== newToast.id));
-    }, 4000);
+    }, isTransientServerNotice ? 2200 : 3800);
   }, []);
 
   useEffect(() => {
@@ -530,6 +539,16 @@ export default function App() {
       result = result.filter((item) => item.media_type === 'tv' && item.category !== 'anime' && !item.isLive);
     } else if (activeTab === 'movies') {
       result = result.filter((item) => item.media_type === 'movie' && item.category !== 'anime' && !item.isLive);
+    } else if (activeTab === '4k') {
+      const preferred4K = buildNewIn4KItems(result);
+      const preferredKeys = new Set(preferred4K.map(getMediaKey));
+      const extra4K = result.filter(
+        (item) =>
+          !preferredKeys.has(getMediaKey(item)) &&
+          !item.isLive &&
+          (item.badge === '4K UHD' || item.match_score >= 94 || item.vote_average >= 7.6)
+      );
+      result = [...preferred4K, ...extra4K];
     } else if (activeTab === 'bollywood') {
       result = result.filter(
         (item) =>
@@ -623,7 +642,7 @@ export default function App() {
       result = result.filter((item) => item.media_type === discoverTypeFilter);
     }
 
-    if (activeTab === 'movies' || activeTab === 'tv' || activeTab === 'nextpage') {
+    if (activeTab === 'movies' || activeTab === 'tv' || activeTab === '4k' || activeTab === 'nextpage') {
       const releaseDate = (item: MediaItem) =>
         Date.parse(item.release_date || item.first_air_date || '') || 0;
       if (browseSort === 'newest') {
@@ -703,7 +722,7 @@ export default function App() {
     return heroItem;
   }, [activeTab, viewItems, heroItem]);
 
-  // Recommendations for modal
+  // Recommendations for modal & watch sidebar
   const modalSimilarItems = useMemo(() => {
     if (!selectedMediaForDetail) return [];
     return viewItems
@@ -714,6 +733,29 @@ export default function App() {
       )
       .slice(0, 6);
   }, [selectedMediaForDetail, viewItems]);
+
+  const playerSimilarItems = useMemo(() => {
+    if (!selectedMediaForPlay) return [];
+    const targetGenres = selectedMediaForPlay.genres || [];
+    const matched = viewItems.filter(
+      (i) =>
+        getMediaKey(i) !== getMediaKey(selectedMediaForPlay) &&
+        !i.isLive &&
+        !isComingSoonMedia(i) &&
+        i.genres.some((g) => targetGenres.includes(g))
+    );
+    if (matched.length >= 10) return matched.slice(0, 12);
+    const seenKeys = new Set(matched.map(getMediaKey));
+    const extras = viewItems.filter(
+      (i) =>
+        getMediaKey(i) !== getMediaKey(selectedMediaForPlay) &&
+        !seenKeys.has(getMediaKey(i)) &&
+        !i.isLive &&
+        !isComingSoonMedia(i) &&
+        i.media_type === selectedMediaForPlay.media_type
+    );
+    return [...matched, ...extras].slice(0, 12);
+  }, [selectedMediaForPlay, viewItems]);
 
   // Filtered search results (supporting live query + clean genre/type/sort filters)
   const filteredSearchResults = useMemo(() => {
@@ -765,6 +807,18 @@ export default function App() {
     const popularMovies = buildModernPopularMovies(viewItems);
     const topRatedSeries = buildTopRatedModernSeries(viewItems);
     const newReleases = buildNewReleasesItems(viewItems);
+    const newIn4K = buildNewIn4KItems(viewItems);
+    const newEpisodes = viewItems.filter((item) => item.catalogStatus === 'new-episode' && !item.isLive);
+    const christmasClassics = viewItems.filter((item) => item.genres.some((g) => g === 'Family' || g === 'Fantasy')).slice(0, 32);
+    const hiddenGems = viewItems.filter((item) => item.vote_average >= 7.0 && item.vote_count < 600 && !item.isLive).slice(0, 32);
+    const criticallyAcclaimed = viewItems.filter((item) => item.vote_average >= 8.0 && !item.isLive).slice(0, 32);
+    const actionSeries = viewItems.filter((item) => item.media_type === 'tv' && item.genres.includes('Action') && !item.isLive).slice(0, 32);
+    const sciFiSeries = viewItems.filter((item) => item.media_type === 'tv' && item.genres.includes('Sci-Fi') && !item.isLive).slice(0, 32);
+    const romanticMovies = viewItems.filter((item) => item.media_type === 'movie' && item.genres.includes('Romance') && !item.isLive).slice(0, 32);
+    const horrorMovies = viewItems.filter((item) => item.media_type === 'movie' && item.genres.includes('Horror') && !item.isLive).slice(0, 32);
+    const comedyMovies = viewItems.filter((item) => item.media_type === 'movie' && item.genres.includes('Comedy') && !item.isLive).slice(0, 32);
+    const animeMovies = viewItems.filter((item) => item.category === 'anime' || item.genres.includes('Anime')).slice(0, 32);
+    const koreanDramas = viewItems.filter((item) => item.category === 'kdrama' || item.genres.includes('K-Drama')).slice(0, 32);
 
     return [
       ...(top10Items.length > 0
@@ -774,7 +828,7 @@ export default function App() {
             subtitle: top10Meta?.subtitle || 'Ranked by live daily charts',
             title:
               recommendationMarket.code === 'GLOBAL'
-                ? 'Top 10 today'
+                ? 'Top 10 Today'
                 : `Top 10 in ${recommendationMarket.name} today`,
             items: top10Items
           }]
@@ -790,6 +844,20 @@ export default function App() {
             items: regionalItems
           }]
         : []),
+      ...(christmasClassics.length > 0
+        ? [{ id: 'christmas_classics', title: 'Christmas classics', items: christmasClassics }]
+        : []),
+      {
+        id: 'new_releases',
+        title: 'New this week',
+        items: newReleases
+      },
+      ...(newIn4K.length > 0
+        ? [{ id: 'new_in_4k', title: 'New in 4K', items: newIn4K }]
+        : []),
+      ...(newEpisodes.length > 0
+        ? [{ id: 'new_episodes', title: 'New episodes', items: newEpisodes }]
+        : []),
       {
         id: 'popular_movies',
         title: 'Popular movies',
@@ -800,11 +868,33 @@ export default function App() {
         title: 'Top rated series',
         items: topRatedSeries
       },
-      {
-        id: 'new_releases',
-        title: 'New releases',
-        items: newReleases
-      }
+      ...(hiddenGems.length > 0
+        ? [{ id: 'hidden_gems', title: 'Hidden gems', items: hiddenGems }]
+        : []),
+      ...(criticallyAcclaimed.length > 0
+        ? [{ id: 'critically_acclaimed', title: 'Critically acclaimed', items: criticallyAcclaimed }]
+        : []),
+      ...(actionSeries.length > 0
+        ? [{ id: 'action_series', title: 'Action Series', items: actionSeries }]
+        : []),
+      ...(sciFiSeries.length > 0
+        ? [{ id: 'scifi_series', title: 'Sci-Fi Series', items: sciFiSeries }]
+        : []),
+      ...(romanticMovies.length > 0
+        ? [{ id: 'romantic_movies', title: 'Romantic Movies', items: romanticMovies }]
+        : []),
+      ...(horrorMovies.length > 0
+        ? [{ id: 'horror_movies', title: 'Horror Movies', items: horrorMovies }]
+        : []),
+      ...(comedyMovies.length > 0
+        ? [{ id: 'comedy_movies', title: 'Comedy Movies', items: comedyMovies }]
+        : []),
+      ...(animeMovies.length > 0
+        ? [{ id: 'anime_movies', title: 'Anime Movies', items: animeMovies }]
+        : []),
+      ...(koreanDramas.length > 0
+        ? [{ id: 'korean_dramas', title: 'Korean Dramas', items: koreanDramas }]
+        : [])
     ];
   }, [visibleCategories, viewItems, recommendationMarket]);
 
@@ -1002,6 +1092,8 @@ export default function App() {
   ]);
 
   const handleSelectTab = useCallback((tab: NavTab) => {
+    setSelectedMediaForPlay(null);
+    setSelectedMediaForDetail(null);
     setActiveTab(tab);
     setSearchQuery('');
     setSearchTypeFilter('all');
@@ -1019,6 +1111,8 @@ export default function App() {
   }, [setSearchQuery]);
 
   const handleOpenSearch = useCallback(() => {
+    setSelectedMediaForPlay(null);
+    setSelectedMediaForDetail(null);
     setIsSearchOpen(true);
     setIsSearchInputVisible(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1048,9 +1142,124 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [setSearchQuery]);
 
+  const hasHomeTop10 = useMemo(
+    () => homeCategories.some((category) => category.isTop10 && category.items.length > 0),
+    [homeCategories]
+  );
+
+  const moviesTop10Items = useMemo(
+    () =>
+      buildDailyTop10(
+        viewItems.filter((item) => item.media_type === 'movie' && !item.isLive && !isComingSoonMedia(item)),
+        recommendationMarket.code
+      ),
+    [viewItems, recommendationMarket.code]
+  );
+
+  const seriesTop10Items = useMemo(
+    () =>
+      buildDailyTop10(
+        viewItems.filter((item) => item.media_type === 'tv' && !item.isLive && !isComingSoonMedia(item)),
+        recommendationMarket.code
+      ),
+    [viewItems, recommendationMarket.code]
+  );
+
+  const moviesCategories = useMemo(() => {
+    const movieItems = viewItems.filter(
+      (item) => item.media_type === 'movie' && !item.isLive && !isComingSoonMedia(item)
+    );
+    const top10 = moviesTop10Items;
+    const trending = movieItems
+      .slice()
+      .sort((a, b) => getPopularityRank(b) - getPopularityRank(a))
+      .slice(0, 32);
+    const inCinemas = movieItems
+      .filter((item) => {
+        const year = item.release_date ? parseInt(item.release_date.slice(0, 4), 10) : 0;
+        return year >= 2024;
+      })
+      .sort((a, b) => (b.release_date || '').localeCompare(a.release_date || ''))
+      .slice(0, 32);
+    const topRated = movieItems
+      .filter((item) => item.vote_average >= 7.0 && item.vote_count >= 10)
+      .sort((a, b) => b.vote_average - a.vote_average)
+      .slice(0, 32);
+    const action = movieItems
+      .filter((item) => item.genres.some((g) => g === 'Action' || g === 'Adventure'))
+      .slice(0, 32);
+    const comedy = movieItems
+      .filter((item) => item.genres.some((g) => g === 'Comedy' || g === 'Family' || g === 'Animation'))
+      .slice(0, 32);
+    const sciFi = movieItems
+      .filter((item) => item.genres.some((g) => g === 'Sci-Fi' || g === 'Thriller' || g === 'Mystery'))
+      .slice(0, 32);
+
+    return [
+      ...(top10.length > 0
+        ? [{
+            id: 'top_10_movies',
+            isTop10: true,
+            title: 'Top 10 movies today',
+            items: top10
+          }]
+        : []),
+      { id: 'movies_trending', title: 'Trending this week', items: trending },
+      { id: 'movies_cinemas', title: 'In cinemas', items: inCinemas },
+      { id: 'movies_top_rated', title: 'Top rated', items: topRated },
+      { id: 'movies_action', title: 'Action & Adventure', items: action },
+      { id: 'movies_comedy', title: 'Comedy & Family', items: comedy },
+      { id: 'movies_scifi', title: 'Sci-Fi & Thriller', items: sciFi }
+    ];
+  }, [viewItems, moviesTop10Items]);
+
+  const seriesCategories = useMemo(() => {
+    const tvItems = viewItems.filter(
+      (item) => item.media_type === 'tv' && !item.isLive && !isComingSoonMedia(item)
+    );
+    const top10 = seriesTop10Items;
+    const trending = tvItems
+      .slice()
+      .sort((a, b) => getPopularityRank(b) - getPopularityRank(a))
+      .slice(0, 32);
+    const topRated = tvItems
+      .filter((item) => item.vote_average >= 7.2)
+      .sort((a, b) => b.vote_average - a.vote_average)
+      .slice(0, 32);
+    const drama = tvItems
+      .filter((item) => item.genres.some((g) => g === 'Drama' || g === 'Mystery'))
+      .slice(0, 32);
+    const comedy = tvItems
+      .filter((item) => item.genres.some((g) => g === 'Comedy' || g === 'Animation'))
+      .slice(0, 32);
+    const sciFi = tvItems
+      .filter((item) => item.genres.some((g) => g === 'Sci-Fi' || g === 'Fantasy'))
+      .slice(0, 32);
+    const action = tvItems
+      .filter((item) => item.genres.some((g) => g === 'Action' || g === 'Adventure'))
+      .slice(0, 32);
+
+    return [
+      ...(top10.length > 0
+        ? [{
+            id: 'top_10_series',
+            isTop10: true,
+            title: 'Top 10 series today',
+            items: top10
+          }]
+        : []),
+      { id: 'series_trending', title: 'Trending this week', items: trending },
+      { id: 'series_top_rated', title: 'Top rated series', items: topRated },
+      { id: 'series_drama', title: 'Drama & Mystery', items: drama },
+      { id: 'series_comedy', title: 'Comedy & Animation', items: comedy },
+      { id: 'series_scifi', title: 'Sci-Fi & Fantasy', items: sciFi },
+      { id: 'series_action', title: 'Action & Adventure', items: action }
+    ];
+  }, [viewItems, seriesTop10Items]);
+
   return (
     <div
-      className={`nova-theme min-h-screen w-full overflow-x-hidden bg-[#000000] text-white font-sans selection:bg-[#861e3b] selection:text-white flex flex-col ${
+      className={`nova-theme min-h-screen w-full overflow-x-hidden bg-[#070707] text-white font-sans selection:bg-white selection:text-[#080808] flex flex-col ${
         ambienceGlow ? 'flix-ambience-on' : ''
       }`}
     >
@@ -1072,11 +1281,25 @@ export default function App() {
         onCloseSearch={handleCloseSearch}
         watchlistCount={watchlist.length}
         downloadsCount={readyDownloadsCount}
-        onPlayMedia={handlePlayMedia}
-        onShowDetails={setSelectedMediaForDetail}
+        onPlayMedia={(item) => {
+          setSelectedMediaForDetail(null);
+          handlePlayMedia(item);
+        }}
+        onShowDetails={(item) => {
+          setSelectedMediaForPlay(null);
+          setSelectedMediaForDetail(item);
+        }}
         recentItems={catalogUpdateItems}
-        onOpenOttModal={() => setIsOttModalOpen(true)}
-        onOpenSettings={() => setIsSettingsOpen(true)}
+        onOpenOttModal={() => {
+          setSelectedMediaForPlay(null);
+          setSelectedMediaForDetail(null);
+          setIsOttModalOpen(true);
+        }}
+        onOpenSettings={() => {
+          setSelectedMediaForPlay(null);
+          setSelectedMediaForDetail(null);
+          setIsSettingsOpen(true);
+        }}
         selectedOttPlatform={selectedOttPlatform?.name || null}
       />
 
@@ -1136,11 +1359,10 @@ export default function App() {
           />
         ) : selectedStudio && activeTab === 'home' ? (
           <section className="flix-page-gutter pt-28 sm:pt-32 pb-16">
-            <div className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-[#e297ad]/20 pb-6">
+            <div className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-6">
               <div className="flex items-center gap-3.5 min-w-0">
                 <span
-                  className="inline-flex h-12 min-w-[3.5rem] shrink-0 items-center justify-center rounded-2xl border bg-[#16060b] px-3.5 text-sm font-black tracking-tight text-white shadow-lg"
-                  style={{ borderColor: `${selectedStudio.accentColor}66` }}
+                  className="inline-flex h-12 min-w-[3.5rem] shrink-0 items-center justify-center rounded-2xl border border-white/15 bg-[#141418] px-3.5 text-sm font-black tracking-tight text-white shadow-lg"
                 >
                   {selectedStudio.badge}
                 </span>
@@ -1148,7 +1370,7 @@ export default function App() {
                   <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white">
                     {selectedStudio.name}
                   </h1>
-                  <p className="text-xs sm:text-sm text-[#b89fa8] mt-0.5">
+                  <p className="text-xs sm:text-sm text-white/55 mt-0.5">
                     {studioFilteredItems.length.toLocaleString()} {studioFilteredItems.length === 1 ? 'title' : 'titles'} available
                   </p>
                 </div>
@@ -1156,7 +1378,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setSelectedStudio(null)}
-                className="rounded-full border border-[#e297ad]/25 bg-[#16060b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#380e1d] hover:border-[#e297ad]/55 transition-colors cursor-pointer"
+                className="rounded-full border border-white/15 bg-[#151518] px-4 py-2 text-xs font-semibold text-white hover:bg-white/15 transition-colors cursor-pointer"
               >
                 Clear Studio Filter
               </button>
@@ -1185,7 +1407,7 @@ export default function App() {
             data-testid="ott-showcase-view"
             className="flix-page-gutter pt-32 sm:pt-36 lg:pt-28 pb-16"
           >
-            <div className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-[#e297ad]/20 pb-6">
+            <div className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-6">
               <div className="flex items-center gap-4 min-w-0">
                 <ServiceBrandLogo platform={selectedOttPlatform} size="md" />
                 <div className="min-w-0">
@@ -1193,12 +1415,12 @@ export default function App() {
                     <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white">
                       {selectedOttPlatform.name}
                     </h1>
-                    <span className="text-[11px] bg-[#380e1d] border border-[#e297ad]/30 text-[#ffd7e2] font-semibold px-2.5 py-0.5 rounded-full">
+                    <span className="text-[11px] bg-white/10 border border-white/15 text-white/90 font-semibold px-2.5 py-0.5 rounded-full">
                       {ottShowcaseItems.length.toLocaleString()}{' '}
                       {ottShowcaseItems.length === 1 ? 'title' : 'titles'}
                     </span>
                   </div>
-                  <p className="text-xs sm:text-sm text-[#b89fa8] mt-1">
+                  <p className="text-xs sm:text-sm text-white/55 mt-1">
                     {selectedOttPlatform.tagline}
                   </p>
                 </div>
@@ -1208,7 +1430,7 @@ export default function App() {
                 <div
                   role="tablist"
                   aria-label="Filter service titles"
-                  className="inline-flex h-9 items-center rounded-full border border-[#e297ad]/20 bg-[#16060b] p-0.5"
+                  className="inline-flex h-9 items-center rounded-full border border-white/12 bg-[#151518] p-0.5"
                 >
                   {[
                     { id: 'all', label: 'All' },
@@ -1223,8 +1445,8 @@ export default function App() {
                       onClick={() => setOttTypeFilter(chip.id as typeof ottTypeFilter)}
                       className={`h-full rounded-full px-3 text-xs font-semibold transition-colors cursor-pointer ${
                         ottTypeFilter === chip.id
-                          ? 'bg-[#861e3b] text-white font-bold shadow-sm'
-                          : 'text-[#b89fa8] hover:text-white'
+                          ? 'bg-white text-[#0b0b0d] font-bold shadow-sm'
+                          : 'text-white/75 hover:text-white'
                       }`}
                     >
                       {chip.label}
@@ -1234,7 +1456,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setIsOttModalOpen(true)}
-                  className="rounded-full border border-[#e297ad]/25 bg-[#16060b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#380e1d] hover:border-[#e297ad]/55 transition-colors cursor-pointer"
+                  className="rounded-full border border-white/15 bg-[#151518] px-4 py-2 text-xs font-semibold text-white hover:bg-white/15 transition-colors cursor-pointer"
                 >
                   Switch Service
                 </button>
@@ -1245,7 +1467,7 @@ export default function App() {
                     setSelectedOttPlatformId(null);
                     setOttTypeFilter('all');
                   }}
-                  className="rounded-full bg-[#861e3b] hover:bg-[#c42852] px-4 py-2 text-xs font-bold text-white transition-colors cursor-pointer shadow-sm"
+                  className="rounded-full bg-white hover:bg-[#e8e8ea] px-4 py-2 text-xs font-bold text-[#0b0b0d] transition-colors cursor-pointer shadow-sm"
                 >
                   Clear Service
                 </button>
@@ -1271,7 +1493,7 @@ export default function App() {
                 ))}
               </div>
             ) : (
-              <p className="rounded-2xl border border-[#e297ad]/18 bg-[#16060b] px-5 py-10 text-center text-sm text-[#b89fa8]">
+              <p className="rounded-2xl border border-white/10 bg-[#141418] px-5 py-10 text-center text-sm text-white/55">
                 No titles found for {selectedOttPlatform.name} with this filter.
               </p>
             )}
@@ -1284,23 +1506,23 @@ export default function App() {
           />
         ) : activeTab === 'myflix' ? (
           <div className="max-w-[1600px] mx-auto flix-myflix-page pt-28 sm:pt-32 xl:pt-24 pb-16">
-            <div className="flix-page-heading pb-6 flex flex-wrap items-end justify-between gap-4">
+            <div className="flix-page-gutter flix-page-heading pb-6 flex flex-wrap items-end justify-between gap-4">
               <div>
-                <div className="flex items-center gap-2 text-sm font-semibold text-[#efe4e8]">
-                  <span className="flix-kicker-mark">S</span>
+                <div className="flex items-center gap-2 text-sm font-semibold text-white/75">
+                  <span className="inline-grid h-5 w-5 place-items-center rounded bg-white text-[11px] font-black text-[#0b0b0d]">S</span>
                   <span>Your activity</span>
                 </div>
-                <h1 className="flix-display text-3xl sm:text-5xl font-normal text-white mt-2">My Stardusty</h1>
-                <p className="text-sm text-[#b89fa8] mt-1">
+                <h1 className="flix-display text-3xl sm:text-5xl font-extrabold text-white mt-2">My Stardusty</h1>
+                <p className="text-sm text-white/55 mt-1">
                   Your viewing activity, saved titles, and offline downloads stay on this device.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => handleSelectTab('downloads')}
-                className="inline-flex items-center gap-2 rounded-full border border-[#e297ad]/25 bg-[#16060b] px-4 py-2 text-xs font-bold text-white hover:bg-[#260914] cursor-pointer"
+                className="inline-flex items-center gap-2 rounded-full border border-white/14 bg-[#151518] px-4 py-2 text-xs font-bold text-white hover:bg-white/15 cursor-pointer"
               >
-                <Download className="h-3.5 w-3.5 text-[#e297ad]" />
+                <Download className="h-3.5 w-3.5 text-white/80" />
                 <span>Offline Downloads ({readyDownloadsCount})</span>
               </button>
             </div>
@@ -1343,10 +1565,10 @@ export default function App() {
                     onShare={handleOpenShare}
                   />
                 ) : (
-                  <div className="flix-empty-section">
-                    <h2 className="text-base sm:text-lg font-bold text-[#e5e5e5]">{section.title}</h2>
-                    <p className="text-xs text-[#808080] mt-0.5">{section.subtitle}</p>
-                    <p className="text-sm text-[#b3b3b3] mt-3 rounded-[4px] border border-white/10 bg-[#181818] px-4 py-5">
+                  <div className="flix-page-gutter flix-empty-section">
+                    <h2 className="text-base sm:text-lg font-bold text-white">{section.title}</h2>
+                    <p className="text-xs text-white/50 mt-0.5">{section.subtitle}</p>
+                    <p className="text-sm text-white/65 mt-3 rounded-xl border border-white/10 bg-[#141418] px-4 py-5">
                       {section.title === 'My List'
                         ? 'Add a title to My List and it will appear here.'
                         : section.title === 'Trailers You’ve Watched'
@@ -1363,10 +1585,10 @@ export default function App() {
           <div className="flix-page-gutter flix-mylist-page pt-28 sm:pt-32 xl:pt-24">
             <div className="flix-page-heading pb-6 border-b border-white/10">
               <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight flex items-center gap-3">
-                <Heart className="w-6 h-6 text-[#ff2e54] fill-current" />
+                <Heart className="w-6 h-6 text-white fill-current" />
                 <span>My List</span>
               </h1>
-              <p className="text-xs sm:text-sm text-zinc-400 mt-1">
+              <p className="text-xs sm:text-sm text-white/55 mt-1">
                 Your saved movies and series ({tabFilteredItems.length} titles)
               </p>
             </div>
@@ -1390,16 +1612,16 @@ export default function App() {
               </div>
             ) : (
               <div className="py-24 text-center max-w-md mx-auto space-y-4">
-                <div className="w-16 h-16 rounded-full bg-[#16060b] border border-[#e297ad]/20 flex items-center justify-center mx-auto text-[#e297ad]">
+                <div className="w-16 h-16 rounded-full bg-[#151518] border border-white/12 flex items-center justify-center mx-auto text-white/75">
                   <Heart className="w-8 h-8" />
                 </div>
                 <h3 className="text-lg font-bold text-white">Your list is currently empty</h3>
-                <p className="text-xs text-[#b89fa8]">
+                <p className="text-xs text-white/55">
                   Add movies, series, anime, Bollywood, and dramas to your list to easily watch them later.
                 </p>
                 <button
                   onClick={() => setActiveTab('home')}
-                  className="px-6 py-2.5 bg-gradient-to-r from-[#c42852] to-[#861e3b] hover:from-[#d4315d] hover:to-[#9b2445] text-white font-bold text-xs rounded-full transition-all shadow-[0_8px_22px_rgba(196,40,82,0.35)] cursor-pointer"
+                  className="px-6 py-2.5 bg-white hover:bg-[#e8e8ea] text-[#0b0b0d] font-bold text-xs rounded-full transition-all cursor-pointer"
                 >
                   Browse Popular Titles
                 </button>
@@ -1409,27 +1631,27 @@ export default function App() {
         ) : activeTab === 'atoz' ? (
           /* A to Z Complete Catalog Explorer */
           <div className="flix-page-gutter flix-atoz-page pt-28 sm:pt-32 xl:pt-24">
-            <div className="flix-page-heading pb-4 border-b border-[#e297ad]/18 space-y-3">
+            <div className="flix-page-heading pb-4 border-b border-white/10 space-y-3">
               <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight flex items-center gap-2">
-                <Film className="w-6 h-6 text-[#e297ad]" />
+                <Film className="w-6 h-6 text-white/80" />
                 <span>A to Z Complete Catalog Explorer</span>
               </h1>
-              <p className="text-xs sm:text-sm text-[#b89fa8]">
+              <p className="text-xs sm:text-sm text-white/55">
                 Browse titles alphabetically ({tabFilteredItems.length} shown)
               </p>
 
               {/* Alphabet Letter Filter */}
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-2 font-mono text-xs">
-                <span className="text-[#b89fa8] text-xs font-sans mr-1 shrink-0">Letter:</span>
+                <span className="text-white/55 text-xs font-sans mr-1 shrink-0">Letter:</span>
                 {ALPHABET.map((char) => (
                   <button
                     key={char}
                     onClick={() => setSelectedLetterFilter(char)}
                     data-testid={`atoz-letter-${char}`}
-                    className={`w-7 h-7 rounded-[4px] flex items-center justify-center font-bold transition-colors cursor-pointer shrink-0 ${
+                    className={`w-7 h-7 rounded-[6px] flex items-center justify-center font-bold transition-colors cursor-pointer shrink-0 ${
                       selectedLetterFilter === char
-                        ? 'bg-[#861e3b] text-white shadow-[0_0_12px_rgba(196,40,82,0.45)]'
-                        : 'bg-[#16060b] text-[#b89fa8] hover:text-white hover:bg-[#260914]'
+                        ? 'bg-white text-[#0b0b0d]'
+                        : 'bg-[#151518] text-white/60 hover:text-white hover:bg-[#222229]'
                     }`}
                   >
                     {char}
@@ -1466,9 +1688,9 @@ export default function App() {
                       loadMore();
                     }
                   }}
-                  className="px-6 py-2.5 rounded-full bg-[#16060b] hover:bg-[#380e1d] border border-[#e297ad]/25 hover:border-[#e297ad]/55 text-xs font-semibold text-white transition-all flex items-center gap-2 cursor-pointer"
+                  className="px-6 py-2.5 rounded-full bg-[#151518] hover:bg-[#202026] border border-white/14 hover:border-white/30 text-xs font-semibold text-white transition-all flex items-center gap-2 cursor-pointer"
                 >
-                  <Sparkles className="w-3.5 h-3.5 text-[#e297ad]" />
+                  <Sparkles className="w-3.5 h-3.5 text-white/80" />
                   <span>
                     {isFetching
                       ? `Updating catalog · ${allItems.length.toLocaleString()} titles ready...`
@@ -1481,9 +1703,8 @@ export default function App() {
         ) : (
           /* Standard Streaming View (Home, TV Shows, Movies, Bollywood, Sports, Anime, Asian & K-Drama, Popular) */
           <div>
-            {/* Cinematic Hero Banner */}
-            {(activeTab === 'home' ||
-              (activeTab !== 'movies' && activeTab !== 'tv' && activeTab !== 'nextpage')) && (
+            {/* Cinematic Hero Banner (shown on Home, Movies, Series, and Category Hubs — hidden on 4K & Discover) */}
+            {activeTab !== 'nextpage' && activeTab !== '4k' && (
               <HeroBanner
                 media={currentTabHero}
                 onPlay={handlePlayMedia}
@@ -1507,6 +1728,7 @@ export default function App() {
             {activeTab !== 'home' &&
               activeTab !== 'movies' &&
               activeTab !== 'tv' &&
+              activeTab !== '4k' &&
               activeTab !== 'nextpage' && (
               <div className="flix-page-gutter pt-6 pb-3 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4">
@@ -1515,13 +1737,13 @@ export default function App() {
                       {activeTab === 'bollywood' && 'Bollywood & Hindi Cinema'}
                       {activeTab === 'sports' && (
                         <>
-                          <Trophy className="w-5 h-5 text-[#e297ad]" />
+                          <Trophy className="w-5 h-5 text-white/80" />
                           <span>Sports & Championship Documentaries</span>
                         </>
                       )}
                       {activeTab === 'anime' && (
                         <>
-                          <Flame className="w-5 h-5 text-[#e297ad]" />
+                          <Flame className="w-5 h-5 text-white/80" />
                           <span>Anime Catalog</span>
                         </>
                       )}
@@ -1539,8 +1761,8 @@ export default function App() {
                         onClick={() => setSelectedGenreFilter(genre)}
                         className={`text-xs px-3.5 py-2 rounded-full whitespace-nowrap transition-all cursor-pointer shrink-0 border ${
                           selectedGenreFilter === genre
-                            ? 'border-[#e297ad]/55 bg-gradient-to-r from-[#c42852] to-[#861e3b] text-white font-bold shadow-[0_0_16px_rgba(196,40,82,0.35)]'
-                            : 'border-[#e297ad]/16 bg-[#16060b] text-[#efe4e8] hover:border-[#e297ad]/45 hover:text-white'
+                            ? 'border-white bg-white text-[#0b0b0d] font-bold'
+                            : 'border-white/12 bg-[#151518] text-white/80 hover:border-white/30 hover:text-white'
                         }`}
                       >
                         {genre === 'All' ? 'All genres' : genre}
@@ -1587,8 +1809,8 @@ export default function App() {
                         onClick={() => setSubHubFilter(chip.id)}
                         className={`text-xs px-4 py-1.5 rounded-full whitespace-nowrap transition-all cursor-pointer shrink-0 border ${
                           subHubFilter === chip.id
-                            ? 'border-[#e297ad]/55 bg-gradient-to-r from-[#c42852] to-[#861e3b] text-white font-bold shadow-[0_0_16px_rgba(196,40,82,0.35)]'
-                            : 'border-[#e297ad]/16 bg-[#16060b] text-[#efe4e8] hover:text-white hover:border-[#e297ad]/45'
+                            ? 'border-white bg-white text-[#0b0b0d] font-bold'
+                            : 'border-white/12 bg-[#151518] text-white/80 hover:text-white hover:border-white/30'
                         }`}
                       >
                         {chip.label}
@@ -1600,56 +1822,111 @@ export default function App() {
             )}
 
             {/* Category Rows / Filtered Grid */}
-            <div className={activeTab === 'home' ? 'flix-home-feed relative z-20' : 'relative z-20'}>
+            <div
+              className={
+                activeTab === 'home'
+                  ? `flix-home-feed relative z-20${hasHomeTop10 ? ' has-top10-hero' : ''}${
+                      hasHomeTop10 && isTop10Collapsed ? ' is-top10-collapsed' : ''
+                    }`
+                  : (activeTab === 'movies' && moviesTop10Items.length > 0) ||
+                      (activeTab === 'tv' && seriesTop10Items.length > 0)
+                    ? `flix-home-feed relative z-20 has-top10-hero${
+                        isTop10Collapsed ? ' is-top10-collapsed' : ''
+                      }`
+                    : 'relative z-20'
+              }
+            >
               {activeTab === 'home' ? (
                 <>
-                  {continueWatchingItems.length > 0 && (
-                    <MediaRow
-                      title="Continue Watching"
-                      subtitle="Resume right where you left off"
-                      sectionTestId="continue-watching-row"
-                      items={continueWatchingItems}
-                      progressMap={watchProgressMap}
-                      eager
-                      onPlay={handlePlayMedia}
-                      onMoreInfo={setSelectedMediaForDetail}
-                      isInWatchlist={isInWatchlist}
-                      onToggleWatchlist={handleWatchlistToggle}
-                      isLiked={isLiked}
-                      onToggleLike={handleLikeToggle}
-                      onShare={handleOpenShare}
-                    />
-                  )}
                   {homeCategories.map((category, idx) => (
                     <React.Fragment key={category.id}>
-                      <MediaRow
-                        title={category.title}
-                        subtitle={category.subtitle}
-                        items={category.items}
-                        isTop10={category.isTop10}
-                        eager={idx === 0}
-                        onSeeAll={
-                          category.id === 'popular_movies'
-                            ? () => setActiveTab('movies')
-                            : category.id === 'top_rated_series'
-                              ? () => setActiveTab('tv')
-                              : category.id === 'asian_drama'
-                                ? () => setActiveTab('kdrama')
-                                : category.id === 'new_releases'
-                                  ? () => setActiveTab('popular')
-                                  : undefined
-                        }
-                        onPlay={handlePlayMedia}
-                        onMoreInfo={setSelectedMediaForDetail}
-                        isInWatchlist={isInWatchlist}
-                        onToggleWatchlist={handleWatchlistToggle}
-                        isLiked={isLiked}
-                        onToggleLike={handleLikeToggle}
-                        onShare={handleOpenShare}
-                      />
+                      {category.isTop10 ? (
+                        <div className="relative">
+                          <div
+                            className={
+                              isTop10Collapsed
+                                ? 'max-h-0 overflow-hidden opacity-0 pointer-events-none transition-all duration-300'
+                                : 'transition-all duration-300'
+                            }
+                          >
+                            <MediaRow
+                              title={category.title}
+                              subtitle={category.subtitle}
+                              items={category.items}
+                              isTop10
+                              eager={idx === 0}
+                              onPlay={handlePlayMedia}
+                              onMoreInfo={setSelectedMediaForDetail}
+                              isInWatchlist={isInWatchlist}
+                              onToggleWatchlist={handleWatchlistToggle}
+                              isLiked={isLiked}
+                              onToggleLike={handleLikeToggle}
+                              onShare={handleOpenShare}
+                            />
+                          </div>
+                          <div className="kh-toggle-wrap flex justify-center mt-2">
+                            <button
+                              type="button"
+                              onClick={() => setIsTop10Collapsed((c) => !c)}
+                              aria-label={isTop10Collapsed ? 'Show Top 10 row' : 'Hide Top 10 row'}
+                              aria-expanded={!isTop10Collapsed}
+                              className="kh-toggle"
+                            >
+                              <ChevronDown
+                                className={`h-5 w-5 transition-transform duration-300 ${
+                                  isTop10Collapsed ? 'rotate-180' : ''
+                                }`}
+                              />
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <MediaRow
+                          title={category.title}
+                          subtitle={category.subtitle}
+                          items={category.items}
+                          isTop10={false}
+                          eager={idx === 0}
+                          onSeeAll={
+                            category.id === 'popular_movies'
+                              ? () => setActiveTab('movies')
+                              : category.id === 'top_rated_series'
+                                ? () => setActiveTab('tv')
+                                : category.id === 'asian_drama'
+                                  ? () => setActiveTab('kdrama')
+                                  : category.id === 'new_releases'
+                                    ? () => setActiveTab('popular')
+                                    : undefined
+                          }
+                          onPlay={handlePlayMedia}
+                          onMoreInfo={setSelectedMediaForDetail}
+                          isInWatchlist={isInWatchlist}
+                          onToggleWatchlist={handleWatchlistToggle}
+                          isLiked={isLiked}
+                          onToggleLike={handleLikeToggle}
+                          onShare={handleOpenShare}
+                        />
+                      )}
 
                       {idx === 0 && (
                         <div id="flix-home-shelves-start" className="scroll-mt-24">
+                          {continueWatchingItems.length > 0 && (
+                            <MediaRow
+                              title="Continue Watching"
+                              subtitle="Resume right where you left off"
+                              sectionTestId="continue-watching-row"
+                              items={continueWatchingItems}
+                              progressMap={watchProgressMap}
+                              eager
+                              onPlay={handlePlayMedia}
+                              onMoreInfo={setSelectedMediaForDetail}
+                              isInWatchlist={isInWatchlist}
+                              onToggleWatchlist={handleWatchlistToggle}
+                              isLiked={isLiked}
+                              onToggleLike={handleLikeToggle}
+                              onShare={handleOpenShare}
+                            />
+                          )}
                           {recommendationSeed && recommendationItems.length > 0 && (
                             <PersonalizedMediaRow
                               seed={recommendationSeed}
@@ -1669,22 +1946,16 @@ export default function App() {
                       {idx === 1 && (
                         <section className="flix-service-row mt-11" data-testid="browse-by-service-section">
                           <div className="flix-page-gutter mb-3 flex items-baseline justify-between gap-4">
-                            <div className="flex min-w-0 items-center gap-2.5">
-                              <span
-                                aria-hidden="true"
-                                className="h-5 w-1 shrink-0 rounded-full bg-gradient-to-b from-[#c42852] to-[#861e3b] shadow-[0_0_10px_rgba(196,40,82,0.55)]"
-                              />
-                              <h2 className="flix-row-title truncate text-white">Browse by OTT Platforms</h2>
-                            </div>
+                            <h2 className="flix-row-title truncate text-white">Browse by OTT Platforms</h2>
                             <button
                               type="button"
                               onClick={() => setIsOttModalOpen(true)}
                               className="flix-see-all cursor-pointer"
                             >
-                              View all <ChevronRight className="h-3.5 w-3.5" />
+                              View all
                             </button>
                           </div>
-                          <div className="flix-row-track flex items-stretch gap-4 overflow-x-auto overscroll-x-contain no-scrollbar py-1">
+                          <div className="flix-row-track flex items-stretch overflow-x-auto overscroll-x-contain no-scrollbar py-1">
                             {OTT_PLATFORMS.slice(0, 10).map((platform) => {
                               const isSelected = selectedOttPlatformId === platform.id;
                               return (
@@ -1699,10 +1970,10 @@ export default function App() {
                                     setSelectedOttPlatformId(platform.id);
                                     window.scrollTo({ top: 0, behavior: 'smooth' });
                                   }}
-                                  className={`group relative flex-none w-[220px] sm:w-[250px] aspect-[16/10] rounded-2xl border p-4 flex flex-col justify-between text-left transition-all cursor-pointer overflow-hidden ${
+                                  className={`group relative flex-none w-[220px] sm:w-[252px] aspect-[16/10] rounded-2xl border p-4 flex flex-col justify-between text-left transition-all cursor-pointer overflow-hidden ${
                                     isSelected
-                                      ? 'border-[#e297ad] bg-[#260914] shadow-[0_0_24px_rgba(196,40,82,0.34)]'
-                                      : 'border-[#e297ad]/18 bg-[#16060b] hover:border-[#e297ad]/50 hover:bg-[#260914]'
+                                      ? 'border-white/75 bg-[#1c1c22]'
+                                      : 'border-white/10 bg-[#141418] hover:border-white/30 hover:bg-[#1a1a20]'
                                   }`}
                                 >
                                   <div className="flex flex-1 items-center justify-center">
@@ -1712,9 +1983,9 @@ export default function App() {
                                       className="transition-transform duration-200 group-hover:scale-105"
                                     />
                                   </div>
-                                  <div className="flex items-center justify-between text-xs font-semibold text-[#efe4e8] group-hover:text-white">
+                                  <div className="flex items-center justify-between text-xs font-semibold text-white/80 group-hover:text-white">
                                     <span className="truncate">{platform.name}</span>
-                                    <ArrowUpRight className="h-3.5 w-3.5 text-[#e297ad] group-hover:text-white shrink-0" />
+                                    <ArrowUpRight className="h-3.5 w-3.5 text-white/60 group-hover:text-white shrink-0" />
                                   </div>
                                 </button>
                               );
@@ -1730,7 +2001,7 @@ export default function App() {
                               items={newIn4KItems}
                               show4KBadges
                               sectionClassName="flix-extra-row"
-                              onSeeAll={() => setActiveTab('movies')}
+                              onSeeAll={() => handleSelectTab('4k')}
                               onPlay={handlePlayMedia}
                               onMoreInfo={setSelectedMediaForDetail}
                               isInWatchlist={isInWatchlist}
@@ -1743,27 +2014,165 @@ export default function App() {
                       )}
                     </React.Fragment>
                   ))}
-                  <div className="flix-home-next-page flex items-center justify-center px-4">
+                  <div className="flix-home-next-page flex items-center justify-center px-4 mt-10">
                     <button
                       type="button"
                       onClick={() => handleSelectTab('nextpage')}
-                      className="inline-flex items-center gap-2 rounded-full border border-[#e297ad]/30 bg-[#16060b] px-7 py-3 text-sm font-semibold text-white transition-all hover:bg-[#380e1d] hover:border-[#e297ad]/60 shadow-[0_8px_24px_rgba(0,0,0,0.65)] cursor-pointer"
+                      className="inline-flex items-center gap-2 rounded-full border border-white/14 bg-[#151518] px-7 py-3 text-sm font-semibold text-white transition-all hover:bg-[#1f1f25] hover:border-white/30 shadow-[0_8px_24px_rgba(0,0,0,0.65)] cursor-pointer"
                     >
-                      <Sparkles className="h-4 w-4 text-[#e297ad]" />
+                      <Sparkles className="h-4 w-4 text-white/80" />
                       Discover
                     </button>
                   </div>
                 </>
-              ) : activeTab === 'movies' || activeTab === 'tv' || activeTab === 'nextpage' ? (
+              ) : activeTab === 'movies' ? (
+                <>
+                  {moviesCategories.map((category, idx) => (
+                    <React.Fragment key={category.id}>
+                      {category.isTop10 ? (
+                        <div className="relative">
+                          <div
+                            className={
+                              isTop10Collapsed
+                                ? 'max-h-0 overflow-hidden opacity-0 pointer-events-none transition-all duration-300'
+                                : 'transition-all duration-300'
+                            }
+                          >
+                            <MediaRow
+                              title={category.title}
+                              items={category.items}
+                              isTop10
+                              eager={idx === 0}
+                              onPlay={handlePlayMedia}
+                              onMoreInfo={setSelectedMediaForDetail}
+                              isInWatchlist={isInWatchlist}
+                              onToggleWatchlist={handleWatchlistToggle}
+                              isLiked={isLiked}
+                              onToggleLike={handleLikeToggle}
+                              onShare={handleOpenShare}
+                            />
+                          </div>
+                          <div className="kh-toggle-wrap flex justify-center mt-2">
+                            <button
+                              type="button"
+                              onClick={() => setIsTop10Collapsed((c) => !c)}
+                              aria-label={isTop10Collapsed ? 'Show Top 10 row' : 'Hide Top 10 row'}
+                              aria-expanded={!isTop10Collapsed}
+                              className="kh-toggle"
+                            >
+                              <ChevronDown
+                                className={`h-5 w-5 transition-transform duration-300 ${
+                                  isTop10Collapsed ? 'rotate-180' : ''
+                                }`}
+                              />
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <MediaRow
+                          title={category.title}
+                          items={category.items}
+                          isTop10={false}
+                          eager={idx === 1}
+                          onPlay={handlePlayMedia}
+                          onMoreInfo={setSelectedMediaForDetail}
+                          isInWatchlist={isInWatchlist}
+                          onToggleWatchlist={handleWatchlistToggle}
+                          isLiked={isLiked}
+                          onToggleLike={handleLikeToggle}
+                          onShare={handleOpenShare}
+                        />
+                      )}
+                    </React.Fragment>
+                  ))}
+                  <div className="flix-home-next-page flex items-center justify-center px-4 mt-10">
+                    <button
+                      type="button"
+                      onClick={() => handleSelectTab('4k')}
+                      className="inline-flex items-center gap-2 rounded-full border border-white/14 bg-[#151518] px-7 py-3 text-sm font-semibold text-white transition-all hover:bg-[#1f1f25] hover:border-white/30 shadow-[0_8px_24px_rgba(0,0,0,0.65)] cursor-pointer"
+                    >
+                      <Sparkles className="h-4 w-4 text-white/80" />
+                      Explore 4K
+                    </button>
+                  </div>
+                </>
+              ) : activeTab === 'tv' ? (
+                <>
+                  {seriesCategories.map((category, idx) => (
+                    <React.Fragment key={category.id}>
+                      {category.isTop10 ? (
+                        <div className="relative">
+                          <div
+                            className={
+                              isTop10Collapsed
+                                ? 'max-h-0 overflow-hidden opacity-0 pointer-events-none transition-all duration-300'
+                                : 'transition-all duration-300'
+                            }
+                          >
+                            <MediaRow
+                              title={category.title}
+                              items={category.items}
+                              isTop10
+                              eager={idx === 0}
+                              onPlay={handlePlayMedia}
+                              onMoreInfo={setSelectedMediaForDetail}
+                              isInWatchlist={isInWatchlist}
+                              onToggleWatchlist={handleWatchlistToggle}
+                              isLiked={isLiked}
+                              onToggleLike={handleLikeToggle}
+                              onShare={handleOpenShare}
+                            />
+                          </div>
+                          <div className="kh-toggle-wrap flex justify-center mt-2">
+                            <button
+                              type="button"
+                              onClick={() => setIsTop10Collapsed((c) => !c)}
+                              aria-label={isTop10Collapsed ? 'Show Top 10 row' : 'Hide Top 10 row'}
+                              aria-expanded={!isTop10Collapsed}
+                              className="kh-toggle"
+                            >
+                              <ChevronDown
+                                className={`h-5 w-5 transition-transform duration-300 ${
+                                  isTop10Collapsed ? 'rotate-180' : ''
+                                }`}
+                              />
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <MediaRow
+                          title={category.title}
+                          items={category.items}
+                          isTop10={false}
+                          eager={idx === 1}
+                          onPlay={handlePlayMedia}
+                          onMoreInfo={setSelectedMediaForDetail}
+                          isInWatchlist={isInWatchlist}
+                          onToggleWatchlist={handleWatchlistToggle}
+                          isLiked={isLiked}
+                          onToggleLike={handleLikeToggle}
+                          onShare={handleOpenShare}
+                        />
+                      )}
+                    </React.Fragment>
+                  ))}
+                  <div className="flix-home-next-page flex items-center justify-center px-4 mt-10">
+                    <button
+                      type="button"
+                      onClick={() => handleSelectTab('4k')}
+                      className="inline-flex items-center gap-2 rounded-full border border-white/14 bg-[#151518] px-7 py-3 text-sm font-semibold text-white transition-all hover:bg-[#1f1f25] hover:border-white/30 shadow-[0_8px_24px_rgba(0,0,0,0.65)] cursor-pointer"
+                    >
+                      <Sparkles className="h-4 w-4 text-white/80" />
+                      Explore 4K
+                    </button>
+                  </div>
+                </>
+              ) : activeTab === '4k' || activeTab === 'nextpage' ? (
                 <section className="flix-page-gutter pb-12 pt-28 sm:pt-32">
                   <div className="flix-catalog-header mb-8">
                     <div className="flix-catalog-heading">
                       <h1 className="flix-display text-white">
-                        {activeTab === 'nextpage'
-                          ? 'Discover'
-                          : activeTab === 'movies'
-                            ? 'Movies'
-                            : 'Series'}
+                        {activeTab === 'nextpage' ? 'Discover' : '4K'}
                       </h1>
                       {activeTab !== 'nextpage' && (
                         <p className="flix-catalog-count">
@@ -1817,7 +2226,7 @@ export default function App() {
                         <div
                           role="tablist"
                           aria-label="Sort titles"
-                          className="flix-sort-controls inline-flex h-10 items-center rounded-full border border-[#e297ad]/18 bg-[#16060b] p-1"
+                          className="flix-sort-controls inline-flex h-10 items-center rounded-full border border-white/12 bg-[#151518] p-1"
                         >
                           {[
                             { id: 'popular', label: 'Popular' },
@@ -1832,8 +2241,8 @@ export default function App() {
                               onClick={() => setBrowseSort(sort.id as typeof browseSort)}
                               className={`h-full rounded-full px-3 text-xs font-semibold transition-colors sm:px-5 cursor-pointer ${
                                 browseSort === sort.id
-                                  ? 'bg-[#861e3b] text-white font-bold shadow-sm'
-                                  : 'text-[#b89fa8] hover:text-white'
+                                  ? 'bg-white text-[#0b0b0d] font-bold shadow-sm'
+                                  : 'text-white/75 hover:text-white'
                               }`}
                             >
                               {sort.label}
@@ -1841,7 +2250,11 @@ export default function App() {
                           ))}
                         </div>
 
-                        <div className="flix-genre-filters" aria-label="Filter by genre">
+                        <div
+                          id={activeTab === '4k' ? 'uhd-chips' : undefined}
+                          className="flix-genre-filters"
+                          aria-label="Filter by genre"
+                        >
                           {allGenres.map((genre) => (
                             <button
                               key={genre}
@@ -1850,8 +2263,8 @@ export default function App() {
                               onClick={() => setSelectedGenreFilter(genre)}
                               className={`shrink-0 rounded-full border px-3.5 py-2 text-xs font-semibold transition-all cursor-pointer ${
                                 selectedGenreFilter === genre
-                                  ? 'border-[#e297ad]/55 bg-gradient-to-r from-[#c42852] to-[#861e3b] text-white font-bold shadow-[0_0_16px_rgba(196,40,82,0.35)]'
-                                  : 'border-[#e297ad]/16 bg-[#16060b] text-[#efe4e8] hover:border-[#e297ad]/45 hover:text-white'
+                                  ? 'border-white bg-white text-[#0b0b0d] font-bold'
+                                  : 'border-white/12 bg-[#151518] text-white/80 hover:border-white/30 hover:text-white'
                               }`}
                             >
                               {genre === 'All' ? 'All genres' : genre}
@@ -1859,7 +2272,7 @@ export default function App() {
                           ))}
                         </div>
 
-                        <label className="flix-year-filter flex h-10 items-center gap-2 rounded-full border border-[#e297ad]/18 bg-[#16060b] px-4 text-sm text-[#b89fa8]">
+                        <label className="flix-year-filter flex h-10 items-center gap-2 rounded-full border border-white/12 bg-[#151518] px-4 text-sm text-white/65">
                           <span>Year</span>
                           <select
                             aria-label="Year"
@@ -1880,12 +2293,16 @@ export default function App() {
                   </div>
 
                   {tabFilteredItems.length > 0 ? (
-                    <div className="flix-grid grid gap-x-5 gap-y-8">
+                    <div
+                      id={activeTab === '4k' ? 'uhd-grid' : undefined}
+                      className="flix-grid grid gap-x-5 gap-y-8"
+                    >
                       {tabFilteredItems.slice(0, visibleGridCount).map((item) => (
                         <MediaCard
                           key={`${item.media_type}:${item.id}`}
                           media={item}
                           layout="grid"
+                          show4KBadge={false}
                           onPlay={handlePlayMedia}
                           onMoreInfo={setSelectedMediaForDetail}
                           isWatchlisted={isInWatchlist(item.id)}
@@ -1896,7 +2313,7 @@ export default function App() {
                       ))}
                     </div>
                   ) : (
-                    <p className="rounded-2xl border border-[#e297ad]/18 bg-[#16060b] px-5 py-10 text-center text-sm text-[#b89fa8]">
+                    <p className="rounded-2xl border border-white/10 bg-[#141418] px-5 py-10 text-center text-sm text-white/55">
                       No titles match these filters.
                     </p>
                   )}
@@ -1938,9 +2355,9 @@ export default function App() {
                       }
                     }}
                     disabled={isFetching && visibleGridCount >= tabFilteredItems.length}
-                    className="px-6 py-2.5 rounded-full bg-[#16060b] hover:bg-[#380e1d] border border-[#e297ad]/25 hover:border-[#e297ad]/55 text-xs font-semibold text-white transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50 shadow-md"
+                    className="px-6 py-2.5 rounded-full bg-[#151518] hover:bg-[#202026] border border-white/14 hover:border-white/30 text-xs font-semibold text-white transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50 shadow-md"
                   >
-                    <Sparkles className="w-3.5 h-3.5 text-[#e297ad]" />
+                    <Sparkles className="w-3.5 h-3.5 text-white/80" />
                     <span>
                       {isFetching
                         ? `Updating catalog · ${allItems.length.toLocaleString()} titles ready...`
@@ -1962,6 +2379,10 @@ export default function App() {
             onClose={() => setSelectedMediaForPlay(null)}
             onWatchTrailer={handleWatchTrailer}
             onNotify={addToast}
+            similarItems={playerSimilarItems}
+            onSelectMedia={handlePlayMedia}
+            isWatchlisted={isInWatchlist(selectedMediaForPlay.id)}
+            onToggleWatchlist={handleWatchlistToggle}
           />
         </React.Suspense>
       )}
@@ -2045,7 +2466,7 @@ export default function App() {
       {activeBackgroundDownloads.length > 0 && !selectedMediaForPlay && (
         <div
           data-testid="global-download-pill"
-          className="fixed bottom-4 left-3 z-40 max-w-xs sm:max-w-sm rounded-2xl border border-[#e297ad]/35 bg-[#16060b]/96 px-3.5 py-2.5 shadow-[0_14px_38px_rgba(0,0,0,0.8)] animate-fade-in"
+          className="fixed bottom-4 left-3 z-40 max-w-xs sm:max-w-sm rounded-2xl border border-white/15 bg-[#121216]/96 px-3.5 py-2.5 shadow-[0_14px_38px_rgba(0,0,0,0.8)] animate-fade-in"
         >
           <div className="flex items-center gap-2.5">
             <button
@@ -2053,14 +2474,14 @@ export default function App() {
               onClick={() => handleSelectTab('downloads')}
               className="flex items-center gap-2.5 text-left min-w-0 flex-1 cursor-pointer"
             >
-              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-[#380e1d] text-[#ffd7e2]">
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-white/10 text-white">
                 <Download className="h-4 w-4 animate-bounce" />
               </span>
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-bold text-white truncate">
                   {activeBackgroundDownloads[0].title}
                 </p>
-                <p className="text-[11px] text-[#b89fa8] truncate">
+                <p className="text-[11px] text-white/55 truncate">
                   {activeBackgroundDownloads[0].qualityLabel} · {activeBackgroundDownloads[0].percent}%
                 </p>
               </div>
@@ -2069,14 +2490,14 @@ export default function App() {
               type="button"
               onClick={() => cancelBackgroundDownload(activeBackgroundDownloads[0].key)}
               aria-label={`Cancel download for ${activeBackgroundDownloads[0].title}`}
-              className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-[#b89fa8] hover:bg-white/10 hover:text-white cursor-pointer"
+              className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-white/55 hover:bg-white/10 hover:text-white cursor-pointer"
             >
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
-          <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-[#100409]">
+          <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-white/10">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-[#ff2e54] to-[#c42852] transition-all duration-300"
+              className="h-full rounded-full bg-[#ff8a3d] transition-all duration-300"
               style={{ width: `${activeBackgroundDownloads[0].percent}%` }}
             />
           </div>

@@ -92,8 +92,8 @@ export function getSocialShareLinks(item: MediaItem, options?: ShareMediaOptions
       id: 'email',
       name: 'Email',
       url: `mailto:?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(text + '\n\nWatch here: ' + url)}`,
-      color: '#e297ad',
-      bgColor: 'rgba(226, 151, 173, 0.12)'
+      color: '#e5e7eb',
+      bgColor: 'rgba(255, 255, 255, 0.12)'
     }
   ];
 

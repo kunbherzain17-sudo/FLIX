@@ -13,17 +13,17 @@ export const StardustyLogo: React.FC<StardustyLogoProps> = ({
 }) => {
   const markSizeClasses =
     size === 'sm'
-      ? 'h-6 w-10'
+      ? 'h-6 w-8'
       : size === 'lg'
-        ? 'h-9 w-16'
-        : 'h-7 w-12';
+        ? 'h-9 w-12'
+        : 'h-7 w-9';
 
   const wordmarkClasses =
     size === 'sm'
-      ? 'text-[15.5px]'
+      ? 'text-[16px]'
       : size === 'lg'
-        ? 'text-[23px]'
-        : 'text-[18px]';
+        ? 'text-[22px]'
+        : 'text-[17px]';
 
   return (
     <span className={`inline-flex items-center gap-2 select-none group/logo ${className}`}>
@@ -31,7 +31,6 @@ export const StardustyLogo: React.FC<StardustyLogoProps> = ({
         className={`stardusty-logo-glow relative inline-flex shrink-0 items-center justify-center ${markSizeClasses}`}
         aria-hidden="true"
       >
-        <span className="stardusty-logo-aura pointer-events-none absolute -inset-0.5 rounded-full" />
         <span className="relative h-full w-full overflow-hidden">
           <img
             src="/assets/aistudio/sojBrU_a2038fef.png"
@@ -43,8 +42,7 @@ export const StardustyLogo: React.FC<StardustyLogoProps> = ({
       </span>
       {showWordmark && (
         <span
-          className={`stardusty-wordmark-glow font-extrabold tracking-[-0.03em] text-white leading-none ${wordmarkClasses}`}
-          style={{ fontFamily: "'Plus Jakarta Sans', 'Manrope', system-ui, sans-serif" }}
+          className={`stardusty-wordmark-glow font-extrabold tracking-[-0.02em] text-white leading-none ${wordmarkClasses}`}
         >
           Stardusty
         </span>

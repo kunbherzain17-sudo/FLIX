@@ -9,6 +9,7 @@ export interface SitemapCatalogEntry {
 export const DEFAULT_SEO_CATEGORY_PATHS: readonly string[] = [
   '/?tab=movies',
   '/?tab=tv',
+  '/?tab=4k',
   '/?tab=kdrama',
   '/?tab=bollywood',
   '/?tab=anime',
@@ -55,6 +56,12 @@ export function getDynamicSeoMetadata(
         title: 'TV Series & Web Shows in 4K HD | Stardusty',
         description: 'Binge full seasons and latest episodes of trending TV series and originals on Stardusty (Star Dusty).',
         canonicalPath: '/?tab=tv'
+      };
+    case '4k':
+      return {
+        title: '4K Ultra HD Movies & Series | Stardusty',
+        description: 'Stream 4K Ultra HD movies and series with instant playback and offline downloads on Stardusty.',
+        canonicalPath: '/?tab=4k'
       };
     case 'kdrama':
       return {

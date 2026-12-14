@@ -131,7 +131,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[70] overflow-y-auto bg-[#0f090e]/88 backdrop-blur-2xl animate-fade-in"
+      className="fixed inset-0 z-[70] overflow-y-auto bg-[#070707]/90 backdrop-blur-2xl animate-fade-in"
       role="dialog"
       aria-modal="true"
       aria-label="Settings"
@@ -146,13 +146,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
               Settings
             </h1>
-            <p className="mt-1.5 text-sm text-[#d6c0ca]">Saved automatically on this device.</p>
+            <p className="mt-1.5 text-sm text-white/55">Saved automatically on this device.</p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close settings"
-            className="grid h-10 w-10 place-items-center rounded-full border border-[#e6537a]/28 bg-[#271823] text-[#faf2f6] transition-colors hover:bg-[#4c243a] hover:text-white cursor-pointer"
+            className="grid h-10 w-10 place-items-center rounded-full border border-white/15 bg-[#15151a] text-white/85 transition-colors hover:bg-white/15 hover:text-white cursor-pointer"
           >
             <X className="h-5 w-5" />
           </button>
@@ -173,8 +173,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   onClick={() => setSection(item.id)}
                   className={`flex items-center gap-2.5 rounded-full px-4 py-2.5 text-sm font-semibold whitespace-nowrap transition-all cursor-pointer ${
                     active
-                      ? 'bg-gradient-to-r from-[#e6537a] to-[#a9264c] text-white shadow-[0_6px_22px_rgba(230,83,122,0.42)]'
-                      : 'text-[#d6c0ca] hover:bg-[#35212f] hover:text-white'
+                      ? 'bg-white text-[#0b0b0d] font-bold'
+                      : 'text-white/75 hover:bg-white/[0.08] hover:text-white'
                   }`}
                 >
                   {item.icon}
@@ -185,14 +185,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </nav>
 
           {/* Right stacked rounded preference panel */}
-          <div className="md:col-span-9 rounded-2xl border border-[#e6537a]/24 bg-[#1c1119]/96 divide-y divide-[#e6537a]/15 overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.65)]">
+          <div className="md:col-span-9 rounded-2xl border border-white/10 bg-[#121216] divide-y divide-white/[0.08] overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.65)]">
             {section === 'browsing' && (
               <>
                 <div className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div>
                     <h2 className="text-base font-bold text-white">Ambience</h2>
-                    <p className="mt-1 text-xs text-[#b89fa8]">
-                      Lets pages softly glow with Stardusty’s subtle atmospheric studio lighting.
+                    <p className="mt-1 text-xs text-white/55">
+                      Lets pages softly adapt with subtle ambient surface lighting.
                     </p>
                   </div>
                   <button
@@ -203,15 +203,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     onClick={() => updateSettings({ ambienceGlow: !settings.ambienceGlow })}
                     className={`relative h-7 w-12 shrink-0 rounded-full border transition-colors cursor-pointer ${
                       settings.ambienceGlow
-                        ? 'border-[#e297ad]/60 bg-[#861e3b]'
-                        : 'border-[#e297ad]/22 bg-[#260914]'
+                        ? 'border-white bg-white'
+                        : 'border-white/20 bg-[#1c1c22]'
                     }`}
                   >
                     <span
                       className={`block h-5 w-5 rounded-full shadow transition-transform ${
                         settings.ambienceGlow
-                          ? 'translate-x-6 bg-white'
-                          : 'translate-x-1 bg-[#efe4e8]'
+                          ? 'translate-x-6 bg-[#0b0b0d]'
+                          : 'translate-x-1 bg-white/80'
                       }`}
                     />
                   </button>
@@ -220,7 +220,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className="p-6 space-y-3">
                   <div>
                     <h2 className="text-base font-bold text-white">Featured Hero Carousel</h2>
-                    <p className="mt-1 text-xs text-[#b89fa8]">
+                    <p className="mt-1 text-xs text-white/55">
                       Automatically rotate through featured cinema highlights on the home screen.
                     </p>
                   </div>
@@ -230,24 +230,24 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       onClick={() => updateSettings({ heroAutoAdvance: true })}
                       className={`rounded-xl border px-4 py-3 text-left transition-all cursor-pointer ${
                         settings.heroAutoAdvance
-                          ? 'border-[#e297ad]/65 bg-gradient-to-br from-[#c42852] to-[#861e3b] text-white shadow-[0_6px_18px_rgba(134,30,59,0.42)]'
-                          : 'border-[#e297ad]/16 bg-[#16060b] text-[#efe4e8] hover:border-[#e297ad]/45 hover:bg-[#260914]'
+                          ? 'border-white bg-white text-[#0b0b0d]'
+                          : 'border-white/12 bg-[#16161b] text-white/85 hover:border-white/30 hover:bg-[#1e1e24]'
                       }`}
                     >
                       <span className="block text-sm font-bold">Auto</span>
-                      <span className="block text-[11px] opacity-80">Rotate highlights</span>
+                      <span className="block text-[11px] opacity-75">Rotate highlights</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => updateSettings({ heroAutoAdvance: false })}
                       className={`rounded-xl border px-4 py-3 text-left transition-all cursor-pointer ${
                         !settings.heroAutoAdvance
-                          ? 'border-[#e297ad]/65 bg-gradient-to-br from-[#c42852] to-[#861e3b] text-white shadow-[0_6px_18px_rgba(134,30,59,0.42)]'
-                          : 'border-[#e297ad]/16 bg-[#16060b] text-[#efe4e8] hover:border-[#e297ad]/45 hover:bg-[#260914]'
+                          ? 'border-white bg-white text-[#0b0b0d]'
+                          : 'border-white/12 bg-[#16161b] text-white/85 hover:border-white/30 hover:bg-[#1e1e24]'
                       }`}
                     >
                       <span className="block text-sm font-bold">Paused</span>
-                      <span className="block text-[11px] opacity-80">Manual switch only</span>
+                      <span className="block text-[11px] opacity-75">Manual switch only</span>
                     </button>
                   </div>
                 </div>
@@ -259,7 +259,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div>
                     <h2 className="text-base font-bold text-white">Video Player Ambient Glow</h2>
-                    <p className="mt-1 text-xs text-[#b89fa8]">
+                    <p className="mt-1 text-xs text-white/55">
                       Projects a soft CSS-based ambient glow behind the video player frame while watching.
                     </p>
                   </div>
@@ -274,15 +274,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     }
                     className={`relative h-7 w-12 shrink-0 rounded-full border transition-colors cursor-pointer ${
                       settings.playerAmbientGlow
-                        ? 'border-[#e297ad]/60 bg-[#861e3b]'
-                        : 'border-[#e297ad]/22 bg-[#260914]'
+                        ? 'border-white bg-white'
+                        : 'border-white/20 bg-[#1c1c22]'
                     }`}
                   >
                     <span
                       className={`block h-5 w-5 rounded-full shadow transition-transform ${
                         settings.playerAmbientGlow
-                          ? 'translate-x-6 bg-white'
-                          : 'translate-x-1 bg-[#efe4e8]'
+                          ? 'translate-x-6 bg-[#0b0b0d]'
+                          : 'translate-x-1 bg-white/80'
                       }`}
                     />
                   </button>
@@ -291,7 +291,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className="p-6 space-y-3">
                   <div>
                     <h2 className="text-base font-bold text-white">Preferred Audio Language</h2>
-                    <p className="mt-1 text-xs text-[#b89fa8]">
+                    <p className="mt-1 text-xs text-white/55">
                       Automatically favor this dubbed or original audio track when available.
                     </p>
                   </div>
@@ -303,8 +303,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         onClick={() => updateSettings({ preferredAudio: lang })}
                         className={`rounded-xl border px-4 py-2.5 text-left text-sm font-semibold transition-all cursor-pointer ${
                           settings.preferredAudio === lang
-                            ? 'border-[#e297ad]/65 bg-gradient-to-br from-[#c42852] to-[#861e3b] text-white shadow-[0_6px_18px_rgba(134,30,59,0.42)]'
-                            : 'border-[#e297ad]/16 bg-[#16060b] text-[#efe4e8] hover:border-[#e297ad]/45 hover:bg-[#260914]'
+                            ? 'border-white bg-white text-[#0b0b0d] font-bold'
+                            : 'border-white/12 bg-[#16161b] text-white/85 hover:border-white/30 hover:bg-[#1e1e24]'
                         }`}
                       >
                         {lang}
@@ -316,7 +316,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div>
                     <h2 className="text-base font-bold text-white">Autoplay Next Episode</h2>
-                    <p className="mt-1 text-xs text-[#b89fa8]">
+                    <p className="mt-1 text-xs text-white/55">
                       Queue and start the next episode cleanly when the current episode finishes.
                     </p>
                   </div>
@@ -330,15 +330,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     }
                     className={`relative h-7 w-12 shrink-0 rounded-full border transition-colors cursor-pointer ${
                       settings.autoplayNextEpisode
-                        ? 'border-[#e297ad]/60 bg-[#861e3b]'
-                        : 'border-[#e297ad]/22 bg-[#260914]'
+                        ? 'border-white bg-white'
+                        : 'border-white/20 bg-[#1c1c22]'
                     }`}
                   >
                     <span
                       className={`block h-5 w-5 rounded-full shadow transition-transform ${
                         settings.autoplayNextEpisode
-                          ? 'translate-x-6 bg-white'
-                          : 'translate-x-1 bg-[#efe4e8]'
+                          ? 'translate-x-6 bg-[#0b0b0d]'
+                          : 'translate-x-1 bg-white/80'
                       }`}
                     />
                   </button>
@@ -350,7 +350,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div className="p-6 space-y-3">
                 <div>
                   <h2 className="text-base font-bold text-white">Default Subtitles</h2>
-                  <p className="mt-1 text-xs text-[#b89fa8]">
+                  <p className="mt-1 text-xs text-white/55">
                     Choose your default caption preference when real subtitle tracks are present.
                   </p>
                 </div>
@@ -362,8 +362,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       onClick={() => updateSettings({ preferredSubtitle: sub })}
                       className={`rounded-xl border px-4 py-2.5 text-left text-sm font-semibold transition-all cursor-pointer ${
                         settings.preferredSubtitle === sub
-                          ? 'border-[#e297ad]/65 bg-gradient-to-br from-[#c42852] to-[#861e3b] text-white shadow-[0_6px_18px_rgba(134,30,59,0.42)]'
-                          : 'border-[#e297ad]/16 bg-[#16060b] text-[#efe4e8] hover:border-[#e297ad]/45 hover:bg-[#260914]'
+                          ? 'border-white bg-white text-[#0b0b0d] font-bold'
+                          : 'border-white/12 bg-[#16161b] text-white/85 hover:border-white/30 hover:bg-[#1e1e24]'
                       }`}
                     >
                       {sub}
@@ -377,12 +377,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div className="p-6 space-y-4">
                 <div>
                   <h2 className="text-base font-bold text-white">Device Profile</h2>
-                  <p className="mt-1 text-xs text-[#b89fa8]">
+                  <p className="mt-1 text-xs text-white/55">
                     Your profile, watchlist, watch history, and reactions are stored locally in your browser.
                   </p>
                 </div>
                 <div className="max-w-sm">
-                  <label htmlFor="settings-profile-name" className="block text-xs font-semibold text-[#efe4e8] mb-1.5">
+                  <label htmlFor="settings-profile-name" className="block text-xs font-semibold text-white/85 mb-1.5">
                     Display name
                   </label>
                   <input
@@ -390,22 +390,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     value={profileName}
                     maxLength={32}
                     onChange={(e) => handleProfileSave(e.target.value)}
-                    className="w-full rounded-xl border border-[#e297ad]/22 bg-[#16060b] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-[#e297ad]"
+                    className="w-full rounded-xl border border-white/15 bg-[#16161b] px-4 py-2.5 text-sm text-white focus:outline-none focus:border-white/45"
                   />
                 </div>
-                <div className="pt-4 border-t border-[#e297ad]/15">
+                <div className="pt-4 border-t border-white/10">
                   <h3 className="text-sm font-bold text-white mb-1">Install App (PWA)</h3>
-                  <p className="text-xs text-[#b89fa8] mb-3">
+                  <p className="text-xs text-white/55 mb-3">
                     Install Stardusty to launch in fullscreen and stream smoothly.
                   </p>
                   <PWAInstallButton variant="pill" onInstalled={() => onClose()} />
                 </div>
 
                 {isPushNotificationSupported() && (
-                  <div className="pt-4 border-t border-[#e6537a]/18 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="pt-4 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
                       <h3 className="text-sm font-bold text-white">New Releases Alerts (All Categories)</h3>
-                      <p className="text-xs text-[#d6c0ca] mt-0.5">
+                      <p className="text-xs text-white/60 mt-0.5">
                         Get instant notifications for new Movies, Series, Episodes, Anime &amp; K-Dramas.
                       </p>
                     </div>
@@ -424,9 +424,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           );
                         }}
                         disabled={pushPref === 'enabled' || pushPref === 'denied'}
-                        className="inline-flex items-center gap-2 rounded-full border border-[#e6537a]/30 bg-[#271823] px-4 py-2 text-xs font-semibold text-white hover:bg-[#4c243a] disabled:opacity-60 cursor-pointer shrink-0"
+                        className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-[#1a1a20] px-4 py-2 text-xs font-semibold text-white hover:bg-white/15 disabled:opacity-60 cursor-pointer shrink-0"
                       >
-                        <BellRing className="h-3.5 w-3.5 text-[#f3b8c8]" />
+                        <BellRing className="h-3.5 w-3.5 text-white/80" />
                         <span>
                           {pushPref === 'enabled'
                             ? 'Alerts Enabled'
@@ -439,7 +439,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         <button
                           type="button"
                           onClick={() => void triggerTestReleaseNotification()}
-                          className="rounded-full border border-[#e6537a]/30 bg-[#35212f] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#4c243a] cursor-pointer"
+                          className="rounded-full border border-white/15 bg-[#222228] px-3.5 py-2 text-xs font-semibold text-white hover:bg-white/15 cursor-pointer"
                         >
                           Send Test Alert
                         </button>
@@ -448,10 +448,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </div>
                 )}
 
-                <div className="pt-4 border-t border-[#e6537a]/18 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="pt-4 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <h3 className="text-sm font-bold text-white">Join Stardusty Telegram</h3>
-                    <p className="text-xs text-[#d6c0ca] mt-0.5">
+                    <p className="text-xs text-white/60 mt-0.5">
                       Get latest movie drops, request titles &amp; official APK updates.
                     </p>
                   </div>
@@ -459,7 +459,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     href={TELEGRAM_CHANNEL_URL}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 rounded-full border border-[#38bdf8]/40 bg-[#172c3c] px-4 py-2 text-xs font-bold text-[#e0f2fe] hover:bg-[#1e3a52] transition-colors shrink-0"
+                    className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.08] px-4 py-2 text-xs font-bold text-white hover:bg-white/15 transition-colors shrink-0"
                   >
                     <Send className="h-3.5 w-3.5 text-[#38bdf8]" />
                     <span>Join {TELEGRAM_HANDLE}</span>

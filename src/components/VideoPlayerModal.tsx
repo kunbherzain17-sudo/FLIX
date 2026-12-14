@@ -5,7 +5,9 @@ import {
   Play,
   Pause,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
+  Plus,
   Star,
   FastForward,
   Keyboard,
@@ -25,7 +27,8 @@ import {
   Share2,
   Download,
   Lock,
-  Gauge
+  Gauge,
+  MessageCircle
 } from 'lucide-react';
 import { MediaItem, Episode, Season } from '../types/media';
 import { ShareModal } from './ShareModal';
@@ -85,6 +88,10 @@ interface VideoPlayerModalProps {
   onClose: () => void;
   onWatchTrailer?: (media: MediaItem) => void;
   onNotify?: (msg: { title: string; description?: string; type?: 'info' | 'success' | 'warning' }) => void;
+  similarItems?: MediaItem[];
+  onSelectMedia?: (media: MediaItem) => void;
+  isWatchlisted?: boolean;
+  onToggleWatchlist?: (id: number | string) => void;
 }
 
 export type PlayerServer =
@@ -403,7 +410,11 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   media,
   onClose,
   onWatchTrailer,
-  onNotify
+  onNotify,
+  similarItems = [],
+  onSelectMedia,
+  isWatchlisted = false,
+  onToggleWatchlist
 }) => {
   const [currentServer, setCurrentServer] = useState<PlayerServer>('nitro');
   const [autoServerSwitch, setAutoServerSwitch] = useState<boolean>(true);
@@ -448,6 +459,11 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     () => loadStardustySettings().playerAmbientGlow
   );
   const [activeStudioVideoId, setActiveStudioVideoId] = useState<string | null>(null);
+  const [isMarkedWatched, setIsMarkedWatched] = useState<boolean>(false);
+  const [isDescExpanded, setIsDescExpanded] = useState<boolean>(false);
+  const [activeWatchReaction, setActiveWatchReaction] = useState<string | null>(null);
+  const [watchCommentDraft, setWatchCommentDraft] = useState<string>('');
+  const [watchComments, setWatchComments] = useState<Array<{ id: string; text: string; createdAt: string }>>([]);
 
   useEffect(() => {
     return subscribeOfflineState((records) => {
@@ -485,6 +501,25 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       window.removeEventListener(SHARE_UNLOCK_EVENT, handleShareUnlock);
     };
   }, [media?.id]);
+
+  useEffect(() => {
+    setIsDescExpanded(false);
+    setActiveWatchReaction(null);
+    setIsMarkedWatched(false);
+    setWatchCommentDraft('');
+    if (!media) {
+      setWatchComments([]);
+      return;
+    }
+    const key = `stardusty_watch_notes_${media.media_type}_${media.id}_s${selectedSeason}_e${selectedEpisode}`;
+    try {
+      const raw = localStorage.getItem(key);
+      const parsed = raw ? JSON.parse(raw) : [];
+      setWatchComments(Array.isArray(parsed) ? parsed : []);
+    } catch {
+      setWatchComments([]);
+    }
+  }, [media, selectedSeason, selectedEpisode]);
 
   const playerContainerRef = useRef<HTMLDivElement>(null);
   const playerModalRef = useRef<HTMLDivElement>(null);
@@ -2346,529 +2381,112 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   };
 
   const posterBackdrop = getOptimizedImageUrl(media.backdrop_path || media.poster_path, 'original');
+  const isCoreDirectServer =
+    currentServer === 'vidqueen_auto' || currentServer.startsWith('vidqueen_');
+  const currentEpisodeIndex = currentEpisodes.findIndex(
+    (ep) => ep.episode_number === selectedEpisode
+  );
+  const hasPrevEpisodeInSeason = currentEpisodeIndex > 0;
+  const hasNextEpisodeInSeason =
+    currentEpisodeIndex >= 0 && currentEpisodeIndex < currentEpisodes.length - 1;
+
+  const handleSelectEpisodeInDock = (epNumber: number) => {
+    flushWatchProgress();
+    const epResumeSec = getResumeTimestampForItem(media, selectedSeason, epNumber);
+    triedServersRef.current = new Set();
+    pendingResumeTimeRef.current = epResumeSec;
+    playbackTimeRef.current = epResumeSec;
+    lastSavedProgressTimeRef.current = epResumeSec;
+    setSelectedEpisode(epNumber);
+    setPlayerOptions(EMPTY_PLAYER_OPTIONS);
+    setStreamLinks([]);
+    setActiveStreamIndex(0);
+    setStreamError(null);
+    setPlaybackTime(epResumeSec);
+    setPlaybackDuration(0);
+    setIsStreamLoading(true);
+    setNextEpisodeCountdown(null);
+    playerModalRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const watchDiscussionStorageKey = `stardusty_watch_notes_${media.media_type}_${media.id}_s${selectedSeason}_e${selectedEpisode}`;
+
+  const handlePostWatchComment = (event: React.FormEvent) => {
+    event.preventDefault();
+    const text = watchCommentDraft.trim();
+    if (!text) return;
+    const nextEntry = {
+      id: `${Date.now()}`,
+      text,
+      createdAt: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+    };
+    setWatchComments((prev) => {
+      const updated = [nextEntry, ...prev].slice(0, 25);
+      try {
+        localStorage.setItem(watchDiscussionStorageKey, JSON.stringify(updated));
+      } catch {
+        // Ignore storage quota issues
+      }
+      return updated;
+    });
+    setWatchCommentDraft('');
+  };
 
   return (
     <div
       ref={playerModalRef}
       data-testid="video-player-modal"
-      className="flix-player-modal fixed inset-0 z-50 h-dvh max-h-dvh min-h-0 bg-[#120b10] flex flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain animate-fade-in"
+      className="flix-player-modal fixed inset-0 z-50 h-dvh max-h-dvh min-h-0 flex flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain animate-fade-in"
       role="dialog"
       aria-modal="true"
     >
-      {/* Player header */}
-      <div className="flix-player-header sticky top-0 z-40 bg-[#1a1017]/95 backdrop-blur-md border-b border-[#e8a4ba]/20 px-3 sm:px-6 py-2.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-4">
-        {/* Left: Back/Close button and Title */}
-        <div className="flix-player-heading flex items-center gap-3 min-w-0 flex-1">
-          <button
-            onClick={handleClosePlayer}
-            className="flix-player-close w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#2e1c28] hover:bg-[#432638] text-white flex items-center justify-center transition-colors shrink-0 cursor-pointer"
-            aria-label="Close player"
-            title="Close player"
-          >
-            <X className="w-4 h-4 sm:w-5 sm:h-5" />
-          </button>
+      {/* Floating Back Button matching SweetFox Watch Detail */}
+      <button
+        type="button"
+        onClick={handleClosePlayer}
+        className="fixed top-[68px] left-3.5 md:top-[24px] md:left-8 z-[65] w-10 h-10 rounded-full border border-white/15 bg-[#121216]/85 hover:bg-white/20 text-white backdrop-blur-xl flex items-center justify-center transition-colors cursor-pointer shadow-lg"
+        aria-label="Close player"
+        title="Back to browse (Esc)"
+      >
+        <ChevronLeft className="w-5 h-5" />
+      </button>
 
-          <div className="min-w-0 flex-1 flex flex-wrap sm:flex-nowrap items-baseline gap-2">
-            <span className="flix-wordmark text-lg sm:text-xl shrink-0">Stardusty</span>
-            {isOfflineMedia && (
-              <span
-                data-testid="player-offline-badge"
-                className="px-2 py-0.5 rounded-full bg-emerald-600/25 border border-emerald-400/45 text-emerald-200 text-[10px] font-bold uppercase tracking-wider shrink-0"
-              >
-                Offline · Saved in App
-              </span>
-            )}
-            {isLiveMedia && (
-              <span
-                data-testid="player-live-badge"
-                className="px-2 py-0.5 rounded-[3px] bg-[#E50914] text-white text-[10px] font-extrabold uppercase tracking-wider shrink-0"
-              >
-                LIVE
-              </span>
-            )}
-            <h2 className="text-sm sm:text-base font-bold text-white truncate">
-              {media.title}
-              {isLiveMedia && media.channelGroup && (
-                <span className="text-xs font-normal text-[#d6c0ca] ml-2">
-                  · {media.channelGroup}
-                </span>
-              )}
-              {!isMovie && !isLiveMedia && !isOfflineMedia && (
-                <span className="text-xs font-normal text-[#d6c0ca] ml-2">
-                  S{selectedSeason}:E{selectedEpisode}{' '}
-                  {activeEpisodeData ? `· ${activeEpisodeData.title}` : ''}
-                </span>
-              )}
-            </h2>
-          </div>
-        </div>
-
-        {/* Right: Player Controls & Server Switcher */}
-        <div
-          className="flix-player-toolbar flex items-center gap-2 shrink-0 w-full sm:w-auto justify-start sm:justify-end"
-          role="toolbar"
-          aria-label="Playback controls"
-        >
-          <div className="flix-player-control-group flix-player-control-group--viewing" role="group" aria-label="Viewing options">
-          {!isOfflineMedia && (
-          <button
-            type="button"
-            onClick={() => {
-              setShowSettingsMenu(false);
-              setShowServerDrawer(true);
-            }}
-            data-testid="player-server-button"
-            className={`flix-player-control ${showServerDrawer ? 'is-active' : ''}`}
-            aria-label={`Servers: ${activeServerChipLabel}`}
-            aria-expanded={showServerDrawer}
-            title="Switch VidQueen streaming server"
-          >
-            <Radio className="w-3.5 h-3.5" />
-            <span>{activeServerChipLabel}</span>
-            <ChevronDown className="w-3 h-3 opacity-70" />
-          </button>
-          )}
-
-          {!isLiveMedia && !isOfflineMedia && (
-            <button
-              type="button"
-              onClick={handleOpenDownloadOptions}
-              data-testid="offline-download-button"
-              className={`flix-player-control ${offlineDownloadProgress !== null || activeOfflineRecord?.status === 'ready' ? 'is-active' : ''}`}
-              aria-label={
-                offlineDownloadProgress !== null
-                  ? `Cancel background download (${offlineDownloadProgress}%)`
-                  : activeOfflineRecord?.status === 'ready'
-                    ? `Saved offline (${activeOfflineRecord.qualityLabel})`
-                    : 'Choose quality & download for offline playback'
-              }
-              title="Download in 4K / 1080p / 720p (continues in background)"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>
-                {offlineDownloadProgress !== null
-                  ? `Downloading ${offlineDownloadProgress}%`
-                  : activeOfflineRecord?.status === 'ready'
-                    ? 'Saved Offline'
-                    : 'Download'}
-              </span>
-            </button>
-          )}
-
-          <button
-            onClick={() => {
-              setShareUnlockReason(null);
-              setShowShareModal(true);
-            }}
-            data-testid="player-share-button"
-            className="flix-player-control flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-white text-xs font-semibold cursor-pointer"
-            aria-label="Share video"
-            title="Share video link & unlock 1080p/4K"
-          >
-            <Share2 className="w-3.5 h-3.5" />
-            <span>Share</span>
-          </button>
-
-          <div className="flix-player-settings-control relative shrink-0">
-            <button
-              onClick={() => {
-                setShowSettingsMenu((open) => !open);
-                setShowQualityMenu(false);
-              }}
-              data-testid="player-settings-button"
-              className={`flix-player-control flix-player-settings-button ${showSettingsMenu ? 'is-active' : ''}`}
-              aria-label="Player settings"
-              aria-expanded={showSettingsMenu}
-            >
-              <Settings className="w-4 h-4" />
-              <span className="flix-player-settings-label">Settings</span>
-            </button>
-            <span data-testid="quality-status" className="flix-player-settings-quality">
-              {qualityButtonLabel}
-            </span>
-            {showSettingsMenu && (
-              <div
-                data-testid="player-settings-menu"
-                className="flix-player-popover flix-player-settings-menu absolute right-0 top-[calc(100%+8px)] w-80 max-h-[70vh] overflow-y-auto rounded-xl shadow-2xl p-2 z-50 text-xs"
-              >
-                <p className="flix-player-settings-heading">Playback settings</p>
-                <button
-                  onClick={() => {
-                    setShowSettingsMenu(false);
-                    setShowAudioSubsModal(true);
-                  }}
-                  data-testid="audio-subs-button"
-                  className="flix-player-settings-row"
-                  aria-label="Audio and subtitles"
-                >
-                  <Languages className="w-4 h-4 shrink-0" />
-                  <span className="flix-player-settings-row-copy">
-                    <span>Audio &amp; subtitles</span>
-                    <span className="flix-player-settings-row-status">
-                      <span data-testid="audio-subs-status">{audioStatusLabel}</span>
-                      <span aria-hidden="true"> · </span>
-                      <span data-testid="captions-status">
-                        CC {activeSubtitle?.label ?? 'Off'}
-                      </span>
-                    </span>
-                  </span>
-                  {allDubOptions.length > 1 && (
-                    <span className="flix-player-count rounded px-1.5 py-0.5 text-[10px] font-bold">
-                      {allDubOptions.length}
-                    </span>
-                  )}
-                  <ChevronRight className="w-4 h-4 shrink-0" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setShowQualityMenu((open) => !open)}
-                  data-testid="player-quality-button"
-                  className="flix-player-settings-row"
-                  aria-label="Video quality"
-                  aria-expanded={showQualityMenu}
-                >
-                  <SlidersHorizontal className="w-4 h-4 shrink-0" />
-                  <span className="flix-player-settings-row-copy">
-                    <span>Video quality</span>
-                    <span className="flix-player-settings-row-status">{qualityButtonLabel}</span>
-                  </span>
-                  {showQualityMenu
-                    ? <ChevronDown className="w-4 h-4 shrink-0" />
-                    : <ChevronRight className="w-4 h-4 shrink-0" />}
-                </button>
-
-                {/* Always-visible Auto / 720p / 1080p / 4K quick selector right under Video quality */}
-                <div
-                  data-testid="quick-quality-bar"
-                  role="group"
-                  aria-label="Choose video quality"
-                  className="flix-quality-pills"
-                >
-                  <button
-                    type="button"
-                    data-testid="quick-quality-auto"
-                    aria-label="Auto quality"
-                    aria-pressed={selectedQualityHeight === null}
-                    onClick={() => handleQualityChange(null)}
-                    className={`flix-quality-pill ${selectedQualityHeight === null ? 'is-selected' : ''}`}
-                  >
-                    <span>Auto</span>
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="quick-quality-720p"
-                    aria-label="720p HD quality"
-                    aria-pressed={selectedQualityHeight === 720}
-                    onClick={() => handleQualityChange(720)}
-                    title="Switch to 720p HD"
-                    className={`flix-quality-pill ${selectedQualityHeight === 720 ? 'is-selected' : ''}`}
-                  >
-                    <span>720p</span>
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="quick-quality-1080p"
-                    aria-label={unlocked1080 ? '1080p Full HD quality' : '1080p Full HD locked'}
-                    disabled={unlocked1080 && !has1080Available}
-                    aria-pressed={selectedQualityHeight === 1080}
-                    onClick={() => handleQualityChange(1080)}
-                    title={
-                      !unlocked1080
-                        ? 'Share with 3 friends to unlock 1080p Lifetime'
-                        : has1080Available
-                          ? 'Switch to 1080p Full HD'
-                          : 'No 1080p stream on this server'
-                    }
-                    className={`flix-quality-pill ${selectedQualityHeight === 1080 ? 'is-selected' : ''} ${
-                      !unlocked1080 ? 'is-locked' : !has1080Available ? 'is-unavailable' : ''
-                    }`}
-                  >
-                    {!unlocked1080 && <Lock className="w-2.5 h-2.5 shrink-0" />}
-                    <span>1080p</span>
-                    {unlocked1080 && !has1080Available && <span className="flix-quality-na">N/A</span>}
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="quick-quality-4k"
-                    aria-label={unlocked4K ? '4K UHD quality' : '4K UHD locked'}
-                    disabled={unlocked4K && !has4KAvailable}
-                    aria-pressed={selectedQualityHeight === 2160}
-                    onClick={() => handleQualityChange(2160)}
-                    title={
-                      !unlocked4K
-                        ? 'Share with 3 friends for 24-hour 4K UHD Pass'
-                        : has4KAvailable
-                          ? 'Switch to 4K Ultra HD'
-                          : 'Upstream source does not provide 2160p'
-                    }
-                    className={`flix-quality-pill ${selectedQualityHeight === 2160 ? 'is-selected' : ''} ${
-                      !unlocked4K ? 'is-locked' : !has4KAvailable ? 'is-unavailable' : ''
-                    }`}
-                  >
-                    {!unlocked4K && <Lock className="w-2.5 h-2.5 shrink-0" />}
-                    <span>4K</span>
-                    {unlocked4K && !has4KAvailable && <span className="flix-quality-na">N/A</span>}
-                  </button>
-                </div>
-
-                {showQualityMenu && (
-                  <div data-testid="player-quality-menu" className="flix-player-settings-submenu">
-                    {playerOptions.decodedResolution && (
-                      <p
-                        data-testid="decoded-resolution"
-                        className="flix-player-settings-row-status px-2 pb-2"
-                        aria-label={`Decoded video resolution: ${playerOptions.decodedResolution.width} by ${playerOptions.decodedResolution.height} pixels`}
-                        title="Decoded frame size; this does not verify the source's original detail level"
-                      >
-                        Decoded output: {playerOptions.decodedResolution.width}×{playerOptions.decodedResolution.height}
-                        <span data-testid="settings-decoded-resolution">
-                          {' '}({playerOptions.decodedResolution.label})
-                        </span>
-                      </p>
-                    )}
-                    {playerOptions.qualities.length > 0 ? (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => handleQualityChange(null)}
-                          data-testid="quality-option-auto"
-                          className="flix-player-settings-option"
-                        >
-                          <span>Auto (Adaptive HLS)</span>
-                          {selectedQualityHeight === null && (
-                            <Check className="w-3.5 h-3.5 text-[#E50914]" />
-                          )}
-                        </button>
-                        {playerOptions.qualities.map((quality) => {
-                          const lockedTier = isQualityHeightLocked(quality.height, shareUnlockState);
-                          return (
-                            <button
-                              type="button"
-                              key={quality.height}
-                              onClick={() => handleQualityChange(quality.height)}
-                              data-testid={`quality-option-${quality.label}`}
-                              className="flix-player-settings-option"
-                            >
-                              <span className="flex items-center gap-2">
-                                {lockedTier && <Lock className="w-3 h-3 text-[#e297ad]" />}
-                                <span className="font-bold text-white">{quality.label}</span>
-                                <span className="text-[10px] text-neutral-400">
-                                  {lockedTier ? 'Share 3x to unlock' : quality.badge}
-                                </span>
-                              </span>
-                              {selectedQualityHeight === quality.height && !lockedTier && (
-                                <Check className="w-3.5 h-3.5 text-[#E50914]" />
-                              )}
-                            </button>
-                          );
-                        })}
-                        {!playerOptions.qualities.some((q) => q.height >= 2160) && (
-                          <button
-                            type="button"
-                            disabled={unlocked4K && !resolvedQualitySources?.['2160']}
-                            onClick={() => handleQualityChange(2160)}
-                            data-testid="quality-option-4K"
-                            className={`flix-player-settings-option ${unlocked4K && !resolvedQualitySources?.['2160'] ? 'is-unavailable' : ''}`}
-                            title={
-                              !unlocked4K
-                                ? 'Share with 3 friends to unlock 24h 4K UHD'
-                                : resolvedQualitySources?.['2160']
-                                  ? 'Switch to 4K Ultra HD mirror'
-                                  : 'This source does not provide a 2160p rendition'
-                            }
-                          >
-                            <span className="flex items-center gap-1.5 font-bold">
-                              {!unlocked4K && <Lock className="w-3 h-3 text-[#e297ad]" />}
-                              <span>4K</span>
-                            </span>
-                            <span className="text-[10px]">
-                              {!unlocked4K
-                                ? 'Share 3x · 24h Pass'
-                                : resolvedQualitySources?.['2160']
-                                  ? 'Ultra HD · Mirror'
-                                  : 'Unavailable · no 2160p source'}
-                            </span>
-                          </button>
-                        )}
-                      </>
-                    ) : (
-                      <>
-                        <button
-                          type="button"
-                          disabled={unlocked4K && !resolvedQualitySources?.['2160']}
-                          onClick={() => handleQualityChange(2160)}
-                          data-testid="quality-option-4K"
-                          className={`flix-player-settings-option ${unlocked4K && !resolvedQualitySources?.['2160'] ? 'is-unavailable' : ''}`}
-                          title={
-                            !unlocked4K
-                              ? 'Share with 3 friends to unlock 24h 4K UHD'
-                              : resolvedQualitySources?.['2160']
-                                ? 'Switch to 4K Ultra HD mirror'
-                                : 'This source does not provide a 2160p rendition'
-                          }
-                        >
-                          <span className="flex items-center gap-1.5 font-bold">
-                            {!unlocked4K && <Lock className="w-3 h-3 text-[#e297ad]" />}
-                            <span>4K</span>
-                          </span>
-                          <span className="text-[10px]">
-                            {!unlocked4K
-                              ? 'Share 3x · 24h Pass'
-                              : resolvedQualitySources?.['2160']
-                                ? 'Ultra HD · Mirror'
-                                : 'Unavailable · no 2160p source'}
-                          </span>
-                        </button>
-                        <p data-testid="quality-unavailable" className="px-2 py-2 text-neutral-400">
-                          This source has no selectable quality variants.
-                        </p>
-                      </>
-                    )}
-                    {streamLinks.length > 1 && (
-                      <div className="mt-1 border-t border-white/10 pt-2">
-                        <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-neutral-400">
-                          Stream mirror ({activeStreamIndex + 1}/{streamLinks.length})
-                        </p>
-                        {streamLinks.slice(0, 6).map((_, idx) => (
-                          <button
-                            type="button"
-                            key={idx}
-                            onClick={() => {
-                              const pos = captureResumeTimestamp();
-                              if (pos > 0.25) {
-                                pendingResumeTimeRef.current = pos;
-                                playbackTimeRef.current = pos;
-                                setPlaybackTime(pos);
-                              }
-                              setActiveStreamIndex(idx);
-                              setShowQualityMenu(false);
-                              setShowSettingsMenu(false);
-                            }}
-                            data-testid={`mirror-option-${idx + 1}`}
-                            className="flix-player-settings-option"
-                          >
-                            <span>Mirror {idx + 1}</span>
-                            {activeStreamIndex === idx && (
-                              <Check className="w-3.5 h-3.5 text-[#E50914]" />
-                            )}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                <details className="flix-player-settings-disclosure">
-                  <summary data-testid="settings-speed-toggle">
-                    <span className="flix-player-settings-row-copy">
-                      <span>Playback speed</span>
-                      <span className="flix-player-settings-row-status">Choose how fast it plays</span>
-                    </span>
-                    <span className="flix-player-status rounded px-1.5 py-0.5 text-[10px] font-bold">
-                      {playbackSpeed}x
-                    </span>
-                    <ChevronDown className="w-4 h-4 shrink-0" />
-                  </summary>
-                  <div className="flix-player-settings-submenu">
-                    {[0.5, 0.75, 1, 1.25, 1.5, 2].map((speed) => (
-                      <button
-                        key={speed}
-                        onClick={() => handleSpeedSelect(speed)}
-                        data-testid={`speed-option-${speed}x`}
-                        className="flix-player-settings-option"
-                      >
-                        <span>{speed}x</span>
-                        {playbackSpeed === speed && (
-                          <Check className="w-3.5 h-3.5 text-[#E50914]" />
-                        )}
-                      </button>
-                    ))}
-                  </div>
-                </details>
-
-                <button
-                  onClick={handleAudioBoostCycle}
-                  className="flix-player-settings-row"
-                >
-                  <Volume2 className="w-4 h-4 shrink-0" />
-                  <span className="flix-player-settings-row-copy">
-                    <span>Audio boost</span>
-                    <span className="flix-player-settings-row-status">Increase volume beyond the default level</span>
-                  </span>
-                  <span className="flix-player-status rounded px-1.5 py-0.5 text-[10px] font-bold">
-                    {audioBoost.toFixed(1)}x
-                  </span>
-                </button>
-
-                <div className="flix-player-settings-section">
-                  <p className="flix-player-settings-heading">Connection</p>
-                  <button
-                    type="button"
-                    onClick={() => setAutoServerSwitch((prev) => !prev)}
-                    data-testid="auto-switch-toggle"
-                    aria-pressed={autoServerSwitch}
-                    className={`flix-player-settings-row ${autoServerSwitch ? 'is-selected' : ''}`}
-                    title="Automatically switch servers when a stream fails"
-                  >
-                    <RefreshCw className="w-4 h-4 shrink-0" />
-                    <span className="flix-player-settings-row-copy">
-                      <span>Automatic server switching</span>
-                      <span className="flix-player-settings-row-status">
-                        Switch when the current source fails
-                      </span>
-                    </span>
-                    <span className="flix-player-status rounded px-1.5 py-0.5 text-[10px] font-bold">
-                      {autoServerSwitch ? 'On' : 'Off'}
-                    </span>
-                  </button>
-                  <button
-                    onClick={() => {
-                      setShowSettingsMenu(false);
-                      setShowServerDrawer(true);
-                    }}
-                    data-testid="player-server-drawer-btn"
-                    className="flix-player-settings-row"
-                    aria-label="Switch streaming server"
-                  >
-                    <Radio className="w-4 h-4 shrink-0" />
-                    <span className="flix-player-settings-row-copy">
-                      <span>Streaming server</span>
-                      <span className="flix-player-settings-row-status">
-                        {SERVER_LABELS[currentServer] || currentServer}
-                      </span>
-                    </span>
-                    <ChevronRight className="w-4 h-4 shrink-0" />
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Main Content Area */}
+      {/* Main SweetFox 2-Column Watch Layout */}
       <div className="flix-player-main flex-1 flex flex-col">
-        {/* Native HTML5 Video Player Display (Zero third-party iframes/embeds) */}
         <div
-          ref={playerContainerRef}
-          data-ambient-glow={playerAmbientGlow ? 'on' : 'off'}
-          className={`flix-player-container relative w-full transition-all duration-300 ${
-            playerAmbientGlow ? 'is-ambient-glow' : ''
-          } ${
-            isTheaterMode ? 'flix-player-theater max-w-full px-0' : 'max-w-6xl mx-auto px-2 sm:px-6 py-2'
-          }`}
+          id="watch-layout"
+          className={`Watch-module__4kHh8W__watch ${isTheaterMode ? 'is-theater' : ''}`}
         >
-          {playerAmbientGlow && (
+          {/* Left Main Column: Player + Transport + Title + Split Server/Actions Bar + Dubs + Desc + Comments */}
+          <div className="Watch-module__4kHh8W__main">
             <div
-              aria-hidden="true"
-              data-testid="player-ambient-glow-backdrop"
-              className="flix-player-ambient-backdrop pointer-events-none"
-            />
-          )}
-          <div className="flix-player-frame relative z-10 aspect-video w-full bg-black rounded-[4px] overflow-hidden shadow-[0_14px_44px_rgba(0,0,0,0.95)] border border-white/10">
-            {activeStudioVideoId ? (
+              ref={playerContainerRef}
+              data-ambient-glow={playerAmbientGlow ? 'on' : 'off'}
+              className={`Watch-module__4kHh8W__screen ${playerAmbientGlow ? 'is-ambient-glow' : ''}`}
+            >
+              {playerAmbientGlow && (
+                <>
+                  <div
+                    aria-hidden="true"
+                    data-testid="player-ambient-glow-backdrop"
+                    className="kglow flix-player-ambient-backdrop"
+                  >
+                    {posterBackdrop && (
+                      <img src={posterBackdrop} alt="" className="kglow-img" aria-hidden="true" />
+                    )}
+                  </div>
+                  <div
+                    aria-hidden="true"
+                    className="kglow-rim"
+                    style={{
+                      background:
+                        'radial-gradient(circle at 50% 45%, rgba(255,255,255,0.22), rgba(255,255,255,0.04) 70%, transparent 100%)'
+                    }}
+                  />
+                </>
+              )}
+              <div className="Watch-module__4kHh8W__frame">
+                {activeStudioVideoId ? (
               <div className="relative w-full h-full bg-black flex flex-col" data-testid="studio-hd-container">
                 <iframe
                   key={activeStudioVideoId}
@@ -2999,7 +2617,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                         setIsMuted(false);
                       }
                     }}
-                    className="absolute top-3 right-3 z-20 px-3 py-1.5 rounded-full bg-black/80 hover:bg-[#E50914] border border-white/25 text-white text-xs font-semibold flex items-center gap-1.5 shadow-lg cursor-pointer"
+                    className="absolute top-3 right-3 z-20 px-3 py-1.5 rounded-full bg-black/80 hover:bg-white hover:text-[#0b0b0d] border border-white/25 text-white text-xs font-semibold flex items-center gap-1.5 shadow-lg cursor-pointer transition-colors"
                   >
                     <VolumeX className="w-3.5 h-3.5 text-amber-400" />
                     <span>Tap to Unmute</span>
@@ -3014,8 +2632,8 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                 data-testid="native-player-loading"
                 className="absolute inset-0 z-10 bg-black/80 backdrop-blur-[2px] flex flex-col items-center justify-center gap-3 pointer-events-none"
               >
-                <div className="w-11 h-11 border-4 border-[#E50914] border-t-transparent rounded-full animate-spin" />
-                <p className="text-xs font-semibold text-[#e5e5e5]">{loadingStatusText}</p>
+                <div className="w-10 h-10 border-[3px] border-white border-t-transparent rounded-full animate-spin" />
+                <p className="text-xs font-semibold text-white/85">{loadingStatusText}</p>
               </div>
             )}
 
@@ -3052,7 +2670,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                     <button
                       type="button"
                       onClick={handleClosePlayer}
-                      className="px-4 py-2 rounded-md bg-[#861e3b] hover:bg-[#c42852] text-white text-xs font-bold cursor-pointer"
+                      className="px-4 py-2 rounded-full bg-white hover:bg-white/90 text-[#0b0b0d] text-xs font-bold cursor-pointer"
                     >
                       Back to Downloads
                     </button>
@@ -3065,7 +2683,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                             onClose();
                             onWatchTrailer(media);
                           }}
-                          className="px-4 py-2 rounded-md bg-gradient-to-r from-[#e6537a] to-[#a9264c] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-lg"
+                          className="px-4 py-2 rounded-full bg-white hover:bg-white/90 text-[#0b0b0d] text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-lg"
                         >
                           <Play className="w-3.5 h-3.5 fill-current" />
                           <span>Watch Official Presentation</span>
@@ -3080,7 +2698,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                           setCurrentServer('vidqueen_auto');
                           setResolveNonce((n) => n + 1);
                         }}
-                        className="px-4 py-2 rounded-md bg-[#E50914] hover:bg-[#b92736] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                        className="px-4 py-2 rounded-full bg-white hover:bg-white/90 text-[#0b0b0d] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                       >
                         <RefreshCw className="w-3.5 h-3.5" />
                         <span>Retry Auto-Switch</span>
@@ -3088,7 +2706,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                       <button
                         type="button"
                         onClick={() => setShowServerDrawer(true)}
-                        className="px-4 py-2 rounded-md bg-[#1d1e28] hover:bg-[#2a2b38] border border-white/15 text-white text-xs font-semibold cursor-pointer"
+                        className="px-4 py-2 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs font-semibold cursor-pointer"
                       >
                         Choose Server ({STREAMING_SERVERS.length} Online)
                       </button>
@@ -3100,15 +2718,15 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
             {/* Next Episode Autoplay Countdown Banner */}
             {nextEpisodeCountdown !== null && (
-              <div className="absolute bottom-14 right-6 z-30 bg-[#0a0a0a]/95 border border-neutral-700 rounded-xl p-4 shadow-2xl flex items-center gap-4 animate-fade-in">
+              <div className="absolute bottom-14 right-6 z-30 bg-[#0a0a0a]/95 border border-white/15 rounded-xl p-4 shadow-2xl flex items-center gap-4 animate-fade-in">
                 <div>
-                  <p className="text-xs font-semibold text-neutral-400">Next Episode in</p>
+                  <p className="text-xs font-semibold text-white/60">Next Episode in</p>
                   <p className="text-2xl font-black text-white">{nextEpisodeCountdown}s</p>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
                     onClick={handleTriggerNextEpisode}
-                    className="px-4 py-2 bg-[#E50914] hover:bg-[#b92736] text-white text-xs font-bold rounded-lg flex items-center gap-1.5 shadow-lg cursor-pointer"
+                    className="px-4 py-2 bg-white hover:bg-white/90 text-[#0b0b0d] text-xs font-bold rounded-full flex items-center gap-1.5 shadow-lg cursor-pointer"
                   >
                     <FastForward className="w-4 h-4 fill-current" />
                     Play Now
@@ -3122,9 +2740,10 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                 </div>
               </div>
             )}
-          </div>
+              </div>
+            </div>
 
-          <div className="flix-player-transport mt-2 flex flex-wrap items-center gap-2 sm:gap-3 px-2 text-xs text-[#efe4e8]">
+          <div className="flix-player-transport flex flex-wrap items-center gap-2 sm:gap-3 text-xs text-white/80">
             <button
               onClick={() => handleSeekRelative(-10)}
               data-testid="player-rewind-10-button"
@@ -3137,7 +2756,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               onClick={handleTogglePlayPause}
               data-testid="player-play-pause-button"
               aria-label={isPlaying ? 'Pause' : 'Play'}
-              className="text-white hover:text-[#e6537a] cursor-pointer"
+              className="text-white hover:text-white/80 cursor-pointer"
             >
               {isPlaying ? (
                 <Pause className="w-4 h-4 fill-current" />
@@ -3163,7 +2782,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               aria-label="Playback position"
               data-testid="player-seekbar"
               disabled={!playbackDuration}
-              className="flex-1 min-w-[110px] accent-[#d43662] disabled:opacity-40"
+              className="flex-1 min-w-[110px] accent-white disabled:opacity-40"
             />
             <span data-testid="playback-time" className="tabular-nums whitespace-nowrap">
               {formatPlaybackTime(playbackTime)} / {formatPlaybackTime(playbackDuration)}
@@ -3179,11 +2798,11 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               title="Tap to boost volume (1.0x → 1.5x → 2.2x → 3.2x)"
               className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 border transition-colors cursor-pointer ${
                 audioBoost > 1
-                  ? 'bg-[#c42852]/30 border-[#f4b6c8]/55 text-white font-bold'
-                  : 'bg-[#2a1a24] border-[#e8a4ba]/20 text-[#efe4e8] hover:text-white'
+                  ? 'bg-white border-white text-[#0b0b0d] font-bold'
+                  : 'bg-[#18181d] border-white/15 text-white/85 hover:text-white'
               }`}
             >
-              <Volume2 className="w-3.5 h-3.5 text-[#f4b6c8]" />
+              <Volume2 className={`w-3.5 h-3.5 ${audioBoost > 1 ? 'text-[#0b0b0d]' : 'text-white/75'}`} />
               <span>Boost {audioBoost.toFixed(1)}x</span>
             </button>
 
@@ -3204,11 +2823,11 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               title="Toggle Subtitles / Captions"
               className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 border transition-colors cursor-pointer ${
                 activeSubtitle
-                  ? 'bg-[#c42852]/30 border-[#f4b6c8]/55 text-white font-bold'
-                  : 'bg-[#2a1a24] border-[#e8a4ba]/20 text-[#efe4e8] hover:text-white'
+                  ? 'bg-white border-white text-[#0b0b0d] font-bold'
+                  : 'bg-[#18181d] border-white/15 text-white/85 hover:text-white'
               }`}
             >
-              <Captions className="w-3.5 h-3.5 text-[#f4b6c8]" />
+              <Captions className={`w-3.5 h-3.5 ${activeSubtitle ? 'text-[#0b0b0d]' : 'text-white/75'}`} />
               <span>{activeSubtitle ? 'CC On' : 'CC'}</span>
             </button>
 
@@ -3218,9 +2837,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               data-testid="quick-speed-button"
               aria-label={`Playback speed: ${playbackSpeed}x`}
               title="Cycle playback speed (0.5x – 2x)"
-              className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 bg-[#2a1a24] border border-[#e8a4ba]/20 text-[#efe4e8] hover:text-white tabular-nums cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 bg-[#18181d] border border-white/15 text-white/85 hover:text-white tabular-nums cursor-pointer"
             >
-              <Gauge className="w-3.5 h-3.5 text-[#f4b6c8]" />
+              <Gauge className="w-3.5 h-3.5 text-white/75" />
               <span>{playbackSpeed}x</span>
             </button>
 
@@ -3233,9 +2852,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               data-testid="quick-quality-trigger"
               aria-label={`Quality: ${selectedQualityHeight ? (selectedQualityHeight >= 2160 ? '4K' : `${selectedQualityHeight}p`) : 'Auto'}`}
               title="Switch resolution (4K / 1080p / 720p)"
-              className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 bg-[#2a1a24] border border-[#e8a4ba]/20 text-[#efe4e8] hover:text-white cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 bg-[#18181d] border border-white/15 text-white/85 hover:text-white cursor-pointer"
             >
-              <SlidersHorizontal className="w-3.5 h-3.5 text-[#f4b6c8]" />
+              <SlidersHorizontal className="w-3.5 h-3.5 text-white/75" />
               <span>
                 {selectedQualityHeight ? (selectedQualityHeight >= 2160 ? '4K' : `${selectedQualityHeight}p`) : 'Quality'}
               </span>
@@ -3243,8 +2862,32 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
             <button
               type="button"
+              onClick={() => setIsTheaterMode((prev) => !prev)}
+              className={`hidden md:inline-flex items-center gap-1 rounded-full px-2.5 py-1 border transition-colors cursor-pointer ${
+                isTheaterMode
+                  ? 'bg-white border-white text-[#0b0b0d] font-bold'
+                  : 'bg-[#18181d] border-white/15 text-white/85 hover:text-white'
+              }`}
+              aria-pressed={isTheaterMode}
+              title="Toggle theater mode (T)"
+            >
+              <span>{isTheaterMode ? 'Standard' : 'Theater'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowHotkeysModal(true)}
+              className="hidden sm:inline-flex items-center justify-center rounded-full p-1.5 bg-[#18181d] border border-white/15 text-white/85 hover:text-white cursor-pointer"
+              aria-label="Keyboard shortcuts"
+              title="Keyboard shortcuts (?)"
+            >
+              <Keyboard className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              type="button"
               onClick={toggleFullscreen}
-              className="inline-flex items-center justify-center rounded-full p-1.5 bg-[#2a1a24] border border-[#e8a4ba]/20 text-[#efe4e8] hover:text-white cursor-pointer"
+              className="inline-flex items-center justify-center rounded-full p-1.5 bg-[#18181d] border border-white/15 text-white/85 hover:text-white cursor-pointer"
               aria-label="Fullscreen"
               title="Fullscreen (F)"
             >
@@ -3256,297 +2899,881 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                 type="button"
                 data-testid="next-episode-button"
                 onClick={handleTriggerNextEpisode}
-                className="flex items-center gap-1.5 rounded-full px-2.5 py-1 bg-[#a82449]/35 border border-[#f4b6c8]/40 text-white font-semibold hover:bg-[#c42852]/55 transition-colors cursor-pointer"
+                className="flex items-center gap-1.5 rounded-full px-2.5 py-1 bg-white border border-white text-[#0b0b0d] font-bold hover:bg-white/90 transition-colors cursor-pointer"
               >
-                <FastForward className="w-3.5 h-3.5 text-[#f4b6c8]" />
+                <FastForward className="w-3.5 h-3.5 text-[#0b0b0d]" />
                 <span>Next Ep</span>
               </button>
             )}
           </div>
 
-          {/* All Dubbed Audio Languages Quick Bar */}
-          {(allDubOptions.length > 0 || isScanningDubs) && (
-            <div
-              data-testid="dub-languages-bar"
-              className="flix-dub-bar mt-2.5 text-xs"
-              role="region"
-              aria-label="Available dubbed audio languages"
-            >
-              <div className="flix-dub-header">
-                <span className="flix-dub-title">
-                  <Languages className="w-4 h-4" />
-                  <span>Dub Languages</span>
-                  {' '}
-                  <span className="flix-dub-count">({allDubOptions.length})</span>
-                </span>
+            {/* Title & Episode Header (SweetFox Watch-module__4kHh8W__head) */}
+            <div className="Watch-module__4kHh8W__head">
+              <h1 className="Watch-module__4kHh8W__title">
+                <span>{media.title}</span>
+                {isOfflineMedia && (
+                  <span
+                    data-testid="player-offline-badge"
+                    className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-[10px] font-bold uppercase tracking-wider shrink-0"
+                  >
+                    Offline
+                  </span>
+                )}
+                {isLiveMedia && (
+                  <span
+                    data-testid="player-live-badge"
+                    className="px-2 py-0.5 rounded-full bg-white text-[#0b0b0d] text-[10px] font-extrabold uppercase tracking-wider shrink-0"
+                  >
+                    LIVE
+                  </span>
+                )}
+                {!isMovie && !isLiveMedia && !isOfflineMedia && (
+                  <span className="Watch-module__4kHh8W__epLine">
+                    S{selectedSeason} E{selectedEpisode}
+                    {activeEpisodeData?.title ? ` ${activeEpisodeData.title}` : ''}
+                  </span>
+                )}
+              </h1>
+            </div>
+
+            {/* SweetFox Split Server + Action Pills Bar */}
+            <div className="Watch-module__4kHh8W__bar">
+              <div className="kw-acts" role="group" aria-label="Streaming sources and watch actions">
+                {!isOfflineMedia && (
+                  <div className="kw-src">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowSettingsMenu(false);
+                        setShowServerDrawer(true);
+                      }}
+                      data-testid="player-server-button"
+                      aria-label={`Servers: ${activeServerChipLabel}`}
+                      aria-expanded={showServerDrawer}
+                      title="Direct HLS VidQueen servers"
+                      className={`kw-src-opt ${isCoreDirectServer ? 'is-on' : ''}`}
+                    >
+                      <small>DIRECT</small>
+                      <span>{activeServerChipLabel}</span>
+                      <span className="kino-4k-tag">4K</span>
+                      <ChevronDown className="w-3.5 h-3.5 opacity-70" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowSettingsMenu(false);
+                        setShowServerDrawer(true);
+                      }}
+                      title="Choose embed & backup servers"
+                      className={`kw-src-opt is-embed ${!isCoreDirectServer ? 'is-on' : ''}`}
+                    >
+                      <span>Embeds</span>
+                      <ChevronDown className="w-3.5 h-3.5 opacity-70" />
+                    </button>
+                  </div>
+                )}
+
+                {onToggleWatchlist && (
+                  <button
+                    type="button"
+                    onClick={() => onToggleWatchlist(media.id)}
+                    aria-pressed={isWatchlisted}
+                    className={`kw-act ${isWatchlisted ? 'is-hot' : ''}`}
+                  >
+                    {isWatchlisted ? <Check className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+                    <span>{isWatchlisted ? 'Watchlisted' : 'Watchlist'}</span>
+                  </button>
+                )}
+
+                {!isLiveMedia && !isOfflineMedia && (
+                  <button
+                    type="button"
+                    data-watch-action="Mark watched"
+                    aria-pressed={isMarkedWatched}
+                    onClick={() => {
+                      const nextVal = !isMarkedWatched;
+                      setIsMarkedWatched(nextVal);
+                      if (nextVal) flushWatchProgress(true);
+                    }}
+                    className="kw-act"
+                  >
+                    <Check className="w-4 h-4" />
+                    <span>{isMarkedWatched ? 'Watched' : 'Mark watched'}</span>
+                  </button>
+                )}
+
                 <button
                   type="button"
-                  onClick={() => setShowAudioSubsModal(true)}
-                  className="flix-dub-manage"
+                  onClick={() => {
+                    setShareUnlockReason(null);
+                    setShowShareModal(true);
+                  }}
+                  data-testid="player-share-button"
+                  className="kw-act"
+                  aria-label="Share video"
+                  title="Share video link & unlock 1080p/4K"
                 >
-                  Audio &amp; subtitles
-                  <ChevronRight className="w-3.5 h-3.5" />
+                  <Share2 className="w-4 h-4" />
+                  <span>Share</span>
                 </button>
+
+                {!isLiveMedia && !isOfflineMedia && (
+                  <button
+                    type="button"
+                    onClick={handleOpenDownloadOptions}
+                    data-testid="offline-download-button"
+                    className={`kw-act ${offlineDownloadProgress !== null || activeOfflineRecord?.status === 'ready' ? 'is-hot' : ''}`}
+                    aria-label={
+                      offlineDownloadProgress !== null
+                        ? `Cancel background download (${offlineDownloadProgress}%)`
+                        : activeOfflineRecord?.status === 'ready'
+                          ? `Saved offline (${activeOfflineRecord.qualityLabel})`
+                          : 'Choose quality & download for offline playback'
+                    }
+                    title="Download in 4K / 1080p / 720p (continues in background)"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>
+                      {offlineDownloadProgress !== null
+                        ? `Downloading ${offlineDownloadProgress}%`
+                        : activeOfflineRecord?.status === 'ready'
+                          ? 'Saved Offline'
+                          : 'Download'}
+                    </span>
+                  </button>
+                )}
+
+                <div className="flix-player-settings-control relative shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowSettingsMenu((open) => !open);
+                      setShowQualityMenu(false);
+                    }}
+                    data-testid="player-settings-button"
+                    className={`kw-act flix-player-settings-button ${showSettingsMenu ? 'is-hot' : ''}`}
+                    aria-label="Player settings"
+                    aria-expanded={showSettingsMenu}
+                  >
+                    <Settings className="w-4 h-4" />
+                    <span>Settings</span>
+                    <span data-testid="quality-status" className="text-[11px] opacity-65 tabular-nums">
+                      {qualityButtonLabel}
+                    </span>
+                  </button>
+
+                  {showSettingsMenu && (
+                    <div
+                      data-testid="player-settings-menu"
+                      className="flix-player-popover flix-player-settings-menu absolute left-0 sm:right-0 sm:left-auto top-[calc(100%+8px)] w-80 max-h-[70vh] overflow-y-auto rounded-xl shadow-2xl p-2 z-50 text-xs"
+                    >
+                      <p className="flix-player-settings-heading">Playback settings</p>
+                      <button
+                        onClick={() => {
+                          setShowSettingsMenu(false);
+                          setShowAudioSubsModal(true);
+                        }}
+                        data-testid="audio-subs-button"
+                        className="flix-player-settings-row"
+                        aria-label="Audio and subtitles"
+                      >
+                        <Languages className="w-4 h-4 shrink-0" />
+                        <span className="flix-player-settings-row-copy">
+                          <span>Audio &amp; subtitles</span>
+                          <span className="flix-player-settings-row-status">
+                            <span data-testid="audio-subs-status">{audioStatusLabel}</span>
+                            <span aria-hidden="true"> · </span>
+                            <span data-testid="captions-status">
+                              CC {activeSubtitle?.label ?? 'Off'}
+                            </span>
+                          </span>
+                        </span>
+                        {allDubOptions.length > 1 && (
+                          <span className="flix-player-count rounded px-1.5 py-0.5 text-[10px] font-bold">
+                            {allDubOptions.length}
+                          </span>
+                        )}
+                        <ChevronRight className="w-4 h-4 shrink-0" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setShowQualityMenu((open) => !open)}
+                        data-testid="player-quality-button"
+                        className="flix-player-settings-row"
+                        aria-label="Video quality"
+                        aria-expanded={showQualityMenu}
+                      >
+                        <SlidersHorizontal className="w-4 h-4 shrink-0" />
+                        <span className="flix-player-settings-row-copy">
+                          <span>Video quality</span>
+                          <span className="flix-player-settings-row-status">{qualityButtonLabel}</span>
+                        </span>
+                        {showQualityMenu
+                          ? <ChevronDown className="w-4 h-4 shrink-0" />
+                          : <ChevronRight className="w-4 h-4 shrink-0" />}
+                      </button>
+
+                      <div
+                        data-testid="quick-quality-bar"
+                        role="group"
+                        aria-label="Choose video quality"
+                        className="flix-quality-pills"
+                      >
+                        <button
+                          type="button"
+                          data-testid="quick-quality-auto"
+                          aria-label="Auto quality"
+                          aria-pressed={selectedQualityHeight === null}
+                          onClick={() => handleQualityChange(null)}
+                          className={`flix-quality-pill ${selectedQualityHeight === null ? 'is-selected' : ''}`}
+                        >
+                          <span>Auto</span>
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="quick-quality-720p"
+                          aria-label="720p HD quality"
+                          aria-pressed={selectedQualityHeight === 720}
+                          onClick={() => handleQualityChange(720)}
+                          title="Switch to 720p HD"
+                          className={`flix-quality-pill ${selectedQualityHeight === 720 ? 'is-selected' : ''}`}
+                        >
+                          <span>720p</span>
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="quick-quality-1080p"
+                          aria-label={unlocked1080 ? '1080p Full HD quality' : '1080p Full HD locked'}
+                          disabled={unlocked1080 && !has1080Available}
+                          aria-pressed={selectedQualityHeight === 1080}
+                          onClick={() => handleQualityChange(1080)}
+                          title={
+                            !unlocked1080
+                              ? 'Share with 3 friends to unlock 1080p Lifetime'
+                              : has1080Available
+                                ? 'Switch to 1080p Full HD'
+                                : 'No 1080p stream on this server'
+                          }
+                          className={`flix-quality-pill ${selectedQualityHeight === 1080 ? 'is-selected' : ''} ${
+                            !unlocked1080 ? 'is-locked' : !has1080Available ? 'is-unavailable' : ''
+                          }`}
+                        >
+                          {!unlocked1080 && <Lock className="w-2.5 h-2.5 shrink-0" />}
+                          <span>1080p</span>
+                          {unlocked1080 && !has1080Available && <span className="flix-quality-na">N/A</span>}
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="quick-quality-4k"
+                          aria-label={unlocked4K ? '4K UHD quality' : '4K UHD locked'}
+                          disabled={unlocked4K && !has4KAvailable}
+                          aria-pressed={selectedQualityHeight === 2160}
+                          onClick={() => handleQualityChange(2160)}
+                          title={
+                            !unlocked4K
+                              ? 'Share with 3 friends for 24-hour 4K UHD Pass'
+                              : has4KAvailable
+                                ? 'Switch to 4K Ultra HD'
+                                : 'Upstream source does not provide 2160p'
+                          }
+                          className={`flix-quality-pill ${selectedQualityHeight === 2160 ? 'is-selected' : ''} ${
+                            !unlocked4K ? 'is-locked' : !has4KAvailable ? 'is-unavailable' : ''
+                          }`}
+                        >
+                          {!unlocked4K && <Lock className="w-2.5 h-2.5 shrink-0" />}
+                          <span>4K</span>
+                          {unlocked4K && !has4KAvailable && <span className="flix-quality-na">N/A</span>}
+                        </button>
+                      </div>
+
+                      {showQualityMenu && (
+                        <div data-testid="player-quality-menu" className="flix-player-settings-submenu">
+                          {playerOptions.decodedResolution && (
+                            <p
+                              data-testid="decoded-resolution"
+                              className="flix-player-settings-row-status px-2 pb-2"
+                              aria-label={`Decoded video resolution: ${playerOptions.decodedResolution.width} by ${playerOptions.decodedResolution.height} pixels`}
+                              title="Decoded frame size; this does not verify the source's original detail level"
+                            >
+                              Decoded output: {playerOptions.decodedResolution.width}×{playerOptions.decodedResolution.height}
+                              <span data-testid="settings-decoded-resolution">
+                                {' '}({playerOptions.decodedResolution.label})
+                              </span>
+                            </p>
+                          )}
+                          {playerOptions.qualities.length > 0 ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleQualityChange(null)}
+                                data-testid="quality-option-auto"
+                                className="flix-player-settings-option"
+                              >
+                                <span>Auto (Adaptive HLS)</span>
+                                {selectedQualityHeight === null && (
+                                  <Check className="w-3.5 h-3.5 text-white" />
+                                )}
+                              </button>
+                              {playerOptions.qualities.map((quality) => {
+                                const lockedTier = isQualityHeightLocked(quality.height, shareUnlockState);
+                                return (
+                                  <button
+                                    type="button"
+                                    key={quality.height}
+                                    onClick={() => handleQualityChange(quality.height)}
+                                    data-testid={`quality-option-${quality.label}`}
+                                    className="flix-player-settings-option"
+                                  >
+                                    <span className="flex items-center gap-2">
+                                      {lockedTier && <Lock className="w-3 h-3 text-[#e2b84a]" />}
+                                      <span className="font-bold text-white">{quality.label}</span>
+                                      <span className="text-[10px] text-neutral-400">
+                                        {lockedTier ? 'Share 3x to unlock' : quality.badge}
+                                      </span>
+                                    </span>
+                                    {selectedQualityHeight === quality.height && !lockedTier && (
+                                      <Check className="w-3.5 h-3.5 text-white" />
+                                    )}
+                                  </button>
+                                );
+                              })}
+                              {!playerOptions.qualities.some((q) => q.height >= 2160) && (
+                                <button
+                                  type="button"
+                                  disabled={unlocked4K && !resolvedQualitySources?.['2160']}
+                                  onClick={() => handleQualityChange(2160)}
+                                  data-testid="quality-option-4K"
+                                  className={`flix-player-settings-option ${unlocked4K && !resolvedQualitySources?.['2160'] ? 'is-unavailable' : ''}`}
+                                >
+                                  <span className="flex items-center gap-1.5 font-bold">
+                                    {!unlocked4K && <Lock className="w-3 h-3 text-[#e2b84a]" />}
+                                    <span>4K</span>
+                                  </span>
+                                  <span className="text-[10px]">
+                                    {!unlocked4K
+                                      ? 'Share 3x · 24h Pass'
+                                      : resolvedQualitySources?.['2160']
+                                        ? 'Ultra HD · Mirror'
+                                        : 'Unavailable · no 2160p source'}
+                                  </span>
+                                </button>
+                              )}
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                disabled={unlocked4K && !resolvedQualitySources?.['2160']}
+                                onClick={() => handleQualityChange(2160)}
+                                data-testid="quality-option-4K"
+                                className={`flix-player-settings-option ${unlocked4K && !resolvedQualitySources?.['2160'] ? 'is-unavailable' : ''}`}
+                              >
+                                <span className="flex items-center gap-1.5 font-bold">
+                                  {!unlocked4K && <Lock className="w-3 h-3 text-[#e2b84a]" />}
+                                  <span>4K</span>
+                                </span>
+                                <span className="text-[10px]">
+                                  {!unlocked4K
+                                    ? 'Share 3x · 24h Pass'
+                                    : resolvedQualitySources?.['2160']
+                                      ? 'Ultra HD · Mirror'
+                                      : 'Unavailable · no 2160p source'}
+                                </span>
+                              </button>
+                              <p data-testid="quality-unavailable" className="px-2 py-2 text-neutral-400">
+                                This source has no selectable quality variants.
+                              </p>
+                            </>
+                          )}
+                          {streamLinks.length > 1 && (
+                            <div className="mt-1 border-t border-white/10 pt-2">
+                              <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-neutral-400">
+                                Stream mirror ({activeStreamIndex + 1}/{streamLinks.length})
+                              </p>
+                              {streamLinks.slice(0, 6).map((_, idx) => (
+                                <button
+                                  type="button"
+                                  key={idx}
+                                  onClick={() => {
+                                    const pos = captureResumeTimestamp();
+                                    if (pos > 0.25) {
+                                      pendingResumeTimeRef.current = pos;
+                                      playbackTimeRef.current = pos;
+                                      setPlaybackTime(pos);
+                                    }
+                                    setActiveStreamIndex(idx);
+                                    setShowQualityMenu(false);
+                                    setShowSettingsMenu(false);
+                                  }}
+                                  data-testid={`mirror-option-${idx + 1}`}
+                                  className="flix-player-settings-option"
+                                >
+                                  <span>Mirror {idx + 1}</span>
+                                  {activeStreamIndex === idx && (
+                                    <Check className="w-3.5 h-3.5 text-white" />
+                                  )}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      <details className="flix-player-settings-disclosure">
+                        <summary data-testid="settings-speed-toggle">
+                          <span className="flix-player-settings-row-copy">
+                            <span>Playback speed</span>
+                            <span className="flix-player-settings-row-status">Choose how fast it plays</span>
+                          </span>
+                          <span className="flix-player-status rounded px-1.5 py-0.5 text-[10px] font-bold">
+                            {playbackSpeed}x
+                          </span>
+                          <ChevronDown className="w-4 h-4 shrink-0" />
+                        </summary>
+                        <div className="flix-player-settings-submenu">
+                          {[0.5, 0.75, 1, 1.25, 1.5, 2].map((speed) => (
+                            <button
+                              key={speed}
+                              onClick={() => handleSpeedSelect(speed)}
+                              data-testid={`speed-option-${speed}x`}
+                              className="flix-player-settings-option"
+                            >
+                              <span>{speed}x</span>
+                              {playbackSpeed === speed && (
+                                <Check className="w-3.5 h-3.5 text-white" />
+                              )}
+                            </button>
+                          ))}
+                        </div>
+                      </details>
+
+                      <button
+                        onClick={handleAudioBoostCycle}
+                        className="flix-player-settings-row"
+                      >
+                        <Volume2 className="w-4 h-4 shrink-0" />
+                        <span className="flix-player-settings-row-copy">
+                          <span>Audio boost</span>
+                          <span className="flix-player-settings-row-status">Increase volume beyond the default level</span>
+                        </span>
+                        <span className="flix-player-status rounded px-1.5 py-0.5 text-[10px] font-bold">
+                          {audioBoost.toFixed(1)}x
+                        </span>
+                      </button>
+
+                      <div className="flix-player-settings-section">
+                        <p className="flix-player-settings-heading">Connection</p>
+                        <button
+                          type="button"
+                          onClick={() => setAutoServerSwitch((prev) => !prev)}
+                          data-testid="auto-switch-toggle"
+                          aria-pressed={autoServerSwitch}
+                          className={`flix-player-settings-row ${autoServerSwitch ? 'is-selected' : ''}`}
+                          title="Automatically switch servers when a stream fails"
+                        >
+                          <RefreshCw className="w-4 h-4 shrink-0" />
+                          <span className="flix-player-settings-row-copy">
+                            <span>Automatic server switching</span>
+                            <span className="flix-player-settings-row-status">
+                              Switch when the current source fails
+                            </span>
+                          </span>
+                          <span className="flix-player-status rounded px-1.5 py-0.5 text-[10px] font-bold">
+                            {autoServerSwitch ? 'On' : 'Off'}
+                          </span>
+                        </button>
+                        <button
+                          onClick={() => {
+                            setShowSettingsMenu(false);
+                            setShowServerDrawer(true);
+                          }}
+                          data-testid="player-server-drawer-btn"
+                          className="flix-player-settings-row"
+                          aria-label="Switch streaming server"
+                        >
+                          <Radio className="w-4 h-4 shrink-0" />
+                          <span className="flix-player-settings-row-copy">
+                            <span>Streaming server</span>
+                            <span className="flix-player-settings-row-status">
+                              {SERVER_LABELS[currentServer] || currentServer}
+                            </span>
+                          </span>
+                          <ChevronRight className="w-4 h-4 shrink-0" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
+            </div>
+
+            {/* All Dubbed Audio Languages Quick Bar */}
+            {(allDubOptions.length > 0 || isScanningDubs) && (
               <div
-                className="flix-dub-options"
-                data-testid="dub-language-options"
-                role="group"
-                aria-label="Dub languages"
+                data-testid="dub-languages-bar"
+                className="flix-dub-bar mt-3 text-xs"
+                role="region"
+                aria-label="Available dubbed audio languages"
               >
-                {allDubOptions.map((dub) => {
-                  const isActive = activeDubTrack?.id === dub.id;
+                <div className="flix-dub-header">
+                  <span className="flix-dub-title">
+                    <Languages className="w-4 h-4" />
+                    <span>Dub Languages</span>
+                    {' '}
+                    <span className="flix-dub-count">({allDubOptions.length})</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowAudioSubsModal(true)}
+                    className="flix-dub-manage"
+                  >
+                    Audio &amp; subtitles
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <div
+                  className="flix-dub-options"
+                  data-testid="dub-language-options"
+                  role="group"
+                  aria-label="Dub languages"
+                >
+                  {allDubOptions.map((dub) => {
+                    const isActive = activeDubTrack?.id === dub.id;
+                    return (
+                      <button
+                        key={dub.id}
+                        type="button"
+                        data-testid={`dub-chip-${dub.lang}-${dub.id}`}
+                        onClick={() => handleDubTrackSelect(dub)}
+                        aria-pressed={isActive}
+                        title={dub.label}
+                        className={`flix-dub-chip${isActive ? ' is-selected' : ''}`}
+                      >
+                        <span>{dub.languageName}</span>
+                        {dub.nativeName && dub.nativeName.toLowerCase() !== dub.languageName.toLowerCase() && (
+                          <span className="flix-dub-native">({dub.nativeName})</span>
+                        )}
+                        {dub.isOriginal && (
+                          <span className="flix-dub-original">
+                            Original
+                          </span>
+                        )}
+                        {isActive && <Check className="flix-dub-check" />}
+                      </button>
+                    );
+                  })}
+                  {isScanningDubs && (
+                    <span className="flix-dub-scanning">
+                      Finding more languages…
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Expandable Description & Metadata Box (SweetFox Watch-module__4kHh8W__desc) */}
+            <div
+              onClick={() => setIsDescExpanded((v) => !v)}
+              role="button"
+              tabIndex={0}
+              aria-expanded={isDescExpanded}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setIsDescExpanded((v) => !v);
+                }
+              }}
+              className={`Watch-module__4kHh8W__desc ${isDescExpanded ? 'is-open' : ''}`}
+            >
+              <div className="Watch-module__4kHh8W__descStat">
+                {(media.release_date || media.first_air_date) && (
+                  <span>{media.release_date || media.first_air_date}</span>
+                )}
+                <span className="text-white/75">{media.age_rating}</span>
+                <span className="text-white/75">{media.runtime}</span>
+                <span className="text-[#f5c518]">★ {media.vote_average.toFixed(1)}</span>
+              </div>
+              <p className="Watch-module__4kHh8W__descText">
+                {media.overview || activeEpisodeData?.overview}
+              </p>
+              {isDescExpanded && (
+                <div className="mt-3 pt-3 border-t border-white/[0.08] space-y-2 text-[13px] text-white/70">
+                  {media.genres.length > 0 && (
+                    <p>
+                      <span className="text-white/45 mr-1.5">Genres:</span>
+                      <span className="text-white/90">{media.genres.join(', ')}</span>
+                    </p>
+                  )}
+                  {media.cast && media.cast.length > 0 && (
+                    <p>
+                      <span className="text-white/45 mr-1.5">Cast:</span>
+                      <span className="text-white/90">{media.cast.join(', ')}</span>
+                    </p>
+                  )}
+                  {media.director && (
+                    <p>
+                      <span className="text-white/45 mr-1.5">Creator / Director:</span>
+                      <span className="text-white/90">{media.director}</span>
+                    </p>
+                  )}
+                </div>
+              )}
+              <div className="Watch-module__4kHh8W__descToggle">
+                {isDescExpanded ? 'Show less' : '...more'}
+              </div>
+            </div>
+
+            {/* SweetFox Comments & Emoji Reactions */}
+            <section className="kcm-watch" aria-label="Comments and reactions">
+              <h2 className="kcm-h flex items-center gap-2">
+                <MessageCircle className="w-4 h-4 text-white/75" />
+                <span>{isMovie ? 'Comments' : `Episode ${selectedEpisode} discussion`}</span>
+              </h2>
+
+              <div className="krx mb-4">
+                {['🔥', '😂', '💀', '😭', '🤯', '😴'].map((emoji) => {
+                  const active = activeWatchReaction === emoji;
                   return (
                     <button
-                      key={dub.id}
+                      key={emoji}
                       type="button"
-                      data-testid={`dub-chip-${dub.lang}-${dub.id}`}
-                      onClick={() => handleDubTrackSelect(dub)}
-                      aria-pressed={isActive}
-                      title={dub.label}
-                      className={`flix-dub-chip${isActive ? ' is-selected' : ''}`}
+                      onClick={() => setActiveWatchReaction(active ? null : emoji)}
+                      aria-pressed={active}
+                      className={`krx-chip ${active ? 'is-on' : ''}`}
                     >
-                      <span>{dub.languageName}</span>
-                      {dub.nativeName && dub.nativeName.toLowerCase() !== dub.languageName.toLowerCase() && (
-                        <span className="flix-dub-native">({dub.nativeName})</span>
-                      )}
-                      {dub.isOriginal && (
-                        <span className="flix-dub-original">
-                          Original
-                        </span>
-                      )}
-                      {isActive && <Check className="flix-dub-check" />}
+                      <span>{emoji}</span>
+                      {active && <span className="text-[11px]">1</span>}
                     </button>
                   );
                 })}
-                {isScanningDubs && (
-                  <span className="flix-dub-scanning">
-                    Finding more languages…
-                  </span>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* TV Series Episodes (Always visible under player — no toggle required) */}
-        {!isMovie && !isLiveMedia && !isOfflineMedia && (
-          <div
-            id="flix-player-episodes"
-            data-testid="always-visible-episodes"
-            role="region"
-            aria-label="Episode picker"
-            className="flix-player-episodes max-w-6xl mx-auto w-full px-4 sm:px-6 py-4"
-          >
-            <div className="flix-player-surface rounded-xl p-4 sm:p-6 shadow-xl">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-neutral-800">
-                <div className="flex items-center gap-3">
-                  <h3 className="text-lg font-bold text-white">
-                    Episodes · Season {selectedSeason}
-                  </h3>
-                  <span className="text-xs text-neutral-400">
-                    ({currentEpisodes.length} Episodes Available
-                    {isLoadingSeasons ? ' · Syncing seasons...' : ''})
-                  </span>
-                </div>
-
-                {/* Season Picker */}
-                {effectiveSeasons.length > 0 && (
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs text-neutral-400">Season:</span>
-                    <select
-                      value={selectedSeason}
-                      onChange={(e) => handleSeasonPick(Number(e.target.value))}
-                      data-testid="season-selector"
-                      className="bg-neutral-900 border border-neutral-700 text-white text-xs rounded-md px-3 py-1.5 focus:outline-none focus:ring-1 focus:ring-[#E50914] cursor-pointer"
-                    >
-                      {effectiveSeasons.map((s) => (
-                        <option key={s.season_number} value={s.season_number}>
-                          {s.name} ({s.episodes.length} Episodes)
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
               </div>
 
-              {/* Episodes List Grid with Crisp 16:9 HD Stills */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-4 max-h-[420px] overflow-y-auto pr-1">
-                {currentEpisodes.map((ep) => {
-                  const isCurrent = ep.episode_number === selectedEpisode;
-                  const epThumb = getOptimizedImageUrl(
-                    ep.thumbnail || ep.still_path || media.backdrop_path || media.poster_path,
-                    'original'
-                  );
-                  return (
+              <form onSubmit={handlePostWatchComment} className="flex items-center gap-2.5">
+                <input
+                  type="text"
+                  value={watchCommentDraft}
+                  onChange={(e) => setWatchCommentDraft(e.target.value)}
+                  placeholder={isMovie ? 'Share your thoughts on this title...' : `Discuss S${selectedSeason} E${selectedEpisode}...`}
+                  className="flex-1 h-10 px-3.5 rounded-xl bg-white/[0.06] border border-white/[0.1] text-[13.5px] text-white placeholder-white/40 focus:outline-none focus:border-white/30"
+                />
+                <button
+                  type="submit"
+                  disabled={!watchCommentDraft.trim()}
+                  className="h-10 px-4 rounded-xl bg-white text-[#0b0b0d] text-[13px] font-bold disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer hover:bg-white/90 transition-colors"
+                >
+                  Post
+                </button>
+              </form>
+
+              {watchComments.length > 0 && (
+                <div className="mt-4 space-y-2.5">
+                  {watchComments.map((note) => (
                     <div
-                      key={ep.episode_number}
+                      key={note.id}
+                      className="rounded-xl bg-white/[0.05] border border-white/[0.08] px-3.5 py-2.5 text-[13px]"
+                    >
+                      <div className="flex items-center justify-between text-[11.5px] text-white/45 mb-1">
+                        <span className="font-semibold text-white/75">You</span>
+                        <span>{note.createdAt}</span>
+                      </div>
+                      <p className="text-white/90 leading-relaxed">{note.text}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+
+          {/* Right Sidebar: TV Episode Dock + More Like This */}
+          {!isTheaterMode && ((!isMovie && !isLiveMedia && !isOfflineMedia) || similarItems.length > 0) && (
+            <aside className="Watch-module__4kHh8W__side">
+              {!isMovie && !isLiveMedia && !isOfflineMedia && (
+                <div
+                  id="flix-player-episodes"
+                  data-testid="always-visible-episodes"
+                  role="region"
+                  aria-label="Episode picker"
+                  className="Watch-module__4kHh8W__dock"
+                >
+                  <div className="Watch-module__4kHh8W__dockHead">
+                    {effectiveSeasons.length > 0 ? (
+                      <select
+                        value={selectedSeason}
+                        onChange={(e) => handleSeasonPick(Number(e.target.value))}
+                        data-testid="season-selector"
+                        aria-label="Select season"
+                        className="h-8 bg-transparent hover:bg-white/[0.08] text-white text-[15px] font-bold rounded-full px-2.5 outline-none cursor-pointer transition-colors"
+                      >
+                        {effectiveSeasons.map((s) => (
+                          <option key={s.season_number} value={s.season_number} className="bg-[#121216] text-white font-semibold">
+                            {s.name || `Season ${s.season_number}`}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <span className="text-[14px] font-bold text-white">
+                        Season {selectedSeason}
+                      </span>
+                    )}
+
+                    <span className="Watch-module__4kHh8W__dockCount">
+                      {selectedEpisode} / {currentEpisodes.length}
+                      {isLoadingSeasons ? ' ·' : ''}
+                    </span>
+
+                    <button
+                      type="button"
+                      disabled={!hasPrevEpisodeInSeason}
                       onClick={() => {
-                        flushWatchProgress();
-                        const epResumeSec = getResumeTimestampForItem(media, selectedSeason, ep.episode_number);
-                        triedServersRef.current = new Set();
-                        pendingResumeTimeRef.current = epResumeSec;
-                        playbackTimeRef.current = epResumeSec;
-                        lastSavedProgressTimeRef.current = epResumeSec;
-                        setSelectedEpisode(ep.episode_number);
-                        setPlayerOptions(EMPTY_PLAYER_OPTIONS);
-                        setStreamLinks([]);
-                        setActiveStreamIndex(0);
-                        setStreamError(null);
-                        setPlaybackTime(epResumeSec);
-                        setPlaybackDuration(0);
-                        setIsStreamLoading(true);
-                        setNextEpisodeCountdown(null);
-                        playerModalRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
-                      }}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter' || event.key === ' ') {
-                          event.preventDefault();
-                          event.currentTarget.click();
+                        if (hasPrevEpisodeInSeason) {
+                          handleSelectEpisodeInDock(currentEpisodes[currentEpisodeIndex - 1].episode_number);
                         }
                       }}
-                      role="button"
-                      tabIndex={0}
-                      aria-pressed={isCurrent}
-                      aria-label={`Play ${ep.title}, episode ${ep.episode_number}`}
-                      className={`flix-player-episode-option p-3 rounded-lg border transition-all cursor-pointer flex items-center gap-3.5 group ${
-                        isCurrent ? 'is-current' : ''
-                      }`}
+                      className="Watch-module__4kHh8W__dockStep"
+                      aria-label="Previous episode"
+                      title="Previous episode"
                     >
-                      <div className="relative w-28 sm:w-32 aspect-video rounded-md overflow-hidden bg-neutral-950 shrink-0 border border-white/10">
-                        {epThumb && (
-                          <img
-                            key={`${media.id}:${selectedSeason}:${ep.episode_number}:${epThumb}`}
-                            src={epThumb}
-                            srcSet={getResponsiveSrcSet(epThumb, 'backdrop')}
-                            sizes="(min-width: 640px) 3840px, 1920px"
-                            alt={ep.title}
-                            loading="lazy"
-                            decoding="async"
-                            referrerPolicy="no-referrer"
-                            onError={(e) => {
-                              const target = e.currentTarget;
-                              const fallback = getOptimizedImageUrl(
-                                media.backdrop_path || media.poster_path,
-                                'original'
-                              );
-                              if (fallback && target.src !== fallback && !target.dataset.epPrimaryFallback) {
-                                target.dataset.epPrimaryFallback = '1';
-                                const fallbackSrcSet = getResponsiveSrcSet(fallback, 'backdrop');
-                                target.srcset = fallbackSrcSet || '';
-                                target.src = fallback;
-                              } else {
-                                target.style.display = 'none';
-                              }
-                            }}
-                            className="w-full h-full object-cover hd-thumbnail text-transparent filter brightness-90 group-hover:brightness-110 transition-all"
-                          />
-                        )}
-                        <div className="absolute inset-0 bg-black/35 flex items-center justify-center">
-                          <div
-                            className={`w-7 h-7 rounded-full flex items-center justify-center ${
-                              isCurrent
-                                ? 'bg-[#E50914] text-white'
-                                : 'bg-black/75 border border-white/70 text-white'
-                            }`}
-                          >
-                            <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
-                          </div>
-                        </div>
-                        <span className="absolute bottom-1 left-1.5 bg-black/80 text-[10px] font-bold text-white px-1.5 py-0.2 rounded tabular-nums">
-                          E{ep.episode_number}
-                        </span>
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between gap-2">
-                          <p
-                            className={`text-xs sm:text-sm font-bold truncate ${
-                              isCurrent ? 'text-[#E50914]' : 'text-white'
-                            }`}
-                          >
-                            {ep.title}
-                          </p>
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            {ep.air_date && ep.air_date > new Date().toISOString().slice(0, 10) && (
-                              <span className="text-[10px] font-semibold text-amber-300 bg-amber-500/15 border border-amber-400/30 px-1.5 py-0.5 rounded tabular-nums">
-                                Airs {ep.air_date}
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!hasNextEpisodeInSeason}
+                      onClick={() => {
+                        if (hasNextEpisodeInSeason) {
+                          handleSelectEpisodeInDock(currentEpisodes[currentEpisodeIndex + 1].episode_number);
+                        }
+                      }}
+                      className="Watch-module__4kHh8W__dockStep"
+                      aria-label="Next episode"
+                      title="Next episode"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <div className="flex-1 overflow-y-auto space-y-1.5 pr-1 custom-scrollbar">
+                    {currentEpisodes.map((ep) => {
+                      const isCurrent = ep.episode_number === selectedEpisode;
+                      const epThumb = getOptimizedImageUrl(
+                        ep.thumbnail || ep.still_path || media.backdrop_path || media.poster_path,
+                        'original'
+                      );
+                      return (
+                        <div
+                          key={ep.episode_number}
+                          onClick={() => handleSelectEpisodeInDock(ep.episode_number)}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter' || event.key === ' ') {
+                              event.preventDefault();
+                              handleSelectEpisodeInDock(ep.episode_number);
+                            }
+                          }}
+                          role="button"
+                          tabIndex={0}
+                          aria-pressed={isCurrent}
+                          aria-label={`Play ${ep.title}, episode ${ep.episode_number}`}
+                          className={`EpisodePanel-module__epRow group ${isCurrent ? 'is-current' : ''}`}
+                        >
+                          <div className="relative w-[120px] h-[68px] rounded-[8px] overflow-hidden bg-white/[0.06] shrink-0">
+                            {epThumb && (
+                              <img
+                                key={`${media.id}:${selectedSeason}:${ep.episode_number}:${epThumb}`}
+                                src={epThumb}
+                                srcSet={getResponsiveSrcSet(epThumb, 'backdrop')}
+                                sizes="240px"
+                                alt={ep.title}
+                                loading="lazy"
+                                decoding="async"
+                                referrerPolicy="no-referrer"
+                                onError={(e) => {
+                                  const target = e.currentTarget;
+                                  const fallback = getOptimizedImageUrl(
+                                    media.backdrop_path || media.poster_path,
+                                    'original'
+                                  );
+                                  if (fallback && target.src !== fallback && !target.dataset.epPrimaryFallback) {
+                                    target.dataset.epPrimaryFallback = '1';
+                                    const fallbackSrcSet = getResponsiveSrcSet(fallback, 'backdrop');
+                                    target.srcset = fallbackSrcSet || '';
+                                    target.src = fallback;
+                                  } else {
+                                    target.style.display = 'none';
+                                  }
+                                }}
+                                className="w-full h-full object-cover hd-thumbnail text-transparent"
+                              />
+                            )}
+                            {ep.duration && (
+                              <span className="absolute bottom-1 right-1 bg-black/80 text-[10px] font-semibold text-white px-1.5 py-0.5 rounded tabular-nums">
+                                {ep.duration}
                               </span>
                             )}
-                            <span className="text-[10px] text-neutral-400 tabular-nums">
-                              {ep.duration}
-                            </span>
+                          </div>
+                          <div className="flex-1 min-w-0 py-0.5">
+                            <p className="text-[13.5px] font-semibold text-white leading-snug line-clamp-2">
+                              {ep.episode_number}. {ep.title}
+                            </p>
+                            <p className="text-[12px] text-white/55 mt-1 truncate">
+                              {isCurrent ? `Now playing · ${ep.duration}` : ep.duration}
+                            </p>
                           </div>
                         </div>
-                        <p className="text-[11px] text-neutral-400 line-clamp-2 mt-1 leading-relaxed">
-                          {ep.overview}
-                        </p>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Media Details Summary */}
-        <div className="flix-player-details max-w-6xl mx-auto w-full px-4 sm:px-6 py-6 space-y-6">
-          <div className="flix-player-surface grid grid-cols-1 md:grid-cols-3 gap-6 rounded-xl p-5 sm:p-7">
-            <div className="md:col-span-2 space-y-4">
-              <div className="flex flex-wrap items-center gap-3 text-xs sm:text-sm font-semibold">
-                {(media.release_date || media.first_air_date) && (
-                  <>
-                    <span className="text-neutral-300">
-                      {media.release_date || media.first_air_date}
-                    </span>
-                    <span className="text-neutral-500">·</span>
-                  </>
-                )}
-                <span className="border border-neutral-600 px-1.5 py-0.5 text-xs rounded text-neutral-300">
-                  {media.age_rating}
-                </span>
-                <span className="text-neutral-500">·</span>
-                <span className="text-neutral-300">{media.runtime}</span>
-              </div>
-
-              <p className="text-sm text-neutral-300 leading-relaxed">{media.overview}</p>
-
-              <div className="flex flex-wrap gap-2 pt-2">
-                {media.genres.map((genre) => (
-                  <span
-                    key={genre}
-                    className="text-xs bg-neutral-800 text-neutral-300 px-2.5 py-1 rounded-md border border-neutral-700/60"
-                  >
-                    {genre}
-                  </span>
-                ))}
-              </div>
-            </div>
-
-            <div className="space-y-3 text-xs text-neutral-400 border-t md:border-t-0 md:border-l border-neutral-800 md:pl-6 pt-4 md:pt-0">
-              {media.cast && (
-                <div>
-                  <span className="text-neutral-500 block mb-0.5">Cast:</span>
-                  <span className="text-neutral-200 font-medium">{media.cast.join(', ')}</span>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
-              {media.director && (
+
+              {similarItems.length > 0 && (
                 <div>
-                  <span className="text-neutral-500 block mb-0.5">Creator / Director:</span>
-                  <span className="text-neutral-200 font-medium">{media.director}</span>
+                  <h3 className="Watch-module__4kHh8W__recHead">More like this</h3>
+                  <div className="space-y-1.5">
+                    {similarItems.slice(0, 10).map((item) => {
+                      const thumbUrl = getOptimizedImageUrl(
+                        item.backdrop_path || item.poster_path,
+                        'w780'
+                      );
+                      const year = (item.release_date || item.first_air_date || '').slice(0, 4);
+                      return (
+                        <button
+                          key={`${item.media_type}:${item.id}`}
+                          type="button"
+                          onClick={() => {
+                            flushWatchProgress();
+                            onSelectMedia?.(item);
+                          }}
+                          className="Watch-module__4kHh8W__rec w-full"
+                        >
+                          <div className="Watch-module__4kHh8W__recArt relative">
+                            {thumbUrl && (
+                              <img
+                                src={thumbUrl}
+                                alt={item.title}
+                                loading="lazy"
+                                referrerPolicy="no-referrer"
+                                className="w-full h-full object-cover"
+                              />
+                            )}
+                          </div>
+                          <div className="flex-1 min-w-0 py-0.5">
+                            <p className="text-[14px] font-semibold text-white leading-snug line-clamp-2">
+                              {item.title}
+                            </p>
+                            <p className="text-[12.5px] text-white/55 mt-1 truncate">
+                              {year ? `${year} · ` : ''}
+                              {item.media_type === 'tv' ? 'Series' : 'Movie'}
+                              {item.vote_average ? ` · ★ ${item.vote_average.toFixed(1)}` : ''}
+                            </p>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
-              <div>
-                <span className="text-neutral-500 block mb-0.5">Rating:</span>
-                <div className="flex items-center gap-1.5 text-amber-400 font-bold">
-                  <Star className="w-3.5 h-3.5 fill-current" />
-                  <span>
-                    {media.vote_average} / 10 ({media.vote_count.toLocaleString()} ratings)
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
+            </aside>
+          )}
         </div>
       </div>
 
@@ -3562,7 +3789,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           >
             <div className="flex items-center justify-between pb-3 border-b border-neutral-800">
               <h3 className="font-bold text-white text-sm flex items-center gap-2">
-                <Keyboard className="w-4 h-4 text-[#E50914]" />
+                <Keyboard className="w-4 h-4 text-white" />
                 Keyboard Shortcuts
               </h3>
               <button
@@ -3645,7 +3872,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           >
             <div className="flex items-center justify-between pb-3 border-b border-neutral-800">
               <h3 className="font-bold text-white text-sm font-sans flex items-center gap-2">
-                <Info className="w-4 h-4 text-[#E50914]" />
+                <Info className="w-4 h-4 text-white" />
                 Title information
               </h3>
               <button
@@ -3702,7 +3929,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             <div className="flex items-center justify-between pb-3 border-b border-neutral-800">
               <div>
                 <h3 className="font-bold text-white text-sm sm:text-base flex items-center gap-2">
-                  <Languages className="w-4 h-4 text-[#E50914]" />
+                  <Languages className="w-4 h-4 text-white" />
                   Dub Languages, Audio Tracks &amp; Subtitles (CC)
                 </h3>
                 <p className="text-[11px] text-neutral-400 mt-0.5">
@@ -3745,7 +3972,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                       value={dubSearchQuery}
                       onChange={(e) => setDubSearchQuery(e.target.value)}
                       placeholder="Filter language (Hindi, French, Spanish...)"
-                      className="w-full pl-8 pr-2.5 py-1.5 rounded bg-neutral-900 border border-neutral-700 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-[#E50914]"
+                      className="w-full pl-8 pr-2.5 py-1.5 rounded bg-neutral-900 border border-neutral-700 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-white/40"
                     />
                   </div>
                 )}
@@ -3762,7 +3989,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                           }}
                           className={`w-full text-left px-2.5 py-2 rounded-md flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                             isActive
-                              ? 'bg-[#E50914]/20 border border-[#E50914] text-white font-bold'
+                              ? 'bg-white/15 border border-white/45 text-white font-bold'
                               : 'text-neutral-300 hover:text-white hover:bg-neutral-800/80 border border-transparent'
                           }`}
                         >
@@ -3778,7 +4005,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                               {track.provider ? ` · ${track.provider}` : ''}
                             </div>
                           </div>
-                          {isActive && <Check className="w-3.5 h-3.5 text-[#E50914] shrink-0" />}
+                          {isActive && <Check className="w-3.5 h-3.5 text-white shrink-0" />}
                         </button>
                       );
                     })}
@@ -3794,7 +4021,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
               <div className="space-y-1.5">
                 <p className="text-[11px] font-bold uppercase tracking-wider text-neutral-400 border-b border-neutral-800 pb-1.5 flex items-center gap-1.5">
-                  <Subtitles className="w-3.5 h-3.5 text-[#E50914]" />
+                  <Subtitles className="w-3.5 h-3.5 text-white/80" />
                   Subtitles / CC
                 </p>
                 <button
@@ -3802,12 +4029,12 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                   onClick={() => handleSubtitleSelect(-1)}
                   className={`w-full text-left px-2.5 py-2 rounded-md flex items-center justify-between transition-colors cursor-pointer ${
                     playerOptions.subtitleIndex < 0
-                      ? 'bg-[#E50914]/20 border border-[#E50914] text-white font-bold'
+                      ? 'bg-white/15 border border-white/45 text-white font-bold'
                       : 'text-neutral-300 hover:text-white hover:bg-neutral-800/80 border border-transparent'
                   }`}
                 >
                   <span>Off</span>
-                  {playerOptions.subtitleIndex < 0 && <Check className="w-3.5 h-3.5 text-[#E50914]" />}
+                  {playerOptions.subtitleIndex < 0 && <Check className="w-3.5 h-3.5 text-white" />}
                 </button>
                 {playerOptions.subtitleTracks.length === 0 && (
                   <p data-testid="captions-unavailable" className="px-2.5 py-2 text-neutral-500">
@@ -3821,13 +4048,13 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                     onClick={() => handleSubtitleSelect(sub.index)}
                     className={`w-full text-left px-2.5 py-2 rounded-md flex items-center justify-between transition-colors cursor-pointer ${
                       playerOptions.subtitleIndex === sub.index
-                        ? 'bg-[#E50914]/20 border border-[#E50914] text-white font-bold'
+                        ? 'bg-white/15 border border-white/45 text-white font-bold'
                         : 'text-neutral-300 hover:text-white hover:bg-neutral-800/80 border border-transparent'
                     }`}
                   >
                     <span>{sub.label}</span>
                     {playerOptions.subtitleIndex === sub.index && (
-                      <Check className="w-3.5 h-3.5 text-[#E50914]" />
+                      <Check className="w-3.5 h-3.5 text-white" />
                     )}
                   </button>
                 ))}
@@ -3853,10 +4080,10 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                         onClick={() => handleRequestSpecificDubLanguage(lang.code, lang.name)}
                         className={`px-2.5 py-1 rounded-full text-[11px] border transition-colors cursor-pointer ${
                           isActive
-                            ? 'bg-[#c42852]/30 border-[#f4b6c8] text-white font-bold'
+                            ? 'bg-white border-white text-[#0b0b0d] font-bold'
                             : matched
                               ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200 hover:bg-emerald-500/25'
-                              : 'bg-neutral-900 border-neutral-700 text-neutral-300 hover:border-[#e6537a]/50 hover:text-white'
+                              : 'bg-neutral-900 border-neutral-700 text-neutral-300 hover:border-white/30 hover:text-white'
                         }`}
                         title={matched ? `Switch to ${lang.name}` : `Search genuine ${lang.name} dub track`}
                       >
@@ -4041,26 +4268,26 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           aria-modal="true"
           aria-labelledby="download-quality-title"
           data-testid="download-quality-modal"
-          className="fixed inset-0 z-[85] flex items-center justify-center bg-[#0f090e]/80 backdrop-blur-md p-4"
+          className="fixed inset-0 z-[85] flex items-center justify-center bg-black/80 backdrop-blur-md p-4"
           onClick={() => setShowDownloadQualityModal(false)}
         >
           <div
-            className="w-full max-w-md rounded-2xl border border-[#e8a4ba]/28 bg-[#1f131c] p-5 text-white shadow-2xl"
+            className="w-full max-w-md rounded-2xl border border-white/15 bg-[#121216] p-5 text-white shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-start justify-between gap-3 pb-3 border-b border-[#e8a4ba]/16">
+            <div className="flex items-start justify-between gap-3 pb-3 border-b border-white/10">
               <div>
                 <h3 id="download-quality-title" className="text-lg font-extrabold text-white">
                   Choose Download Quality
                 </h3>
-                <p className="text-xs text-[#d6c0ca] mt-0.5">
+                <p className="text-xs text-white/55 mt-0.5">
                   Downloads run smoothly in the background so you can keep browsing &amp; watch offline anytime.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowDownloadQualityModal(false)}
-                className="w-8 h-8 rounded-full bg-[#34202e] hover:bg-[#4c243a] text-white flex items-center justify-center cursor-pointer shrink-0"
+                className="w-8 h-8 rounded-full bg-white/[0.08] hover:bg-white/[0.16] text-white flex items-center justify-center cursor-pointer shrink-0"
                 aria-label="Close download options"
               >
                 <X className="w-4 h-4" />
@@ -4074,13 +4301,13 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                   type="button"
                   data-testid={`download-quality-${opt.id}`}
                   onClick={() => handleStartQualityDownload(opt)}
-                  className="w-full rounded-xl border border-[#e8a4ba]/22 bg-[#2a1925] hover:bg-[#3d2134] hover:border-[#f4b6c8]/55 px-4 py-3 flex items-center justify-between gap-3 text-left transition-all cursor-pointer"
+                  className="w-full rounded-xl border border-white/12 bg-[#18181e] hover:bg-[#22222a] hover:border-white/30 px-4 py-3 flex items-center justify-between gap-3 text-left transition-all cursor-pointer"
                 >
                   <div>
                     <p className="text-sm font-bold text-white">{opt.label}</p>
-                    <p className="text-xs text-[#d6c0ca] mt-0.5">{opt.sublabel}</p>
+                    <p className="text-xs text-white/55 mt-0.5">{opt.sublabel}</p>
                   </div>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#c42852]/30 border border-[#f4b6c8]/35 px-3 py-1 text-xs font-bold text-white">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-xs font-bold text-[#0b0b0d]">
                     <Download className="w-3.5 h-3.5" />
                     Save
                   </span>

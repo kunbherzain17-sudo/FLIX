@@ -59,23 +59,17 @@ export const PersonalizedMediaRow: React.FC<PersonalizedMediaRowProps> = ({
   return (
     <section className="flix-personalized-row relative group/row">
       <div className="flix-page-gutter mb-3 flex items-baseline justify-between gap-4">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <span
-            aria-hidden="true"
-            className="h-5 w-1 shrink-0 rounded-full bg-gradient-to-b from-[#e6537a] to-[#861e3b] shadow-[0_0_10px_rgba(196,40,82,0.55)]"
-          />
-          <h2 className="flix-row-title flex min-w-0 items-center gap-2 text-white">
-            <span className="shrink-0">{title}</span>
-            <span className="min-w-0 truncate font-semibold text-[#f2c6d3]">{seed.title}</span>
-          </h2>
-        </div>
+        <h2 className="flix-row-title flex min-w-0 items-center gap-2 text-white">
+          <span className="shrink-0">{title}</span>
+          <span className="min-w-0 truncate font-semibold text-white/75">{seed.title}</span>
+        </h2>
       </div>
       <div className="relative w-full">
         {canScrollLeft && (
           <button
             type="button"
             onClick={() => handleScroll('left')}
-            className="hidden sm:grid place-items-center absolute left-3 top-[38%] -translate-y-1/2 z-30 h-10 w-10 rounded-full border border-[#e297ad]/25 bg-[#100409]/82 backdrop-blur-md text-white opacity-95 hover:opacity-100 hover:bg-[#861e3b]/85 hover:border-[#e297ad]/60 transition-all cursor-pointer shadow-lg"
+            className="hidden sm:grid place-items-center absolute left-4 top-[38%] -translate-y-1/2 z-30 h-10 w-10 rounded-full border border-white/15 bg-[#121216]/85 backdrop-blur-md text-white opacity-90 hover:opacity-100 hover:bg-white/20 transition-all cursor-pointer shadow-lg"
             aria-label="Scroll left"
           >
             <ChevronLeft className="w-5 h-5" />
@@ -84,11 +78,11 @@ export const PersonalizedMediaRow: React.FC<PersonalizedMediaRowProps> = ({
         <div
           ref={trackRef}
           onScroll={checkScroll}
-          className="flix-row-track flex items-start gap-4 overflow-x-auto overscroll-x-contain no-scrollbar py-1"
+          className="flix-row-track flex items-start overflow-x-auto overscroll-x-contain no-scrollbar py-1"
         >
           <MediaCard
             media={seed}
-            layout="featured"
+            layout="row"
             onPlay={onPlay}
             onMoreInfo={onMoreInfo}
             isWatchlisted={isInWatchlist(seed.id)}
@@ -116,7 +110,7 @@ export const PersonalizedMediaRow: React.FC<PersonalizedMediaRowProps> = ({
           <button
             type="button"
             onClick={() => handleScroll('right')}
-            className="hidden sm:grid place-items-center absolute right-3 top-[38%] -translate-y-1/2 z-30 h-10 w-10 rounded-full border border-[#e297ad]/25 bg-[#100409]/82 backdrop-blur-md text-white opacity-95 hover:opacity-100 hover:bg-[#861e3b]/85 hover:border-[#e297ad]/60 transition-all cursor-pointer shadow-lg"
+            className="hidden sm:grid place-items-center absolute right-4 top-[38%] -translate-y-1/2 z-30 h-10 w-10 rounded-full border border-white/15 bg-[#121216]/85 backdrop-blur-md text-white opacity-90 hover:opacity-100 hover:bg-white/20 transition-all cursor-pointer shadow-lg"
             aria-label="Scroll right"
           >
             <ChevronRight className="w-5 h-5" />

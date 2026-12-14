@@ -158,19 +158,17 @@ export const ShareModal: React.FC<ShareModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-2xl bg-gradient-to-b from-[#1a070f] via-[#120409] to-[#0a0205] border border-white/10 shadow-[0_20px_60px_rgba(0,0,0,0.85)] text-white"
+        className="relative w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-2xl bg-[#111115] border border-white/12 shadow-[0_20px_60px_rgba(0,0,0,0.85)] text-white"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-transparent via-[#861e3b] to-transparent opacity-80" />
-
         {/* Modal Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/10">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-[#861e3b]/20 border border-[#861e3b]/40 text-[#fca5a5]">
-              <Share2 className="w-4 h-4 text-[#e297ad]" />
+            <div className="p-2 rounded-xl bg-white/[0.08] border border-white/15 text-white">
+              <Share2 className="w-4 h-4 text-white" />
             </div>
             <div>
-              <h2 id="share-modal-title" className="text-base font-semibold tracking-wide text-[#fcf1f4]">
+              <h2 id="share-modal-title" className="text-base font-semibold tracking-wide text-white">
                 Share to Unlock 1080p &amp; 4K
               </h2>
               <p className="text-xs text-white/60" data-testid="share-modal-subtitle">
@@ -185,7 +183,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
           <button
             onClick={onClose}
             aria-label="Close share options"
-            className="p-2 rounded-full text-white/60 hover:text-white hover:bg-white/10 transition-colors focus:outline-none focus:ring-2 focus:ring-[#861e3b] cursor-pointer"
+            className="p-2 rounded-full text-white/60 hover:text-white hover:bg-white/10 transition-colors focus:outline-none focus:ring-2 focus:ring-white/30 cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -195,14 +193,14 @@ export const ShareModal: React.FC<ShareModalProps> = ({
         <div className="px-6 pt-4 pb-1">
           <div
             data-testid="share-unlock-panel"
-            className="rounded-xl border border-[#e297ad]/25 bg-[#16060b] p-4 space-y-2.5"
+            className="rounded-xl border border-white/12 bg-[#16161b] p-4 space-y-2.5"
           >
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-semibold text-[#fcf1f4]">
+              <div className="flex items-center gap-2 text-xs font-semibold text-white">
                 {unlocked4K ? (
                   <Unlock className="w-4 h-4 text-emerald-400 shrink-0" />
                 ) : (
-                  <Lock className="w-4 h-4 text-[#e297ad] shrink-0" />
+                  <Lock className="w-4 h-4 text-[#ff8a3d] shrink-0" />
                 )}
                 <span>
                   {sharesNeeded > 0
@@ -214,7 +212,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
               </div>
               <span
                 data-testid="share-unlock-progress"
-                className="text-xs font-bold tabular-nums text-[#e297ad] shrink-0"
+                className="text-xs font-bold tabular-nums text-white shrink-0"
               >
                 {sharesCompleted}/{REQUIRED_SHARES_FOR_UNLOCK}
               </span>
@@ -222,12 +220,12 @@ export const ShareModal: React.FC<ShareModalProps> = ({
 
             <div className="h-2 w-full rounded-full bg-white/10 overflow-hidden">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-[#c42852] to-[#e297ad] transition-all duration-200"
+                className="h-full rounded-full bg-[#ff8a3d] transition-all duration-200"
                 style={{ width: `${progressPercent}%` }}
               />
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#b89fa8] tabular-nums">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-white/55 tabular-nums">
               <span>{unlocked1080 ? '1080p FHD: Lifetime Active' : '1080p FHD: Locked (0/3)'}</span>
               <span aria-hidden="true">·</span>
               <span data-testid="share-4k-pass-status">
@@ -252,17 +250,17 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                 loading="lazy"
               />
             ) : (
-              <div className="w-12 h-16 rounded-lg bg-[#2a0e18] flex items-center justify-center flex-shrink-0 text-white/40 text-xs">
+              <div className="w-12 h-16 rounded-lg bg-[#1c1c22] flex items-center justify-center flex-shrink-0 text-white/40 text-xs">
                 Poster
               </div>
             )}
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] text-[#e297ad] font-medium">
+              <p className="text-[11px] text-white/60 font-medium">
                 {media.media_type === 'tv' ? 'Series' : 'Movie'}
                 {options?.season && options?.episode ? ` · S${options.season}:E${options.episode}` : ''}
                 {media.release_date ? ` · ${media.release_date.slice(0, 4)}` : ''}
               </p>
-              <h3 className="font-bold text-sm text-[#fcf1f4] truncate mt-0.5">
+              <h3 className="font-bold text-sm text-white truncate mt-0.5">
                 {media.title}
               </h3>
             </div>
@@ -284,7 +282,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                 data-testid={`share-link-${link.id}`}
                 onClick={() => handleTrackFriendShare(link.id)}
                 aria-label={`Share on ${link.name}`}
-                className="flex flex-col items-center justify-center gap-1.5 p-3 rounded-xl border border-white/10 hover:border-[#e297ad]/45 bg-white/[0.03] hover:bg-white/[0.08] transition-all transform active:scale-95 group text-center"
+                className="flex flex-col items-center justify-center gap-1.5 p-3 rounded-xl border border-white/10 hover:border-white/30 bg-white/[0.03] hover:bg-white/[0.08] transition-all transform active:scale-95 group text-center"
               >
                 <div
                   className="w-10 h-10 rounded-full flex items-center justify-center transition-transform group-hover:scale-110 shadow-sm"
@@ -303,7 +301,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
             <button
               type="button"
               onClick={handleNativeShare}
-              className="mt-3 w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-gradient-to-r from-[#861e3b] to-[#a32649] text-white text-xs font-semibold hover:brightness-110 active:scale-[0.99] transition shadow-md cursor-pointer"
+              className="mt-3 w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-white text-[#0b0b0d] text-xs font-bold hover:bg-white/90 active:scale-[0.99] transition cursor-pointer"
             >
               <Share2 className="w-4 h-4" />
               <span>Open System Share Sheet</span>
@@ -328,10 +326,10 @@ export const ShareModal: React.FC<ShareModalProps> = ({
               type="button"
               onClick={handleCopyLink}
               aria-label={copied ? 'Link Copied' : 'Copy link'}
-              className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-all flex-shrink-0 cursor-pointer ${
+              className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold transition-all flex-shrink-0 cursor-pointer ${
                 copied
                   ? 'bg-emerald-600 text-white shadow-[0_0_12px_rgba(16,185,129,0.5)]'
-                  : 'bg-[#861e3b] hover:bg-[#a32649] text-white'
+                  : 'bg-white hover:bg-white/90 text-[#0b0b0d]'
               }`}
             >
               {copied ? (

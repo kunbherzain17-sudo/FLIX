@@ -2,14 +2,16 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   Search,
   Bell,
-  X,
   Heart,
   LogOut,
   ChevronDown,
   Clapperboard,
   UserRound,
   Settings,
-  Download
+  Download,
+  Home,
+  Tv,
+  Film
 } from 'lucide-react';
 import { MediaItem } from '../types/media';
 import { getOptimizedImageUrl } from '../utils/mediaEnricher';
@@ -20,6 +22,7 @@ export type NavTab =
   | 'home'
   | 'tv'
   | 'movies'
+  | '4k'
   | 'bollywood'
   | 'sports'
   | 'anime'
@@ -50,24 +53,72 @@ interface NavbarProps {
   selectedOttPlatform?: string | null;
 }
 
+const FourKIcon: React.FC<{ className?: string }> = ({ className }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.9"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+    aria-hidden="true"
+  >
+    <rect x="2.5" y="4.5" width="19" height="15" rx="3.5" />
+    <text
+      x="12"
+      y="14.5"
+      textAnchor="middle"
+      fill="currentColor"
+      stroke="none"
+      fontSize="8.2"
+      fontWeight="800"
+      fontFamily="system-ui, sans-serif"
+      letterSpacing="-0.2"
+    >
+      4K
+    </text>
+  </svg>
+);
+
+const SweetFoxAvatarIcon: React.FC<{ className?: string }> = ({ className = 'h-[18px] w-[18px]' }) => (
+  <svg
+    viewBox="0 0 496 512"
+    width="18"
+    height="18"
+    fill="currentColor"
+    className={className}
+    aria-hidden="true"
+  >
+    <path d="M248 8C111 8 0 119 0 256s111 248 248 248 248-111 248-248S385 8 248 8zm0 96c48.6 0 88 39.4 88 88s-39.4 88-88 88-88-39.4-88-88 39.4-88 88-88zm0 344c-58.7 0-111.3-26.6-146.5-68.2 18.8-35.4 55.6-59.8 98.5-59.8 2.4 0 4.8.4 7.1 1.1 13 4.2 26.6 6.9 40.9 6.9 14.3 0 28-2.7 40.9-6.9 2.3-.7 4.7-1.1 7.1-1.1 42.9 0 79.7 24.4 98.5 59.8C359.3 421.4 306.7 448 248 448z" />
+  </svg>
+);
+
 const PRIMARY_NAV_ITEMS: ReadonlyArray<{ id: NavTab; label: string }> = [
   { id: 'home', label: 'Home' },
   { id: 'movies', label: 'Movies' },
   { id: 'tv', label: 'Series' },
-  { id: 'kdrama', label: 'K-Drama' },
-  { id: 'bollywood', label: 'Bollywood' },
-  { id: 'anime', label: 'Anime' },
-  { id: 'downloads', label: 'Downloads' },
-  { id: 'nextpage', label: 'Discover' }
+  { id: '4k', label: '4K' }
+];
+
+const MOBILE_DOCK_ITEMS: ReadonlyArray<{
+  id: NavTab;
+  label: string;
+  Icon: React.ComponentType<{ className?: string }>;
+}> = [
+  { id: 'home', label: 'Home', Icon: Home },
+  { id: 'movies', label: 'Movies', Icon: Clapperboard },
+  { id: 'tv', label: 'Series', Icon: Tv },
+  { id: '4k', label: '4K', Icon: FourKIcon }
 ];
 
 const MORE_NAV_ITEMS: ReadonlyArray<{ id: NavTab; label: string }> = [
-  { id: 'pakistani', label: 'Pakistani' },
-  { id: 'sports', label: 'Sports' },
+  { id: 'kdrama', label: 'K-Drama' },
   { id: 'bollywood', label: 'Bollywood' },
   { id: 'anime', label: 'Anime' },
-  { id: 'kdrama', label: 'K-Drama' },
-  { id: 'downloads', label: 'Downloads' },
+  { id: 'pakistani', label: 'Pakistani' },
+  { id: 'sports', label: 'Sports' },
+  { id: 'nextpage', label: 'Discover' },
   { id: 'popular', label: 'New & Popular' },
   { id: 'atoz', label: 'A-Z' }
 ];
@@ -85,8 +136,6 @@ function getNotificationKey(item: MediaItem): string {
 const NavbarComponent: React.FC<NavbarProps> = ({
   activeTab,
   onSelectTab,
-  searchQuery = '',
-  onSearchChange,
   isSearchOpen: externalIsSearchOpen,
   onOpenSearch,
   onCloseSearch,
@@ -113,7 +162,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
   };
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
-  const [isExploreOpen, setIsExploreOpen] = useState(false);
+  const [isExploreOpen, setIsExploreOpen] = useState(true);
   const [profileName, setProfileName] = useState(() => {
     try {
       return localStorage.getItem('flix_profile_name') || 'My Profile';
@@ -130,8 +179,8 @@ const NavbarComponent: React.FC<NavbarProps> = ({
       return [];
     }
   });
-  const searchInputRef = useRef<HTMLInputElement>(null);
-  const toolsContainerRef = useRef<HTMLDivElement>(null);
+  const desktopToolsRef = useRef<HTMLDivElement>(null);
+  const mobileToolsRef = useRef<HTMLDivElement>(null);
 
   const notifications = useMemo(() => {
     const newEpisodes = recentItems.filter((item) => item.catalogStatus === 'new-episode');
@@ -187,7 +236,9 @@ const NavbarComponent: React.FC<NavbarProps> = ({
     const handlePointerDown = (event: MouseEvent) => {
       const target = event.target;
       if (!(target instanceof Node)) return;
-      if (toolsContainerRef.current && !toolsContainerRef.current.contains(target)) {
+      const inDesktop = desktopToolsRef.current?.contains(target);
+      const inMobile = mobileToolsRef.current?.contains(target);
+      if (!inDesktop && !inMobile) {
         setIsNotificationsOpen(false);
         setIsProfileOpen(false);
         setIsExploreOpen(false);
@@ -207,13 +258,12 @@ const NavbarComponent: React.FC<NavbarProps> = ({
         onCloseSearch?.();
         return;
       }
-      if (e.key === '/' && document.activeElement !== searchInputRef.current) {
+      if (e.key === '/') {
         const tag = (document.activeElement?.tagName || '').toLowerCase();
         if (tag === 'input' || tag === 'textarea') return;
         e.preventDefault();
         setIsSearchOpen(true);
         onOpenSearch?.();
-        setTimeout(() => searchInputRef.current?.focus(), 50);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -229,16 +279,11 @@ const NavbarComponent: React.FC<NavbarProps> = ({
   };
 
   const handleNavigation = (tab: NavTab) => {
-    searchInputRef.current?.blur();
     setIsSearchOpen(false);
+    setIsProfileOpen(false);
+    setIsNotificationsOpen(false);
+    setIsExploreOpen(false);
     onSelectTab(tab);
-  };
-
-  const handleSearchSubmit = (event: React.KeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
-    event.preventDefault();
-    searchInputRef.current?.blur();
-    setIsSearchOpen(false);
   };
 
   const markNotificationsRead = () => {
@@ -247,46 +292,266 @@ const NavbarComponent: React.FC<NavbarProps> = ({
     );
   };
 
+  const renderNotificationsMenu = () => (
+    <div className="flix-notification-menu absolute right-0 mt-3 w-72 sm:w-80 max-w-[calc(100vw-1.5rem)] py-2 z-50 text-xs animate-fade-in">
+      <div className="px-4 py-2.5 border-b border-white/10 flex items-center justify-between">
+        <span className="font-bold text-white tracking-wide">Stardusty Updates</span>
+        <span className="text-[11px] text-white/55">New releases &amp; episodes</span>
+      </div>
+      <div className="max-h-72 overflow-y-auto divide-y divide-white/[0.06]">
+        {notifications.map((item) => (
+          <button
+            type="button"
+            key={getNotificationKey(item)}
+            data-testid={`notification-${item.catalogStatus}-${item.id}`}
+            onClick={() => {
+              if (item.catalogStatus === 'coming-soon') {
+                onShowDetails(item);
+              } else {
+                onPlayMedia(item);
+              }
+              setIsNotificationsOpen(false);
+            }}
+            className="w-full p-3 hover:bg-white/[0.07] cursor-pointer flex gap-3 items-center transition-colors text-left"
+          >
+            <img
+              key={`${getNotificationKey(item)}:${item.poster_path || item.backdrop_path}`}
+              src={getOptimizedImageUrl(item.poster_path || item.backdrop_path, 'w780')}
+              alt={item.title}
+              onError={(e) => {
+                const target = e.currentTarget;
+                const altSrc = item.backdrop_path
+                  ? getOptimizedImageUrl(item.backdrop_path, 'w780')
+                  : '';
+                if (altSrc && !target.dataset.navFallback && target.src !== altSrc) {
+                  target.dataset.navFallback = '1';
+                  target.src = altSrc;
+                } else {
+                  target.style.opacity = '0';
+                }
+              }}
+              className="w-11 h-16 object-cover rounded-lg bg-[#151518] shrink-0 hd-thumbnail text-transparent"
+              loading="lazy"
+            />
+            <div className="flex-1 min-w-0">
+              <p className="font-semibold text-white truncate">{item.title}</p>
+              <p className="text-[11px] text-white/55 truncate mt-0.5">
+                {item.genres.slice(0, 2).join(' · ')}
+              </p>
+              <span className="inline-block text-[10px] text-white/80 font-semibold uppercase tracking-wider mt-1">
+                {item.catalogStatus === 'new-episode'
+                  ? item.catalogNote || 'New episode'
+                  : 'Coming soon'}
+              </span>
+            </div>
+          </button>
+        ))}
+      </div>
+      {notifications.length === 0 && (
+        <p className="px-4 py-6 text-center text-white/55">
+          No new title updates right now.
+        </p>
+      )}
+    </div>
+  );
+
+  const renderProfileMenu = () => (
+    <div className="flix-profile-menu absolute right-0 mt-3 max-h-[calc(100vh-var(--flix-header-height)-1.5rem)] w-72 max-w-[calc(100vw-1.5rem)] overflow-y-auto py-2 z-50 text-xs animate-fade-in">
+      <div className="px-4 py-3 border-b border-white/10 flex items-center gap-3">
+        <div className="w-9 h-9 rounded-full bg-white/10 border border-white/15 flex items-center justify-center text-white font-semibold text-sm">
+          {profileName.slice(0, 1).toUpperCase()}
+        </div>
+        <div className="min-w-0">
+          <p className="font-semibold text-white truncate">{profileName}</p>
+          <p className="text-[11px] text-white/55 font-medium truncate">This device</p>
+        </div>
+      </div>
+
+      <div className="py-1">
+        <div className="px-4 py-2">
+          <label
+            htmlFor="flix-profile-name"
+            className="block text-[11px] text-white/55 mb-1.5"
+          >
+            Profile name
+          </label>
+          <div className="flex gap-2">
+            <input
+              id="flix-profile-name"
+              value={profileName}
+              maxLength={32}
+              onChange={(event) => {
+                setProfileName(event.target.value);
+                setProfileSaveMessage('');
+              }}
+              className="min-w-0 flex-1 bg-[#181920] border border-white/12 rounded-xl px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-white/45"
+            />
+            <button
+              onClick={saveProfileName}
+              className="px-3 py-1.5 bg-white hover:bg-[#e8e8ea] rounded-xl text-[#0b0b0d] font-bold cursor-pointer transition-colors"
+            >
+              Save
+            </button>
+          </div>
+          {profileSaveMessage && (
+            <p role="status" className="mt-1.5 text-[11px] text-white/80">
+              {profileSaveMessage}
+            </p>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setIsExploreOpen((open) => !open)}
+          aria-expanded={isExploreOpen}
+          aria-controls="flix-explore-menu"
+          aria-label="Explore options"
+          className="flex w-full items-center gap-2.5 px-4 py-2 text-left text-white/85 transition-colors hover:bg-white/[0.07] hover:text-white cursor-pointer"
+        >
+          <Clapperboard className="h-4 w-4 text-white/75" />
+          <span>Explore categories</span>
+          <ChevronDown
+            className={`ml-auto h-3.5 w-3.5 text-white/60 transition-transform ${
+              isExploreOpen ? 'rotate-180' : ''
+            }`}
+          />
+        </button>
+
+        {isExploreOpen && (
+          <div id="flix-explore-menu" className="px-3 pb-2">
+            <div className="grid grid-cols-2 gap-1">
+              {MORE_NAV_ITEMS.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleNavigation(item.id)}
+                  aria-current={activeTab === item.id ? 'page' : undefined}
+                  className={`rounded-lg px-2.5 py-2 text-left transition-colors cursor-pointer ${
+                    activeTab === item.id
+                      ? 'bg-white font-bold text-[#0b0b0d]'
+                      : 'text-white/85 hover:bg-white/[0.08] hover:text-white'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                onOpenOttModal();
+                setIsExploreOpen(false);
+                setIsProfileOpen(false);
+              }}
+              data-testid="navbar-ott-modal-trigger"
+              aria-label={selectedOttPlatform ? `OTT Platforms: ${selectedOttPlatform}` : 'OTT Platforms'}
+              className="mt-1 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-white/85 transition-colors hover:bg-white/[0.08] hover:text-white cursor-pointer"
+            >
+              <Clapperboard className="h-4 w-4 text-white/75" />
+              <span>{selectedOttPlatform || 'OTT Platforms'}</span>
+              <span className="ml-auto text-[10px] text-white/50">45+</span>
+            </button>
+          </div>
+        )}
+
+        <button
+          onClick={() => handleNavigation('mylist')}
+          className="w-full text-left px-4 py-2 hover:bg-white/[0.07] text-white/85 hover:text-white flex items-center gap-2.5 transition-colors cursor-pointer"
+        >
+          <Heart className="w-4 h-4 text-white/75" />
+          <span>My List ({watchlistCount})</span>
+        </button>
+        <button
+          onClick={() => handleNavigation('downloads')}
+          className="w-full text-left px-4 py-2 hover:bg-white/[0.07] text-white/85 hover:text-white flex items-center gap-2.5 cursor-pointer"
+        >
+          <Download className="w-4 h-4 text-white/75" />
+          <span>Offline Downloads ({downloadsCount})</span>
+        </button>
+        <button
+          onClick={() => handleNavigation('myflix')}
+          className="w-full text-left px-4 py-2 hover:bg-white/[0.07] text-white/85 hover:text-white flex items-center gap-2.5 cursor-pointer"
+        >
+          <Heart className="w-4 h-4 text-white/75" />
+          <span>My Stardusty</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setIsProfileOpen(false);
+            setIsExploreOpen(false);
+            setIsNotificationsOpen(true);
+            markNotificationsRead();
+          }}
+          className="w-full cursor-pointer px-4 py-2 text-left text-white/85 transition-colors hover:bg-white/[0.07] hover:text-white flex items-center gap-2.5"
+          aria-label="View notifications"
+        >
+          <Bell className="h-4 w-4 text-white/75" />
+          <span>Updates</span>
+          {unreadNotificationCount > 0 && (
+            <span className="ml-auto rounded-full bg-[#ff3b5c] px-1.5 text-[10px] font-bold text-white">
+              {unreadNotificationCount}
+            </span>
+          )}
+        </button>
+        <PWAInstallButton
+          variant="menu-item"
+          onInstalled={() => setIsProfileOpen(false)}
+        />
+        {onOpenSettings && (
+          <button
+            type="button"
+            onClick={() => {
+              setIsProfileOpen(false);
+              setIsExploreOpen(false);
+              onOpenSettings();
+            }}
+            className="w-full cursor-pointer px-4 py-2 text-left text-white/85 transition-colors hover:bg-white/[0.07] hover:text-white flex items-center gap-2.5"
+          >
+            <Settings className="h-4 w-4 text-white/75" />
+            <span>Settings</span>
+          </button>
+        )}
+      </div>
+
+      <div className="pt-1 border-t border-white/10">
+        <button
+          onClick={() => setIsProfileOpen(false)}
+          className="w-full text-left px-4 py-2 hover:bg-white/[0.07] text-white/55 hover:text-white flex items-center gap-2.5 transition-colors cursor-pointer"
+        >
+          <LogOut className="w-4 h-4" />
+          <span>Close Menu</span>
+        </button>
+      </div>
+    </div>
+  );
+
   return (
     <>
+      {/* Desktop Centered Floating Capsule Pill (SweetFox kn-shell 1:1) */}
       <header
-        className={`flix-floating-header fixed inset-x-0 top-0 z-50 pointer-events-none transition-all duration-300 ${
-          isScrolled ? 'is-scrolled' : ''
-        }`}
+        className={`flix-floating-header kn-wrap ${isScrolled ? 'is-scrolled' : ''}`}
       >
-        <div className="flix-header-inner pointer-events-auto">
-          {/* Brand */}
+        <div className="flix-header-inner kn-shell">
           <div className="flix-header-brand flex items-center shrink-0">
             <button
               onClick={() => handleNavigation('home')}
-              className="flex items-center group text-left focus:outline-none cursor-pointer shrink-0 rounded-full px-1 py-0.5"
+              className="kn-brand text-left focus:outline-none cursor-pointer shrink-0"
               aria-label="Stardusty home"
             >
-              <span className="hidden sm:inline-flex">
-                <StardustyLogo size="md" />
-              </span>
-              <span className="inline-flex sm:hidden">
-                <StardustyLogo size="sm" />
-              </span>
+              <StardustyLogo size="md" />
             </button>
           </div>
 
-          {/* Primary destinations inside the floating pill */}
-          <nav aria-label="Primary Navigation" className="flix-primary-nav no-scrollbar">
+          <nav aria-label="Primary Navigation" className="flix-primary-nav kn-tabs">
             {PRIMARY_NAV_ITEMS.map((item) => {
-              const isActive = activeTab === item.id;
+              const isActive = activeTab === item.id && !isSearchOpen;
               return (
                 <button
                   key={item.id}
-                  onClick={() => {
-                    handleNavigation(item.id);
-                  }}
+                  onClick={() => handleNavigation(item.id)}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`flix-nav-link h-full rounded-full px-4 text-[13px] transition-all cursor-pointer ${
-                    isActive
-                      ? 'font-semibold text-white'
-                      : 'text-[#efe4e8]/85 hover:text-white font-medium'
-                  }`}
+                  className={`flix-nav-link kn-tab cursor-pointer ${isActive ? 'is-on' : ''}`}
                 >
                   {item.label}
                 </button>
@@ -294,26 +559,21 @@ const NavbarComponent: React.FC<NavbarProps> = ({
             })}
           </nav>
 
-          {/* Hairline divider inside floating pill */}
-          <span className="flix-pill-divider hidden sm:block" aria-hidden="true" />
+          <span className="flix-pill-divider kn-div" aria-hidden="true" />
 
-          {/* Right: Search, Notifications, Profile */}
           <div
-            ref={toolsContainerRef}
-            className="flix-header-tools relative flex items-center gap-1.5 sm:gap-2 shrink-0"
+            ref={desktopToolsRef}
+            className="flix-header-tools relative flex items-center shrink-0"
           >
-            {/* Expandable Search Input */}
-            <div className="flix-search-control relative z-20">
-              <button
-                onClick={handleSearchToggle}
-                className="text-[#f8f4f5] hover:text-white transition-colors focus:outline-none shrink-0 cursor-pointer h-9 w-9 grid place-items-center rounded-full hover:bg-[#861e3b]/35"
-                aria-label="Search titles"
-              >
-                <Search className="w-[17px] h-[17px]" />
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={handleSearchToggle}
+              className={`kn-icon ${isSearchOpen ? 'bg-white text-[#0b0b0d] hover:bg-white hover:text-[#0b0b0d]' : ''}`}
+              aria-label="Search titles"
+            >
+              <Search className="w-[18px] h-[18px]" strokeWidth={2} />
+            </button>
 
-            {/* Notification Bell Icon with live unread counter */}
             <div className="relative">
               <button
                 type="button"
@@ -325,276 +585,120 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                   if (next) markNotificationsRead();
                 }}
                 aria-label="Notifications"
-                className="relative grid h-9 w-9 place-items-center rounded-full text-[#f8f4f5] transition-colors hover:bg-[#861e3b]/35 hover:text-white cursor-pointer"
+                className="kn-icon relative"
               >
-                <Bell className="h-[17px] w-[17px]" aria-hidden="true" />
+                <Bell className="h-[18px] w-[18px]" strokeWidth={2} aria-hidden="true" />
                 {unreadNotificationCount > 0 && (
-                  <span className="absolute right-0.5 top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#ff2e54] px-1 text-[9px] font-extrabold text-white ring-2 ring-[#100409]">
+                  <span className="kn-badge">
                     {unreadNotificationCount}
                   </span>
                 )}
               </button>
-
-              {isNotificationsOpen && (
-                <div className="flix-notification-menu absolute right-0 mt-3 w-72 sm:w-80 max-w-[calc(100vw-1.5rem)] bg-[#100409]/96 backdrop-blur-xl border border-[#e297ad]/20 rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.92)] py-2 z-50 text-xs animate-fade-in">
-                  <div className="px-4 py-2.5 border-b border-[#e297ad]/15 flex items-center justify-between">
-                    <span className="font-bold text-white tracking-wide">Stardusty Updates</span>
-                    <span className="text-[10px] text-[#b89fa8]">New releases &amp; episodes</span>
-                  </div>
-                  <div className="max-h-72 overflow-y-auto divide-y divide-[#e297ad]/10">
-                    {notifications.map((item) => (
-                      <button
-                        type="button"
-                        key={getNotificationKey(item)}
-                        data-testid={`notification-${item.catalogStatus}-${item.id}`}
-                        onClick={() => {
-                          if (item.catalogStatus === 'coming-soon') {
-                            onShowDetails(item);
-                          } else {
-                            onPlayMedia(item);
-                          }
-                          setIsNotificationsOpen(false);
-                        }}
-                        className="w-full p-3 hover:bg-[#861e3b]/25 cursor-pointer flex gap-3 items-center transition-colors text-left"
-                      >
-                        <img
-                          key={`${getNotificationKey(item)}:${item.poster_path || item.backdrop_path}`}
-                          src={getOptimizedImageUrl(item.poster_path || item.backdrop_path, 'w780')}
-                          alt={item.title}
-                          onError={(e) => {
-                            const target = e.currentTarget;
-                            const altSrc = item.backdrop_path
-                              ? getOptimizedImageUrl(item.backdrop_path, 'w780')
-                              : '';
-                            if (altSrc && !target.dataset.navFallback && target.src !== altSrc) {
-                              target.dataset.navFallback = '1';
-                              target.src = altSrc;
-                            } else {
-                              target.style.opacity = '0';
-                            }
-                          }}
-                          className="w-11 h-16 object-cover rounded-lg bg-[#16060b] shrink-0 hd-thumbnail text-transparent"
-                          loading="lazy"
-                        />
-                        <div className="flex-1 min-w-0">
-                          <p className="font-semibold text-white truncate">{item.title}</p>
-                          <p className="text-[11px] text-[#b89fa8] truncate mt-0.5">
-                            {item.genres.slice(0, 2).join(' · ')}
-                          </p>
-                          <span className="inline-block text-[10px] text-[#e297ad] font-bold uppercase tracking-wider mt-1">
-                            {item.catalogStatus === 'new-episode'
-                              ? item.catalogNote || 'New episode'
-                              : 'Coming soon'}
-                          </span>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                  {notifications.length === 0 && (
-                    <p className="px-4 py-6 text-center text-[#b89fa8]">
-                      No new title updates right now.
-                    </p>
-                  )}
-                </div>
-              )}
+              {isNotificationsOpen && renderNotificationsMenu()}
             </div>
 
-            {/* User Profile Menu */}
             <div className="relative">
               <button
+                type="button"
                 onClick={() => {
                   setIsProfileOpen(!isProfileOpen);
                   setIsNotificationsOpen(false);
                   setIsExploreOpen(false);
                 }}
-                className="flex items-center justify-center focus:outline-none group cursor-pointer"
+                className="kn-icon relative"
                 aria-label="Account profile"
               >
-                <div className="grid h-9 w-9 place-items-center rounded-full text-[#efe4e8] transition-all group-hover:bg-[#861e3b]/35 group-hover:text-white">
-                  <UserRound className="h-[17px] w-[17px]" aria-hidden="true" />
-                </div>
+                <SweetFoxAvatarIcon className="h-[18px] w-[18px]" />
               </button>
-
-              {isProfileOpen && (
-                <div className="flix-profile-menu absolute right-0 mt-3 max-h-[calc(100vh-var(--flix-header-height)-1.5rem)] w-72 max-w-[calc(100vw-1.5rem)] overflow-y-auto bg-[#100409]/96 backdrop-blur-xl border border-[#e297ad]/20 rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.92)] py-2 z-50 text-xs animate-fade-in">
-                  <div className="px-4 py-3 border-b border-[#e297ad]/15 flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-full bg-[#260914] border border-[#e297ad]/30 flex items-center justify-center text-white font-semibold text-sm">
-                      {profileName.slice(0, 1).toUpperCase()}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="font-semibold text-white truncate">{profileName}</p>
-                      <p className="text-[10px] text-[#b89fa8] font-semibold truncate">This device</p>
-                    </div>
-                  </div>
-
-                  <div className="py-1">
-                    <div className="px-4 py-2">
-                      <label
-                        htmlFor="flix-profile-name"
-                        className="block text-[10px] text-[#b89fa8] mb-1"
-                      >
-                        Profile name
-                      </label>
-                      <div className="flex gap-2">
-                        <input
-                          id="flix-profile-name"
-                          value={profileName}
-                          maxLength={32}
-                          onChange={(event) => {
-                            setProfileName(event.target.value);
-                            setProfileSaveMessage('');
-                          }}
-                          className="min-w-0 flex-1 bg-[#16060b] border border-[#e297ad]/20 rounded-xl px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-[#e297ad]/65"
-                        />
-                        <button
-                          onClick={saveProfileName}
-                          className="px-3 py-1.5 bg-[#861e3b] hover:bg-[#a82449] rounded-xl text-white font-semibold cursor-pointer transition-colors"
-                        >
-                          Save
-                        </button>
-                      </div>
-                      {profileSaveMessage && (
-                        <p role="status" className="mt-1 text-[10px] text-[#e297ad]">
-                          {profileSaveMessage}
-                        </p>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setIsExploreOpen((open) => !open)}
-                      aria-expanded={isExploreOpen}
-                      aria-controls="flix-explore-menu"
-                      aria-label="Explore options"
-                      className="flex w-full items-center gap-2 px-4 py-2 text-left text-[#efe4e8] transition-colors hover:bg-[#861e3b]/25 hover:text-white cursor-pointer"
-                    >
-                      <Clapperboard className="h-4 w-4 text-[#e297ad]" />
-                      <span>Explore categories</span>
-                      <ChevronDown className={`ml-auto h-3.5 w-3.5 transition-transform ${isExploreOpen ? 'rotate-180' : ''}`} />
-                    </button>
-                    {isExploreOpen && (
-                      <div id="flix-explore-menu" className="px-3 pb-2">
-                        <div className="grid grid-cols-2 gap-1">
-                          {MORE_NAV_ITEMS.map((item) => (
-                            <button
-                              key={item.id}
-                              type="button"
-                              onClick={() => {
-                                handleNavigation(item.id);
-                                setIsExploreOpen(false);
-                                setIsProfileOpen(false);
-                              }}
-                              aria-current={activeTab === item.id ? 'page' : undefined}
-                              className={`rounded-lg px-2.5 py-2 text-left transition-colors cursor-pointer ${
-                                activeTab === item.id
-                                  ? 'bg-[#861e3b] font-semibold text-white'
-                                  : 'text-[#efe4e8]/90 hover:bg-[#861e3b]/25 hover:text-white'
-                              }`}
-                            >
-                              {item.label}
-                            </button>
-                          ))}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onOpenOttModal();
-                            setIsExploreOpen(false);
-                            setIsProfileOpen(false);
-                          }}
-                          data-testid="navbar-ott-modal-trigger"
-                          aria-label={selectedOttPlatform ? `OTT Platforms: ${selectedOttPlatform}` : 'OTT Platforms'}
-                          className="mt-1 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[#efe4e8]/90 transition-colors hover:bg-[#861e3b]/25 hover:text-white cursor-pointer"
-                        >
-                          <Clapperboard className="h-4 w-4 text-[#e297ad]" />
-                          <span>{selectedOttPlatform || 'OTT Platforms'}</span>
-                          <span className="ml-auto text-[10px] text-[#b89fa8]">45+</span>
-                        </button>
-                      </div>
-                    )}
-                    <button
-                      onClick={() => {
-                        handleNavigation('mylist');
-                        setIsProfileOpen(false);
-                      }}
-                      className="w-full text-left px-4 py-2 hover:bg-[#861e3b]/25 text-[#efe4e8] hover:text-white flex items-center gap-2.5 transition-colors cursor-pointer"
-                    >
-                      <Heart className="w-4 h-4 text-[#e297ad]" />
-                      <span>My List ({watchlistCount})</span>
-                    </button>
-                    <button
-                      onClick={() => {
-                        handleNavigation('downloads');
-                        setIsProfileOpen(false);
-                      }}
-                      className="w-full text-left px-4 py-2 hover:bg-[#861e3b]/25 text-[#efe4e8] hover:text-white flex items-center gap-2.5 cursor-pointer"
-                    >
-                      <Download className="w-4 h-4 text-[#e297ad]" />
-                      <span>Offline Downloads ({downloadsCount})</span>
-                    </button>
-                    <button
-                      onClick={() => {
-                        handleNavigation('myflix');
-                        setIsProfileOpen(false);
-                      }}
-                      className="w-full text-left px-4 py-2 hover:bg-[#861e3b]/25 text-[#efe4e8] hover:text-white flex items-center gap-2.5 cursor-pointer"
-                    >
-                      <Heart className="w-4 h-4 text-[#e297ad]" />
-                      <span>My Stardusty</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsProfileOpen(false);
-                        setIsExploreOpen(false);
-                        setIsNotificationsOpen(true);
-                        markNotificationsRead();
-                      }}
-                      className="w-full cursor-pointer px-4 py-2 text-left text-[#efe4e8] transition-colors hover:bg-[#861e3b]/25 hover:text-white flex items-center gap-2.5"
-                      aria-label="View notifications"
-                    >
-                      <Bell className="h-4 w-4 text-[#e297ad]" />
-                      <span>Updates</span>
-                      {unreadNotificationCount > 0 && (
-                        <span className="ml-auto rounded-full bg-[#ff2e54] px-1.5 text-[10px] font-bold text-white">
-                          {unreadNotificationCount}
-                        </span>
-                      )}
-                    </button>
-                    <PWAInstallButton
-                      variant="menu-item"
-                      onInstalled={() => setIsProfileOpen(false)}
-                    />
-                    {onOpenSettings && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsProfileOpen(false);
-                          setIsExploreOpen(false);
-                          onOpenSettings();
-                        }}
-                        className="w-full cursor-pointer px-4 py-2 text-left text-[#efe4e8] transition-colors hover:bg-[#861e3b]/25 hover:text-white flex items-center gap-2.5"
-                      >
-                        <Settings className="h-4 w-4 text-[#e297ad]" />
-                        <span>Settings</span>
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="pt-1 border-t border-[#e297ad]/15">
-                    <button
-                      onClick={() => setIsProfileOpen(false)}
-                      className="w-full text-left px-4 py-2 hover:bg-[#861e3b]/25 text-[#b89fa8] hover:text-white flex items-center gap-2.5 transition-colors cursor-pointer"
-                    >
-                      <LogOut className="w-4 h-4" />
-                      <span>Close Menu</span>
-                    </button>
-                  </div>
-                </div>
-              )}
+              {isProfileOpen && renderProfileMenu()}
             </div>
           </div>
         </div>
       </header>
+
+      {/* Mobile Top Bar (Brand Left + Notifications/Profile Glass Circles Right) */}
+      <div className="kn-mbar">
+        <div className="kn-mbar-left">
+          <button
+            type="button"
+            onClick={() => handleNavigation('home')}
+            className="flex items-center cursor-pointer"
+            aria-label="SweetFox home"
+          >
+            <StardustyLogo size="sm" />
+          </button>
+        </div>
+
+        <div ref={mobileToolsRef} className="kn-mbar-right relative">
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                const next = !isNotificationsOpen;
+                setIsNotificationsOpen(next);
+                setIsProfileOpen(false);
+                setIsExploreOpen(false);
+                if (next) markNotificationsRead();
+              }}
+              aria-label="Mobile notifications"
+              className="kn-macct relative"
+            >
+              <Bell className="h-[18px] w-[18px]" strokeWidth={2} aria-hidden="true" />
+              {unreadNotificationCount > 0 && (
+                <span className="kn-badge">
+                  {unreadNotificationCount}
+                </span>
+              )}
+            </button>
+            {isNotificationsOpen && renderNotificationsMenu()}
+          </div>
+
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setIsProfileOpen(!isProfileOpen);
+                setIsNotificationsOpen(false);
+                setIsExploreOpen(false);
+              }}
+              className="kn-macct"
+              aria-label="Mobile account profile"
+            >
+              <SweetFoxAvatarIcon className="h-[18px] w-[18px]" />
+            </button>
+            {isProfileOpen && renderProfileMenu()}
+          </div>
+        </div>
+      </div>
+
+      {/* Mobile Bottom Floating Dock (SweetFox kn-dock 1:1) */}
+      <nav aria-label="Mobile Navigation" className="kn-dock">
+        {MOBILE_DOCK_ITEMS.map(({ id, label, Icon }) => {
+          const isActive = activeTab === id && !isSearchOpen;
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => handleNavigation(id)}
+              aria-label={label}
+              aria-current={isActive ? 'page' : undefined}
+              className={`kn-dtab ${isActive ? 'is-on' : ''}`}
+            >
+              <Icon className="h-[18px] w-[18px] shrink-0" />
+              {isActive && <span>{label}</span>}
+            </button>
+          );
+        })}
+
+        <button
+          type="button"
+          onClick={handleSearchToggle}
+          aria-label="Search catalog"
+          className={`kn-dicon ${isSearchOpen ? 'bg-white text-[#0b0b0d]' : ''}`}
+        >
+          <Search className="h-[18px] w-[18px]" strokeWidth={2.1} />
+        </button>
+      </nav>
     </>
   );
 };

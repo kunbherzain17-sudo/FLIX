@@ -45,7 +45,6 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
   onToggleLike,
   onShare
 }) => {
-  // SweetFox uses crisp 16:9 landscape artwork across Top 10, shelf rows, search results, and browse grids
   const isLandscape = true;
   const artworkPath = media.backdrop_path || media.poster_path;
   const artworkKind = 'backdrop';
@@ -180,15 +179,14 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
 
   const render4KBadge = show4KBadge && rank === undefined && !bottomRibbonLabel && !isUpcomingTrailerOnly;
   const yearLabel = media.release_date?.slice(0, 4) || media.first_air_date?.slice(0, 4);
+  const isTop10_4K = show4KBadge || media.vote_average >= 8.2;
 
   const containerWidthClass =
     layout === 'grid'
       ? 'w-full min-w-0'
       : rank !== undefined
         ? 'flix-top10-card flex-none w-[238px] sm:w-[284px] min-w-0'
-        : layout === 'featured'
-          ? 'flix-featured-card flex-none w-[300px] sm:w-[344px] min-w-0'
-          : 'flex-none w-[250px] sm:w-[284px] min-w-0';
+        : 'flex-none w-[250px] sm:w-[clamp(268px,24vw,346px)] min-w-0';
 
   return (
     <article
@@ -199,37 +197,26 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
       onBlur={cancelCardPrewarm}
     >
       <div className="relative">
-        {/* Top 10 carved-notch rank digit floating in top-left cutout corner */}
+        {/* SweetFox 37x32 dark notched rank badge top-left */}
         {rank !== undefined && (
-          <span
-            className="flix-top10-rank pointer-events-none absolute -top-1 left-1.5 z-30 select-none font-extrabold leading-none tracking-tight text-[#ff476c] drop-shadow-[0_2px_10px_rgba(196,40,82,0.55)]"
-            style={{ fontSize: rank >= 10 ? '20px' : '23px' }}
-            aria-hidden="true"
-          >
+          <span className="flix-top10-rank" aria-hidden="true">
             {rank}
           </span>
         )}
 
         <div
-          className={`media-card-frame relative w-full overflow-hidden rounded-[12px] bg-[#16060b] aspect-video ${
-            rank !== undefined
-              ? 'flix-top10-artwork'
-              : 'border border-[#e297ad]/20'
+          className={`media-card-frame relative w-full overflow-hidden rounded-[12px] bg-[#0f0f0f] aspect-video ${
+            rank !== undefined ? 'flix-top10-artwork' : ''
           }`}
-          style={
-            rank !== undefined
-              ? { clipPath: 'url(#stardusty-top10-notch)' }
-              : undefined
-          }
         >
           {!isImageLoaded && !isImageFailed && (
             <div className="cinema-shimmer absolute inset-0 pointer-events-none" aria-hidden="true" />
           )}
 
           {isImageFailed && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[#16060b] p-3 text-center">
-              <Film className="h-6 w-6 text-[#b89fa8]" aria-hidden="true" />
-              <span className="line-clamp-2 text-xs font-semibold text-[#efe4e8]">{media.title}</span>
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[#141418] p-3 text-center">
+              <Film className="h-6 w-6 text-white/45" aria-hidden="true" />
+              <span className="line-clamp-2 text-xs font-semibold text-white/85">{media.title}</span>
             </div>
           )}
 
@@ -261,7 +248,7 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
                   isLandscape && (!media.backdrop_path || media.backdrop_path === media.poster_path)
                     ? 'object-[center_20%]'
                     : ''
-                } hd-thumbnail brightness-[1.03] text-transparent transition-transform duration-200 group-hover:scale-[1.04] ${
+                } hd-thumbnail brightness-[1.02] text-transparent transition-transform duration-300 group-hover:scale-[1.04] ${
                   isImageFailed ? 'opacity-0 pointer-events-none' : 'opacity-100'
                 }`}
                 loading={eager || layout === 'row' ? 'eager' : 'lazy'}
@@ -272,42 +259,40 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
           </button>
 
           {bottomRibbonLabel && rank === undefined && (
-            <span className="absolute left-2 top-2 z-20 max-w-[calc(100%-1rem)] truncate rounded-md border border-[#e297ad]/35 bg-[#100409]/92 px-2 py-0.5 text-[10px] font-bold text-white">
+            <span className="absolute left-2.5 top-2.5 z-20 max-w-[calc(100%-1.25rem)] truncate rounded-md border border-white/15 bg-[#101014]/88 px-2 py-0.5 text-[10px] font-bold text-white backdrop-blur-sm">
               {bottomRibbonLabel}
             </span>
           )}
 
           {render4KBadge && (
-            <span className="pointer-events-none absolute left-2 top-2 z-20 rounded-md border border-[#e297ad]/35 bg-[#100409]/92 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-[#ffd7e2]">
-              4K
-            </span>
+            <span className="kino-4k-badge">4K</span>
           )}
 
-          {/* Hover Overlay: subtle vignette + center Royal Crimson Play pill + top-right glass icon buttons */}
+          {/* SweetFox Hover Overlay: centered frosted circle play + top-right glass circles */}
           <div
             onClick={(event) => handlePlay(event)}
-            className="pointer-events-none absolute inset-0 z-30 opacity-0 transition-opacity duration-200 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 bg-gradient-to-t from-[#000000]/70 via-transparent to-[#000000]/28"
+            className="pointer-events-none absolute inset-0 z-30 opacity-0 transition-opacity duration-200 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 bg-gradient-to-t from-black/65 via-transparent to-black/25"
           >
             <button
               type="button"
               onClick={(event) => handlePlay(event)}
-              className="flix-card-play-pill absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 grid h-11 w-11 place-items-center rounded-full border border-[#f0a5b9]/65 bg-gradient-to-br from-[#c42852] to-[#861e3b] text-white shadow-[0_6px_22px_rgba(196,40,82,0.5)] transition-transform hover:scale-110 cursor-pointer"
+              className="kino-card-play flix-card-play-pill absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 cursor-pointer"
               aria-label={`Play ${media.title}`}
             >
-              <Play className="h-4 w-4 fill-current ml-0.5" />
+              <Play className="h-[18px] w-[18px] fill-current ml-0.5" />
             </button>
 
-            <div className="absolute right-2 top-2 flex items-center gap-1.5">
+            <div className="absolute right-2.5 top-2.5 flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={(event) => {
                   event.stopPropagation();
                   onToggleWatchlist(media.id);
                 }}
-                className="grid h-8 w-8 place-items-center rounded-full border border-[#e297ad]/30 bg-[#100409]/92 text-white transition-colors hover:border-[#e297ad]/65 hover:bg-[#380e1d] cursor-pointer"
+                className="kino-card-action cursor-pointer"
                 aria-label={isWatchlisted ? 'Remove from My List' : 'Add to My List'}
               >
-                {isWatchlisted ? <Check className="h-3.5 w-3.5 text-[#ffd7e2]" /> : <Plus className="h-3.5 w-3.5" />}
+                {isWatchlisted ? <Check className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
               </button>
               <button
                 type="button"
@@ -315,10 +300,8 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
                   event.stopPropagation();
                   onToggleLike(media.id);
                 }}
-                className={`grid h-8 w-8 place-items-center rounded-full border bg-[#100409]/92 transition-colors cursor-pointer ${
-                  isLiked
-                    ? 'border-[#c42852] text-[#ff2e54]'
-                    : 'border-[#e297ad]/30 text-white hover:border-[#e297ad]/65 hover:bg-[#380e1d]'
+                className={`kino-card-action cursor-pointer ${
+                  isLiked ? 'bg-white text-[#080808] border-transparent' : ''
                 }`}
                 aria-label={isLiked ? 'Liked' : 'Like'}
               >
@@ -330,7 +313,7 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
                   event.stopPropagation();
                   onMoreInfo(media);
                 }}
-                className="grid h-8 w-8 place-items-center rounded-full border border-[#e297ad]/30 bg-[#100409]/92 text-white transition-colors hover:border-[#e297ad]/65 hover:bg-[#380e1d] cursor-pointer"
+                className="kino-card-action cursor-pointer"
                 aria-label="More details"
               >
                 <MoreHorizontal className="h-4 w-4" />
@@ -345,7 +328,7 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
                     await shareMedia(media);
                   }
                 }}
-                className="grid h-8 w-8 place-items-center rounded-full border border-[#e297ad]/30 bg-[#100409]/92 text-white transition-colors hover:border-[#e297ad]/65 hover:bg-[#380e1d] cursor-pointer"
+                className="kino-card-action cursor-pointer"
                 aria-label={`Share ${media.title}`}
                 title={`Share ${media.title}`}
               >
@@ -358,10 +341,10 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
             <div
               data-testid="card-progress-bar"
               aria-label={`${progressPercent}% watched`}
-              className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-1 bg-[#100409]/85"
+              className="kino-progress-track"
             >
               <div
-                className="h-full bg-gradient-to-r from-[#ff2e54] to-[#c42852] transition-[width] duration-200"
+                className="kino-progress-fill transition-[width] duration-200"
                 style={{ width: `${Math.min(100, Math.max(2, progressPercent))}%` }}
               />
             </div>
@@ -369,41 +352,35 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
         </div>
       </div>
 
-      {/* Crisp 2-line caption under EVERY card (including Top 10) */}
-      <div className={`px-0.5 pt-2.5 ${layout === 'featured' ? 'flix-featured-copy' : ''}`}>
+      {/* SweetFox 2-line caption: white SemiBold title + muted rgba(255,255,255,0.56) meta */}
+      <div className="px-0.5 pt-2.5">
         <button
           type="button"
           onClick={() => onMoreInfo(media)}
-          className="block w-full truncate text-left text-[15px] font-semibold leading-snug text-white hover:text-[#ffd7e2] cursor-pointer transition-colors"
+          className="block w-full truncate text-left text-[15px] sm:text-[17px] font-semibold leading-[22px] text-white cursor-pointer"
           title={media.title}
         >
           {media.title}
         </button>
 
-        {layout === 'featured' ? (
-          <>
-            <p className="mt-0.5 truncate text-[13px] text-[#d6c0ca]">
-              <span className="text-[#f5b53f]">★</span> {media.vote_average.toFixed(1)}
-              {yearLabel ? ` · ${yearLabel}` : ''}
-              {media.genres[0] ? ` · ${media.genres[0]}` : ''}
-            </p>
-            <p className="flix-featured-overview">{media.overview}</p>
-          </>
-        ) : rank !== undefined ? (
-          <p className="mt-0.5 truncate text-[13px] text-[#d6c0ca]">
-            <span className="text-[#f5b53f]">★</span> {media.vote_average.toFixed(1)}
+        {rank !== undefined ? (
+          <p className="mt-1 truncate text-[13px] sm:text-[15px] leading-[20px] text-white/56 tabular-nums">
+            ★ {media.vote_average.toFixed(1)}
             {yearLabel ? ` · ${yearLabel}` : ''}
-            {' · HD'}
+            {' · '}
+            <span className={isTop10_4K ? 'font-bold text-[#e2b84a]' : 'font-bold text-white/56'}>
+              {isTop10_4K ? '4K' : 'HD'}
+            </span>
           </p>
         ) : (
-          <p className="mt-0.5 truncate text-[13px] text-[#d6c0ca] tabular-nums">
+          <p className="mt-1 truncate text-[13px] sm:text-[15px] leading-[20px] text-white/56 tabular-nums">
             {typeof progressPercent === 'number' && progressPercent > 0 ? (
               resumeLabel ? `${resumeLabel} · ${progressPercent}% watched` : `${progressPercent}% watched`
             ) : media.isLive ? (
               `LIVE · ${media.channelGroup || media.genres[1] || media.genres[0] || 'Broadcast'}`
             ) : (
               <>
-                <span className="text-[#f5b53f]">★</span> {media.vote_average.toFixed(1)}
+                ★ {media.vote_average.toFixed(1)}
                 {' · '}
                 {media.media_type === 'tv' ? 'Series' : 'Movie'}
                 {yearLabel ? ` · ${yearLabel}` : ''}

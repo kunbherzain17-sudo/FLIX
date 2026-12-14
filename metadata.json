@@ -1,5 +1,5 @@
 {
-  "name": "FLIX",
+  "name": "Stardusty",
   "description": "A cinematic discovery experience for movies and series, with searchable catalogs, saved titles, and viewing history.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
