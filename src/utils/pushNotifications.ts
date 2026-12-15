@@ -1,5 +1,8 @@
 export const PUSH_ALERTS_STORAGE_KEY = 'stardusty_push_alerts_v1';
 export const NOTIFIED_RELEASES_KEY = 'stardusty_notified_releases_v1';
+export const LAST_PUSH_NOTIFICATION_AT_KEY = 'stardusty_last_push_notif_at_v1';
+export const LAST_PUSH_NOTIFICATION_DAY_KEY = 'stardusty_last_push_notif_day_v1';
+export const DAILY_NOTIFICATION_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 
 export type PushAlertPreference = 'default' | 'enabled' | 'dismissed' | 'denied';
 
@@ -13,6 +16,52 @@ function getSafeStorage(storage?: Storage): Storage | null {
     return null;
   }
   return null;
+}
+
+export function getLocalCalendarDayKey(now: number = Date.now()): string {
+  const d = new Date(now);
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+export function canSendDailyPushNotification(
+  now: number = Date.now(),
+  storage?: Storage
+): boolean {
+  const store = getSafeStorage(storage);
+  if (!store) return false;
+  try {
+    const lastDay = store.getItem(LAST_PUSH_NOTIFICATION_DAY_KEY);
+    if (lastDay && lastDay === getLocalCalendarDayKey(now)) {
+      return false;
+    }
+    const rawTs = store.getItem(LAST_PUSH_NOTIFICATION_AT_KEY);
+    if (rawTs) {
+      const lastTs = Number(rawTs);
+      if (Number.isFinite(lastTs) && lastTs > 0 && now - lastTs < DAILY_NOTIFICATION_COOLDOWN_MS) {
+        return false;
+      }
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function recordDailyPushNotification(
+  now: number = Date.now(),
+  storage?: Storage
+): void {
+  const store = getSafeStorage(storage);
+  if (!store) return;
+  try {
+    store.setItem(LAST_PUSH_NOTIFICATION_AT_KEY, String(now));
+    store.setItem(LAST_PUSH_NOTIFICATION_DAY_KEY, getLocalCalendarDayKey(now));
+  } catch {
+    // ignore storage quota errors
+  }
 }
 
 export function isPushNotificationSupported(): boolean {
@@ -108,12 +157,15 @@ export async function requestReleaseAlertsPermission(
     const result = await window.Notification.requestPermission();
     if (result === 'granted') {
       setPushAlertPreference('enabled', storage);
-      await dispatchPlatformNotification(
-        'Stardusty Release Alerts Enabled',
-        'You will be notified about new movies, series, episodes, anime & K-Dramas.',
+      const sent = await dispatchPlatformNotification(
+        'Stardusty Daily Highlights Enabled',
+        'You will get at most one curated pick per day for new movies, series & episodes.',
         '/?tab=popular',
         'stardusty-alerts-welcome'
       );
+      if (sent) {
+        recordDailyPushNotification(Date.now(), storage);
+      }
       return { status: 'granted' };
     }
 
@@ -130,8 +182,8 @@ export async function requestReleaseAlertsPermission(
 
 export async function triggerTestReleaseNotification(): Promise<boolean> {
   return dispatchPlatformNotification(
-    'New on Stardusty: Latest Releases',
-    'Movies, Series, New Episodes, Anime & K-Drama drops are ready to stream or download.',
+    'Today on Stardusty: Top Release',
+    'Your daily curated Movie, Series or Episode drop is ready to stream or download.',
     '/?tab=popular',
     `stardusty-test-${Date.now()}`
   );
@@ -139,12 +191,17 @@ export async function triggerTestReleaseNotification(): Promise<boolean> {
 
 export async function notifyNewReleases(
   items: Array<{ id: number | string; title: string; media_type: 'movie' | 'tv'; category?: string }>,
-  storage?: Storage
-): Promise<void> {
-  if (!isPushNotificationSupported() || window.Notification.permission !== 'granted') return;
-  if (!items.length) return;
+  storage?: Storage,
+  now: number = Date.now()
+): Promise<boolean> {
+  if (!isPushNotificationSupported() || window.Notification.permission !== 'granted') return false;
+  if (!items.length) return false;
 
   const store = getSafeStorage(storage);
+  if (!canSendDailyPushNotification(now, store || undefined)) {
+    return false;
+  }
+
   let notifiedIds: string[] = [];
   if (store) {
     try {
@@ -159,7 +216,10 @@ export async function notifyNewReleases(
 
   const seenSet = new Set(notifiedIds);
   const fresh = items.find((item) => !seenSet.has(`${item.media_type}:${item.id}`));
-  if (!fresh) return;
+  if (!fresh) return false;
+
+  // Record daily cap immediately before async dispatch to prevent concurrent double-fires
+  recordDailyPushNotification(now, store || undefined);
 
   const nextKeys = [`${fresh.media_type}:${fresh.id}`, ...notifiedIds].slice(0, 60);
   if (store) {
@@ -178,14 +238,13 @@ export async function notifyNewReleases(
         : fresh.category === 'bollywood'
           ? 'Bollywood'
           : fresh.media_type === 'tv'
-            ? 'New Episode / Series'
-            : 'New Movie';
+            ? 'New Episode'
+            : 'New Arrival';
 
-  await dispatchPlatformNotification(
-    `New ${categoryTag} on Stardusty`,
-    `${fresh.title} is now ready to watch in HD & offline download. Tap to open Stardusty.`,
+  return dispatchPlatformNotification(
+    `Today's Top Pick · ${categoryTag}`,
+    `${fresh.title} is now streaming on Stardusty. Tap to watch or save offline.`,
     `/?watch=${encodeURIComponent(`${fresh.media_type}:${fresh.id}`)}`,
-    `stardusty-drop-${fresh.media_type}-${fresh.id}`
+    `stardusty-daily-${getLocalCalendarDayKey(now)}`
   );
 }
-

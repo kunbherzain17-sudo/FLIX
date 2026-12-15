@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { BellRing, Download, Smartphone, X } from 'lucide-react';
+import { BellRing, Download, X } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import {
   getPushAlertPreference,
@@ -84,9 +84,11 @@ export const SmartGrowthPrompts: React.FC = () => {
         {showInstallCard ? (
           <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/15 bg-[#141418]/95 px-3.5 py-2.5 shadow-[0_14px_38px_rgba(0,0,0,0.65)] backdrop-blur-xl">
             <div className="flex items-center gap-2.5 min-w-0">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/[0.08] border border-white/15 text-white">
-                <Smartphone className="h-4 w-4" />
-              </span>
+              <img
+                src="/pwa-192x192.png"
+                alt="Stardusty"
+                className="h-9 w-9 shrink-0 rounded-xl object-cover shadow-md"
+              />
               <div className="min-w-0">
                 <p className="text-xs font-bold text-white truncate">Install Stardusty App</p>
                 <p className="text-[11px] text-white/55 truncate">App-like speed &amp; offline player</p>

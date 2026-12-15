@@ -62,7 +62,8 @@ export const DownloadsView: React.FC<DownloadsViewProps> = ({
         record,
         source.url,
         source.mime,
-        source.durationSec
+        source.durationSec,
+        source.segments
       );
       onPlayMedia(offlineMedia);
     } finally {

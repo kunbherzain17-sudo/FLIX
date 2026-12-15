@@ -1,4 +1,4 @@
-import { MediaItem } from '../types/media';
+import { MediaItem, OfflineSegmentMeta } from '../types/media';
 
 export interface DownloadQualityOption {
   id: '2160p' | '1080p' | '720p' | '480p';
@@ -38,6 +38,7 @@ export interface OfflineDownloadRecord {
   mime: string;
   sizeBytes: number;
   durationSec?: number;
+  segments?: OfflineSegmentMeta[];
   percent: number;
   phase: 'playlist' | 'downloading' | 'saving' | 'done' | 'error';
   message: string;
@@ -133,7 +134,44 @@ export function detectOfflineVideoMime(
   return 'video/mp4';
 }
 
-export function buildLocalVodM3u8ForBlob(segmentBlobUrl: string, durationSec?: number): string {
+export function buildLocalVodM3u8ForBlob(
+  segmentBlobUrl: string,
+  durationSec?: number,
+  segments?: OfflineSegmentMeta[]
+): string {
+  const validSegments = Array.isArray(segments)
+    ? segments.filter((s) => s.length > 0 && Number.isFinite(s.offset) && s.offset >= 0)
+    : [];
+
+  if (validSegments.length > 1) {
+    const initSeg = validSegments.find((s) => s.isInit);
+    const mediaSegs = validSegments.filter((s) => !s.isInit);
+    if (mediaSegs.length > 0) {
+      const maxDur = Math.max(
+        1,
+        Math.ceil(mediaSegs.reduce((m, s) => Math.max(m, s.duration || 6), 6))
+      );
+      const lines = [
+        '#EXTM3U',
+        '#EXT-X-VERSION:4',
+        `#EXT-X-TARGETDURATION:${maxDur}`,
+        '#EXT-X-MEDIA-SEQUENCE:0',
+        '#EXT-X-PLAYLIST-TYPE:VOD'
+      ];
+      if (initSeg) {
+        lines.push(`#EXT-X-MAP:URI="${segmentBlobUrl}",BYTERANGE="${initSeg.length}@${initSeg.offset}"`);
+      }
+      for (const seg of mediaSegs) {
+        const dur = Number.isFinite(seg.duration) && seg.duration > 0 ? seg.duration : 6;
+        lines.push(`#EXTINF:${dur.toFixed(3)},`);
+        lines.push(`#EXT-X-BYTERANGE:${seg.length}@${seg.offset}`);
+        lines.push(segmentBlobUrl);
+      }
+      lines.push('#EXT-X-ENDLIST', '');
+      return lines.join('\n');
+    }
+  }
+
   const safeDuration =
     typeof durationSec === 'number' && Number.isFinite(durationSec) && durationSec > 0
       ? Math.max(1, Math.ceil(durationSec))
@@ -151,11 +189,103 @@ export function buildLocalVodM3u8ForBlob(segmentBlobUrl: string, durationSec?: n
   ].join('\n');
 }
 
+export function extractTsSegmentRangesFromBytes(
+  bytes: Uint8Array,
+  totalDurationSec?: number
+): OfflineSegmentMeta[] {
+  const PACKET_SIZE = 188;
+  if (bytes.length < PACKET_SIZE * 2 || bytes[0] !== 0x47) return [];
+
+  const boundaries: Array<{ offset: number; pts: number | null }> = [];
+  let currentPts: number | null = null;
+  let lastBoundaryPts: number | null = null;
+  let lastBoundaryOffset = 0;
+
+  for (let pos = 0; pos + PACKET_SIZE <= bytes.length; pos += PACKET_SIZE) {
+    if (bytes[pos] !== 0x47) continue;
+    const pusi = (bytes[pos + 1] & 0x40) !== 0;
+    const pid = ((bytes[pos + 1] & 0x1f) << 8) | bytes[pos + 2];
+
+    if (pusi && pid >= 0x0020 && pid < 0x1fff) {
+      const afc = (bytes[pos + 3] >> 4) & 0x03;
+      let payloadStart = pos + 4;
+      if (afc === 3 || afc === 2) {
+        const adaptLen = bytes[pos + 4];
+        payloadStart = pos + 5 + adaptLen;
+      }
+      if (
+        payloadStart + 14 <= pos + PACKET_SIZE &&
+        bytes[payloadStart] === 0x00 &&
+        bytes[payloadStart + 1] === 0x00 &&
+        bytes[payloadStart + 2] === 0x01
+      ) {
+        const streamId = bytes[payloadStart + 3];
+        if ((streamId >= 0xe0 && streamId <= 0xef) || (streamId >= 0xc0 && streamId <= 0xdf)) {
+          const ptsFlag = bytes[payloadStart + 7] & 0x80;
+          if (ptsFlag) {
+            const p0 = bytes[payloadStart + 9];
+            const p1 = bytes[payloadStart + 10];
+            const p2 = bytes[payloadStart + 11];
+            const p3 = bytes[payloadStart + 12];
+            const p4 = bytes[payloadStart + 13];
+            const pts90k =
+              ((p0 & 0x0e) * 536870912) +
+              ((p1 & 0xff) << 22) +
+              ((p2 & 0xfe) << 14) +
+              ((p3 & 0xff) << 7) +
+              ((p4 & 0xfe) >> 1);
+            currentPts = pts90k / 90000;
+          }
+        }
+      }
+    }
+
+    if (pid === 0x0000 && pusi) {
+      const enoughBytes = pos - lastBoundaryOffset >= 512 * 1024;
+      const enoughTime =
+        currentPts !== null && lastBoundaryPts !== null && currentPts - lastBoundaryPts >= 4;
+      if (pos === 0 || (enoughBytes && (enoughTime || currentPts === null))) {
+        boundaries.push({ offset: pos, pts: currentPts });
+        lastBoundaryOffset = pos;
+        lastBoundaryPts = currentPts;
+      }
+    }
+  }
+
+  if (boundaries.length <= 1) return [];
+
+  const totalBytes = bytes.length;
+  const fallbackTotalDur =
+    typeof totalDurationSec === 'number' && Number.isFinite(totalDurationSec) && totalDurationSec > 0
+      ? totalDurationSec
+      : Math.max(boundaries.length * 6, 12);
+
+  const segments: OfflineSegmentMeta[] = [];
+  for (let i = 0; i < boundaries.length; i++) {
+    const start = boundaries[i].offset;
+    const end = i + 1 < boundaries.length ? boundaries[i + 1].offset : totalBytes;
+    const length = end - start;
+    if (length <= 0) continue;
+
+    let dur = 0;
+    const curPts = boundaries[i].pts;
+    const nextPts = i + 1 < boundaries.length ? boundaries[i + 1].pts : currentPts;
+    if (curPts !== null && nextPts !== null && nextPts > curPts && nextPts - curPts < 60) {
+      dur = nextPts - curPts;
+    } else {
+      dur = Math.max(1, (length / totalBytes) * fallbackTotalDur);
+    }
+    segments.push({ offset: start, length, duration: Number(dur.toFixed(3)) });
+  }
+  return segments;
+}
+
 export function buildOfflineMediaItem(
   record: OfflineDownloadRecord,
   objectUrl?: string,
   detectedMime?: 'video/mp2t' | 'video/mp4',
-  durationSec?: number
+  durationSec?: number,
+  segments?: OfflineSegmentMeta[]
 ): MediaItem {
   return {
     id: record.mediaId,
@@ -183,7 +313,8 @@ export function buildOfflineMediaItem(
     video_url: objectUrl,
     isOffline: true,
     offlineMime: detectedMime || (record.mime?.includes('mp2t') ? 'video/mp2t' : 'video/mp4'),
-    offlineDurationSec: durationSec ?? record.durationSec
+    offlineDurationSec: durationSec ?? record.durationSec,
+    offlineSegments: segments ?? record.segments
   };
 }
 
@@ -298,7 +429,12 @@ const listeners = new Set<OfflineListener>();
 const recordsMap = new Map<string, OfflineDownloadRecord>();
 const activeControllers = new Map<string, AbortController>();
 const objectUrlCache = new Map<string, string>();
+const blobUrlToBlobMap = new Map<string, Blob>();
 let initialized = false;
+
+export function getOfflineBlobByUrl(url: string): Blob | undefined {
+  return blobUrlToBlobMap.get(url);
+}
 
 function getSortedRecords(): OfflineDownloadRecord[] {
   return Array.from(recordsMap.values()).sort((a, b) => b.updatedAt - a.updatedAt);
@@ -374,6 +510,7 @@ export async function deleteOfflineDownload(key: string): Promise<void> {
   }
   const cachedUrl = objectUrlCache.get(key);
   if (cachedUrl && typeof URL !== 'undefined') {
+    blobUrlToBlobMap.delete(cachedUrl);
     URL.revokeObjectURL(cachedUrl);
     objectUrlCache.delete(key);
   }
@@ -384,7 +521,12 @@ export async function deleteOfflineDownload(key: string): Promise<void> {
 
 export async function resolveOfflinePlaybackSource(
   key: string
-): Promise<{ url: string; mime: 'video/mp2t' | 'video/mp4'; durationSec?: number } | null> {
+): Promise<{
+  url: string;
+  mime: 'video/mp2t' | 'video/mp4';
+  durationSec?: number;
+  segments?: OfflineSegmentMeta[];
+} | null> {
   const blob = await idbGetBlob(key);
   if (!blob || typeof URL === 'undefined') return null;
   const rec = recordsMap.get(key);
@@ -397,12 +539,31 @@ export async function resolveOfflinePlaybackSource(
   }
   const detectedMime = detectOfflineVideoMime(headerBytes, blob.type || rec?.mime);
 
+  let segments = rec?.segments;
+  if (detectedMime === 'video/mp2t' && (!segments || segments.length <= 1) && blob.size > 0) {
+    try {
+      const fullBytes = new Uint8Array(await blob.arrayBuffer());
+      const extracted = extractTsSegmentRangesFromBytes(fullBytes, rec?.durationSec);
+      if (extracted.length > 1) {
+        segments = extracted;
+        if (rec) {
+          const updatedRec: OfflineDownloadRecord = { ...rec, segments: extracted };
+          recordsMap.set(key, updatedRec);
+          void idbPutRecord(updatedRec);
+        }
+      }
+    } catch {
+      // ignore fallback scan errors on oversized blobs
+    }
+  }
+
   let url = objectUrlCache.get(key);
   if (!url) {
     url = URL.createObjectURL(blob);
     objectUrlCache.set(key, url);
   }
-  return { url, mime: detectedMime, durationSec: rec?.durationSec };
+  blobUrlToBlobMap.set(url, blob);
+  return { url, mime: detectedMime, durationSec: rec?.durationSec, segments };
 }
 
 export async function resolveOfflinePlaybackUrl(key: string): Promise<string | null> {
@@ -527,10 +688,13 @@ export async function startBackgroundDownload(params: {
     await idbPutBlob(key, result.blob);
     const oldUrl = objectUrlCache.get(key);
     if (oldUrl && typeof URL !== 'undefined') {
+      blobUrlToBlobMap.delete(oldUrl);
       URL.revokeObjectURL(oldUrl);
     }
     if (typeof URL !== 'undefined') {
-      objectUrlCache.set(key, URL.createObjectURL(result.blob));
+      const freshUrl = URL.createObjectURL(result.blob);
+      objectUrlCache.set(key, freshUrl);
+      blobUrlToBlobMap.set(freshUrl, result.blob);
     }
 
     const doneRecord: OfflineDownloadRecord = {
@@ -539,6 +703,7 @@ export async function startBackgroundDownload(params: {
       mime: result.mime,
       sizeBytes: result.bytes,
       durationSec: result.durationSec,
+      segments: result.segments,
       percent: 100,
       phase: 'done',
       status: 'ready',

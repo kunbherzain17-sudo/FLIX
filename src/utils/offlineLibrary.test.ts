@@ -60,3 +60,17 @@ test('buildOfflineMediaItem locks offline flags and detected MIME on returned Me
   assert.equal(media.offlineDurationSec, 8340);
   assert.equal(media.video_url, 'blob:http://localhost:3000/offline-1');
 });
+
+test('buildLocalVodM3u8ForBlob emits multi-segment #EXT-X-BYTERANGE playlist for instant offline seeking', () => {
+  const m3u8 = buildLocalVodM3u8ForBlob('blob:http://localhost:3000/seg-blob', 24, [
+    { offset: 0, length: 1200, duration: 0, isInit: true },
+    { offset: 1200, length: 50000, duration: 6.0 },
+    { offset: 51200, length: 48000, duration: 6.0 },
+    { offset: 99200, length: 51000, duration: 6.0 }
+  ]);
+  assert.match(m3u8, /#EXT-X-VERSION:4/);
+  assert.match(m3u8, /#EXT-X-MAP:URI="blob:http:\/\/localhost:3000\/seg-blob",BYTERANGE="1200@0"/);
+  assert.match(m3u8, /#EXT-X-BYTERANGE:50000@1200/);
+  assert.match(m3u8, /#EXT-X-BYTERANGE:51000@99200/);
+  assert.match(m3u8, /#EXT-X-ENDLIST/);
+});

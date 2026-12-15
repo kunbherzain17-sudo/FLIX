@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Download, Share, PlusSquare, X, Smartphone } from 'lucide-react';
+import { Download, Share, PlusSquare, X } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 
 interface PWAInstallButtonProps {
@@ -79,9 +79,11 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
           className={`relative flex items-center justify-between gap-4 rounded-2xl border border-white/15 bg-[#111115]/95 px-5 py-3 shadow-2xl backdrop-blur-xl ${className}`}
         >
           <div className="flex items-center gap-3 min-w-0">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/[0.08] border border-white/15 text-white">
-              <Smartphone className="h-5 w-5" />
-            </div>
+            <img
+              src="/pwa-192x192.png"
+              alt="Stardusty"
+              className="h-10 w-10 shrink-0 rounded-xl object-cover shadow-md"
+            />
             <div className="min-w-0">
               <p className="font-bold text-white text-sm truncate">Install Stardusty App</p>
               <p className="text-xs text-white/55 truncate">Stream movies & series offline anytime in 4K</p>
@@ -140,9 +142,11 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
             </button>
 
             <div className="flex items-center gap-3 mb-4">
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/[0.08] border border-white/15 text-white">
-                <Smartphone className="h-6 w-6" />
-              </div>
+              <img
+                src="/pwa-192x192.png"
+                alt="Stardusty"
+                className="h-11 w-11 shrink-0 rounded-2xl object-cover shadow-md"
+              />
               <div>
                 <h3 id="ios-install-title" className="font-bold text-base text-white">
                   Install on iPhone / iPad

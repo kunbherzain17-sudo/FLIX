@@ -114,11 +114,14 @@ const TMDB_IMG_BASE = 'https://image.tmdb.org/t/p';
 
 const FETCH_TIMEOUT_MS = 6500;
 const FETCH_RETRIES = 1;
-const FLUSH_INTERVAL_MS = 240;
+const FLUSH_INTERVAL_MS = 420;
 const DEFAULT_TTL_MS = 20 * 60 * 1000;
 const STORAGE_KEY = 'flix_enterprise_catalog_v14_clean';
 const STORAGE_MAX_AGE_MS = 30 * 60 * 1000;
 const STORAGE_MAX_ITEMS = 450;
+const LOCAL_PRECACHE_KEY = 'stardusty_catalog_precache_v1';
+const LOCAL_PRECACHE_MAX_AGE_MS = 6 * 60 * 60 * 1000;
+const LOCAL_PRECACHE_MAX_ITEMS = 200;
 
 export function getVerifiedImageUrl(
   path: string | null | undefined,
@@ -1530,14 +1533,62 @@ function buildBatchSources(
 /*  SessionStorage Snapshot Helpers                                           */
 /* -------------------------------------------------------------------------- */
 
+function slimMediaForPrecache(item: MediaItem): MediaItem {
+  return {
+    id: item.id,
+    tmdbId: item.tmdbId,
+    imdbId: item.imdbId,
+    title: item.title,
+    overview: item.overview?.slice(0, 260) || '',
+    poster_path: item.poster_path,
+    backdrop_path: item.backdrop_path,
+    release_date: item.release_date,
+    first_air_date: item.first_air_date,
+    vote_average: item.vote_average,
+    vote_count: item.vote_count,
+    popularity: item.popularity,
+    media_type: item.media_type,
+    genres: item.genres.slice(0, 4),
+    original_language: item.original_language,
+    runtime: item.runtime,
+    category: item.category,
+    badge: item.badge,
+    catalogStatus: item.catalogStatus,
+    age_rating: item.age_rating,
+    match_score: item.match_score,
+    trailer_key: item.trailer_key,
+    isLive: item.isLive,
+    seasons: item.seasons
+  };
+}
+
+let pendingLocalPrecacheTimer: ReturnType<typeof setTimeout> | null = null;
+
 function readSessionCache(): MediaItem[] {
   if (typeof window === 'undefined') return [];
   try {
     const raw = window.sessionStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (
+        parsed &&
+        typeof parsed.savedAt === 'number' &&
+        Array.isArray(parsed.items) &&
+        Date.now() - parsed.savedAt <= STORAGE_MAX_AGE_MS
+      ) {
+        return parsed.items;
+      }
+    }
+  } catch {
+    // fallback to persistent local pre-cache
+  }
+
+  try {
+    const localRaw = window.localStorage.getItem(LOCAL_PRECACHE_KEY);
+    if (!localRaw) return [];
+    const parsed = JSON.parse(localRaw);
     if (!parsed || typeof parsed.savedAt !== 'number' || !Array.isArray(parsed.items)) return [];
-    if (Date.now() - parsed.savedAt > STORAGE_MAX_AGE_MS) return [];
+    if (Date.now() - parsed.savedAt > LOCAL_PRECACHE_MAX_AGE_MS) return [];
     return parsed.items;
   } catch {
     return [];
@@ -1555,6 +1606,32 @@ function writeSessionCache(items: readonly MediaItem[]): void {
   } catch {
     // Ignore storage quota errors
   }
+
+  // Defer persistent cross-session pre-cache serialization so scrolling/first-paint stays silky smooth
+  if (pendingLocalPrecacheTimer !== null) {
+    clearTimeout(pendingLocalPrecacheTimer);
+  }
+  pendingLocalPrecacheTimer = setTimeout(() => {
+    pendingLocalPrecacheTimer = null;
+    const persist = () => {
+      try {
+        const localSlim = items
+          .slice(0, LOCAL_PRECACHE_MAX_ITEMS)
+          .map(slimMediaForPrecache);
+        window.localStorage.setItem(
+          LOCAL_PRECACHE_KEY,
+          JSON.stringify({ savedAt: Date.now(), items: localSlim })
+        );
+      } catch {
+        // Ignore storage quota errors
+      }
+    };
+    if ('requestIdleCallback' in window) {
+      window.requestIdleCallback(persist, { timeout: 2500 });
+    } else {
+      persist();
+    }
+  }, 200);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1727,7 +1804,7 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
             });
           }
         }
-      }, 320);
+      }, FLUSH_INTERVAL_MS);
     };
 
     const tasks = sources.map((source) => async (): Promise<void> => {
@@ -1758,6 +1835,8 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
     });
 
     const concurrency = batchPage === 0 ? 4 : 3;
+    let tier1IdleId: number | null = null;
+    let tier1Timer: ReturnType<typeof setTimeout> | undefined;
     void runBoundedPool(tasks, concurrency).then(() => {
       if (cancelled) return;
       if (flushTimer !== undefined) {
@@ -1785,19 +1864,31 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
 
       commitBatch();
 
-      // Automatically ingest Tier 1 & 2 catalog sources once initial Tier 0 settles
+      // Defer Tier 1 & 2 catalog ingestion so initial paint, posters, and hero transitions remain silky smooth
       if (batchPage === 0) {
-        setTimeout(() => {
-          if (!cancelled) {
-            setBatchPage((prev) => (prev === 0 ? 1 : prev));
+        tier1Timer = setTimeout(() => {
+          if (cancelled) return;
+          const promoteBatch = () => {
+            if (!cancelled) {
+              setBatchPage((prev) => (prev === 0 ? 1 : prev));
+            }
+          };
+          if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+            tier1IdleId = window.requestIdleCallback(promoteBatch, { timeout: 1500 });
+          } else {
+            promoteBatch();
           }
-        }, 900);
+        }, 2200);
       }
     });
 
     return () => {
       cancelled = true;
       if (flushTimer !== undefined) clearTimeout(flushTimer);
+      if (tier1Timer !== undefined) clearTimeout(tier1Timer);
+      if (tier1IdleId !== null && typeof window !== 'undefined' && 'cancelIdleCallback' in window) {
+        window.cancelIdleCallback(tier1IdleId);
+      }
     };
   }, [batchPage, reloadToken, recommendationMarket]);
 

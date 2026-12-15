@@ -24,6 +24,12 @@ import { usePWAInstall } from '../hooks/usePWAInstall';
 import { MediaItem } from '../types/media';
 import { getOptimizedImageUrl } from '../utils/mediaEnricher';
 import { StardustyLogo, StardustyMark } from './StardustyLogo';
+import {
+  ANIME_AVATARS,
+  AnimeAvatarId,
+  isAnimeAvatarId,
+  resolveAnimeAvatar
+} from '../utils/animeAvatars';
 
 export type NavTab =
   | 'home'
@@ -88,34 +94,23 @@ const FourKIcon: React.FC<{ className?: string }> = ({ className }) => (
   </svg>
 );
 
-const ANIME_AVATARS = [
-  { id: 'cyber', label: 'Cyber', src: '/avatars/anime_avatar_cyber.jpg' },
-  { id: 'shinobi', label: 'Shinobi', src: '/avatars/anime_avatar_shinobi.jpg' },
-  { id: 'sorceress', label: 'Sorceress', src: '/avatars/anime_avatar_sorceress.jpg' },
-  { id: 'knight', label: 'Knight', src: '/avatars/anime_avatar_knight.jpg' },
-  { id: 'strategist', label: 'Strategist', src: '/avatars/anime_avatar_strategist.jpg' },
-  { id: 'stargazer', label: 'Stargazer', src: '/avatars/anime_avatar_stargazer.jpg' }
-] as const;
-
-type AnimeAvatarId = (typeof ANIME_AVATARS)[number]['id'];
-
 const AnimeProfileAvatarIcon: React.FC<{
   avatarId?: string;
   className?: string;
 }> = ({ avatarId = 'cyber', className = 'h-[30px] w-[30px]' }) => {
-  const avatar = ANIME_AVATARS.find((item) => item.id === avatarId) || ANIME_AVATARS[0];
+  const avatar = resolveAnimeAvatar(avatarId);
   return (
     <img
       src={avatar.src}
-      alt={avatar.label}
+      alt={`${avatar.label} (${avatar.archetype})`}
+      referrerPolicy="no-referrer"
       loading="lazy"
       decoding="async"
       onError={(e) => {
-        // Fallback to primary cyber avatar if an asset is unavailable
         if (e.currentTarget.src.endsWith('/avatars/anime_avatar_cyber.jpg')) return;
         e.currentTarget.src = '/avatars/anime_avatar_cyber.jpg';
       }}
-      className={`${className} rounded-full object-cover object-center select-none bg-[#1a1b22]`}
+      className={`${className} rounded-full object-cover object-[center_25%] select-none bg-[#1a1b22]`}
       draggable={false}
     />
   );
@@ -222,8 +217,8 @@ const NavbarComponent: React.FC<NavbarProps> = ({
   const [selectedAvatarId, setSelectedAvatarId] = useState<AnimeAvatarId>(() => {
     try {
       const saved = localStorage.getItem('flix_profile_avatar');
-      if (saved && ANIME_AVATARS.some((item) => item.id === saved)) {
-        return saved as AnimeAvatarId;
+      if (isAnimeAvatarId(saved)) {
+        return saved;
       }
     } catch {}
     return 'cyber';
@@ -243,7 +238,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
   const notifications = useMemo(() => {
     const newEpisodes = recentItems.filter((item) => item.catalogStatus === 'new-episode');
     const comingSoon = recentItems.filter((item) => item.catalogStatus === 'coming-soon');
-    return [...newEpisodes.slice(0, 3), ...comingSoon.slice(0, 5)];
+    return [...newEpisodes.slice(0, 2), ...comingSoon.slice(0, 2)];
   }, [recentItems]);
 
   const unreadNotificationCount = useMemo(
@@ -454,28 +449,37 @@ const NavbarComponent: React.FC<NavbarProps> = ({
     </div>
   );
 
+  const activeAvatar = resolveAnimeAvatar(selectedAvatarId);
+
   const renderProfileMenu = () => (
     <div
       data-testid="profile-menu-dropdown"
-      className="flix-profile-menu absolute right-0 mt-3 max-h-[calc(100vh-var(--flix-header-height)-1.5rem)] w-[308px] max-w-[calc(100vw-1.5rem)] overflow-y-auto z-50 text-xs animate-fade-in"
+      className="flix-profile-menu absolute right-0 mt-3 max-h-[calc(100vh-var(--flix-header-height)-1.5rem)] w-[328px] max-w-[calc(100vw-1.5rem)] overflow-y-auto z-50 text-xs animate-fade-in"
     >
       {/* Header Identity */}
       <div className="px-4 py-3.5 border-b border-white/[0.08] flex items-center gap-3.5">
-        <div className="h-11 w-11 rounded-full overflow-hidden ring-1 ring-white/25 bg-[#0b0b0d] shrink-0 shadow-lg">
-          <AnimeProfileAvatarIcon avatarId={selectedAvatarId} className="h-11 w-11" />
+        <div className="h-12 w-12 rounded-full overflow-hidden ring-1 ring-white/25 bg-[#0b0b0d] shrink-0 shadow-lg">
+          <AnimeProfileAvatarIcon avatarId={selectedAvatarId} className="h-12 w-12" />
         </div>
         <div className="min-w-0 flex-1">
           <p className="text-sm font-bold text-white truncate tracking-tight">{profileName}</p>
-          <p className="text-[11px] text-white/50 font-medium truncate">
-            {ANIME_AVATARS.find((a) => a.id === selectedAvatarId)?.label || 'Cyber'} Avatar · This device
+          <p className="text-[11px] text-white/55 font-medium truncate">
+            {activeAvatar.label} · {activeAvatar.archetype}
           </p>
         </div>
       </div>
 
-      {/* HD Anime Avatar Picker */}
-      <div className="px-4 py-3 border-b border-white/[0.08]">
-        <p className="text-[11px] font-medium text-white/55 mb-2.5">Choose avatar</p>
-        <div className="grid grid-cols-6 gap-2" role="radiogroup" aria-label="Choose anime avatar">
+      {/* HD Front-Profile Anime Avatar Picker (7 characters) */}
+      <div className="px-4 py-3.5 border-b border-white/[0.08]">
+        <div className="flex items-center justify-between mb-2.5">
+          <p className="text-[11px] font-medium text-white/60">Choose anime character</p>
+          <span className="text-[10.5px] text-white/40 tabular-nums">{ANIME_AVATARS.length} styles</span>
+        </div>
+        <div
+          className="flex flex-wrap justify-center gap-x-2.5 gap-y-2.5"
+          role="radiogroup"
+          aria-label="Choose anime avatar"
+        >
           {ANIME_AVATARS.map((avatar) => {
             const isSelected = selectedAvatarId === avatar.id;
             return (
@@ -484,22 +488,34 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                 type="button"
                 role="radio"
                 aria-checked={isSelected}
-                aria-label={`${avatar.label} anime avatar`}
-                title={avatar.label}
+                aria-label={`${avatar.label} — ${avatar.archetype} anime avatar`}
+                title={`${avatar.label} · ${avatar.archetype}`}
                 data-testid={`avatar-option-${avatar.id}`}
                 onClick={() => selectAvatar(avatar.id)}
-                className={`relative h-10 w-10 rounded-full overflow-hidden transition-all cursor-pointer ${
-                  isSelected
-                    ? 'ring-2 ring-white scale-105 shadow-[0_0_16px_rgba(255,255,255,0.28)]'
-                    : 'ring-1 ring-white/15 opacity-75 hover:opacity-100 hover:ring-white/45'
-                }`}
+                className="group flex w-[64px] flex-col items-center gap-1 cursor-pointer focus:outline-none"
               >
-                <img
-                  src={avatar.src}
-                  alt={avatar.label}
-                  className="h-full w-full object-cover"
-                  draggable={false}
-                />
+                <span
+                  className={`relative block h-12 w-12 rounded-full overflow-hidden transition-all duration-150 ${
+                    isSelected
+                      ? 'ring-2 ring-white scale-105 shadow-[0_0_16px_rgba(255,255,255,0.3)]'
+                      : 'ring-1 ring-white/15 opacity-80 group-hover:opacity-100 group-hover:ring-white/50 group-focus-visible:ring-2 group-focus-visible:ring-white'
+                  }`}
+                >
+                  <img
+                    src={avatar.src}
+                    alt={`${avatar.label} (${avatar.archetype})`}
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover object-[center_25%]"
+                    draggable={false}
+                  />
+                </span>
+                <span
+                  className={`text-[10px] leading-tight whitespace-nowrap truncate max-w-full transition-colors ${
+                    isSelected ? 'text-white font-semibold' : 'text-white/50 group-hover:text-white/80'
+                  }`}
+                >
+                  {avatar.label}
+                </span>
               </button>
             );
           })}
@@ -959,9 +975,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
             </button>
 
             <div className="flex items-center gap-3.5 mb-5">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/[0.08] border border-white/15 p-2">
-                <StardustyMark className="h-7 w-auto" />
-              </div>
+              <StardustyMark className="h-12 w-auto" />
               <div>
                 <h3 id="stardusty-app-modal-title" className="font-extrabold text-lg text-white">
                   Get Stardusty App

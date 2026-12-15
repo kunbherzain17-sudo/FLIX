@@ -224,3 +224,41 @@ test('Zero direct streams with Studio HD trailer resolves clean presentation ins
   assert.equal(strat3.mode, 'direct_stream');
 });
 
+test('clearAllWatchProgress clears Continue Watching records cleanly', async () => {
+  const { saveWatchProgress, getContinueWatchingEntries, clearAllWatchProgress } = await import('./watchProgress.ts');
+  const map = new Map<string, string>();
+  const mockStorage = {
+    get length() { return map.size; },
+    clear() { map.clear(); },
+    key(index: number) { return Array.from(map.keys())[index] ?? null; },
+    getItem(k: string) { return map.get(k) ?? null; },
+    setItem(k: string, v: string) { map.set(k, v); },
+    removeItem(k: string) { map.delete(k); }
+  } as Storage;
+
+  saveWatchProgress({
+    item: {
+      id: 550,
+      tmdbId: 550,
+      imdbId: 'tt0137523',
+      age_rating: 'R',
+      title: 'Fight Club',
+      overview: 'Test overview',
+      backdrop_path: '/test.jpg',
+      poster_path: '/test_p.jpg',
+      media_type: 'movie',
+      vote_average: 8.4,
+      vote_count: 1000,
+      genres: ['Drama'],
+      match_score: 96
+    },
+    currentTime: 240,
+    duration: 1200
+  }, mockStorage);
+
+  assert.equal(getContinueWatchingEntries(mockStorage).length, 1);
+  clearAllWatchProgress(mockStorage);
+  assert.equal(getContinueWatchingEntries(mockStorage).length, 0);
+});
+
+

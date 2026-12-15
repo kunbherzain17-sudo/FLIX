@@ -15,6 +15,13 @@ export interface Season {
   episodes: Episode[];
 }
 
+export interface OfflineSegmentMeta {
+  offset: number;
+  length: number;
+  duration: number;
+  isInit?: boolean;
+}
+
 export interface MediaItem {
   id: number | string;
   tmdbId: number;
@@ -49,6 +56,7 @@ export interface MediaItem {
   isOffline?: boolean;
   offlineMime?: string;
   offlineDurationSec?: number;
+  offlineSegments?: OfflineSegmentMeta[];
   isLive?: boolean;
   liveStreamUrls?: string[];
   channelCountry?: 'PK' | 'IN' | 'GLOBAL';

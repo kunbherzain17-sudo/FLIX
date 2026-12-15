@@ -207,6 +207,7 @@ export default function App() {
     nextHero,
     prevHero,
     allItems,
+    status,
     isFetching,
     loadMore,
     searchQuery,
@@ -840,16 +841,19 @@ export default function App() {
     [viewItems]
   );
 
-  // Trigger real OS notifications when new movies, series, episodes, anime, or K-Dramas arrive
+  // Trigger curated OS notification (at most 1/day, Netflix-style) once initial catalog settles
   useEffect(() => {
+    if (status !== 'ready') return;
     const releaseCandidates = [
       ...catalogUpdateItems.filter((item) => item.catalogStatus === 'new-episode'),
       ...viewItems.filter((item) => item.category === 'kdrama' || item.category === 'anime').slice(0, 4)
     ];
-    if (releaseCandidates.length > 0) {
+    if (releaseCandidates.length === 0) return;
+    const timer = globalThis.setTimeout(() => {
       void notifyNewReleases(releaseCandidates);
-    }
-  }, [catalogUpdateItems, viewItems]);
+    }, 1200);
+    return () => globalThis.clearTimeout(timer);
+  }, [status, catalogUpdateItems, viewItems]);
 
   const activeBackgroundDownloads = useMemo(
     () => offlineRecords.filter((r) => r.status === 'downloading'),

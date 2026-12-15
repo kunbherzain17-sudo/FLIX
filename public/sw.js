@@ -1,22 +1,84 @@
-const CACHE_NAME = 'stardusty-shell-v2';
-const PRECACHE_URLS = ['/', '/manifest.webmanifest', '/icon.svg', '/pwa-192x192.png', '/pwa-512x512.png'];
+const CACHE_NAME = 'stardusty-shell-v9';
+const MEDIA_CACHE_NAME = 'stardusty-media-v1';
+const MAX_MEDIA_CACHE_ENTRIES = 160;
+
+const PRECACHE_URLS = [
+  '/',
+  '/manifest.webmanifest',
+  '/favicon.ico',
+  '/icon.svg',
+  '/pwa-192x192.png',
+  '/pwa-512x512.png',
+  '/pwa-maskable-512x512.png',
+  '/apple-touch-icon.png',
+  '/assets/stardusty_logo_transparent.png',
+  '/assets/stardusty_mark_clean.png',
+  '/assets/stardusty_wordmark_flame.png',
+  '/avatars/anime_avatar_cyber.jpg',
+  '/avatars/anime_avatar_berserker.jpg',
+  '/avatars/anime_avatar_shinobi.jpg',
+  '/avatars/anime_avatar_rogue.jpg',
+  '/avatars/anime_avatar_empress.jpg',
+  '/avatars/anime_avatar_chill.jpg',
+  '/avatars/anime_avatar_stargazer.jpg'
+];
+
+const PRECACHE_CROSS_ORIGIN_MEDIA_HOSTS = new Set([
+  'image.tmdb.org',
+  'media.kitsu.app',
+  's4.anilist.co',
+  'static.tvmaze.com',
+  'images.metahub.space',
+  'fonts.googleapis.com',
+  'fonts.gstatic.com'
+]);
+
+const PRECACHE_CATALOG_JSON_HOSTS = new Set([
+  'v3-cinemeta.strem.io',
+  'anime-kitsu.strem.fun'
+]);
+
+function isCacheableExternalRequest(url) {
+  if (PRECACHE_CROSS_ORIGIN_MEDIA_HOSTS.has(url.hostname)) return true;
+  if (PRECACHE_CATALOG_JSON_HOSTS.has(url.hostname)) return true;
+  if (
+    url.hostname === 'api.themoviedb.org' &&
+    /^\/3\/(trending|movie|tv|discover)\b/i.test(url.pathname)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+async function trimCache(cacheName, maxEntries) {
+  try {
+    const cache = await caches.open(cacheName);
+    const keys = await cache.keys();
+    if (keys.length <= maxEntries) return;
+    const deleteCount = keys.length - maxEntries;
+    await Promise.all(keys.slice(0, deleteCount).map((key) => cache.delete(key)));
+  } catch {
+    // ignore cache trim errors
+  }
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      .then((cache) => cache.addAll(PRECACHE_URLS).catch(() => {}))
+      .then((cache) => Promise.allSettled(PRECACHE_URLS.map((url) => cache.add(url))))
       .then(() => self.skipWaiting())
   );
 });
 
 self.addEventListener('activate', (event) => {
+  const validCaches = new Set([CACHE_NAME, MEDIA_CACHE_NAME]);
   event.waitUntil(
     caches
       .keys()
       .then((keys) =>
         Promise.all(
-          keys.filter((k) => k !== CACHE_NAME).map((oldKey) => caches.delete(oldKey))
+          keys.filter((k) => !validCaches.has(k)).map((oldKey) => caches.delete(oldKey))
         )
       )
       .then(() => self.clients.claim())
@@ -26,9 +88,35 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
+  if (req.headers.has('range')) return;
 
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;
+
+  // Stale-while-revalidate pre-cache for poster CDNs, fonts, and read-only catalog JSON feeds
+  if (url.origin !== self.location.origin) {
+    if (!isCacheableExternalRequest(url)) return;
+    event.respondWith(
+      caches.open(MEDIA_CACHE_NAME).then((cache) =>
+        cache.match(req).then((cached) => {
+          const networkPromise = fetch(req)
+            .then((res) => {
+              if (res && (res.ok || res.type === 'opaque')) {
+                const copy = res.clone();
+                cache
+                  .put(req, copy)
+                  .then(() => trimCache(MEDIA_CACHE_NAME, MAX_MEDIA_CACHE_ENTRIES))
+                  .catch(() => {});
+              }
+              return res;
+            })
+            .catch(() => cached);
+          return cached || networkPromise;
+        })
+      )
+    );
+    return;
+  }
+
   if (url.pathname.startsWith('/api/') || url.pathname === '/sitemap.xml' || url.pathname === '/robots.txt') {
     return;
   }
@@ -49,7 +137,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Stale-while-revalidate for static assets
+  // Stale-while-revalidate for local static assets
   if (/\.(js|css|svg|png|jpg|jpeg|webp|woff2?)$/i.test(url.pathname)) {
     event.respondWith(
       caches.match(req).then((cached) => {
@@ -84,8 +172,8 @@ self.addEventListener('push', (event) => {
       body,
       icon: '/pwa-192x192.png',
       badge: '/pwa-192x192.png',
-      tag: data.tag || 'stardusty-release',
-      renotify: true,
+      tag: data.tag || 'stardusty-daily-release',
+      renotify: false,
       data: { url: targetUrl }
     })
   );

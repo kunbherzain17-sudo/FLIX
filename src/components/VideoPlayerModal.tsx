@@ -77,9 +77,126 @@ import {
   buildOfflineRecordKey,
   cancelBackgroundDownload,
   formatDownloadSize,
+  getOfflineBlobByUrl,
   startBackgroundDownload,
   subscribeOfflineState
 } from '../utils/offlineLibrary';
+
+function lockScreenToLandscape(): void {
+  try {
+    const orientation = window.screen?.orientation as (ScreenOrientation & {
+      lock?: (orientation: string) => Promise<void>;
+    }) | undefined;
+    if (orientation && typeof orientation.lock === 'function') {
+      void orientation.lock('landscape').catch(() => {
+        // Browsers on desktop or iOS Safari reject orientation.lock gracefully
+      });
+    }
+  } catch {
+    // ignore unsupported orientation lock
+  }
+}
+
+function unlockScreenOrientation(): void {
+  try {
+    const orientation = window.screen?.orientation as (ScreenOrientation & {
+      unlock?: () => void;
+    }) | undefined;
+    if (orientation && typeof orientation.unlock === 'function') {
+      orientation.unlock();
+    }
+  } catch {
+    // ignore unsupported orientation unlock
+  }
+}
+
+function createOfflineFragmentLoaderClass(blob: Blob, blobUrl: string) {
+  const DefaultLoader = Hls.DefaultConfig.loader as unknown as {
+    new (config: unknown): {
+      load: (context: any, config: any, callbacks: any) => void;
+      abort: () => void;
+      destroy: () => void;
+      stats: any;
+      context: any;
+    };
+  };
+
+  return class OfflineFragmentLoader {
+    private delegate: InstanceType<typeof DefaultLoader>;
+    private abortedFlag = false;
+    public stats: any;
+    public context: any;
+
+    constructor(config: unknown) {
+      this.delegate = new DefaultLoader(config);
+      this.stats = this.delegate.stats;
+      this.context = this.delegate.context;
+    }
+
+    abort = (): void => {
+      this.abortedFlag = true;
+      this.delegate.abort?.();
+    };
+
+    destroy = (): void => {
+      this.abortedFlag = true;
+      this.delegate.destroy?.();
+    };
+
+    load = (context: any, config: any, callbacks: any): void => {
+      if (context?.url === blobUrl && blob) {
+        this.context = context;
+        this.abortedFlag = false;
+        const start = typeof context.rangeStart === 'number' && context.rangeStart >= 0 ? context.rangeStart : 0;
+        const end = typeof context.rangeEnd === 'number' && context.rangeEnd > start ? context.rangeEnd : blob.size;
+        const sliced = blob.slice(start, end);
+        const t0 = performance.now();
+
+        sliced.arrayBuffer().then(
+          (buf) => {
+            if (this.abortedFlag) return;
+            const now = performance.now();
+            const stats = this.stats || {
+              aborted: false,
+              loaded: 0,
+              retry: 0,
+              total: 0,
+              chunkCount: 0,
+              bwEstimate: 0,
+              loading: { start: t0, first: t0, end: now },
+              parsing: { start: 0, end: 0 },
+              buffering: { start: 0, first: 0, end: 0 }
+            };
+            stats.loaded = buf.byteLength;
+            stats.total = buf.byteLength;
+            stats.chunkCount = 1;
+            stats.loading = { start: t0, first: now, end: now };
+            this.stats = stats;
+            callbacks.onSuccess(
+              { url: context.url, data: buf, code: 200 },
+              stats,
+              context,
+              null
+            );
+          },
+          (err) => {
+            if (this.abortedFlag) return;
+            callbacks.onError(
+              { code: 500, text: err?.message || 'Offline slice read error' },
+              context,
+              null,
+              this.stats
+            );
+          }
+        );
+        return;
+      }
+      this.delegate.load(context, config, callbacks);
+      this.stats = this.delegate.stats;
+      this.context = this.delegate.context;
+    };
+  };
+}
 
 interface VideoPlayerModalProps {
   media: MediaItem | null;
@@ -501,10 +618,21 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
   useEffect(() => {
     const onFsChange = () => {
-      setIsFullscreen(Boolean(document.fullscreenElement));
+      const fsActive = Boolean(document.fullscreenElement);
+      setIsFullscreen(fsActive);
+      if (fsActive) {
+        lockScreenToLandscape();
+      } else {
+        unlockScreenOrientation();
+      }
     };
     document.addEventListener('fullscreenchange', onFsChange);
-    return () => document.removeEventListener('fullscreenchange', onFsChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange);
+      if (document.fullscreenElement) {
+        unlockScreenOrientation();
+      }
+    };
   }, []);
 
   const playerContainerRef = useRef<HTMLDivElement>(null);
@@ -579,11 +707,16 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     if (!video) return false;
     const target = pendingResumeTimeRef.current;
     if (!(target > 0.25)) return false;
+    if (video.readyState < 1) return false;
     const dur = video.duration;
     if (!Number.isFinite(dur) || dur <= 0) return false;
 
     const maxSeek = dur > 2 ? dur - 1.5 : Math.max(0, dur * 0.9);
     const clamped = Math.max(0, Math.min(target, maxSeek));
+    if (Math.abs((video.currentTime || 0) - clamped) <= 1.25) {
+      pendingResumeTimeRef.current = 0;
+      return true;
+    }
     try {
       video.currentTime = clamped;
     } catch {
@@ -1311,6 +1444,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
     const isDirectVideoFile =
       !isOfflineTsBlob &&
+      !(isOfflineBlob && Boolean(media.offlineSegments && media.offlineSegments.length > 1)) &&
       (activeUrl.startsWith('blob:') ||
         endpointRegistry.extractPath(activeUrl).startsWith(API_PATHS.mp4Proxy) ||
         /\.mp4(?:$|[?#&%])/i.test(activeUrl));
@@ -1328,17 +1462,27 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     if (!isDirectVideoFile && Hls.isSupported()) {
       const isLiveChannel = Boolean(media.isLive || media.category === 'livetv');
       let hlsSourceUrl = activeUrl;
-      if (isOfflineTsBlob && typeof URL !== 'undefined') {
-        const localPlaylist = buildLocalVodM3u8ForBlob(activeUrl, media.offlineDurationSec);
+      const offlineBlob = isOfflineBlob ? getOfflineBlobByUrl(activeUrl) : undefined;
+      const useOfflineSegmentedVod = isOfflineTsBlob || Boolean(isOfflineBlob && media.offlineSegments?.length);
+      if (useOfflineSegmentedVod && typeof URL !== 'undefined') {
+        const localPlaylist = buildLocalVodM3u8ForBlob(
+          activeUrl,
+          media.offlineDurationSec,
+          media.offlineSegments
+        );
         localM3u8BlobUrl = URL.createObjectURL(
           new Blob([localPlaylist], { type: 'application/vnd.apple.mpegurl' })
         );
         hlsSourceUrl = localM3u8BlobUrl;
       }
 
+      const initialStartPosition =
+        pendingResumeTimeRef.current > 0.25 && !isLiveChannel ? pendingResumeTimeRef.current : -1;
+
       const hls = new Hls({
         enableWorker: typeof Worker !== 'undefined',
         lowLatencyMode: false,
+        startPosition: initialStartPosition,
         startFragPrefetch: true,
         capLevelToPlayerSize: false,
         startLevel: -1,
@@ -1360,6 +1504,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         fragLoadingTimeOut: isOfflineBlob ? 20000 : 12000,
         fragLoadingMaxRetry: 5,
         fragLoadingRetryDelay: 250,
+        ...(offlineBlob && useOfflineSegmentedVod
+          ? { fLoader: createOfflineFragmentLoaderClass(offlineBlob, activeUrl) as any }
+          : {}),
         xhrSetup: (xhr, reqUrl) => {
           if (isOfflineBlob || reqUrl.startsWith('blob:')) return;
           const pathAndQuery = endpointRegistry.extractPath(reqUrl);
@@ -1634,18 +1781,46 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const handleSeekRelative = useCallback((deltaSeconds: number) => {
     const video = videoRef.current;
     if (!video) return;
-    const dur = Number.isFinite(video.duration) ? video.duration : 0;
-    const target = Math.max(0, (video.currentTime || 0) + deltaSeconds);
-    video.currentTime = dur > 0 ? Math.min(dur, target) : target;
-    setPlaybackTime(video.currentTime);
+    pendingResumeTimeRef.current = 0;
+    const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : playbackDurationRef.current;
+    const baseTime = Number.isFinite(video.currentTime) ? video.currentTime : playbackTimeRef.current;
+    const rawTarget = Math.max(0, baseTime + deltaSeconds);
+    const clamped = dur > 0 ? Math.min(dur, rawTarget) : rawTarget;
+    try {
+      video.currentTime = clamped;
+    } catch {
+      // ignore if media not yet seekable
+    }
+    if (hlsRef.current) {
+      try {
+        hlsRef.current.startLoad(clamped);
+      } catch {
+        // ignore Hls load restart error
+      }
+    }
+    playbackTimeRef.current = clamped;
+    setPlaybackTime(clamped);
   }, []);
 
   const handleSeekTo = (time: number) => {
     const video = videoRef.current;
     if (!video) return;
-    const dur = Number.isFinite(video.duration) ? video.duration : 0;
+    pendingResumeTimeRef.current = 0;
+    const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : playbackDurationRef.current;
     const clamped = Math.max(0, dur > 0 ? Math.min(dur, time) : time);
-    video.currentTime = clamped;
+    try {
+      video.currentTime = clamped;
+    } catch {
+      // ignore if media not yet seekable
+    }
+    if (hlsRef.current) {
+      try {
+        hlsRef.current.startLoad(clamped);
+      } catch {
+        // ignore Hls load restart error
+      }
+    }
+    playbackTimeRef.current = clamped;
     setPlaybackTime(clamped);
   };
 
@@ -1672,10 +1847,37 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     setIsMuted(clamped === 0);
   }, []);
 
-  const toggleFullscreen = () => {
+  const toggleFullscreen = async () => {
+    const container = playerContainerRef.current as (HTMLDivElement & {
+      webkitRequestFullscreen?: () => Promise<void> | void;
+    }) | null;
+    const videoEl = videoRef.current as (HTMLVideoElement & {
+      webkitEnterFullscreen?: () => void;
+    }) | null;
+
     if (!document.fullscreenElement) {
-      playerContainerRef.current?.requestFullscreen?.().catch(() => {});
+      try {
+        if (container?.requestFullscreen) {
+          await container.requestFullscreen();
+          lockScreenToLandscape();
+        } else if (container?.webkitRequestFullscreen) {
+          await container.webkitRequestFullscreen();
+          lockScreenToLandscape();
+        } else if (videoEl?.webkitEnterFullscreen) {
+          videoEl.webkitEnterFullscreen();
+          lockScreenToLandscape();
+        }
+      } catch {
+        if (videoEl?.webkitEnterFullscreen) {
+          try {
+            videoEl.webkitEnterFullscreen();
+          } catch {
+            // ignore unsupported fullscreen fallback
+          }
+        }
+      }
     } else {
+      unlockScreenOrientation();
       document.exitFullscreen?.().catch(() => {});
     }
   };
@@ -2682,6 +2884,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                     playerAmbientGlow={playerAmbientGlow}
                     isLiveMedia={isLiveMedia}
                     isOfflineMedia={isOfflineMedia}
+                    isStreamLoading={isStreamLoading}
                     hasNextEpisode={hasNextEpisode}
                     showSettingsMenu={showSettingsMenu}
                     onSetShowSettingsMenu={setShowSettingsMenu}

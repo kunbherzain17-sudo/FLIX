@@ -80,6 +80,7 @@ interface YouTubePlayerHudProps {
   playerAmbientGlow: boolean;
   isLiveMedia: boolean;
   isOfflineMedia: boolean;
+  isStreamLoading?: boolean;
   hasNextEpisode: boolean;
   showSettingsMenu: boolean;
   onSetShowSettingsMenu: (open: boolean | ((prev: boolean) => boolean)) => void;
@@ -148,6 +149,7 @@ export const YouTubePlayerHud: React.FC<YouTubePlayerHudProps> = ({
   playerAmbientGlow,
   isLiveMedia,
   isOfflineMedia,
+  isStreamLoading = false,
   hasNextEpisode,
   showSettingsMenu,
   onSetShowSettingsMenu,
@@ -195,7 +197,11 @@ export const YouTubePlayerHud: React.FC<YouTubePlayerHudProps> = ({
   const [dubFilter, setDubFilter] = useState<string>('');
   const [isHudVisible, setIsHudVisible] = useState<boolean>(true);
   const [hoverSeekRatio, setHoverSeekRatio] = useState<number | null>(null);
+  const [skipFeedback, setSkipFeedback] = useState<{ side: 'left' | 'right'; seconds: number; key: number } | null>(null);
   const hideTimerRef = useRef<number | null>(null);
+  const singleTapTimerRef = useRef<number | null>(null);
+  const skipTimerRef = useRef<number | null>(null);
+  const lastTapRef = useRef<{ time: number; side: 'left' | 'center' | 'right' } | null>(null);
   const settingsAnchorRef = useRef<HTMLDivElement>(null);
 
   const scheduleHide = useCallback(() => {
@@ -217,6 +223,85 @@ export const YouTubePlayerHud: React.FC<YouTubePlayerHudProps> = ({
     scheduleHide();
   }, [scheduleHide]);
 
+  const hideHudImmediate = useCallback(() => {
+    if (hideTimerRef.current !== null) {
+      window.clearTimeout(hideTimerRef.current);
+      hideTimerRef.current = null;
+    }
+    if (isPlaying && !showSettingsMenu) {
+      setIsHudVisible(false);
+    }
+  }, [isPlaying, showSettingsMenu]);
+
+  const triggerSkipWithFeedback = useCallback(
+    (side: 'left' | 'right') => {
+      if (isLiveMedia) return;
+      const delta = side === 'left' ? -10 : 10;
+      onSeekRelative(delta);
+      revealHud();
+      if (skipTimerRef.current !== null) {
+        window.clearTimeout(skipTimerRef.current);
+      }
+      setSkipFeedback((prev) => ({
+        side,
+        seconds: prev && prev.side === side ? prev.seconds + 10 : 10,
+        key: Date.now()
+      }));
+      skipTimerRef.current = window.setTimeout(() => {
+        setSkipFeedback(null);
+      }, 720);
+    },
+    [isLiveMedia, onSeekRelative, revealHud]
+  );
+
+  const handleSurfaceTap = useCallback(
+    (event: React.MouseEvent<HTMLButtonElement>) => {
+      if (showSettingsMenu) {
+        onSetShowSettingsMenu(false);
+        return;
+      }
+
+      const rect = event.currentTarget.getBoundingClientRect();
+      const ratio = rect.width > 0 ? (event.clientX - rect.left) / rect.width : 0.5;
+      const side: 'left' | 'center' | 'right' =
+        ratio <= 0.35 ? 'left' : ratio >= 0.65 ? 'right' : 'center';
+      const now = Date.now();
+      const prev = lastTapRef.current;
+
+      if (!isLiveMedia && side !== 'center' && prev && prev.side === side && now - prev.time < 340) {
+        if (singleTapTimerRef.current !== null) {
+          window.clearTimeout(singleTapTimerRef.current);
+          singleTapTimerRef.current = null;
+        }
+        lastTapRef.current = { time: now, side };
+        triggerSkipWithFeedback(side);
+        return;
+      }
+
+      lastTapRef.current = { time: now, side };
+      if (singleTapTimerRef.current !== null) {
+        window.clearTimeout(singleTapTimerRef.current);
+        singleTapTimerRef.current = null;
+      }
+
+      if (!isHudVisible) {
+        revealHud();
+        return;
+      }
+
+      if (side === 'center' || isLiveMedia) {
+        hideHudImmediate();
+        return;
+      }
+
+      singleTapTimerRef.current = window.setTimeout(() => {
+        singleTapTimerRef.current = null;
+        hideHudImmediate();
+      }, 260);
+    },
+    [showSettingsMenu, onSetShowSettingsMenu, isLiveMedia, isHudVisible, revealHud, hideHudImmediate, triggerSkipWithFeedback]
+  );
+
   useEffect(() => {
     if (!showSettingsMenu) {
       setSettingsPanel('root');
@@ -231,6 +316,12 @@ export const YouTubePlayerHud: React.FC<YouTubePlayerHudProps> = ({
     return () => {
       if (hideTimerRef.current !== null) {
         window.clearTimeout(hideTimerRef.current);
+      }
+      if (singleTapTimerRef.current !== null) {
+        window.clearTimeout(singleTapTimerRef.current);
+      }
+      if (skipTimerRef.current !== null) {
+        window.clearTimeout(skipTimerRef.current);
       }
     };
   }, []);
@@ -300,21 +391,85 @@ export const YouTubePlayerHud: React.FC<YouTubePlayerHudProps> = ({
       }}
       className={`yt-hud-root ${isHudVisible || showSettingsMenu || !isPlaying ? 'is-visible' : ''}`}
     >
-      {/* Interactive Surface Click Target: click toggles Play/Pause, double-click toggles Fullscreen */}
+      {/* Interactive Surface Hit Area: single tap toggles HUD only; double-tap left/right skips -10s / +10s */}
       <button
         type="button"
-        aria-label={isPlaying ? 'Pause video' : 'Play video'}
-        onClick={() => {
-          if (showSettingsMenu) {
-            onSetShowSettingsMenu(false);
-            return;
-          }
-          revealHud();
-          onTogglePlayPause();
-        }}
-        onDoubleClick={onToggleFullscreen}
+        data-testid="player-surface-hitarea"
+        aria-label="Toggle player controls overlay"
+        onClick={handleSurfaceTap}
         className="yt-hud-hitarea"
       />
+
+      {/* Double-tap Seek Visual Ripple Feedback */}
+      {skipFeedback && (
+        <div
+          key={skipFeedback.key}
+          data-testid={`player-skip-feedback-${skipFeedback.side}`}
+          className={`yt-hud-skip-feedback ${skipFeedback.side === 'left' ? 'is-left' : 'is-right'}`}
+          aria-live="polite"
+        >
+          {skipFeedback.side === 'left' ? (
+            <RotateCcw className="w-6 h-6" />
+          ) : (
+            <RotateCw className="w-6 h-6" />
+          )}
+          <span>{skipFeedback.side === 'left' ? `-${skipFeedback.seconds}s` : `+${skipFeedback.seconds}s`}</span>
+        </div>
+      )}
+
+      {/* Center Touch Controls Overlay: visible with HUD, explicit buttons for -10s, Play/Pause, +10s */}
+      {!isStreamLoading && (
+        <div
+          className="yt-hud-center-controls"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {!isLiveMedia && (
+            <button
+              type="button"
+              data-testid="player-center-rewind-10"
+              onClick={() => triggerSkipWithFeedback('left')}
+              aria-label="Rewind 10 seconds"
+              title="Rewind 10s"
+              className="yt-hud-center-skip-btn"
+            >
+              <RotateCcw className="w-5 h-5" />
+              <span className="text-[10px] font-extrabold leading-none">10</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            data-testid="player-center-play-pause-button"
+            onClick={() => {
+              revealHud();
+              onTogglePlayPause();
+            }}
+            aria-label={isPlaying ? 'Pause' : 'Play'}
+            title={isPlaying ? 'Pause' : 'Play'}
+            className="yt-hud-center-play-btn"
+          >
+            {isPlaying ? (
+              <Pause className="w-7 h-7 fill-current" />
+            ) : (
+              <Play className="w-7 h-7 fill-current ml-0.5" />
+            )}
+          </button>
+
+          {!isLiveMedia && (
+            <button
+              type="button"
+              data-testid="player-center-forward-10"
+              onClick={() => triggerSkipWithFeedback('right')}
+              aria-label="Forward 10 seconds"
+              title="Forward 10s"
+              className="yt-hud-center-skip-btn"
+            >
+              <RotateCw className="w-5 h-5" />
+              <span className="text-[10px] font-extrabold leading-none">10</span>
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Top Gradient Title Bar (especially handy in Fullscreen & Theater) */}
       <div className="yt-hud-top">
@@ -415,21 +570,21 @@ export const YouTubePlayerHud: React.FC<YouTubePlayerHudProps> = ({
               <>
                 <button
                   type="button"
-                  onClick={() => onSeekRelative(-10)}
+                  onClick={() => triggerSkipWithFeedback('left')}
                   data-testid="player-rewind-10-button"
                   aria-label="Rewind 10 seconds"
                   title="Rewind 10s (J)"
-                  className="yt-hud-btn yt-hud-sm-only"
+                  className="yt-hud-btn"
                 >
                   <RotateCcw className="w-[16px] h-[16px]" />
                 </button>
                 <button
                   type="button"
-                  onClick={() => onSeekRelative(10)}
+                  onClick={() => triggerSkipWithFeedback('right')}
                   data-testid="player-forward-10-button"
                   aria-label="Forward 10 seconds"
                   title="Forward 10s (L)"
-                  className="yt-hud-btn yt-hud-sm-only"
+                  className="yt-hud-btn"
                 >
                   <RotateCw className="w-[16px] h-[16px]" />
                 </button>

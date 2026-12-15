@@ -154,7 +154,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
       aria-modal="true"
       aria-labelledby="share-modal-title"
       data-testid="share-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fadeIn"
+      className="fixed inset-0 z-[145] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fadeIn"
       onClick={onClose}
     >
       <div

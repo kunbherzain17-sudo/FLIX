@@ -1,3 +1,11 @@
+import { OfflineSegmentMeta } from '../types/media';
+
+export interface ParsedPlaylistSegment {
+  url: string;
+  duration: number;
+  isInit?: boolean;
+}
+
 export function sanitizeDownloadFilename(
   title: string,
   season?: number,
@@ -92,28 +100,51 @@ export function pickBestVariantFromMasterM3u8(m3u8Text: string, masterUrl: strin
   return pickVariantForQuality(m3u8Text, masterUrl);
 }
 
-export function parseMediaSegmentsFromM3u8(m3u8Text: string, playlistUrl: string): string[] {
+export function parseMediaSegmentsWithDurationsFromM3u8(
+  m3u8Text: string,
+  playlistUrl: string
+): ParsedPlaylistSegment[] {
   if (!m3u8Text) return [];
   const lines = m3u8Text.split(/\r?\n/);
-  const segments: string[] = [];
+  const segments: ParsedPlaylistSegment[] = [];
+  let pendingDuration = 0;
 
   for (const rawLine of lines) {
     const line = rawLine.trim();
     if (!line) continue;
+    if (line.startsWith('#EXTINF:')) {
+      const match = line.match(/^#EXTINF:\s*([\d.]+)/i);
+      const val = match ? Number(match[1]) : 0;
+      if (Number.isFinite(val) && val > 0) {
+        pendingDuration = val;
+      }
+      continue;
+    }
     if (line.startsWith('#EXT-X-MAP:')) {
       const uriMatch = line.match(/URI="([^"]+)"/i);
       if (uriMatch?.[1]) {
         const resolved = resolvePlaylistUrl(playlistUrl, uriMatch[1]);
-        if (resolved) segments.push(resolved);
+        if (resolved) segments.push({ url: resolved, duration: 0, isInit: true });
       }
       continue;
     }
     if (line.startsWith('#')) continue;
     const resolved = resolvePlaylistUrl(playlistUrl, line);
-    if (resolved) segments.push(resolved);
+    if (resolved) {
+      segments.push({
+        url: resolved,
+        duration: pendingDuration > 0 ? pendingDuration : 6,
+        isInit: false
+      });
+      pendingDuration = 0;
+    }
   }
 
   return segments;
+}
+
+export function parseMediaSegmentsFromM3u8(m3u8Text: string, playlistUrl: string): string[] {
+  return parseMediaSegmentsWithDurationsFromM3u8(m3u8Text, playlistUrl).map((s) => s.url);
 }
 
 export interface OfflineDownloadProgress {
@@ -147,7 +178,14 @@ export async function downloadStreamOffline(params: {
   autoSaveFile?: boolean;
   signal?: AbortSignal;
   onProgress?: (progress: OfflineDownloadProgress) => void;
-}): Promise<{ filename: string; bytes: number; blob: Blob; mime: string; durationSec?: number }> {
+}): Promise<{
+  filename: string;
+  bytes: number;
+  blob: Blob;
+  mime: string;
+  durationSec?: number;
+  segments?: OfflineSegmentMeta[];
+}> {
   const { streamUrl, title, season, episode, targetHeight, autoSaveFile = true, signal, onProgress } = params;
   if (!streamUrl) {
     throw new Error('No playable stream is ready to download yet.');
@@ -226,25 +264,25 @@ export async function downloadStreamOffline(params: {
     }
   }
 
-  const segmentUrls = parseMediaSegmentsFromM3u8(playlistText, activePlaylistUrl);
-  if (segmentUrls.length === 0) {
+  const parsedSegments = parseMediaSegmentsWithDurationsFromM3u8(playlistText, activePlaylistUrl);
+  if (parsedSegments.length === 0) {
     throw new Error('No downloadable media segments were found.');
   }
 
-  const segmentBuffers = new Array<Uint8Array>(segmentUrls.length);
+  const segmentBuffers = new Array<Uint8Array>(parsedSegments.length);
   let completed = 0;
   let downloadedBytes = 0;
   let cursor = 0;
-  const concurrency = Math.min(4, segmentUrls.length);
+  const concurrency = Math.min(4, parsedSegments.length);
 
   const worker = async () => {
-    while (cursor < segmentUrls.length) {
+    while (cursor < parsedSegments.length) {
       if (signal?.aborted) {
         throw new DOMException('Aborted', 'AbortError');
       }
       const idx = cursor++;
-      const segUrl = segmentUrls[idx];
-      const segRes = await fetch(segUrl, { signal, credentials: 'same-origin' });
+      const segEntry = parsedSegments[idx];
+      const segRes = await fetch(segEntry.url, { signal, credentials: 'same-origin' });
       if (!segRes.ok) {
         throw new Error(`Segment ${idx + 1} failed (HTTP ${segRes.status})`);
       }
@@ -253,17 +291,30 @@ export async function downloadStreamOffline(params: {
       downloadedBytes += bytes.byteLength;
       completed += 1;
       onProgress?.({
-        percent: Math.min(99, Math.max(2, Math.round((completed / segmentUrls.length) * 100))),
+        percent: Math.min(99, Math.max(2, Math.round((completed / parsedSegments.length) * 100))),
         downloadedBytes,
         completedSegments: completed,
-        totalSegments: segmentUrls.length
+        totalSegments: parsedSegments.length
       });
     }
   };
 
   await Promise.all(Array.from({ length: concurrency }, () => worker()));
 
-  const isFmp4 = segmentUrls.some((u) => /\.m4s|\.mp4/i.test(u));
+  const segmentIndex: OfflineSegmentMeta[] = [];
+  let runningOffset = 0;
+  for (let i = 0; i < parsedSegments.length; i++) {
+    const len = segmentBuffers[i]?.byteLength || 0;
+    segmentIndex.push({
+      offset: runningOffset,
+      length: len,
+      duration: parsedSegments[i].duration,
+      ...(parsedSegments[i].isInit ? { isInit: true } : {})
+    });
+    runningOffset += len;
+  }
+
+  const isFmp4 = parsedSegments.some((s) => /\.m4s|\.mp4/i.test(s.url) || s.isInit);
   const mime = isFmp4 ? 'video/mp4' : 'video/mp2t';
   const ext = isFmp4 ? 'mp4' : 'ts';
   const blob = new Blob(segmentBuffers as unknown as BlobPart[], { type: mime });
@@ -274,8 +325,8 @@ export async function downloadStreamOffline(params: {
   onProgress?.({
     percent: 100,
     downloadedBytes,
-    completedSegments: segmentUrls.length,
-    totalSegments: segmentUrls.length
+    completedSegments: parsedSegments.length,
+    totalSegments: parsedSegments.length
   });
 
   return {
@@ -283,6 +334,7 @@ export async function downloadStreamOffline(params: {
     bytes: downloadedBytes,
     blob,
     mime,
-    durationSec: totalDurationSec > 0 ? Math.round(totalDurationSec) : undefined
+    durationSec: totalDurationSec > 0 ? Math.round(totalDurationSec) : undefined,
+    segments: segmentIndex
   };
 }
