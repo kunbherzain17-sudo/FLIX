@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  clearAllWatchProgress,
   computeWatchPercent,
   formatPlaybackClock,
   getContinueWatchingEntries,
@@ -127,6 +128,24 @@ test('Continue Watching excludes completed items and orders by most recent updat
 
   removeWatchProgress('tv', 76479, storage);
   assert.equal(getContinueWatchingEntries(storage).length, 0);
+});
+
+test('clearAllWatchProgress removes all saved entries at once', () => {
+  const storage = createMemoryStorage();
+  saveWatchProgress(
+    { item: sampleMovie, currentTime: 120, duration: 1000 },
+    storage,
+    1000
+  );
+  saveWatchProgress(
+    { item: sampleSeries, currentTime: 300, duration: 1200, season: 1, episode: 2 },
+    storage,
+    2000
+  );
+  assert.equal(getContinueWatchingEntries(storage).length, 2);
+  clearAllWatchProgress(storage);
+  assert.equal(getContinueWatchingEntries(storage).length, 0);
+  assert.equal(getWatchProgress('movie', 693134, storage), null);
 });
 
 test('computeWatchPercent and formatPlaybackClock handle bounds cleanly', () => {

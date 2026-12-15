@@ -144,28 +144,58 @@ export function resolveTrackLangSafely(params: {
   const normalize = (val: string): string => {
     if (!val || /^(und|qaa|mul|unknown|default|main|audio(?:\s*\d+)?)$/i.test(val)) return '';
     if (/^(orig|original|native)$/i.test(val)) return orig;
-    if (/^(en|eng|english)$/i.test(val)) return 'en';
-    if (/^(ko|kor|korean)$/i.test(val)) return 'ko';
-    if (/^(hi|hin|hindi)$/i.test(val)) return 'hi';
-    if (/^(ja|jpn|japanese)$/i.test(val)) return 'ja';
-    if (/^(ur|urd|urdu)$/i.test(val)) return 'ur';
-    if (/^(ta|tam|tamil)$/i.test(val)) return 'ta';
-    if (/^(te|tel|telugu)$/i.test(val)) return 'te';
-    if (/^(es|spa|spanish|latino|castellano)$/i.test(val)) return 'es';
-    if (/^(fr|fra|fre|french)$/i.test(val)) return 'fr';
-    if (/^(de|deu|ger|german)$/i.test(val)) return 'de';
-    if (/^(pt|por|portuguese|dublado)$/i.test(val)) return 'pt';
-    if (/^(it|ita|italian)$/i.test(val)) return 'it';
-    if (/^(ar|ara|arabic)$/i.test(val)) return 'ar';
-    if (/^(tr|tur|turkish)$/i.test(val)) return 'tr';
-    if (/^(id|ind|indonesian)$/i.test(val)) return 'id';
-    if (/^(ru|rus|russian)$/i.test(val)) return 'ru';
-    if (/^(bn|ben|bengali|bangla)$/i.test(val)) return 'bn';
-    if (/^(pa|pan|punjabi)$/i.test(val)) return 'pa';
-    if (/^(kn|kan|kannada)$/i.test(val)) return 'kn';
-    if (/^(ml|mal|malayalam)$/i.test(val)) return 'ml';
-    if (/^(mr|mar|marathi)$/i.test(val)) return 'mr';
-    if (/^(zh|chi|zho|chinese|mandarin)$/i.test(val)) return 'zh';
+    const aliases: Array<[RegExp, string]> = [
+      [/^(en|eng|english)$/i, 'en'],
+      [/^(ko|kor|korean)$/i, 'ko'],
+      [/^(hi|hin|hindi)$/i, 'hi'],
+      [/^(ja|jpn|japanese)$/i, 'ja'],
+      [/^(ur|urd|urdu)$/i, 'ur'],
+      [/^(ta|tam|tamil)$/i, 'ta'],
+      [/^(te|tel|telugu)$/i, 'te'],
+      [/^(es|spa|spanish|latino|castellano)$/i, 'es'],
+      [/^(fr|fra|fre|french)$/i, 'fr'],
+      [/^(de|deu|ger|german)$/i, 'de'],
+      [/^(pt|por|portuguese|dublado)$/i, 'pt'],
+      [/^(it|ita|italian)$/i, 'it'],
+      [/^(ar|ara|arabic)$/i, 'ar'],
+      [/^(tr|tur|turkish)$/i, 'tr'],
+      [/^(id|ind|indonesian)$/i, 'id'],
+      [/^(ru|rus|russian)$/i, 'ru'],
+      [/^(bn|ben|bengali|bangla)$/i, 'bn'],
+      [/^(pa|pan|punjabi)$/i, 'pa'],
+      [/^(kn|kan|kannada)$/i, 'kn'],
+      [/^(ml|mal|malayalam)$/i, 'ml'],
+      [/^(mr|mar|marathi)$/i, 'mr'],
+      [/^(zh|chi|zho|cmn|yue|chinese|mandarin|cantonese)$/i, 'zh'],
+      [/^(th|tha|thai)$/i, 'th'],
+      [/^(vi|vie|vietnamese)$/i, 'vi'],
+      [/^(ku|kur|ckb|kmr|kurdish)$/i, 'ku'],
+      [/^(fa|fas|per|prs|persian|farsi)$/i, 'fa'],
+      [/^(pl|pol|polish|lektor)$/i, 'pl'],
+      [/^(nl|nld|dut|dutch|vlaams)$/i, 'nl'],
+      [/^(sv|swe|swedish)$/i, 'sv'],
+      [/^(no|nor|nob|nno|norwegian)$/i, 'no'],
+      [/^(da|dan|danish)$/i, 'da'],
+      [/^(fi|fin|finnish)$/i, 'fi'],
+      [/^(el|ell|gre|greek)$/i, 'el'],
+      [/^(cs|ces|cze|czech)$/i, 'cs'],
+      [/^(hu|hun|hungarian)$/i, 'hu'],
+      [/^(ro|ron|rum|romanian)$/i, 'ro'],
+      [/^(uk|ukr|ukrainian)$/i, 'uk'],
+      [/^(he|heb|iw|hebrew)$/i, 'he'],
+      [/^(ms|msa|may|malay)$/i, 'ms'],
+      [/^(tl|fil|tgl|tagalog|filipino)$/i, 'tl'],
+      [/^(sw|swa|swahili)$/i, 'sw'],
+      [/^(my|mya|bur|burmese)$/i, 'my'],
+      [/^(km|khm|khmer)$/i, 'km'],
+      [/^(ne|nep|nepali)$/i, 'ne'],
+      [/^(si|sin|sinhala)$/i, 'si'],
+      [/^(ps|pus|pashto)$/i, 'ps'],
+      [/^(gu|guj|gujarati)$/i, 'gu']
+    ];
+    for (const [rx, code] of aliases) {
+      if (rx.test(val)) return code;
+    }
     return val.slice(0, 2);
   };
 
@@ -266,15 +296,15 @@ export function rankVidQueenCandidates<T extends VidQueenCandidate>(
     const tierA = getQualityTierWeight(a.maxHeight || 0);
     const tierB = getQualityTierWeight(b.maxHeight || 0);
 
-    // Quality gate: 4K / 1440p / 1080p ALWAYS beat < 1080p (no 720p/480p when 1080p+ exists)
-    const isHdPlusA = tierA >= 3 ? 1 : 0;
-    const isHdPlusB = tierB >= 3 ? 1 : 0;
-    if (isHdPlusA !== isHdPlusB) return isHdPlusB - isHdPlusA;
+    // Strictly run the mirror offering the highest quality tier first across ALL servers (4K > 1440p > 1080p > 720p > 480p)
+    if (tierB !== tierA) return tierB - tierA;
 
     if (isStrictAutoBest) {
-      // Strictly highest tier (4K > 1440p > 1080p), then fastest verified response TTFB, then multi-variant master
-      if (tierB !== tierA) return tierB - tierA;
+      // Multi-variant adaptive streams beat single-variant when same max resolution unless dramatically slower
       const ttfbDiff = (a.ttfbMs || 9999) - (b.ttfbMs || 9999);
+      if (Boolean(a.isMultiVariant) !== Boolean(b.isMultiVariant) && Math.abs(ttfbDiff) < 400) {
+        return a.isMultiVariant ? -1 : 1;
+      }
       if (Math.abs(ttfbDiff) > 80) return ttfbDiff;
       if (Boolean(a.isMultiVariant) !== Boolean(b.isMultiVariant)) {
         return a.isMultiVariant ? -1 : 1;
@@ -282,12 +312,14 @@ export function rankVidQueenCandidates<T extends VidQueenCandidate>(
       return ttfbDiff;
     }
 
-    // Specific server: try its affinity pool first among >= 1080p streams, then best quality + fastest TTFB
+    // Specific server: break ties within the highest quality tier using server affinity, multi-variant, and TTFB
     const affA = matchesAffinityPattern(`${a.sourceTag} ${a.rawUrl}`, affinityPatterns);
     const affB = matchesAffinityPattern(`${b.sourceTag} ${b.rawUrl}`, affinityPatterns);
     if (affA !== affB) return affB - affA;
 
-    if (tierB !== tierA) return tierB - tierA;
+    if (Boolean(a.isMultiVariant) !== Boolean(b.isMultiVariant)) {
+      return a.isMultiVariant ? -1 : 1;
+    }
     return (a.ttfbMs || 9999) - (b.ttfbMs || 9999);
   });
 }
@@ -440,4 +472,131 @@ export function buildQualitySourceOptions(
     availableHeights
   };
 }
+
+/**
+ * Resolves the highest advertised vertical height (2160, 1440, 1080, 720, 480, ...)
+ * for a given mirror URL using server-reported `qualitySources` plus URL hints.
+ */
+export function resolveStreamHeightHint(
+  streamUrl: string,
+  qualitySources?: QualitySourceMap | null
+): number {
+  if (!streamUrl) return 0;
+  let best = inferHeightFromStreamUrl(streamUrl);
+  if (qualitySources) {
+    if (qualitySources['2160'] && streamUrl === qualitySources['2160']) {
+      best = Math.max(best, 2160);
+    }
+    if (qualitySources['1080'] && streamUrl === qualitySources['1080']) {
+      best = Math.max(best, 1080);
+    }
+    if (qualitySources['720'] && streamUrl === qualitySources['720']) {
+      best = Math.max(best, 720);
+    }
+    if (qualitySources['480'] && streamUrl === qualitySources['480']) {
+      best = Math.max(best, 480);
+    }
+    if (qualitySources.auto && streamUrl === qualitySources.auto) {
+      const topAvail = qualitySources.availableHeights?.[0] || 0;
+      if (topAvail > best) best = topAvail;
+    }
+  }
+  return best;
+}
+
+/**
+ * Deduplicates mirror URLs and ensures whichever mirror offers the highest resolution
+ * (`qualitySources` + URL resolution hints) always appears first so the player defaults
+ * to the highest-quality stream. Only honors `preferredUrl` at index 0 when it does not
+ * downgrade resolution below the highest available mirror.
+ */
+export function prioritizeBestQualityStreams(
+  streams: ReadonlyArray<string>,
+  qualitySources?: QualitySourceMap | null,
+  preferredUrl?: string | null
+): string[] {
+  const unique = Array.from(
+    new Set(streams.filter((u): u is string => typeof u === 'string' && u.length > 0))
+  );
+  if (unique.length === 0) return [];
+
+  const scoreOf = (url: string, origIdx: number) => {
+    const height = resolveStreamHeightHint(url, qualitySources);
+    const tier = getQualityTierWeight(height);
+    const isAutoMatch = Boolean(qualitySources?.auto && url === qualitySources.auto);
+    const isMaster = url.includes('/api/hls-master');
+    return { tier, isAutoMatch, isMaster, origIdx };
+  };
+
+  const indexed = unique.map((url, origIdx) => ({ url, ...scoreOf(url, origIdx) }));
+  indexed.sort((a, b) => {
+    if (b.tier !== a.tier) return b.tier - a.tier;
+    if (a.isAutoMatch !== b.isAutoMatch) return a.isAutoMatch ? -1 : 1;
+    if (a.isMaster !== b.isMaster) return a.isMaster ? -1 : 1;
+    return a.origIdx - b.origIdx;
+  });
+
+  const ordered = indexed.map((entry) => entry.url);
+  if (preferredUrl && ordered.includes(preferredUrl)) {
+    const topTier = indexed[0]?.tier ?? 0;
+    const prefTier = getQualityTierWeight(resolveStreamHeightHint(preferredUrl, qualitySources));
+    if (prefTier >= topTier || prefTier === 0 && topTier === 0) {
+      return [preferredUrl, ...ordered.filter((u) => u !== preferredUrl)];
+    }
+  }
+  return ordered;
+}
+
+/**
+ * Tracks repeated upstream streaming failures per host so dead or throttled CDN nodes
+ * enter a brief cooldown instead of stalling every user play request.
+ */
+export class UpstreamHostHealthTracker {
+  private readonly hostState = new Map<string, { failures: number; cooldownUntil: number }>();
+
+  constructor(
+    private readonly failureThreshold = 2,
+    private readonly cooldownMs = 90_000
+  ) {}
+
+  private extractHost(urlOrHost: string): string {
+    if (!urlOrHost) return '';
+    try {
+      return new URL(urlOrHost).hostname.toLowerCase();
+    } catch {
+      return urlOrHost.trim().toLowerCase();
+    }
+  }
+
+  markFailure(urlOrHost: string, now = Date.now()): boolean {
+    const host = this.extractHost(urlOrHost);
+    if (!host) return false;
+    const prev = this.hostState.get(host);
+    const failures = (prev && now < prev.cooldownUntil + this.cooldownMs ? prev.failures : 0) + 1;
+    const cooldownUntil = failures >= this.failureThreshold ? now + this.cooldownMs : prev?.cooldownUntil || 0;
+    this.hostState.set(host, { failures, cooldownUntil });
+    return cooldownUntil > now;
+  }
+
+  markSuccess(urlOrHost: string): void {
+    const host = this.extractHost(urlOrHost);
+    if (host) this.hostState.delete(host);
+  }
+
+  isCoolingDown(urlOrHost: string, now = Date.now()): boolean {
+    const host = this.extractHost(urlOrHost);
+    if (!host) return false;
+    const entry = this.hostState.get(host);
+    if (!entry) return false;
+    if (now >= entry.cooldownUntil) {
+      if (now >= entry.cooldownUntil + this.cooldownMs) {
+        this.hostState.delete(host);
+      }
+      return false;
+    }
+    return true;
+  }
+}
+
+
 

@@ -3,12 +3,9 @@ import Hls from 'hls.js';
 import {
   X,
   Play,
-  Pause,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Plus,
-  Star,
   FastForward,
   Keyboard,
   Check,
@@ -18,20 +15,16 @@ import {
   VolumeX,
   Radio,
   Settings,
-  Captions,
   RefreshCw,
-  Maximize2,
   Languages,
   Search,
-  SlidersHorizontal,
   Share2,
   Download,
-  Lock,
-  Gauge,
-  MessageCircle
+  Film
 } from 'lucide-react';
 import { MediaItem, Episode, Season } from '../types/media';
 import { ShareModal } from './ShareModal';
+import { YouTubePlayerHud } from './YouTubePlayerHud';
 import {
   buildFallbackSeasons,
   fetchAllSeasonsForMedia,
@@ -47,14 +40,19 @@ import {
 } from '../ha/endpointRegistry';
 import { haFetchJson } from '../ha/failoverNetwork';
 import { pickBestInitialHlsLevel } from '../utils/mediaPlaybackIntegrity';
-import { computeAutoQualityFloor, QualitySourceMap } from '../utils/vidqueenEngine';
+import {
+  computeAutoQualityFloor,
+  prioritizeBestQualityStreams,
+  QualitySourceMap,
+  resolveStreamHeightHint
+} from '../utils/vidqueenEngine';
 import {
   buildStreamCacheKey,
   getCachedResolvedStream,
   setCachedResolvedStream,
   prewarmMediaStream
 } from '../utils/streamPrewarmer';
-import { loadStardustySettings, StardustySettings } from './SettingsModal';
+import { loadStardustySettings, StardustySettings } from '../utils/stardustySettings';
 import {
   getResumeTimestampForItem,
   getWatchProgress,
@@ -69,7 +67,7 @@ import {
   SHARE_UNLOCK_EVENT,
   ShareUnlockState
 } from '../utils/growthAndMonetization';
-import { deduplicateDubTracks, SUPPORTED_DUB_LANGUAGES } from '../utils/dubDeduplicator';
+import { canonicalizeDubLanguage, deduplicateDubTracks, SUPPORTED_DUB_LANGUAGES } from '../utils/dubDeduplicator';
 import { isComingSoonMedia } from '../utils/catalogRules';
 import {
   DOWNLOAD_QUALITY_OPTIONS,
@@ -412,9 +410,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   onWatchTrailer,
   onNotify,
   similarItems = [],
-  onSelectMedia,
-  isWatchlisted = false,
-  onToggleWatchlist
+  onSelectMedia
 }) => {
   const [currentServer, setCurrentServer] = useState<PlayerServer>('nitro');
   const [autoServerSwitch, setAutoServerSwitch] = useState<boolean>(true);
@@ -426,6 +422,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const [selectedSeason, setSelectedSeason] = useState<number>(1);
   const [selectedEpisode, setSelectedEpisode] = useState<number>(1);
   const [isTheaterMode, setIsTheaterMode] = useState<boolean>(false);
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [isStreamLoading, setIsStreamLoading] = useState<boolean>(true);
   const [loadingStatusText, setLoadingStatusText] = useState<string>('Securing direct HLS stream...');
   const [streamError, setStreamError] = useState<string | null>(null);
@@ -439,6 +436,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const [resolveNonce, setResolveNonce] = useState<number>(0);
   const [isPlaying, setIsPlaying] = useState<boolean>(true);
   const [isMuted, setIsMuted] = useState<boolean>(false);
+  const [playerVolume, setPlayerVolume] = useState<number>(1);
   const [showHotkeysModal, setShowHotkeysModal] = useState<boolean>(false);
   const [showShareModal, setShowShareModal] = useState<boolean>(false);
   const [shareUnlockReason, setShareUnlockReason] = useState<string | null>(null);
@@ -449,7 +447,6 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const [showAudioSubsModal, setShowAudioSubsModal] = useState<boolean>(false);
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(1);
   const [showSettingsMenu, setShowSettingsMenu] = useState<boolean>(false);
-  const [showQualityMenu, setShowQualityMenu] = useState<boolean>(false);
   const [selectedQualityHeight, setSelectedQualityHeight] = useState<number | null>(null);
   const [resolvedQualitySources, setResolvedQualitySources] = useState<QualitySourceMap | null>(null);
   const [nextEpisodeCountdown, setNextEpisodeCountdown] = useState<number | null>(null);
@@ -459,11 +456,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     () => loadStardustySettings().playerAmbientGlow
   );
   const [activeStudioVideoId, setActiveStudioVideoId] = useState<string | null>(null);
-  const [isMarkedWatched, setIsMarkedWatched] = useState<boolean>(false);
   const [isDescExpanded, setIsDescExpanded] = useState<boolean>(false);
-  const [activeWatchReaction, setActiveWatchReaction] = useState<string | null>(null);
-  const [watchCommentDraft, setWatchCommentDraft] = useState<string>('');
-  const [watchComments, setWatchComments] = useState<Array<{ id: string; text: string; createdAt: string }>>([]);
 
   useEffect(() => {
     return subscribeOfflineState((records) => {
@@ -504,22 +497,15 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
   useEffect(() => {
     setIsDescExpanded(false);
-    setActiveWatchReaction(null);
-    setIsMarkedWatched(false);
-    setWatchCommentDraft('');
-    if (!media) {
-      setWatchComments([]);
-      return;
-    }
-    const key = `stardusty_watch_notes_${media.media_type}_${media.id}_s${selectedSeason}_e${selectedEpisode}`;
-    try {
-      const raw = localStorage.getItem(key);
-      const parsed = raw ? JSON.parse(raw) : [];
-      setWatchComments(Array.isArray(parsed) ? parsed : []);
-    } catch {
-      setWatchComments([]);
-    }
   }, [media, selectedSeason, selectedEpisode]);
+
+  useEffect(() => {
+    const onFsChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
 
   const playerContainerRef = useRef<HTMLDivElement>(null);
   const playerModalRef = useRef<HTMLDivElement>(null);
@@ -537,6 +523,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const pendingAudioTrackIndexRef = useRef<number | null>(null);
   const hasBufferedMediaRef = useRef<boolean>(false);
   const selectedQualityHeightRef = useRef<number | null>(null);
+  const manualMirrorSelectedRef = useRef<boolean>(false);
+  const autoUpgradedUrlsRef = useRef<Set<string>>(new Set());
+  const resolvedQualitySourcesRef = useRef<QualitySourceMap | null>(null);
   const activeMediaItemKeyRef = useRef<string>('');
 
   const flushWatchProgress = useCallback(
@@ -738,11 +727,13 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     pendingAudioTrackIndexRef.current = null;
     hasBufferedMediaRef.current = false;
     selectedQualityHeightRef.current = null;
+    manualMirrorSelectedRef.current = false;
+    autoUpgradedUrlsRef.current.clear();
+    resolvedQualitySourcesRef.current = null;
     setSelectedQualityHeight(null);
     setResolvedQualitySources(null);
     setShareUnlockReason(null);
     setShareUnlockState(getShareUnlockState());
-    setShowQualityMenu(false);
     setShowSettingsMenu(false);
     setPlayerOptions(EMPTY_PLAYER_OPTIONS);
     setStreamLinks([]);
@@ -947,17 +938,21 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               .map((u: string) => endpointRegistry.resolveMediaAssetUrl(u))
           : [];
         const rawQualSources = data?.qualitySources as QualitySourceMap | undefined;
+        let normalizedQualSources: QualitySourceMap | null = null;
         if (rawQualSources && Array.isArray(rawQualSources.availableHeights)) {
           const resolveOpt = (u?: string) => (u ? endpointRegistry.resolveMediaAssetUrl(u) : undefined);
-          setResolvedQualitySources({
+          normalizedQualSources = {
             auto: resolveOpt(rawQualSources.auto),
             '2160': resolveOpt(rawQualSources['2160']),
             '1080': resolveOpt(rawQualSources['1080']),
             '720': resolveOpt(rawQualSources['720']),
             '480': resolveOpt(rawQualSources['480']),
             availableHeights: rawQualSources.availableHeights
-          });
+          };
+          resolvedQualitySourcesRef.current = normalizedQualSources;
+          setResolvedQualitySources(normalizedQualSources);
         } else {
+          resolvedQualitySourcesRef.current = null;
           setResolvedQualitySources(null);
         }
         const subs: ExternalSubtitleTrack[] = Array.isArray(data?.subtitles)
@@ -999,7 +994,10 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               .filter((u): u is string => typeof u === 'string' && u.length > 0)
           )
         );
-        let effectiveStreamUrls = resolvedUrls.length > 0 ? resolvedUrls : playableFallbackUrls;
+        let effectiveStreamUrls = prioritizeBestQualityStreams(
+          resolvedUrls.length > 0 ? resolvedUrls : playableFallbackUrls,
+          normalizedQualSources
+        );
 
         setExternalSubtitles(subs);
         const isKoreanMedia = media.category === 'kdrama' || media.original_language === 'ko';
@@ -1024,10 +1022,11 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               pendingAudioTrackIndexRef.current = defaultDub.audioTrackIndex;
             }
             if (defaultDub.streamUrl && effectiveStreamUrls[0] !== defaultDub.streamUrl) {
-              effectiveStreamUrls = [
-                defaultDub.streamUrl,
-                ...effectiveStreamUrls.filter((u) => u !== defaultDub.streamUrl)
-              ];
+              effectiveStreamUrls = prioritizeBestQualityStreams(
+                [defaultDub.streamUrl, ...effectiveStreamUrls],
+                normalizedQualSources,
+                preferredMatch ? defaultDub.streamUrl : null
+              );
             }
           }
         }
@@ -1077,6 +1076,8 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           return;
         }
 
+        manualMirrorSelectedRef.current = false;
+        autoUpgradedUrlsRef.current.clear();
         setStreamLinks(effectiveStreamUrls);
         setActiveStreamIndex(0);
 
@@ -1141,22 +1142,26 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                       }
                       setActiveDubId(matchedTrack.id);
                     } else if (matchedTrack.streamUrl && matchedTrack.streamUrl !== currentActiveUrl) {
-                      const resumeNow = captureResumeTimestamp();
-                      if (resumeNow > 0.25) {
-                        pendingResumeTimeRef.current = resumeNow;
-                        playbackTimeRef.current = resumeNow;
-                        setPlaybackTime(resumeNow);
+                      const nextQualityOrdered = prioritizeBestQualityStreams(
+                        [matchedTrack.streamUrl, ...effectiveStreamUrls],
+                        resolvedQualitySourcesRef.current,
+                        matchedTrack.streamUrl
+                      );
+                      if (nextQualityOrdered[0] !== currentActiveUrl) {
+                        const resumeNow = captureResumeTimestamp();
+                        if (resumeNow > 0.25) {
+                          pendingResumeTimeRef.current = resumeNow;
+                          playbackTimeRef.current = resumeNow;
+                          setPlaybackTime(resumeNow);
+                        }
+                        pendingAudioTrackIndexRef.current =
+                          typeof matchedTrack.audioTrackIndex === 'number'
+                            ? matchedTrack.audioTrackIndex
+                            : null;
+                        setActiveDubId(matchedTrack.id);
+                        setStreamLinks(nextQualityOrdered);
+                        setActiveStreamIndex(0);
                       }
-                      pendingAudioTrackIndexRef.current =
-                        typeof matchedTrack.audioTrackIndex === 'number'
-                          ? matchedTrack.audioTrackIndex
-                          : null;
-                      setActiveDubId(matchedTrack.id);
-                      setStreamLinks((prev) => [
-                        matchedTrack.streamUrl!,
-                        ...prev.filter((u) => u !== matchedTrack.streamUrl)
-                      ]);
-                      setActiveStreamIndex(0);
                     }
                   }
                 } else {
@@ -1284,6 +1289,16 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       syncPlayerOptions();
     };
 
+    const nav = typeof navigator !== 'undefined' ? (navigator as Navigator & { deviceMemory?: number }) : undefined;
+    const isMobileDevice =
+      typeof navigator !== 'undefined' &&
+      /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(nav?.userAgent || '');
+    const isLowSpecDevice =
+      isMobileDevice ||
+      (typeof nav?.deviceMemory === 'number' && nav.deviceMemory <= 4) ||
+      (typeof nav?.hardwareConcurrency === 'number' && nav.hardwareConcurrency <= 4);
+    const useNativeHlsPath = !Hls.isSupported();
+
     const stallWatchdog = window.setTimeout(() => {
       if (!cancelled && !started && video.readyState < 2) {
         advanceMirrorOrFailover(
@@ -1292,13 +1307,23 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             : 'Stream timed out before initial frame loaded.'
         );
       }
-    }, isOfflineBlob ? 10000 : 7500);
+    }, isOfflineBlob ? 10000 : (isMobileDevice || useNativeHlsPath ? 10500 : 8000));
 
     const isDirectVideoFile =
       !isOfflineTsBlob &&
       (activeUrl.startsWith('blob:') ||
         endpointRegistry.extractPath(activeUrl).startsWith(API_PATHS.mp4Proxy) ||
         /\.mp4(?:$|[?#&%])/i.test(activeUrl));
+
+    // Only apply anonymous CORS on desktop MSE or when Web Audio boost (>1.05x) requires CORS access;
+    // leaving it unset on iOS Safari / direct MP4 / Android WebViews prevents unnecessary CORS stalls.
+    if (isOfflineBlob || isDirectVideoFile || useNativeHlsPath) {
+      video.removeAttribute('crossorigin');
+    } else if (audioBoost > 1.05) {
+      video.crossOrigin = 'anonymous';
+    } else {
+      video.removeAttribute('crossorigin');
+    }
 
     if (!isDirectVideoFile && Hls.isSupported()) {
       const isLiveChannel = Boolean(media.isLive || media.category === 'livetv');
@@ -1312,27 +1337,29 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       }
 
       const hls = new Hls({
-        enableWorker: true,
+        enableWorker: typeof Worker !== 'undefined',
+        lowLatencyMode: false,
         startFragPrefetch: true,
         capLevelToPlayerSize: false,
         startLevel: -1,
-        abrEwmaDefaultEstimate: isLiveChannel ? 14_000_000 : 35_000_000,
+        abrEwmaDefaultEstimate: isLiveChannel ? 14_000_000 : isMobileDevice ? 22_000_000 : 35_000_000,
         abrBandWidthFactor: 0.92,
         abrBandWidthUpFactor: 0.85,
-        maxBufferLength: isLiveChannel ? 14 : 40,
-        maxMaxBufferLength: isLiveChannel ? 30 : 100,
-        backBufferLength: isLiveChannel ? 10 : 30,
-        maxBufferHole: 0.4,
+        maxBufferLength: isLiveChannel ? 14 : isLowSpecDevice ? 20 : 36,
+        maxMaxBufferLength: isLiveChannel ? 28 : isLowSpecDevice ? 38 : 75,
+        backBufferLength: isLiveChannel ? 8 : isLowSpecDevice ? 12 : 24,
+        maxBufferSize: isLowSpecDevice ? 36 * 1000 * 1000 : 85 * 1000 * 1000,
+        maxBufferHole: 0.5,
         highBufferWatchdogPeriod: 2,
-        nudgeOffset: 0.15,
-        nudgeMaxRetry: 3,
-        manifestLoadingTimeOut: isOfflineBlob ? 5000 : 7000,
-        manifestLoadingMaxRetry: 2,
-        levelLoadingTimeOut: isOfflineBlob ? 5000 : 7000,
-        levelLoadingMaxRetry: 2,
-        fragLoadingTimeOut: isOfflineBlob ? 20000 : 9000,
-        fragLoadingMaxRetry: 4,
-        fragLoadingRetryDelay: 200,
+        nudgeOffset: 0.18,
+        nudgeMaxRetry: 4,
+        manifestLoadingTimeOut: isOfflineBlob ? 5000 : 9000,
+        manifestLoadingMaxRetry: 3,
+        levelLoadingTimeOut: isOfflineBlob ? 5000 : 9000,
+        levelLoadingMaxRetry: 3,
+        fragLoadingTimeOut: isOfflineBlob ? 20000 : 12000,
+        fragLoadingMaxRetry: 5,
+        fragLoadingRetryDelay: 250,
         xhrSetup: (xhr, reqUrl) => {
           if (isOfflineBlob || reqUrl.startsWith('blob:')) return;
           const pathAndQuery = endpointRegistry.extractPath(reqUrl);
@@ -1364,13 +1391,14 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         }
         const wanted = preferredDubLangRef.current?.toLowerCase();
         if (desiredIdx === null && wanted && hls.audioTracks.length > 1) {
+          const wantedCanonical = canonicalizeDubLanguage(wanted, wanted).code;
           const matchedIdx = hls.audioTracks.findIndex((t) => {
-            const lang = String(t.lang || '').toLowerCase();
-            const name = String(t.name || '').toLowerCase();
-            if (lang.startsWith(wanted)) return true;
-            if (wanted === 'ko' && /kor|korean|한국/.test(`${lang} ${name}`)) return true;
-            if (wanted === 'hi' && /hin|hindi/.test(`${lang} ${name}`)) return true;
-            return false;
+            const langRaw = String(t.lang || '').trim();
+            const nameRaw = String(t.name || '').trim();
+            const resolvedCode = canonicalizeDubLanguage(langRaw || nameRaw, nameRaw || langRaw).code;
+            if (resolvedCode === wantedCanonical) return true;
+            const combined = `${langRaw} ${nameRaw}`.toLowerCase();
+            return combined.startsWith(wanted) || canonicalizeDubLanguage(nameRaw, nameRaw).code === wantedCanonical;
           });
           if (matchedIdx >= 0 && hls.audioTrack !== matchedIdx) {
             hls.audioTrack = matchedIdx;
@@ -1380,6 +1408,42 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
         if (cancelled) return;
+
+        // If the current mirror caps below a higher-resolution untried mirror (e.g. 720p vs 1080p/4K),
+        // automatically promote the higher-quality mirror by default unless user chose this mirror manually.
+        if (
+          !isOfflineBlob &&
+          !manualMirrorSelectedRef.current &&
+          selectedQualityHeightRef.current === null &&
+          hls.levels &&
+          hls.levels.length > 0
+        ) {
+          const maxParsedHeight = Math.max(0, ...hls.levels.map((l) => inferLevelHeight(l)));
+          const qs = resolvedQualitySourcesRef.current;
+          const candidatePool = Array.from(
+            new Set([qs?.['2160'], qs?.['1080'], qs?.auto, ...streamLinks].filter((u): u is string => Boolean(u)))
+          );
+          const higherMirror = candidatePool.find((u) => {
+            if (u === activeUrl || autoUpgradedUrlsRef.current.has(u)) return false;
+            const hintedHeight = resolveStreamHeightHint(u, qs);
+            return maxParsedHeight > 0 && hintedHeight > maxParsedHeight;
+          });
+          if (higherMirror) {
+            autoUpgradedUrlsRef.current.add(activeUrl);
+            autoUpgradedUrlsRef.current.add(higherMirror);
+            const resumePos = captureResumeTimestamp();
+            if (resumePos > 0.25) {
+              pendingResumeTimeRef.current = resumePos;
+              playbackTimeRef.current = resumePos;
+              setPlaybackTime(resumePos);
+            }
+            const nextOrder = [higherMirror, ...streamLinks.filter((u) => u !== higherMirror)];
+            setStreamLinks(nextOrder);
+            setActiveStreamIndex(0);
+            return;
+          }
+        }
+
         const currentUnlock = getShareUnlockState();
         const hdUnlocked = is1080pUnlocked(currentUnlock);
         if (
@@ -1448,9 +1512,26 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       });
 
       let mediaRecoveries = 0;
+      let stallRecoveries = 0;
       hls.on(Hls.Events.ERROR, (_ev, data) => {
         if (cancelled || !data) return;
-        if (data.details === Hls.ErrorDetails.BUFFER_STALLED_ERROR) return;
+        if (data.details === Hls.ErrorDetails.BUFFER_STALLED_ERROR) {
+          stallRecoveries += 1;
+          if (!video.paused && video.buffered.length > 0 && stallRecoveries <= 2) {
+            try {
+              video.currentTime = Math.max(0, (video.currentTime || 0) + 0.14);
+              hls.startLoad();
+            } catch {
+              // ignore nudge failure
+            }
+            return;
+          }
+          if (stallRecoveries >= 3 && !isOfflineBlob && activeStreamIndex + 1 < streamLinks.length) {
+            clearTimeout(stallWatchdog);
+            advanceMirrorOrFailover('Buffer stalled on current mirror; switching to faster mirror.');
+          }
+          return;
+        }
 
         const httpStatus = data.response?.code;
         const isHttpFailure = httpStatus === 401 || httpStatus === 403 || httpStatus === 404 || (httpStatus && httpStatus >= 500);
@@ -1461,7 +1542,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           data.details === Hls.ErrorDetails.LEVEL_LOAD_TIMEOUT;
 
         if (data.fatal || isHttpFailure || isFatalManifest) {
-          if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRecoveries < 1) {
+          if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRecoveries < 2) {
             mediaRecoveries += 1;
             hls.recoverMediaError();
             return;
@@ -1474,8 +1555,11 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       hls.loadSource(hlsSourceUrl);
       hls.attachMedia(video);
     } else {
+      // iOS Safari native HLS & direct MP4 playback: ensure CORS attribute never blocks playback
+      video.removeAttribute('crossorigin');
       video.src = activeUrl;
       video.load();
+      let retriedWithoutCors = false;
       const onLoadedData = () => {
         clearTimeout(stallWatchdog);
         applyPendingResumeSeek(video);
@@ -1483,6 +1567,13 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         startPlaybackSafe();
       };
       const onNativeError = () => {
+        if (!retriedWithoutCors && video.hasAttribute('crossorigin')) {
+          retriedWithoutCors = true;
+          video.removeAttribute('crossorigin');
+          video.src = activeUrl;
+          video.load();
+          return;
+        }
         clearTimeout(stallWatchdog);
         advanceMirrorOrFailover(
           isOfflineBlob
@@ -1492,7 +1583,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       };
       video.addEventListener('loadeddata', onLoadedData, { once: true });
       video.addEventListener('canplay', onLoadedData, { once: true });
-      video.addEventListener('error', onNativeError, { once: true });
+      video.addEventListener('error', onNativeError);
 
       return () => {
         cancelled = true;
@@ -1558,6 +1649,29 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     setPlaybackTime(clamped);
   };
 
+  const handleToggleMute = useCallback(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const nextMuted = !video.muted;
+    video.muted = nextMuted;
+    setIsMuted(nextMuted);
+    if (!nextMuted && video.volume === 0) {
+      video.volume = 1;
+      setPlayerVolume(1);
+    }
+  }, []);
+
+  const handleVolumeChange = useCallback((nextVol: number) => {
+    const clamped = Math.max(0, Math.min(1, nextVol));
+    setPlayerVolume(clamped);
+    const video = videoRef.current;
+    if (video) {
+      video.volume = clamped;
+      video.muted = clamped === 0;
+    }
+    setIsMuted(clamped === 0);
+  }, []);
+
   const toggleFullscreen = () => {
     if (!document.fullscreenElement) {
       playerContainerRef.current?.requestFullscreen?.().catch(() => {});
@@ -1582,12 +1696,17 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     }
     setCurrentServer(server);
     hasBufferedMediaRef.current = false;
+    manualMirrorSelectedRef.current = false;
+    autoUpgradedUrlsRef.current.clear();
+    resolvedQualitySourcesRef.current = null;
+    selectedQualityHeightRef.current = null;
+    setSelectedQualityHeight(null);
+    setResolvedQualitySources(null);
     setPlayerOptions(EMPTY_PLAYER_OPTIONS);
     setDubTracks([]);
     setActiveDubId('');
     setDubSearchQuery('');
     setShowSettingsMenu(false);
-    setShowQualityMenu(false);
     setStreamLinks([]);
     setActiveStreamIndex(0);
     setStreamError(null);
@@ -1609,26 +1728,6 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const handleQualityChange = (targetHeight: number | null) => {
     const currentUnlock = getShareUnlockState();
     setShareUnlockState(currentUnlock);
-
-    if (targetHeight !== null && isQualityHeightLocked(targetHeight, currentUnlock)) {
-      const remaining = Math.max(0, REQUIRED_SHARES_FOR_UNLOCK - currentUnlock.shareCount);
-      const reason =
-        targetHeight >= 2160
-          ? remaining > 0
-            ? `Share with ${remaining} more ${remaining === 1 ? 'friend' : 'friends'} on WhatsApp or Telegram to unlock a 24-hour 4K UHD Pass & 1080p Lifetime.`
-            : 'Your 24-hour 4K UHD Pass has expired. Share once via WhatsApp or Telegram to renew 4K access for 24 hours.'
-          : `Share with ${remaining} more ${remaining === 1 ? 'friend' : 'friends'} on WhatsApp or Telegram to unlock 1080p Full HD forever.`;
-      setShareUnlockReason(reason);
-      setShowSettingsMenu(false);
-      setShowQualityMenu(false);
-      setShowShareModal(true);
-      onNotify?.({
-        title: targetHeight >= 2160 ? '4K UHD Locked' : '1080p Full HD Locked',
-        description: reason,
-        type: 'warning'
-      });
-      return;
-    }
 
     selectedQualityHeightRef.current = targetHeight;
     setSelectedQualityHeight(targetHeight);
@@ -1705,7 +1804,6 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
     syncPlayerOptions();
     setShowSettingsMenu(false);
-    setShowQualityMenu(false);
     const tierInfo = targetHeight ? getQualityPresentation(targetHeight) : null;
     onNotify?.({
       title: tierInfo ? `Quality target: ${tierInfo.label} (${tierInfo.badge})` : 'Quality: Auto (Adaptive HLS)',
@@ -1721,40 +1819,46 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     const video = videoRef.current;
     if (video) {
       try {
-        const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-        if (AudioCtx && (!audioCtxRef.current || !mediaSourceAttachedRef.current)) {
-          const ctx = audioCtxRef.current || new AudioCtx();
-          audioCtxRef.current = ctx;
-          if (!mediaSourceAttachedRef.current) {
-            const source = ctx.createMediaElementSource(video);
-            mediaSourceAttachedRef.current = true;
-            const gain = ctx.createGain();
-            gain.gain.value = nextBoost;
-            boostGainNodeRef.current = gain;
-            source.connect(gain);
-            gain.connect(ctx.destination);
+        // Bypass Web Audio completely at default 1x so iOS Safari and Android WebViews
+        // never route hardware-decoded audio through createMediaElementSource unnecessarily.
+        if (nextBoost <= 1.05) {
+          if (boostGainNodeRef.current && audioCtxRef.current) {
+            boostGainNodeRef.current.gain.setTargetAtTime(1, audioCtxRef.current.currentTime, 0.05);
           }
-        }
-        if (audioCtxRef.current?.state === 'suspended') {
-          void audioCtxRef.current.resume();
-        }
-        if (boostGainNodeRef.current && audioCtxRef.current) {
-          boostGainNodeRef.current.gain.setTargetAtTime(nextBoost, audioCtxRef.current.currentTime, 0.05);
+        } else {
+          if (Hls.isSupported() && video.crossOrigin !== 'anonymous') {
+            video.crossOrigin = 'anonymous';
+          }
+          const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+          if (AudioCtx && (!audioCtxRef.current || !mediaSourceAttachedRef.current)) {
+            const ctx = audioCtxRef.current || new AudioCtx();
+            audioCtxRef.current = ctx;
+            if (!mediaSourceAttachedRef.current) {
+              const source = ctx.createMediaElementSource(video);
+              mediaSourceAttachedRef.current = true;
+              const gain = ctx.createGain();
+              gain.gain.value = nextBoost;
+              boostGainNodeRef.current = gain;
+              source.connect(gain);
+              gain.connect(ctx.destination);
+            }
+          }
+          if (audioCtxRef.current?.state === 'suspended') {
+            void audioCtxRef.current.resume();
+          }
+          if (boostGainNodeRef.current && audioCtxRef.current) {
+            boostGainNodeRef.current.gain.setTargetAtTime(nextBoost, audioCtxRef.current.currentTime, 0.05);
+          }
         }
       } catch {
         // Fallback silently if Web Audio graph is restricted
       }
     }
     onNotify?.({
-      title: `Audio boost: ${nextBoost.toFixed(1)}x`,
+      title: `Audio boost: ${Math.round(nextBoost)}x`,
       description: nextBoost > 1 ? 'Loudness enhanced directly for speakers & headphones.' : 'Standard volume level.',
       type: 'success'
     });
-  };
-
-  const handleAudioBoostCycle = () => {
-    const nextBoost = audioBoost < 1.4 ? 1.5 : audioBoost < 2.1 ? 2.2 : audioBoost < 3.0 ? 3.2 : 1.0;
-    applyAudioBoostValue(nextBoost);
   };
 
   const handleSpeedSelect = (speed: number) => {
@@ -1891,8 +1995,6 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         } else if (showShareModal) {
           setShowShareModal(false);
           setShareUnlockReason(null);
-        } else if (showQualityMenu) {
-          setShowQualityMenu(false);
         } else if (showSettingsMenu) {
           setShowSettingsMenu(false);
         } else if (showHotkeysModal) {
@@ -1925,11 +2027,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         const video = videoRef.current;
         if (video) {
           const nextVol = Math.min(1, Math.round((video.volume + 0.1) * 10) / 10);
-          video.volume = nextVol;
-          if (nextVol > 0 && video.muted) {
-            video.muted = false;
-            setIsMuted(false);
-          }
+          handleVolumeChange(nextVol);
           onNotify?.({
             title: `Volume ${Math.round(nextVol * 100)}%`,
             type: 'info'
@@ -1940,11 +2038,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         const video = videoRef.current;
         if (video) {
           const nextVol = Math.max(0, Math.round((video.volume - 0.1) * 10) / 10);
-          video.volume = nextVol;
-          if (nextVol === 0) {
-            video.muted = true;
-            setIsMuted(true);
-          }
+          handleVolumeChange(nextVol);
           onNotify?.({
             title: `Volume ${Math.round(nextVol * 100)}%`,
             type: 'info'
@@ -1991,8 +2085,8 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   }, [
     handleClosePlayer,
     onNotify,
+    showDownloadQualityModal,
     showShareModal,
-    showQualityMenu,
     showSettingsMenu,
     showHotkeysModal,
     showServerDrawer,
@@ -2001,7 +2095,8 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     playerOptions,
     handleTogglePlayPause,
     handleSeekRelative,
-    handleSubtitleSelect
+    handleSubtitleSelect,
+    handleVolumeChange
   ]);
 
   const isMovie = media?.media_type === 'movie';
@@ -2066,13 +2161,6 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       type: 'info'
     });
   }, [nextEpisodeTarget, flushWatchProgress, media, onNotify]);
-
-  const handleSpeedCycle = () => {
-    const speeds = [0.5, 0.75, 1, 1.25, 1.5, 2];
-    const idx = speeds.indexOf(playbackSpeed);
-    const nextSpeed = speeds[(idx + 1) % speeds.length];
-    handleSpeedSelect(nextSpeed);
-  };
 
   const currentOfflineKey = media
     ? buildOfflineRecordKey(media, !isMovie ? selectedSeason : 1, !isMovie ? selectedEpisode : 1)
@@ -2323,22 +2411,6 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       ? `Auto · ${playerOptions.decodedResolution.label}`
       : 'Auto';
 
-  const unlocked1080 = is1080pUnlocked(shareUnlockState);
-  const unlocked4K = is4KUnlocked(shareUnlockState);
-
-  const has4KAvailable =
-    !unlocked4K ||
-    playerOptions.qualities.some((q) => q.height >= 2160) ||
-    Boolean(resolvedQualitySources?.['2160']) ||
-    Boolean(playerOptions.decodedResolution && (playerOptions.decodedResolution.height >= 2160 || playerOptions.decodedResolution.width >= 3840));
-  const has1080Available =
-    !unlocked1080 ||
-    playerOptions.qualities.some((q) => q.height >= 1080 && q.height < 2160) ||
-    Boolean(resolvedQualitySources?.['1080']) ||
-    Boolean(playerOptions.decodedResolution && (playerOptions.decodedResolution.height >= 1080 || playerOptions.decodedResolution.width >= 1900)) ||
-    isStreamLoading ||
-    playerOptions.qualities.length === 0;
-
   const activeServerChipLabel =
     currentServer === 'vidqueen_auto'
       ? 'VidQueen Auto'
@@ -2407,29 +2479,6 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     setIsStreamLoading(true);
     setNextEpisodeCountdown(null);
     playerModalRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const watchDiscussionStorageKey = `stardusty_watch_notes_${media.media_type}_${media.id}_s${selectedSeason}_e${selectedEpisode}`;
-
-  const handlePostWatchComment = (event: React.FormEvent) => {
-    event.preventDefault();
-    const text = watchCommentDraft.trim();
-    if (!text) return;
-    const nextEntry = {
-      id: `${Date.now()}`,
-      text,
-      createdAt: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-    };
-    setWatchComments((prev) => {
-      const updated = [nextEntry, ...prev].slice(0, 25);
-      try {
-        localStorage.setItem(watchDiscussionStorageKey, JSON.stringify(updated));
-      } catch {
-        // Ignore storage quota issues
-      }
-      return updated;
-    });
-    setWatchCommentDraft('');
   };
 
   return (
@@ -2511,9 +2560,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                   poster={posterBackdrop}
                   autoPlay
                   playsInline
-                  controls
+                  x-webkit-airplay="allow"
                   preload="auto"
-                  crossOrigin={isOfflineMedia ? undefined : 'anonymous'}
+                  crossOrigin={!isOfflineMedia && audioBoost > 1.05 && Hls.isSupported() ? 'anonymous' : undefined}
                   onPlay={() => {
                     setIsPlaying(true);
                     setIsMuted(Boolean(videoRef.current?.muted));
@@ -2606,22 +2655,101 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                   ))}
                 </video>
 
-                {/* Unmute prompt if browser blocked unmuted autoplay */}
-                {isMuted && isPlaying && !isStreamLoading && !streamError && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (videoRef.current) {
-                        videoRef.current.muted = false;
-                        videoRef.current.volume = 1.0;
-                        setIsMuted(false);
+
+
+                {!streamError && (
+                  <YouTubePlayerHud
+                    title={media.title}
+                    episodeSubtitle={
+                      !isMovie && !isLiveMedia && !isOfflineMedia
+                        ? `S${selectedSeason} E${selectedEpisode}${activeEpisodeData?.title ? ` · ${activeEpisodeData.title}` : ''}`
+                        : undefined
+                    }
+                    isPlaying={isPlaying}
+                    isMuted={isMuted}
+                    volume={playerVolume}
+                    playbackTime={playbackTime}
+                    playbackDuration={playbackDuration}
+                    bufferedFraction={
+                      videoRef.current?.buffered?.length && playbackDuration > 0
+                        ? videoRef.current.buffered.end(videoRef.current.buffered.length - 1) / playbackDuration
+                        : 0
+                    }
+                    playbackSpeed={playbackSpeed}
+                    audioBoost={audioBoost}
+                    isTheaterMode={isTheaterMode}
+                    isFullscreen={isFullscreen}
+                    playerAmbientGlow={playerAmbientGlow}
+                    isLiveMedia={isLiveMedia}
+                    isOfflineMedia={isOfflineMedia}
+                    hasNextEpisode={hasNextEpisode}
+                    showSettingsMenu={showSettingsMenu}
+                    onSetShowSettingsMenu={setShowSettingsMenu}
+                    audioStatusLabel={audioStatusLabel}
+                    activeSubtitleLabel={activeSubtitle?.label ?? 'Off'}
+                    activeSubtitleIndex={playerOptions.subtitleIndex}
+                    subtitleTracks={playerOptions.subtitleTracks}
+                    allDubOptions={allDubOptions}
+                    activeDubId={activeDubTrack?.id ?? null}
+                    qualities={playerOptions.qualities}
+                    decodedResolution={playerOptions.decodedResolution}
+                    selectedQualityHeight={selectedQualityHeight}
+                    qualityButtonLabel={qualityButtonLabel}
+                    shareUnlockState={shareUnlockState}
+                    resolvedQualitySources={resolvedQualitySources}
+                    streamLinksCount={streamLinks.length}
+                    activeStreamIndex={activeStreamIndex}
+                    mirrorLabels={streamLinks.map((url) => {
+                      const h = resolveStreamHeightHint(url, resolvedQualitySources);
+                      if (!h) return null;
+                      return h >= 2160 ? '4K' : `${h}p`;
+                    })}
+                    currentServer={currentServer}
+                    activeServerLabel={activeServerChipLabel}
+                    autoServerSwitch={autoServerSwitch}
+                    quickServers={[...VIDQUEEN_CORE_SERVERS.slice(0, 3), ...VIDQUEEN_PRIMARY_SERVERS.slice(0, 5)]}
+                    formatTime={formatPlaybackTime}
+                    onTogglePlayPause={handleTogglePlayPause}
+                    onSeekRelative={handleSeekRelative}
+                    onSeekTo={handleSeekTo}
+                    onToggleMute={handleToggleMute}
+                    onVolumeChange={handleVolumeChange}
+                    onSelectBoost={applyAudioBoostValue}
+                    onSelectSubtitle={handleSubtitleSelect}
+                    onSelectDub={(dub) => handleDubTrackSelect(dub)}
+                    onSelectQuality={handleQualityChange}
+                    onSelectMirror={(idx) => {
+                      manualMirrorSelectedRef.current = true;
+                      selectedQualityHeightRef.current = null;
+                      setSelectedQualityHeight(null);
+                      const pos = captureResumeTimestamp();
+                      if (pos > 0.25) {
+                        pendingResumeTimeRef.current = pos;
+                        playbackTimeRef.current = pos;
+                        setPlaybackTime(pos);
                       }
+                      setActiveStreamIndex(idx);
                     }}
-                    className="absolute top-3 right-3 z-20 px-3 py-1.5 rounded-full bg-black/80 hover:bg-white hover:text-[#0b0b0d] border border-white/25 text-white text-xs font-semibold flex items-center gap-1.5 shadow-lg cursor-pointer transition-colors"
-                  >
-                    <VolumeX className="w-3.5 h-3.5 text-amber-400" />
-                    <span>Tap to Unmute</span>
-                  </button>
+                    onSelectSpeed={handleSpeedSelect}
+                    onSelectServer={(serverId) => handleServerChange(serverId as PlayerServer, true)}
+                    onToggleAutoServerSwitch={() => setAutoServerSwitch((prev) => !prev)}
+                    onToggleTheater={() => setIsTheaterMode((prev) => !prev)}
+                    onToggleFullscreen={toggleFullscreen}
+                    onToggleAmbientGlow={() => setPlayerAmbientGlow((prev) => !prev)}
+                    onNextEpisode={handleTriggerNextEpisode}
+                    onOpenAllAudioSubsModal={() => {
+                      if (document.fullscreenElement) {
+                        void document.exitFullscreen?.().catch(() => {});
+                      }
+                      setShowAudioSubsModal(true);
+                    }}
+                    onOpenAllServersDrawer={() => {
+                      if (document.fullscreenElement) {
+                        void document.exitFullscreen?.().catch(() => {});
+                      }
+                      setShowServerDrawer(true);
+                    }}
+                  />
                 )}
               </>
             )}
@@ -2743,190 +2871,28 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               </div>
             </div>
 
-          <div className="flix-player-transport flex flex-wrap items-center gap-2 sm:gap-3 text-xs text-white/80">
-            <button
-              onClick={() => handleSeekRelative(-10)}
-              data-testid="player-rewind-10-button"
-              aria-label="Rewind 10 seconds"
-              className="hover:text-white cursor-pointer"
-            >
-              -10s
-            </button>
-            <button
-              onClick={handleTogglePlayPause}
-              data-testid="player-play-pause-button"
-              aria-label={isPlaying ? 'Pause' : 'Play'}
-              className="text-white hover:text-white/80 cursor-pointer"
-            >
-              {isPlaying ? (
-                <Pause className="w-4 h-4 fill-current" />
-              ) : (
-                <Play className="w-4 h-4 fill-current" />
-              )}
-            </button>
-            <button
-              onClick={() => handleSeekRelative(10)}
-              data-testid="player-forward-10-button"
-              aria-label="Forward 10 seconds"
-              className="hover:text-white cursor-pointer"
-            >
-              +10s
-            </button>
-            <input
-              type="range"
-              min={0}
-              max={playbackDuration || 0}
-              step="1"
-              value={Math.min(playbackTime, playbackDuration || 0)}
-              onChange={(event) => handleSeekTo(Number(event.target.value))}
-              aria-label="Playback position"
-              data-testid="player-seekbar"
-              disabled={!playbackDuration}
-              className="flex-1 min-w-[110px] accent-white disabled:opacity-40"
-            />
-            <span data-testid="playback-time" className="tabular-nums whitespace-nowrap">
-              {formatPlaybackTime(playbackTime)} / {formatPlaybackTime(playbackDuration)}
-            </span>
-
-            {/* Direct On-Screen Essential Controls (No digging in Settings!) */}
-            <button
-              type="button"
-              onClick={handleAudioBoostCycle}
-              data-testid="quick-audio-boost-button"
-              aria-label={`Audio boost ${audioBoost.toFixed(1)}x`}
-              aria-pressed={audioBoost > 1}
-              title="Tap to boost volume (1.0x → 1.5x → 2.2x → 3.2x)"
-              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 border transition-colors cursor-pointer ${
-                audioBoost > 1
-                  ? 'bg-white border-white text-[#0b0b0d] font-bold'
-                  : 'bg-[#18181d] border-white/15 text-white/85 hover:text-white'
-              }`}
-            >
-              <Volume2 className={`w-3.5 h-3.5 ${audioBoost > 1 ? 'text-[#0b0b0d]' : 'text-white/75'}`} />
-              <span>Boost {audioBoost.toFixed(1)}x</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                if (playerOptions.subtitleTracks.length > 0) {
-                  const nextSub =
-                    playerOptions.subtitleIndex < 0 ? playerOptions.subtitleTracks[0].index : -1;
-                  handleSubtitleSelect(nextSub);
-                } else {
-                  setShowAudioSubsModal(true);
-                }
-              }}
-              data-testid="quick-cc-button"
-              aria-label={`Subtitles ${activeSubtitle ? activeSubtitle.label : 'Off'}`}
-              aria-pressed={Boolean(activeSubtitle)}
-              title="Toggle Subtitles / Captions"
-              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 border transition-colors cursor-pointer ${
-                activeSubtitle
-                  ? 'bg-white border-white text-[#0b0b0d] font-bold'
-                  : 'bg-[#18181d] border-white/15 text-white/85 hover:text-white'
-              }`}
-            >
-              <Captions className={`w-3.5 h-3.5 ${activeSubtitle ? 'text-[#0b0b0d]' : 'text-white/75'}`} />
-              <span>{activeSubtitle ? 'CC On' : 'CC'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleSpeedCycle}
-              data-testid="quick-speed-button"
-              aria-label={`Playback speed: ${playbackSpeed}x`}
-              title="Cycle playback speed (0.5x – 2x)"
-              className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 bg-[#18181d] border border-white/15 text-white/85 hover:text-white tabular-nums cursor-pointer"
-            >
-              <Gauge className="w-3.5 h-3.5 text-white/75" />
-              <span>{playbackSpeed}x</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setShowSettingsMenu(true);
-                setShowQualityMenu(true);
-              }}
-              data-testid="quick-quality-trigger"
-              aria-label={`Quality: ${selectedQualityHeight ? (selectedQualityHeight >= 2160 ? '4K' : `${selectedQualityHeight}p`) : 'Auto'}`}
-              title="Switch resolution (4K / 1080p / 720p)"
-              className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 bg-[#18181d] border border-white/15 text-white/85 hover:text-white cursor-pointer"
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5 text-white/75" />
-              <span>
-                {selectedQualityHeight ? (selectedQualityHeight >= 2160 ? '4K' : `${selectedQualityHeight}p`) : 'Quality'}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setIsTheaterMode((prev) => !prev)}
-              className={`hidden md:inline-flex items-center gap-1 rounded-full px-2.5 py-1 border transition-colors cursor-pointer ${
-                isTheaterMode
-                  ? 'bg-white border-white text-[#0b0b0d] font-bold'
-                  : 'bg-[#18181d] border-white/15 text-white/85 hover:text-white'
-              }`}
-              aria-pressed={isTheaterMode}
-              title="Toggle theater mode (T)"
-            >
-              <span>{isTheaterMode ? 'Standard' : 'Theater'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowHotkeysModal(true)}
-              className="hidden sm:inline-flex items-center justify-center rounded-full p-1.5 bg-[#18181d] border border-white/15 text-white/85 hover:text-white cursor-pointer"
-              aria-label="Keyboard shortcuts"
-              title="Keyboard shortcuts (?)"
-            >
-              <Keyboard className="w-3.5 h-3.5" />
-            </button>
-
-            <button
-              type="button"
-              onClick={toggleFullscreen}
-              className="inline-flex items-center justify-center rounded-full p-1.5 bg-[#18181d] border border-white/15 text-white/85 hover:text-white cursor-pointer"
-              aria-label="Fullscreen"
-              title="Fullscreen (F)"
-            >
-              <Maximize2 className="w-3.5 h-3.5" />
-            </button>
-
-            {hasNextEpisode && (
-              <button
-                type="button"
-                data-testid="next-episode-button"
-                onClick={handleTriggerNextEpisode}
-                className="flex items-center gap-1.5 rounded-full px-2.5 py-1 bg-white border border-white text-[#0b0b0d] font-bold hover:bg-white/90 transition-colors cursor-pointer"
-              >
-                <FastForward className="w-3.5 h-3.5 text-[#0b0b0d]" />
-                <span>Next Ep</span>
-              </button>
-            )}
-          </div>
-
             {/* Title & Episode Header (SweetFox Watch-module__4kHh8W__head) */}
             <div className="Watch-module__4kHh8W__head">
               <h1 className="Watch-module__4kHh8W__title">
-                <span>{media.title}</span>
-                {isOfflineMedia && (
-                  <span
-                    data-testid="player-offline-badge"
-                    className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-[10px] font-bold uppercase tracking-wider shrink-0"
-                  >
-                    Offline
-                  </span>
-                )}
-                {isLiveMedia && (
-                  <span
-                    data-testid="player-live-badge"
-                    className="px-2 py-0.5 rounded-full bg-white text-[#0b0b0d] text-[10px] font-extrabold uppercase tracking-wider shrink-0"
-                  >
-                    LIVE
-                  </span>
-                )}
+                <span className="flex items-center gap-2.5 flex-wrap">
+                  <span>{media.title}</span>
+                  {isOfflineMedia && (
+                    <span
+                      data-testid="player-offline-badge"
+                      className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-[10px] font-bold uppercase tracking-wider shrink-0"
+                    >
+                      Offline
+                    </span>
+                  )}
+                  {isLiveMedia && (
+                    <span
+                      data-testid="player-live-badge"
+                      className="px-2 py-0.5 rounded-full bg-white text-[#0b0b0d] text-[10px] font-extrabold uppercase tracking-wider shrink-0"
+                    >
+                      LIVE
+                    </span>
+                  )}
+                </span>
                 {!isMovie && !isLiveMedia && !isOfflineMedia && (
                   <span className="Watch-module__4kHh8W__epLine">
                     S{selectedSeason} E{selectedEpisode}
@@ -2973,35 +2939,6 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                   </div>
                 )}
 
-                {onToggleWatchlist && (
-                  <button
-                    type="button"
-                    onClick={() => onToggleWatchlist(media.id)}
-                    aria-pressed={isWatchlisted}
-                    className={`kw-act ${isWatchlisted ? 'is-hot' : ''}`}
-                  >
-                    {isWatchlisted ? <Check className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-                    <span>{isWatchlisted ? 'Watchlisted' : 'Watchlist'}</span>
-                  </button>
-                )}
-
-                {!isLiveMedia && !isOfflineMedia && (
-                  <button
-                    type="button"
-                    data-watch-action="Mark watched"
-                    aria-pressed={isMarkedWatched}
-                    onClick={() => {
-                      const nextVal = !isMarkedWatched;
-                      setIsMarkedWatched(nextVal);
-                      if (nextVal) flushWatchProgress(true);
-                    }}
-                    className="kw-act"
-                  >
-                    <Check className="w-4 h-4" />
-                    <span>{isMarkedWatched ? 'Watched' : 'Mark watched'}</span>
-                  </button>
-                )}
-
                 <button
                   type="button"
                   onClick={() => {
@@ -3042,369 +2979,6 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                     </span>
                   </button>
                 )}
-
-                <div className="flix-player-settings-control relative shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowSettingsMenu((open) => !open);
-                      setShowQualityMenu(false);
-                    }}
-                    data-testid="player-settings-button"
-                    className={`kw-act flix-player-settings-button ${showSettingsMenu ? 'is-hot' : ''}`}
-                    aria-label="Player settings"
-                    aria-expanded={showSettingsMenu}
-                  >
-                    <Settings className="w-4 h-4" />
-                    <span>Settings</span>
-                    <span data-testid="quality-status" className="text-[11px] opacity-65 tabular-nums">
-                      {qualityButtonLabel}
-                    </span>
-                  </button>
-
-                  {showSettingsMenu && (
-                    <div
-                      data-testid="player-settings-menu"
-                      className="flix-player-popover flix-player-settings-menu absolute left-0 sm:right-0 sm:left-auto top-[calc(100%+8px)] w-80 max-h-[70vh] overflow-y-auto rounded-xl shadow-2xl p-2 z-50 text-xs"
-                    >
-                      <p className="flix-player-settings-heading">Playback settings</p>
-                      <button
-                        onClick={() => {
-                          setShowSettingsMenu(false);
-                          setShowAudioSubsModal(true);
-                        }}
-                        data-testid="audio-subs-button"
-                        className="flix-player-settings-row"
-                        aria-label="Audio and subtitles"
-                      >
-                        <Languages className="w-4 h-4 shrink-0" />
-                        <span className="flix-player-settings-row-copy">
-                          <span>Audio &amp; subtitles</span>
-                          <span className="flix-player-settings-row-status">
-                            <span data-testid="audio-subs-status">{audioStatusLabel}</span>
-                            <span aria-hidden="true"> · </span>
-                            <span data-testid="captions-status">
-                              CC {activeSubtitle?.label ?? 'Off'}
-                            </span>
-                          </span>
-                        </span>
-                        {allDubOptions.length > 1 && (
-                          <span className="flix-player-count rounded px-1.5 py-0.5 text-[10px] font-bold">
-                            {allDubOptions.length}
-                          </span>
-                        )}
-                        <ChevronRight className="w-4 h-4 shrink-0" />
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setShowQualityMenu((open) => !open)}
-                        data-testid="player-quality-button"
-                        className="flix-player-settings-row"
-                        aria-label="Video quality"
-                        aria-expanded={showQualityMenu}
-                      >
-                        <SlidersHorizontal className="w-4 h-4 shrink-0" />
-                        <span className="flix-player-settings-row-copy">
-                          <span>Video quality</span>
-                          <span className="flix-player-settings-row-status">{qualityButtonLabel}</span>
-                        </span>
-                        {showQualityMenu
-                          ? <ChevronDown className="w-4 h-4 shrink-0" />
-                          : <ChevronRight className="w-4 h-4 shrink-0" />}
-                      </button>
-
-                      <div
-                        data-testid="quick-quality-bar"
-                        role="group"
-                        aria-label="Choose video quality"
-                        className="flix-quality-pills"
-                      >
-                        <button
-                          type="button"
-                          data-testid="quick-quality-auto"
-                          aria-label="Auto quality"
-                          aria-pressed={selectedQualityHeight === null}
-                          onClick={() => handleQualityChange(null)}
-                          className={`flix-quality-pill ${selectedQualityHeight === null ? 'is-selected' : ''}`}
-                        >
-                          <span>Auto</span>
-                        </button>
-                        <button
-                          type="button"
-                          data-testid="quick-quality-720p"
-                          aria-label="720p HD quality"
-                          aria-pressed={selectedQualityHeight === 720}
-                          onClick={() => handleQualityChange(720)}
-                          title="Switch to 720p HD"
-                          className={`flix-quality-pill ${selectedQualityHeight === 720 ? 'is-selected' : ''}`}
-                        >
-                          <span>720p</span>
-                        </button>
-                        <button
-                          type="button"
-                          data-testid="quick-quality-1080p"
-                          aria-label={unlocked1080 ? '1080p Full HD quality' : '1080p Full HD locked'}
-                          disabled={unlocked1080 && !has1080Available}
-                          aria-pressed={selectedQualityHeight === 1080}
-                          onClick={() => handleQualityChange(1080)}
-                          title={
-                            !unlocked1080
-                              ? 'Share with 3 friends to unlock 1080p Lifetime'
-                              : has1080Available
-                                ? 'Switch to 1080p Full HD'
-                                : 'No 1080p stream on this server'
-                          }
-                          className={`flix-quality-pill ${selectedQualityHeight === 1080 ? 'is-selected' : ''} ${
-                            !unlocked1080 ? 'is-locked' : !has1080Available ? 'is-unavailable' : ''
-                          }`}
-                        >
-                          {!unlocked1080 && <Lock className="w-2.5 h-2.5 shrink-0" />}
-                          <span>1080p</span>
-                          {unlocked1080 && !has1080Available && <span className="flix-quality-na">N/A</span>}
-                        </button>
-                        <button
-                          type="button"
-                          data-testid="quick-quality-4k"
-                          aria-label={unlocked4K ? '4K UHD quality' : '4K UHD locked'}
-                          disabled={unlocked4K && !has4KAvailable}
-                          aria-pressed={selectedQualityHeight === 2160}
-                          onClick={() => handleQualityChange(2160)}
-                          title={
-                            !unlocked4K
-                              ? 'Share with 3 friends for 24-hour 4K UHD Pass'
-                              : has4KAvailable
-                                ? 'Switch to 4K Ultra HD'
-                                : 'Upstream source does not provide 2160p'
-                          }
-                          className={`flix-quality-pill ${selectedQualityHeight === 2160 ? 'is-selected' : ''} ${
-                            !unlocked4K ? 'is-locked' : !has4KAvailable ? 'is-unavailable' : ''
-                          }`}
-                        >
-                          {!unlocked4K && <Lock className="w-2.5 h-2.5 shrink-0" />}
-                          <span>4K</span>
-                          {unlocked4K && !has4KAvailable && <span className="flix-quality-na">N/A</span>}
-                        </button>
-                      </div>
-
-                      {showQualityMenu && (
-                        <div data-testid="player-quality-menu" className="flix-player-settings-submenu">
-                          {playerOptions.decodedResolution && (
-                            <p
-                              data-testid="decoded-resolution"
-                              className="flix-player-settings-row-status px-2 pb-2"
-                              aria-label={`Decoded video resolution: ${playerOptions.decodedResolution.width} by ${playerOptions.decodedResolution.height} pixels`}
-                              title="Decoded frame size; this does not verify the source's original detail level"
-                            >
-                              Decoded output: {playerOptions.decodedResolution.width}×{playerOptions.decodedResolution.height}
-                              <span data-testid="settings-decoded-resolution">
-                                {' '}({playerOptions.decodedResolution.label})
-                              </span>
-                            </p>
-                          )}
-                          {playerOptions.qualities.length > 0 ? (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => handleQualityChange(null)}
-                                data-testid="quality-option-auto"
-                                className="flix-player-settings-option"
-                              >
-                                <span>Auto (Adaptive HLS)</span>
-                                {selectedQualityHeight === null && (
-                                  <Check className="w-3.5 h-3.5 text-white" />
-                                )}
-                              </button>
-                              {playerOptions.qualities.map((quality) => {
-                                const lockedTier = isQualityHeightLocked(quality.height, shareUnlockState);
-                                return (
-                                  <button
-                                    type="button"
-                                    key={quality.height}
-                                    onClick={() => handleQualityChange(quality.height)}
-                                    data-testid={`quality-option-${quality.label}`}
-                                    className="flix-player-settings-option"
-                                  >
-                                    <span className="flex items-center gap-2">
-                                      {lockedTier && <Lock className="w-3 h-3 text-[#e2b84a]" />}
-                                      <span className="font-bold text-white">{quality.label}</span>
-                                      <span className="text-[10px] text-neutral-400">
-                                        {lockedTier ? 'Share 3x to unlock' : quality.badge}
-                                      </span>
-                                    </span>
-                                    {selectedQualityHeight === quality.height && !lockedTier && (
-                                      <Check className="w-3.5 h-3.5 text-white" />
-                                    )}
-                                  </button>
-                                );
-                              })}
-                              {!playerOptions.qualities.some((q) => q.height >= 2160) && (
-                                <button
-                                  type="button"
-                                  disabled={unlocked4K && !resolvedQualitySources?.['2160']}
-                                  onClick={() => handleQualityChange(2160)}
-                                  data-testid="quality-option-4K"
-                                  className={`flix-player-settings-option ${unlocked4K && !resolvedQualitySources?.['2160'] ? 'is-unavailable' : ''}`}
-                                >
-                                  <span className="flex items-center gap-1.5 font-bold">
-                                    {!unlocked4K && <Lock className="w-3 h-3 text-[#e2b84a]" />}
-                                    <span>4K</span>
-                                  </span>
-                                  <span className="text-[10px]">
-                                    {!unlocked4K
-                                      ? 'Share 3x · 24h Pass'
-                                      : resolvedQualitySources?.['2160']
-                                        ? 'Ultra HD · Mirror'
-                                        : 'Unavailable · no 2160p source'}
-                                  </span>
-                                </button>
-                              )}
-                            </>
-                          ) : (
-                            <>
-                              <button
-                                type="button"
-                                disabled={unlocked4K && !resolvedQualitySources?.['2160']}
-                                onClick={() => handleQualityChange(2160)}
-                                data-testid="quality-option-4K"
-                                className={`flix-player-settings-option ${unlocked4K && !resolvedQualitySources?.['2160'] ? 'is-unavailable' : ''}`}
-                              >
-                                <span className="flex items-center gap-1.5 font-bold">
-                                  {!unlocked4K && <Lock className="w-3 h-3 text-[#e2b84a]" />}
-                                  <span>4K</span>
-                                </span>
-                                <span className="text-[10px]">
-                                  {!unlocked4K
-                                    ? 'Share 3x · 24h Pass'
-                                    : resolvedQualitySources?.['2160']
-                                      ? 'Ultra HD · Mirror'
-                                      : 'Unavailable · no 2160p source'}
-                                </span>
-                              </button>
-                              <p data-testid="quality-unavailable" className="px-2 py-2 text-neutral-400">
-                                This source has no selectable quality variants.
-                              </p>
-                            </>
-                          )}
-                          {streamLinks.length > 1 && (
-                            <div className="mt-1 border-t border-white/10 pt-2">
-                              <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-neutral-400">
-                                Stream mirror ({activeStreamIndex + 1}/{streamLinks.length})
-                              </p>
-                              {streamLinks.slice(0, 6).map((_, idx) => (
-                                <button
-                                  type="button"
-                                  key={idx}
-                                  onClick={() => {
-                                    const pos = captureResumeTimestamp();
-                                    if (pos > 0.25) {
-                                      pendingResumeTimeRef.current = pos;
-                                      playbackTimeRef.current = pos;
-                                      setPlaybackTime(pos);
-                                    }
-                                    setActiveStreamIndex(idx);
-                                    setShowQualityMenu(false);
-                                    setShowSettingsMenu(false);
-                                  }}
-                                  data-testid={`mirror-option-${idx + 1}`}
-                                  className="flix-player-settings-option"
-                                >
-                                  <span>Mirror {idx + 1}</span>
-                                  {activeStreamIndex === idx && (
-                                    <Check className="w-3.5 h-3.5 text-white" />
-                                  )}
-                                </button>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      )}
-
-                      <details className="flix-player-settings-disclosure">
-                        <summary data-testid="settings-speed-toggle">
-                          <span className="flix-player-settings-row-copy">
-                            <span>Playback speed</span>
-                            <span className="flix-player-settings-row-status">Choose how fast it plays</span>
-                          </span>
-                          <span className="flix-player-status rounded px-1.5 py-0.5 text-[10px] font-bold">
-                            {playbackSpeed}x
-                          </span>
-                          <ChevronDown className="w-4 h-4 shrink-0" />
-                        </summary>
-                        <div className="flix-player-settings-submenu">
-                          {[0.5, 0.75, 1, 1.25, 1.5, 2].map((speed) => (
-                            <button
-                              key={speed}
-                              onClick={() => handleSpeedSelect(speed)}
-                              data-testid={`speed-option-${speed}x`}
-                              className="flix-player-settings-option"
-                            >
-                              <span>{speed}x</span>
-                              {playbackSpeed === speed && (
-                                <Check className="w-3.5 h-3.5 text-white" />
-                              )}
-                            </button>
-                          ))}
-                        </div>
-                      </details>
-
-                      <button
-                        onClick={handleAudioBoostCycle}
-                        className="flix-player-settings-row"
-                      >
-                        <Volume2 className="w-4 h-4 shrink-0" />
-                        <span className="flix-player-settings-row-copy">
-                          <span>Audio boost</span>
-                          <span className="flix-player-settings-row-status">Increase volume beyond the default level</span>
-                        </span>
-                        <span className="flix-player-status rounded px-1.5 py-0.5 text-[10px] font-bold">
-                          {audioBoost.toFixed(1)}x
-                        </span>
-                      </button>
-
-                      <div className="flix-player-settings-section">
-                        <p className="flix-player-settings-heading">Connection</p>
-                        <button
-                          type="button"
-                          onClick={() => setAutoServerSwitch((prev) => !prev)}
-                          data-testid="auto-switch-toggle"
-                          aria-pressed={autoServerSwitch}
-                          className={`flix-player-settings-row ${autoServerSwitch ? 'is-selected' : ''}`}
-                          title="Automatically switch servers when a stream fails"
-                        >
-                          <RefreshCw className="w-4 h-4 shrink-0" />
-                          <span className="flix-player-settings-row-copy">
-                            <span>Automatic server switching</span>
-                            <span className="flix-player-settings-row-status">
-                              Switch when the current source fails
-                            </span>
-                          </span>
-                          <span className="flix-player-status rounded px-1.5 py-0.5 text-[10px] font-bold">
-                            {autoServerSwitch ? 'On' : 'Off'}
-                          </span>
-                        </button>
-                        <button
-                          onClick={() => {
-                            setShowSettingsMenu(false);
-                            setShowServerDrawer(true);
-                          }}
-                          data-testid="player-server-drawer-btn"
-                          className="flix-player-settings-row"
-                          aria-label="Switch streaming server"
-                        >
-                          <Radio className="w-4 h-4 shrink-0" />
-                          <span className="flix-player-settings-row-copy">
-                            <span>Streaming server</span>
-                            <span className="flix-player-settings-row-status">
-                              {SERVER_LABELS[currentServer] || currentServer}
-                            </span>
-                          </span>
-                          <ChevronRight className="w-4 h-4 shrink-0" />
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
               </div>
             </div>
 
@@ -3523,66 +3097,6 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                 {isDescExpanded ? 'Show less' : '...more'}
               </div>
             </div>
-
-            {/* SweetFox Comments & Emoji Reactions */}
-            <section className="kcm-watch" aria-label="Comments and reactions">
-              <h2 className="kcm-h flex items-center gap-2">
-                <MessageCircle className="w-4 h-4 text-white/75" />
-                <span>{isMovie ? 'Comments' : `Episode ${selectedEpisode} discussion`}</span>
-              </h2>
-
-              <div className="krx mb-4">
-                {['🔥', '😂', '💀', '😭', '🤯', '😴'].map((emoji) => {
-                  const active = activeWatchReaction === emoji;
-                  return (
-                    <button
-                      key={emoji}
-                      type="button"
-                      onClick={() => setActiveWatchReaction(active ? null : emoji)}
-                      aria-pressed={active}
-                      className={`krx-chip ${active ? 'is-on' : ''}`}
-                    >
-                      <span>{emoji}</span>
-                      {active && <span className="text-[11px]">1</span>}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <form onSubmit={handlePostWatchComment} className="flex items-center gap-2.5">
-                <input
-                  type="text"
-                  value={watchCommentDraft}
-                  onChange={(e) => setWatchCommentDraft(e.target.value)}
-                  placeholder={isMovie ? 'Share your thoughts on this title...' : `Discuss S${selectedSeason} E${selectedEpisode}...`}
-                  className="flex-1 h-10 px-3.5 rounded-xl bg-white/[0.06] border border-white/[0.1] text-[13.5px] text-white placeholder-white/40 focus:outline-none focus:border-white/30"
-                />
-                <button
-                  type="submit"
-                  disabled={!watchCommentDraft.trim()}
-                  className="h-10 px-4 rounded-xl bg-white text-[#0b0b0d] text-[13px] font-bold disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer hover:bg-white/90 transition-colors"
-                >
-                  Post
-                </button>
-              </form>
-
-              {watchComments.length > 0 && (
-                <div className="mt-4 space-y-2.5">
-                  {watchComments.map((note) => (
-                    <div
-                      key={note.id}
-                      className="rounded-xl bg-white/[0.05] border border-white/[0.08] px-3.5 py-2.5 text-[13px]"
-                    >
-                      <div className="flex items-center justify-between text-[11.5px] text-white/45 mb-1">
-                        <span className="font-semibold text-white/75">You</span>
-                        <span>{note.createdAt}</span>
-                      </div>
-                      <p className="text-white/90 leading-relaxed">{note.text}</p>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </section>
           </div>
 
           {/* Right Sidebar: TV Episode Dock + More Like This */}
@@ -3683,31 +3197,34 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                                 srcSet={getResponsiveSrcSet(epThumb, 'backdrop')}
                                 sizes="240px"
                                 alt={ep.title}
-                                loading="lazy"
+                                loading={ep.episode_number <= 8 ? 'eager' : 'lazy'}
                                 decoding="async"
-                                referrerPolicy="no-referrer"
                                 onError={(e) => {
                                   const target = e.currentTarget;
                                   const fallback = getOptimizedImageUrl(
                                     media.backdrop_path || media.poster_path,
-                                    'original'
+                                    'w780'
                                   );
+                                  const posterFallback = getOptimizedImageUrl(media.poster_path, 'w780');
                                   if (fallback && target.src !== fallback && !target.dataset.epPrimaryFallback) {
                                     target.dataset.epPrimaryFallback = '1';
                                     const fallbackSrcSet = getResponsiveSrcSet(fallback, 'backdrop');
                                     target.srcset = fallbackSrcSet || '';
                                     target.src = fallback;
+                                  } else if (
+                                    posterFallback &&
+                                    target.src !== posterFallback &&
+                                    target.dataset.epPrimaryFallback !== '2'
+                                  ) {
+                                    target.dataset.epPrimaryFallback = '2';
+                                    target.srcset = '';
+                                    target.src = posterFallback;
                                   } else {
                                     target.style.display = 'none';
                                   }
                                 }}
                                 className="w-full h-full object-cover hd-thumbnail text-transparent"
                               />
-                            )}
-                            {ep.duration && (
-                              <span className="absolute bottom-1 right-1 bg-black/80 text-[10px] font-semibold text-white px-1.5 py-0.5 rounded tabular-nums">
-                                {ep.duration}
-                              </span>
                             )}
                           </div>
                           <div className="flex-1 min-w-0 py-0.5">
@@ -3729,11 +3246,12 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                 <div>
                   <h3 className="Watch-module__4kHh8W__recHead">More like this</h3>
                   <div className="space-y-1.5">
-                    {similarItems.slice(0, 10).map((item) => {
+                    {similarItems.slice(0, 10).map((item, idx) => {
                       const thumbUrl = getOptimizedImageUrl(
                         item.backdrop_path || item.poster_path,
                         'w780'
                       );
+                      const posterFallback = getOptimizedImageUrl(item.poster_path, 'w780');
                       const year = (item.release_date || item.first_air_date || '').slice(0, 4);
                       return (
                         <button
@@ -3745,14 +3263,24 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                           }}
                           className="Watch-module__4kHh8W__rec w-full"
                         >
-                          <div className="Watch-module__4kHh8W__recArt relative">
+                          <div className="Watch-module__4kHh8W__recArt relative flex items-center justify-center">
+                            <Film className="w-5 h-5 text-white/25" aria-hidden="true" />
                             {thumbUrl && (
                               <img
                                 src={thumbUrl}
                                 alt={item.title}
-                                loading="lazy"
-                                referrerPolicy="no-referrer"
-                                className="w-full h-full object-cover"
+                                loading={idx < 6 ? 'eager' : 'lazy'}
+                                decoding="async"
+                                onError={(e) => {
+                                  const target = e.currentTarget;
+                                  if (posterFallback && target.src !== posterFallback && !target.dataset.recFallback) {
+                                    target.dataset.recFallback = '1';
+                                    target.src = posterFallback;
+                                  } else {
+                                    target.style.display = 'none';
+                                  }
+                                }}
+                                className="absolute inset-0 w-full h-full object-cover"
                               />
                             )}
                           </div>
@@ -3763,8 +3291,12 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                             <p className="text-[12.5px] text-white/55 mt-1 truncate">
                               {year ? `${year} · ` : ''}
                               {item.media_type === 'tv' ? 'Series' : 'Movie'}
-                              {item.vote_average ? ` · ★ ${item.vote_average.toFixed(1)}` : ''}
                             </p>
+                            {item.vote_average ? (
+                              <p className="text-[12.5px] text-white/55 mt-0.5 tabular-nums">
+                                ★ {item.vote_average.toFixed(1)}
+                              </p>
+                            ) : null}
                           </div>
                         </button>
                       );

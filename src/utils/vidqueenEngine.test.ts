@@ -9,7 +9,10 @@ import {
   rankVidQueenCandidates,
   computeAutoQualityFloor,
   inferHeightFromStreamUrl,
-  buildQualitySourceOptions
+  buildQualitySourceOptions,
+  prioritizeBestQualityStreams,
+  resolveStreamHeightHint,
+  UpstreamHostHealthTracker
 } from './vidqueenEngine';
 
 test('rejects 10-minute index_preview clips by URL and playlist EXTINF duration', () => {
@@ -91,6 +94,12 @@ test('VidQueen Auto always selects highest resolution (4K/1080p) and lowest TTFB
   assert.equal(autoRanked[0].proxiedUrl, '/api/hls-proxy?url=2160-fast');
   assert.equal(autoRanked[1].proxiedUrl, '/api/hls-proxy?url=1080-slow');
   assert.equal(autoRanked[2].proxiedUrl, '/api/hls-proxy?url=720');
+
+  // Even on specific servers like nitro, 4K must still outrank an affinity 1080p mirror
+  const nitroRanked = rankVidQueenCandidates(candidates, 'nitro');
+  assert.equal(nitroRanked[0].proxiedUrl, '/api/hls-proxy?url=2160-fast');
+  assert.equal(nitroRanked[1].proxiedUrl, '/api/hls-proxy?url=1080-slow');
+  assert.equal(nitroRanked[2].proxiedUrl, '/api/hls-proxy?url=720');
 });
 
 test('K-Drama language attribution never mislabels an English server as Korean', () => {
@@ -183,4 +192,44 @@ test('inferHeightFromStreamUrl and buildQualitySourceOptions accurately expose 4
   assert.equal(qMap['1080'], '/api/hls-proxy?url=master');
   assert.equal(qMap['720'], '/api/hls-proxy?url=720');
   assert.deepEqual(qMap.availableHeights, [2160, 1080, 720]);
+
+  // Prioritize highest-quality mirror even when lower-res mirror appeared first or had a preferredUrl
+  const reordered = prioritizeBestQualityStreams(
+    ['/api/hls-proxy?url=720', '/api/hls-proxy?url=master', '/api/hls-proxy?url=4k'],
+    qMap,
+    '/api/hls-proxy?url=720'
+  );
+  assert.equal(reordered[0], '/api/hls-proxy?url=4k');
+  assert.equal(reordered[1], '/api/hls-proxy?url=master');
+  assert.equal(reordered[2], '/api/hls-proxy?url=720');
+  assert.equal(resolveStreamHeightHint('/api/hls-proxy?url=4k', qMap), 2160);
 });
+
+test('UpstreamHostHealthTracker isolates failing CDN hosts briefly and resets on success', () => {
+  const tracker = new UpstreamHostHealthTracker(2, 60_000);
+  const urlA = 'https://cdn-dead.example/stream/master.m3u8';
+  const urlB = 'https://cdn-dead.example/other/seg.ts';
+
+  assert.equal(tracker.isCoolingDown(urlA, 1000), false);
+  assert.equal(tracker.markFailure(urlA, 1000), false);
+  assert.equal(tracker.isCoolingDown(urlB, 1100), false);
+  assert.equal(tracker.markFailure(urlB, 1200), true);
+  assert.equal(tracker.isCoolingDown(urlA, 2000), true);
+  assert.equal(tracker.isCoolingDown(urlA, 62_000), false);
+
+  tracker.markFailure(urlA, 70_000);
+  tracker.markFailure(urlA, 70_100);
+  assert.equal(tracker.isCoolingDown(urlA, 71_000), true);
+  tracker.markSuccess(urlA);
+  assert.equal(tracker.isCoolingDown(urlA, 71_100), false);
+
+  assert.equal(
+    resolveTrackLangSafely({ rawLang: 'Farsi', tsPidLang: 'und', tsPidCount: 1, originalLanguageCode: 'en' }).code,
+    'fa'
+  );
+  assert.equal(
+    resolveTrackLangSafely({ rawLang: 'Tagalog', tsPidLang: 'und', tsPidCount: 1, originalLanguageCode: 'en' }).code,
+    'tl'
+  );
+});
+

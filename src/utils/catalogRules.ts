@@ -488,3 +488,128 @@ export function sortOttShowcaseItems(
 
   return [...items].sort((a, b) => scoreOttItem(b) - scoreOttItem(a));
 }
+
+export function isAnimeMediaItem(item: MediaItem): boolean {
+  if (!item) return false;
+  const genresLower = (item.genres || []).map((g) => g.toLowerCase());
+  const origLang = String(item.original_language || '').toLowerCase();
+  return (
+    item.category === 'anime' ||
+    genresLower.includes('anime') ||
+    (origLang === 'ja' && genresLower.some((g) => g.includes('animation') || g.includes('anime')))
+  );
+}
+
+export type FourKFilterType = 'all' | 'movie' | 'tv' | 'anime';
+
+export function build4KCatalogItems(
+  items: readonly MediaItem[],
+  filterType: FourKFilterType = 'all',
+  todayIso = getTodayIsoDate()
+): MediaItem[] {
+  const seen = new Set<string>();
+  const eligible = items.filter((item) => {
+    if (!item || item.isLive || isComingSoonMedia(item, todayIso)) return false;
+    const key = `${item.media_type}:${item.id}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+
+    if (filterType === 'anime') {
+      return isAnimeMediaItem(item) && (item.vote_average >= 7.0 || item.badge === '4K UHD' || item.match_score >= 90);
+    }
+    if (filterType === 'movie') {
+      return item.media_type === 'movie' && !isAnimeMediaItem(item) && (item.vote_average >= 7.2 || item.badge === '4K UHD' || item.match_score >= 93);
+    }
+    if (filterType === 'tv') {
+      return item.media_type === 'tv' && !isAnimeMediaItem(item) && (item.vote_average >= 7.2 || item.badge === '4K UHD' || item.match_score >= 93);
+    }
+    return item.badge === '4K UHD' || item.match_score >= 93 || item.vote_average >= 7.4;
+  });
+
+  const preferred = buildNewIn4KItems(eligible, todayIso);
+  const preferredKeys = new Set(preferred.map((i) => `${i.media_type}:${i.id}`));
+  const remaining = eligible.filter((item) => !preferredKeys.has(`${item.media_type}:${item.id}`));
+
+  const sortNewestThenQuality = (a: MediaItem, b: MediaItem) => {
+    const yearDiff = getReleaseYear(b) - getReleaseYear(a);
+    if (yearDiff !== 0) return yearDiff;
+    const dateDiff = getReleaseDateString(b).localeCompare(getReleaseDateString(a));
+    if (dateDiff !== 0) return dateDiff;
+    return getModernEngagementScore(b, todayIso) - getModernEngagementScore(a, todayIso);
+  };
+
+  return [
+    ...[...preferred].sort(sortNewestThenQuality),
+    ...[...remaining].sort(sortNewestThenQuality)
+  ];
+}
+
+export function buildSearchTrendingItems(
+  items: readonly MediaItem[],
+  seed: number,
+  shuffleFn: <T>(candidates: readonly T[], seedValue: number, salt: string) => T[],
+  todayIso = getTodayIsoDate()
+): MediaItem[] {
+  const currentYear = Number(todayIso.slice(0, 4)) || 2026;
+  const minRecentYear = Math.max(2024, currentYear - 1);
+
+  const eligible = items.filter((item) => {
+    if (!item || item.isLive || isComingSoonMedia(item, todayIso)) return false;
+    const backdrop = String(item.backdrop_path || '').trim();
+    if (!backdrop || backdrop.includes('images.unsplash.com')) return false;
+    return true;
+  });
+
+  const recent2025Plus = eligible.filter((item) => getReleaseYear(item) >= minRecentYear);
+  const pool =
+    recent2025Plus.length >= 16
+      ? recent2025Plus
+      : eligible.filter((item) => getReleaseYear(item) >= 2024);
+  const effectivePool = pool.length >= 12 ? pool : eligible;
+
+  const ranked = [...effectivePool].sort((a, b) => {
+    const yearA = getReleaseYear(a);
+    const yearB = getReleaseYear(b);
+    const tierA = yearA >= currentYear ? 2 : yearA >= currentYear - 1 ? 1 : 0;
+    const tierB = yearB >= currentYear ? 2 : yearB >= currentYear - 1 ? 1 : 0;
+    if (tierB !== tierA) return tierB - tierA;
+    const rankA = a.trendingRank ?? 9999;
+    const rankB = b.trendingRank ?? 9999;
+    if (rankA !== rankB) return rankA - rankB;
+    return getModernEngagementScore(b, todayIso) - getModernEngagementScore(a, todayIso);
+  });
+
+  const topWindow = ranked.slice(0, 28);
+  const restWindow = ranked.slice(28, 48);
+  return [...shuffleFn(topWindow, seed, 'search-trending-recent'), ...restWindow].slice(0, 20);
+}
+
+export function buildNewAndPopularItems(
+  items: readonly MediaItem[],
+  seed: number,
+  shuffleFn: <T>(candidates: readonly T[], seedValue: number, salt: string) => T[],
+  todayIso = getTodayIsoDate()
+): MediaItem[] {
+  const currentYear = Number(todayIso.slice(0, 4)) || 2026;
+  const modern = items.filter(
+    (item) =>
+      item &&
+      !item.isLive &&
+      !isComingSoonMedia(item, todayIso) &&
+      (getReleaseYear(item) >= currentYear - 1 || item.catalogStatus === 'new-episode')
+  );
+  const source = modern.length >= 24
+    ? modern
+    : items.filter((item) => item && !item.isLive && !isComingSoonMedia(item, todayIso) && getReleaseYear(item) >= 2023);
+
+  const ranked = [...source].sort(
+    (a, b) =>
+      getReleaseYear(b) - getReleaseYear(a) ||
+      getModernEngagementScore(b, todayIso) - getModernEngagementScore(a, todayIso)
+  );
+  return [
+    ...shuffleFn(ranked.slice(0, 24), seed, 'new-and-popular-top'),
+    ...ranked.slice(24)
+  ];
+}
+

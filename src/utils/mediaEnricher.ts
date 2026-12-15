@@ -24,9 +24,7 @@ import {
 
 const TMDB_API_KEYS: readonly string[] = [
   'e9e9d8da18ae29fc430845952232787c',
-  '4113f36a348e6522c4293fe52a222896',
-  '8265bd1679663a7ea12ac168da84d2e8',
-  'b5f48483b3d4f107386051787c944883'
+  '8265bd1679663a7ea12ac168da84d2e8'
 ];
 
 const TMDB_BASE = EXTERNAL_METADATA_ENDPOINTS.tmdbApiBases[0];
@@ -126,7 +124,7 @@ export function getOptimizedImageUrl(
  */
 export function getResponsiveSrcSet(
   url: string | undefined,
-  kind: 'backdrop' | 'poster' | 'hero' = 'backdrop'
+  kind: 'backdrop' | 'poster' | 'hero' | 'card' = 'backdrop'
 ): string | undefined {
   if (!url?.trim()) return undefined;
 
@@ -141,6 +139,12 @@ export function getResponsiveSrcSet(
     !(sourceUrl.startsWith('/') && !sourceUrl.startsWith('/assets/'))
   ) {
     return undefined;
+  }
+
+  if (kind === 'card') {
+    return ([['w300', '300w'], ['w500', '500w'], ['w780', '780w']] as const)
+      .map(([size, descriptor]) => `${getOptimizedImageUrl(sourceUrl, size)} ${descriptor}`)
+      .join(', ');
   }
 
   if (kind === 'hero') {

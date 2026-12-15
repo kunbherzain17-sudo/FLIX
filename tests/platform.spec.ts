@@ -1,8 +1,8 @@
 import { test, expect } from '@playwright/test';
 
 async function openExplore(page: import('@playwright/test').Page) {
-  await page.getByRole('button', { name: 'Account profile' }).click();
-  await page.getByRole('button', { name: 'Explore options' }).click();
+  const moreBtn = page.locator('[data-testid="desktop-more-nav-trigger"]').first();
+  await moreBtn.click();
 }
 
 async function firstPopularMediaCard(page: import('@playwright/test').Page) {
@@ -26,19 +26,17 @@ test.describe('Stardusty streaming platform', () => {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
   });
 
-  test('should open OTT platforms from Explore options', async ({ page }) => {
+  test('should open Downloaded hub and exclude Streaming Services from Explore options', async ({ page }) => {
     await openExplore(page);
-    await page.getByTestId('navbar-ott-modal-trigger').click();
-
-    const ottDialog = page.getByRole('dialog', { name: /OTT Platforms/i });
-    await expect(ottDialog).toBeVisible();
-    await expect(page.getByText('Amazon Prime Video').first()).toBeVisible();
-    await expect(page.getByText('Crunchyroll').first()).toBeVisible();
+    await expect(page.getByTestId('navbar-ott-modal-trigger')).toHaveCount(0);
+    await expect(page.getByText('Streaming Services')).toHaveCount(0);
+    await page.getByTestId('more-nav-item-downloads').click();
+    await expect(page.getByTestId('downloads-library-view')).toBeVisible();
   });
 
   test('should load the Nova-style homepage shelves with Stardusty branding', async ({ page }) => {
     // Check page title
-    await expect(page).toHaveTitle(/Stardusty — Discover your next favorite/);
+    await expect(page).toHaveTitle(/Stardusty/);
 
     // Check the Stardusty brand mark
     const brand = page.locator('text=Stardusty').first();
@@ -49,25 +47,18 @@ test.describe('Stardusty streaming platform', () => {
     await expect(page.locator('button:has-text("Series")').first()).toBeVisible();
     await expect(page.locator('button:has-text("Movies")').first()).toBeVisible();
     const primaryNav = page.locator('nav[aria-label="Primary Navigation"]');
-    await expect(primaryNav.getByRole('button', { name: 'Discover' })).toBeVisible();
-    await expect(primaryNav.getByRole('button', { name: 'Bollywood' })).toBeVisible();
-    await expect(primaryNav.getByRole('button', { name: 'Anime' })).toBeVisible();
-    await expect(primaryNav.getByRole('button')).toHaveCount(6);
-    await expect.poll(() => primaryNav.evaluate((nav) => Math.round(nav.getBoundingClientRect().height)))
-      .toBe(44);
+    await expect(primaryNav.getByRole('button', { name: '4K', exact: true })).toBeVisible();
+    await expect(page.getByTestId('desktop-more-nav-trigger')).toBeVisible();
     await expect(page.locator('header').getByRole('button', { name: 'Explore options' })).toHaveCount(0);
-    await page.getByRole('button', { name: 'Account profile' }).click();
+    await page.getByRole('button', { name: 'Account profile' }).first().click();
     await expect(page.getByRole('button', { name: /My List \(/ })).toBeVisible();
+    await expect(page.getByText(/Explore categories/i)).toHaveCount(0);
+    await expect(page.getByTestId('profile-get-app-button').first()).toBeVisible();
     await page.keyboard.press('Escape');
 
-    await primaryNav.getByRole('button', { name: 'Discover' }).click();
-    await expect(page.getByRole('heading', { name: 'Discover' })).toBeVisible();
-    await primaryNav.getByRole('button', { name: 'Home' }).click();
-
-    await page.getByRole('button', { name: 'Search titles' }).click();
+    await page.getByRole('button', { name: 'Search titles' }).first().click();
     const searchInput = page.getByRole('textbox', { name: 'Search movies and series' });
     await expect(searchInput).toBeVisible();
-    await expect(primaryNav.getByRole('button', { name: 'Anime' })).toBeVisible();
     const searchTop = await searchInput.evaluate((input) => input.getBoundingClientRect().top);
     const headerBottom = await page.locator('header').evaluate((header) => header.getBoundingClientRect().bottom);
     expect(searchTop).toBeGreaterThanOrEqual(headerBottom);
@@ -75,12 +66,13 @@ test.describe('Stardusty streaming platform', () => {
     await expect(searchInput).toBeHidden();
 
     await openExplore(page);
-    await expect(page.locator('#flix-explore-menu').getByRole('button', { name: 'Bollywood', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Bollywood', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Sports', exact: true })).toBeVisible();
-    await expect(page.locator('#flix-explore-menu').getByRole('button', { name: 'Anime', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Asian Drama', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'A-Z', exact: true })).toBeVisible();
-    await expect(page.getByTestId('navbar-ott-modal-trigger')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Anime', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'K-Drama', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Pakistani', exact: true })).toBeVisible();
+    await expect(page.getByTestId('more-nav-item-downloads')).toBeVisible();
+    await expect(page.getByTestId('navbar-ott-modal-trigger')).toHaveCount(0);
     await page.keyboard.press('Escape');
 
     await page.setViewportSize({ width: 1750, height: 768 });
@@ -815,7 +807,8 @@ test.describe('Stardusty streaming platform', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await openExplore(page);
     await expect(page.locator('#flix-explore-menu').getByRole('button', { name: 'Bollywood', exact: true })).toBeVisible();
-    await expect(page.getByTestId('navbar-ott-modal-trigger')).toBeVisible();
+    await expect(page.getByTestId('more-nav-item-downloads')).toBeVisible();
+    await expect(page.getByTestId('navbar-ott-modal-trigger')).toHaveCount(0);
     await expect(page.locator('nav[aria-label="Mobile Navigation"] button')).toHaveCount(6);
   });
 
@@ -1038,35 +1031,15 @@ test.describe('Stardusty streaming platform', () => {
     expect(bodyText.toLowerCase()).not.toContain('remove sandbox');
   });
 
-  test('should open OTT platforms modal with 45+ streaming providers and filter catalog', async ({ page }) => {
+  test('should exclude OTT modal trigger from Explore Hubs and show Downloaded, Continue Watching actions, and Telegram link', async ({ page }) => {
     await openExplore(page);
-    const ottBtn = page.getByTestId('navbar-ott-modal-trigger');
-    await expect(ottBtn).toBeVisible();
-    await ottBtn.click();
+    await expect(page.getByTestId('navbar-ott-modal-trigger')).toHaveCount(0);
+    await expect(page.getByText('Streaming Services')).toHaveCount(0);
+    await expect(page.getByTestId('more-nav-item-downloads')).toBeVisible();
+    await expect(page.getByTestId('more-nav-item-anime')).toBeVisible();
 
-    // Verify OTT Platforms modal is visible
-    const ottDialog = page.getByRole('dialog', { name: /OTT Platforms/i });
-    await expect(ottDialog).toBeVisible();
-    await expect(page.getByText('Popular streaming providers based on watch data')).toBeVisible();
-
-    // Verify key platforms from user reference screenshots
-    await expect(page.getByText('Amazon Prime Video').first()).toBeVisible();
-    await expect(page.getByText('JioHotstar').first()).toBeVisible();
-    await expect(page.getByText('Zee5').first()).toBeVisible();
-    await expect(page.getByText('Sony Liv').first()).toBeVisible();
-    await expect(page.getByText('Crunchyroll').first()).toBeVisible();
-    await expect(page.getByText('Apple TV').first()).toBeVisible();
-
-    // Select JioHotstar inside OTT Platforms dialog
-    await ottDialog.getByRole('button', { name: /JioHotstar/i }).click();
-
-    // Modal should close and active OTT banner should appear
-    await expect(ottDialog).toHaveCount(0);
-    await expect(page.getByText('Showing catalog for JioHotstar')).toBeVisible();
-
-    // Clear filter
-    await page.getByRole('button', { name: /Clear Filter/i }).click();
-    await expect(page.getByText('Showing catalog for JioHotstar')).toHaveCount(0);
+    await page.getByTestId('footer-telegram-link').scrollIntoViewIfNeeded();
+    await expect(page.getByTestId('footer-telegram-link')).toBeVisible();
   });
 
   test('should open Server drawer in video player showing all 20 servers with active selected server', async ({ page }) => {

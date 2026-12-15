@@ -1,0 +1,8363 @@
+# Instructions
+
+- Following Playwright test failed.
+- Explain why, be concise, respect Playwright best practices.
+- Provide a snippet of code with the fix, if possible.
+
+# Test info
+
+- Name: platform.spec.ts >> Stardusty streaming platform >> should test player controls, source selection, and playback speed
+- Location: tests/platform.spec.ts:527:3
+
+# Error details
+
+```
+Test timeout of 60000ms exceeded.
+```
+
+```
+Error: locator.waitFor: Test timeout of 60000ms exceeded.
+Call log:
+  - waiting for locator('.flix-media-row').filter({ has: getByRole('heading', { name: 'Popular movies', exact: true }) }).locator('article').first() to be visible
+
+```
+
+# Page snapshot
+
+```yaml
+- generic [ref=e3]:
+  - banner:
+    - generic [ref=e4]:
+      - button "Stardusty home" [ref=e6] [cursor=pointer]:
+        - generic [ref=e7]: Stardusty
+      - navigation "Primary Navigation" [ref=e17]:
+        - button "Home" [ref=e18] [cursor=pointer]
+        - button "Movies" [ref=e19] [cursor=pointer]
+        - button "Series" [ref=e20] [cursor=pointer]
+        - button "4K" [ref=e21] [cursor=pointer]
+      - generic [ref=e23]:
+        - button "Search titles" [ref=e24] [cursor=pointer]
+        - button "Notifications" [ref=e29] [cursor=pointer]:
+          - generic: "8"
+        - button "Account profile" [ref=e34] [cursor=pointer]:
+          - img "Cyber" [ref=e35]
+  - main [ref=e36]:
+    - generic [ref=e37]:
+      - generic [ref=e38]:
+        - img "Sinners" [ref=e40]
+        - generic [ref=e41]:
+          - heading "Sinners" [level=1] [ref=e42]
+          - generic [ref=e45]:
+            - button "Play Sinners" [ref=e46] [cursor=pointer]:
+              - generic [ref=e49]: Play
+            - button "More information about Sinners" [ref=e50] [cursor=pointer]:
+              - generic [ref=e53]: Info
+        - button "Pause featured titles" [ref=e54] [cursor=pointer]
+      - generic [ref=e58]:
+        - generic [ref=e59]:
+          - generic [ref=e61]:
+            - heading "Top 10 Today" [level=2] [ref=e64]
+            - generic [ref=e65]:
+              - generic [ref=e66]:
+                - article [ref=e67]:
+                  - generic [ref=e68]:
+                    - generic [aria-hidden]: "1"
+                    - generic [ref=e69]:
+                      - button "Start playback for Bad Day" [ref=e70] [cursor=pointer]:
+                        - img "Bad Day" [ref=e71]
+                      - generic:
+                        - button "Play Bad Day"
+                        - generic:
+                          - button "Add to My List"
+                          - button "Like"
+                          - button "More details"
+                          - button "Share Bad Day"
+                  - generic [ref=e72]:
+                    - button "Bad Day" [ref=e73] [cursor=pointer]
+                    - paragraph [ref=e74]: ★ 7.0 · 2026 · HD
+                - article [ref=e75]:
+                  - generic [ref=e76]:
+                    - generic [aria-hidden]: "2"
+                    - generic [ref=e77]:
+                      - button "Start playback for Proxies" [ref=e78] [cursor=pointer]:
+                        - img "Proxies" [ref=e79]
+                      - generic:
+                        - button "Play Proxies"
+                        - generic:
+                          - button "Add to My List"
+                          - button "Like"
+                          - button "More details"
+                          - button "Share Proxies"
+                  - generic [ref=e80]:
+                    - button "Proxies" [ref=e81] [cursor=pointer]
+                    - paragraph [ref=e82]: ★ 7.3 · 2026 · HD
+                - article [ref=e83]:
+                  - generic [ref=e84]:
+                    - generic [aria-hidden]: "3"
+                    - generic [ref=e85]:
+                      - button "Start playback for Clayface" [ref=e86] [cursor=pointer]:
+                        - img "Clayface" [ref=e87]
+                      - generic:
+                        - button "Play Clayface"
+                        - generic:
+                          - button "Add to My List"
+                          - button "Like"
+                          - button "More details"
+                          - button "Share Clayface"
+                  - generic [ref=e88]:
+                    - button "Clayface" [ref=e89] [cursor=pointer]
+                    - paragraph [ref=e90]: ★ 7.7 · 2026 · HD
+                - article [ref=e91]:
+                  - generic [ref=e92]:
+                    - generic [aria-hidden]: "4"
+                    - generic [ref=e93]:
+                      - 'button "Start playback for Spider-Man: Brand New Day" [ref=e94] [cursor=pointer]':
+                        - 'img "Spider-Man: Brand New Day" [ref=e95]'
+                      - generic:
+                        - 'button "Play Spider-Man: Brand New Day"'
+                        - generic:
+                          - button "Add to My List"
+                          - button "Like"
+                          - button "More details"
+                          - 'button "Share Spider-Man: Brand New Day"'
+                  - generic [ref=e96]:
+                    - 'button "Spider-Man: Brand New Day" [ref=e97] [cursor=pointer]'
+                    - paragraph [ref=e98]: ★ 8.4 · 2026 · 4K
+                - article [ref=e99]:
+                  - generic [ref=e100]:
+                    - generic [aria-hidden]: "5"
+                    - generic [ref=e101]:
+                      - button "Start playback for Wildwood" [ref=e102] [cursor=pointer]:
+                        - img "Wildwood" [ref=e103]
+                      - generic:
+                        - button "Play Wildwood"
+                        - generic:
+                          - button "Add to My List"
+                          - button "Like"
+                          - button "More details"
+                          - button "Share Wildwood"
+                  - generic [ref=e104]:
+                    - button "Wildwood" [ref=e105] [cursor=pointer]
+                    - paragraph [ref=e106]: ★ 8.3 · 2026 · 4K
+                - article [ref=e107]:
+                  - generic [ref=e108]:
+                    - generic [aria-hidden]: "6"
+                    - generic [ref=e109]:
+                      - button "Start playback for The Odyssey" [ref=e110] [cursor=pointer]:
+                        - img "The Odyssey" [ref=e111]
+                      - generic:
+                        - button "Play The Odyssey"
+                        - generic:
+                          - button "Add to My List"
+                          - button "Like"
+                          - button "More details"
+                          - button "Share The Odyssey"
+                  - generic [ref=e112]:
+                    - button "The Odyssey" [ref=e113] [cursor=pointer]
+                    - paragraph [ref=e114]: ★ 8.0 · 2026 · HD
+                - article [ref=e115]:
+                  - generic [ref=e116]:
+                    - generic [aria-hidden]: "7"
+                    - generic [ref=e117]:
+                      - button "Start playback for Tantara" [ref=e118] [cursor=pointer]:
+                        - img "Tantara" [ref=e119]
+                      - generic:
+                        - button "Play Tantara"
+                        - generic:
+                          - button "Add to My List"
+                          - button "Like"
+                          - button "More details"
+                          - button "Share Tantara"
+                  - generic [ref=e120]:
+                    - button "Tantara" [ref=e121] [cursor=pointer]
+                    - paragraph [ref=e122]: ★ 7.2 · 2026 · HD
+                - article [ref=e123]:
+                  - generic [ref=e124]:
+                    - generic [aria-hidden]: "8"
+                    - generic [ref=e125]:
+                      - button "Start playback for How to Rob a Bank" [ref=e126] [cursor=pointer]:
+                        - img "How to Rob a Bank" [ref=e127]
+                      - generic:
+                        - button "Play How to Rob a Bank"
+                        - generic:
+                          - button "Add to My List"
+                          - button "Like"
+                          - button "More details"
+                          - button "Share How to Rob a Bank"
+                  - generic [ref=e128]:
+                    - button "How to Rob a Bank" [ref=e129] [cursor=pointer]
+                    - paragraph [ref=e130]: ★ 7.0 · 2026 · HD
+                - article [ref=e131]:
+                  - generic [ref=e132]:
+                    - generic [aria-hidden]: "9"
+                    - generic [ref=e133]:
+                      - button "Start playback for Resident Evil" [ref=e134] [cursor=pointer]:
+                        - img "Resident Evil" [ref=e135]
+                      - generic:
+                        - button "Play Resident Evil"
+                        - generic:
+                          - button "Add to My List"
+                          - button "Like"
+                          - button "More details"
+                          - button "Share Resident Evil"
+                  - generic [ref=e136]:
+                    - button "Resident Evil" [ref=e137] [cursor=pointer]
+                    - paragraph [ref=e138]: ★ 7.5 · 2026 · HD
+                - article [ref=e139]:
+                  - generic [ref=e140]:
+                    - generic [aria-hidden]: "10"
+                    - generic [ref=e141]:
+                      - button "Start playback for Natural High" [ref=e142] [cursor=pointer]:
+                        - img "Natural High" [ref=e143]
+                      - generic:
+                        - button "Play Natural High"
+                        - generic:
+                          - button "Add to My List"
+                          - button "Like"
+                          - button "More details"
+                          - button "Share Natural High"
+                  - generic [ref=e144]:
+                    - button "Natural High" [ref=e145] [cursor=pointer]
+                    - paragraph [ref=e146]: ★ 7.2 · 2023 · HD
+              - button "Scroll right" [ref=e147] [cursor=pointer]
+          - button "Hide Top 10 row" [expanded] [ref=e151] [cursor=pointer]
+        - generic [ref=e155]:
+          - heading "Recommended for you Death Note" [level=2] [ref=e157]:
+            - generic [ref=e158]: Recommended for you
+            - generic [ref=e159]: Death Note
+          - generic [ref=e160]:
+            - generic [ref=e161]:
+              - article [ref=e162]:
+                - generic [ref=e164]:
+                  - button "Start playback for Death Note" [ref=e165] [cursor=pointer]:
+                    - img "Death Note" [ref=e166]
+                  - generic:
+                    - button "Play Death Note"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Death Note"
+                - generic [ref=e167]:
+                  - button "Death Note" [ref=e168] [cursor=pointer]
+                  - paragraph [ref=e169]: ★ 8.6 · Series · 2006
+              - article [ref=e170]:
+                - generic [ref=e172]:
+                  - button "Start playback for Bleach" [ref=e173] [cursor=pointer]:
+                    - img "Bleach" [ref=e174]
+                  - generic:
+                    - button "Play Bleach"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Bleach"
+                - generic [ref=e175]:
+                  - button "Bleach" [ref=e176] [cursor=pointer]
+                  - paragraph [ref=e177]: ★ 8.3 · Series · 2004
+              - article [ref=e178]:
+                - generic [ref=e180]:
+                  - button "Start playback for The Apothecary Diaries" [ref=e181] [cursor=pointer]:
+                    - img "The Apothecary Diaries" [ref=e182]
+                  - generic:
+                    - button "Play The Apothecary Diaries"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Apothecary Diaries"
+                - generic [ref=e183]:
+                  - button "The Apothecary Diaries" [ref=e184] [cursor=pointer]
+                  - paragraph [ref=e185]: ★ 8.1 · Series · 2023
+              - article [ref=e186]:
+                - generic [ref=e188]:
+                  - button "Start playback for Hunter x Hunter" [ref=e189] [cursor=pointer]:
+                    - img "Hunter x Hunter" [ref=e190]
+                  - generic:
+                    - button "Play Hunter x Hunter"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Hunter x Hunter"
+                - generic [ref=e191]:
+                  - button "Hunter x Hunter" [ref=e192] [cursor=pointer]
+                  - paragraph [ref=e193]: ★ 8.7 · Series · 2011
+              - article [ref=e194]:
+                - generic [ref=e196]:
+                  - button "Start playback for Only Murders in the Building" [ref=e197] [cursor=pointer]:
+                    - img "Only Murders in the Building" [ref=e198]
+                  - generic:
+                    - button "Play Only Murders in the Building"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Only Murders in the Building"
+                - generic [ref=e199]:
+                  - button "Only Murders in the Building" [ref=e200] [cursor=pointer]
+                  - paragraph [ref=e201]: ★ 8.4 · Series · 2021
+              - article [ref=e202]:
+                - generic [ref=e204]:
+                  - button "Start playback for Squid Game" [ref=e205] [cursor=pointer]:
+                    - img "Squid Game" [ref=e206]
+                  - generic:
+                    - button "Play Squid Game"
+                    - generic:
+                      - button "Remove from My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Squid Game"
+                - generic [ref=e207]:
+                  - button "Squid Game" [ref=e208] [cursor=pointer]
+                  - paragraph [ref=e209]: ★ 8.1 · Series · 2021
+              - article [ref=e210]:
+                - generic [ref=e212]:
+                  - button "Start playback for Verity" [ref=e213] [cursor=pointer]:
+                    - img "Verity" [ref=e214]
+                  - generic:
+                    - button "Play Verity"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Verity"
+                - generic [ref=e215]:
+                  - button "Verity" [ref=e216] [cursor=pointer]
+                  - paragraph [ref=e217]: ★ 7.5 · Movie · 2026
+              - article [ref=e218]:
+                - generic [ref=e220]:
+                  - button "Start playback for Haikyu!!" [ref=e221] [cursor=pointer]:
+                    - img "Haikyu!!" [ref=e222]
+                  - generic:
+                    - button "Play Haikyu!!"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Haikyu!!"
+                - generic [ref=e223]:
+                  - button "Haikyu!!" [ref=e224] [cursor=pointer]
+                  - paragraph [ref=e225]: ★ 8.6 · Series · 2014
+              - article [ref=e226]:
+                - generic [ref=e228]:
+                  - button "Start playback for Asur" [ref=e229] [cursor=pointer]:
+                    - img "Asur" [ref=e230]
+                  - generic:
+                    - button "Play Asur"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Asur"
+                - generic [ref=e231]:
+                  - button "Asur" [ref=e232] [cursor=pointer]
+                  - paragraph [ref=e233]: ★ 8.6 · Series · 2020
+              - article [ref=e234]:
+                - generic [ref=e236]:
+                  - 'button "Start playback for Demon Slayer: Kimetsu no Yaiba" [ref=e237] [cursor=pointer]':
+                    - 'img "Demon Slayer: Kimetsu no Yaiba" [ref=e238]'
+                  - generic:
+                    - 'button "Play Demon Slayer: Kimetsu no Yaiba"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Liked"
+                      - button "More details"
+                      - 'button "Share Demon Slayer: Kimetsu no Yaiba"'
+                - generic [ref=e239]:
+                  - 'button "Demon Slayer: Kimetsu no Yaiba" [ref=e240] [cursor=pointer]'
+                  - paragraph [ref=e241]: ★ 8.7 · Series · 2019
+              - article [ref=e242]:
+                - generic [ref=e244]:
+                  - button "Start playback for Proxies" [ref=e245] [cursor=pointer]:
+                    - img "Proxies" [ref=e246]
+                  - generic:
+                    - button "Play Proxies"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Proxies"
+                - generic [ref=e247]:
+                  - button "Proxies" [ref=e248] [cursor=pointer]
+                  - paragraph [ref=e249]: ★ 7.3 · Movie · 2026
+              - article [ref=e250]:
+                - generic [ref=e252]:
+                  - button "Start playback for Nanatsu no Taizai" [ref=e253] [cursor=pointer]:
+                    - img "Nanatsu no Taizai" [ref=e254]
+                  - generic:
+                    - button "Play Nanatsu no Taizai"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Nanatsu no Taizai"
+                - generic [ref=e255]:
+                  - button "Nanatsu no Taizai" [ref=e256] [cursor=pointer]
+                  - paragraph [ref=e257]: ★ 7.9 · Series · 2014
+              - article [ref=e258]:
+                - generic [ref=e260]:
+                  - button "Start playback for Se7en" [ref=e261] [cursor=pointer]:
+                    - img "Se7en" [ref=e262]
+                  - generic:
+                    - button "Play Se7en"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Se7en"
+                - generic [ref=e263]:
+                  - button "Se7en" [ref=e264] [cursor=pointer]
+                  - paragraph [ref=e265]: ★ 8.4 · Movie · 1995
+            - button "Scroll right" [ref=e266] [cursor=pointer]
+        - generic [ref=e269]:
+          - generic [ref=e270]:
+            - heading "New this week" [level=2] [ref=e272]
+            - button "View all" [ref=e273] [cursor=pointer]
+          - generic [ref=e274]:
+            - generic [ref=e275]:
+              - article [ref=e276]:
+                - generic [ref=e278]:
+                  - button "Start playback for Bad Day" [ref=e279] [cursor=pointer]:
+                    - img "Bad Day" [ref=e280]
+                  - generic:
+                    - button "Play Bad Day"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Bad Day"
+                - generic [ref=e281]:
+                  - button "Bad Day" [ref=e282] [cursor=pointer]
+                  - paragraph [ref=e283]: ★ 7.0 · Movie · 2026
+              - article [ref=e284]:
+                - generic [ref=e286]:
+                  - button "Start playback for Proxies" [ref=e287] [cursor=pointer]:
+                    - img "Proxies" [ref=e288]
+                  - generic:
+                    - button "Play Proxies"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Proxies"
+                - generic [ref=e289]:
+                  - button "Proxies" [ref=e290] [cursor=pointer]
+                  - paragraph [ref=e291]: ★ 7.3 · Movie · 2026
+              - article [ref=e292]:
+                - generic [ref=e294]:
+                  - button "Start playback for Tantara" [ref=e295] [cursor=pointer]:
+                    - img "Tantara" [ref=e296]
+                  - generic:
+                    - button "Play Tantara"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Tantara"
+                - generic [ref=e297]:
+                  - button "Tantara" [ref=e298] [cursor=pointer]
+                  - paragraph [ref=e299]: ★ 7.2 · Series · 2026
+              - article [ref=e300]:
+                - generic [ref=e302]:
+                  - button "Start playback for The Murder of JonBenét Ramsey" [ref=e303] [cursor=pointer]:
+                    - img "The Murder of JonBenét Ramsey" [ref=e304]
+                  - generic:
+                    - button "Play The Murder of JonBenét Ramsey"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Murder of JonBenét Ramsey"
+                - generic [ref=e305]:
+                  - button "The Murder of JonBenét Ramsey" [ref=e306] [cursor=pointer]
+                  - paragraph [ref=e307]: ★ 7.2 · Series · 2026
+              - article [ref=e308]:
+                - generic [ref=e310]:
+                  - button "Start playback for Permafrost" [ref=e311] [cursor=pointer]:
+                    - img "Permafrost" [ref=e312]
+                  - generic:
+                    - button "Play Permafrost"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Permafrost"
+                - generic [ref=e313]:
+                  - button "Permafrost" [ref=e314] [cursor=pointer]
+                  - paragraph [ref=e315]: ★ 7.2 · Movie · 2026
+              - article [ref=e316]:
+                - generic [ref=e318]:
+                  - button "Start playback for Grifters" [ref=e319] [cursor=pointer]:
+                    - img "Grifters" [ref=e320]
+                  - generic:
+                    - button "Play Grifters"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Grifters"
+                - generic [ref=e321]:
+                  - button "Grifters" [ref=e322] [cursor=pointer]
+                  - paragraph [ref=e323]: ★ 7.2 · Series · 2026
+              - article [ref=e324]:
+                - generic [ref=e326]:
+                  - button "Start playback for The Gallerist" [ref=e327] [cursor=pointer]:
+                    - img "The Gallerist" [ref=e328]
+                  - generic:
+                    - button "Play The Gallerist"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Gallerist"
+                - generic [ref=e329]:
+                  - button "The Gallerist" [ref=e330] [cursor=pointer]
+                  - paragraph [ref=e331]: ★ 7.0 · Movie · 2026
+              - article [ref=e332]:
+                - generic [ref=e334]:
+                  - button "Start playback for All the Love Our Hearts Carry" [ref=e335] [cursor=pointer]:
+                    - img "All the Love Our Hearts Carry" [ref=e336]
+                  - generic:
+                    - button "Play All the Love Our Hearts Carry"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share All the Love Our Hearts Carry"
+                - generic [ref=e337]:
+                  - button "All the Love Our Hearts Carry" [ref=e338] [cursor=pointer]
+                  - paragraph [ref=e339]: ★ 7.2 · Series · 2026
+              - article [ref=e340]:
+                - generic [ref=e342]:
+                  - button "Start playback for Violent Night 2" [ref=e343] [cursor=pointer]:
+                    - img "Violent Night 2" [ref=e344]
+                  - generic:
+                    - button "Play Violent Night 2"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Violent Night 2"
+                - generic [ref=e345]:
+                  - button "Violent Night 2" [ref=e346] [cursor=pointer]
+                  - paragraph [ref=e347]: ★ 7.1 · Movie · 2026
+              - article [ref=e348]:
+                - generic [ref=e350]:
+                  - button "Start playback for The Man with the Bag" [ref=e351] [cursor=pointer]:
+                    - img "The Man with the Bag" [ref=e352]
+                  - generic:
+                    - button "Play The Man with the Bag"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Man with the Bag"
+                - generic [ref=e353]:
+                  - button "The Man with the Bag" [ref=e354] [cursor=pointer]
+                  - paragraph [ref=e355]: ★ 6.9 · Movie · 2026
+              - article [ref=e356]:
+                - generic [ref=e358]:
+                  - button "Start playback for 14TH" [ref=e359] [cursor=pointer]:
+                    - img "14TH" [ref=e360]
+                  - generic:
+                    - button "Play 14TH"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share 14TH"
+                - generic [ref=e361]:
+                  - button "14TH" [ref=e362] [cursor=pointer]
+                  - paragraph [ref=e363]: ★ 7.1 · Movie · 2026
+              - article [ref=e364]:
+                - generic [ref=e366]:
+                  - button "Start playback for The Hunchback, Soul of Paris" [ref=e367] [cursor=pointer]:
+                    - img "The Hunchback, Soul of Paris" [ref=e368]
+                  - generic:
+                    - button "Play The Hunchback, Soul of Paris"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Hunchback, Soul of Paris"
+                - generic [ref=e369]:
+                  - button "The Hunchback, Soul of Paris" [ref=e370] [cursor=pointer]
+                  - paragraph [ref=e371]: ★ 6.6 · Movie · 2026
+              - article [ref=e372]:
+                - generic [ref=e374]:
+                  - button "Start playback for THE FURTHER MIS-ADVENTURES OF CLIFF BOOTH" [ref=e375] [cursor=pointer]:
+                    - img "THE FURTHER MIS-ADVENTURES OF CLIFF BOOTH" [ref=e376]
+                  - generic:
+                    - button "Play THE FURTHER MIS-ADVENTURES OF CLIFF BOOTH"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share THE FURTHER MIS-ADVENTURES OF CLIFF BOOTH"
+                - generic [ref=e377]:
+                  - button "THE FURTHER MIS-ADVENTURES OF CLIFF BOOTH" [ref=e378] [cursor=pointer]
+                  - paragraph [ref=e379]: ★ 7.7 · Movie · 2026
+              - article [ref=e380]:
+                - generic [ref=e382]:
+                  - button "Start playback for Hexed" [ref=e383] [cursor=pointer]:
+                    - img "Hexed" [ref=e384]
+                  - generic:
+                    - button "Play Hexed"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Hexed"
+                - generic [ref=e385]:
+                  - button "Hexed" [ref=e386] [cursor=pointer]
+                  - paragraph [ref=e387]: ★ 7.0 · Movie · 2026
+              - article [ref=e388]:
+                - generic [ref=e390]:
+                  - button "Start playback for Focker In-Law" [ref=e391] [cursor=pointer]:
+                    - img "Focker In-Law" [ref=e392]
+                  - generic:
+                    - button "Play Focker In-Law"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Focker In-Law"
+                - generic [ref=e393]:
+                  - button "Focker In-Law" [ref=e394] [cursor=pointer]
+                  - paragraph [ref=e395]: ★ 7.0 · Movie · 2026
+              - article [ref=e396]:
+                - generic [ref=e398]:
+                  - button "Start playback for Steps" [ref=e399] [cursor=pointer]:
+                    - img "Steps" [ref=e400]
+                  - generic:
+                    - button "Play Steps"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Steps"
+                - generic [ref=e401]:
+                  - button "Steps" [ref=e402] [cursor=pointer]
+                  - paragraph [ref=e403]: ★ 7.4 · Movie · 2026
+            - button "Scroll right" [ref=e404] [cursor=pointer]
+        - generic [ref=e407]:
+          - generic [ref=e408]:
+            - heading "Popular on Netflix" [level=2] [ref=e410]
+            - button "View all" [ref=e411] [cursor=pointer]
+          - generic [ref=e412]:
+            - generic [ref=e413]:
+              - article [ref=e414]:
+                - generic [ref=e416]:
+                  - button "Start playback for Alchemy of Souls" [ref=e417] [cursor=pointer]:
+                    - img "Alchemy of Souls" [ref=e418]
+                  - generic:
+                    - button "Play Alchemy of Souls"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Alchemy of Souls"
+                - generic [ref=e419]:
+                  - button "Alchemy of Souls" [ref=e420] [cursor=pointer]
+                  - paragraph [ref=e421]: ★ 8.8 · Series · 2022
+              - article [ref=e422]:
+                - generic [ref=e424]:
+                  - button "Start playback for Extraordinary Attorney Woo" [ref=e425] [cursor=pointer]:
+                    - img "Extraordinary Attorney Woo" [ref=e426]
+                  - generic:
+                    - button "Play Extraordinary Attorney Woo"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Extraordinary Attorney Woo"
+                - generic [ref=e427]:
+                  - button "Extraordinary Attorney Woo" [ref=e428] [cursor=pointer]
+                  - paragraph [ref=e429]: ★ 8.7 · Series · 2022
+              - article [ref=e430]:
+                - generic [ref=e432]:
+                  - button "Start playback for My Demon" [ref=e433] [cursor=pointer]:
+                    - img "My Demon" [ref=e434]
+                  - generic:
+                    - button "Play My Demon"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share My Demon"
+                - generic [ref=e435]:
+                  - button "My Demon" [ref=e436] [cursor=pointer]
+                  - paragraph [ref=e437]: ★ 8.5 · Series · 2023
+              - article [ref=e438]:
+                - generic [ref=e440]:
+                  - button "Start playback for Business Proposal" [ref=e441] [cursor=pointer]:
+                    - img "Business Proposal" [ref=e442]
+                  - generic:
+                    - button "Play Business Proposal"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Business Proposal"
+                - generic [ref=e443]:
+                  - button "Business Proposal" [ref=e444] [cursor=pointer]
+                  - paragraph [ref=e445]: ★ 8.5 · Series · 2022
+              - article [ref=e446]:
+                - generic [ref=e448]:
+                  - button "Start playback for Weak Hero Class 1" [ref=e449] [cursor=pointer]:
+                    - img "Weak Hero Class 1" [ref=e450]
+                  - generic:
+                    - button "Play Weak Hero Class 1"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Weak Hero Class 1"
+                - generic [ref=e451]:
+                  - button "Weak Hero Class 1" [ref=e452] [cursor=pointer]
+                  - paragraph [ref=e453]: ★ 8.7 · Series · 2022
+              - article [ref=e454]:
+                - generic [ref=e456]:
+                  - button "Start playback for Vincenzo" [ref=e457] [cursor=pointer]:
+                    - img "Vincenzo" [ref=e458]
+                  - generic:
+                    - button "Play Vincenzo"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Vincenzo"
+                - generic [ref=e459]:
+                  - button "Vincenzo" [ref=e460] [cursor=pointer]
+                  - paragraph [ref=e461]: ★ 8.6 · Series · 2021
+              - article [ref=e462]:
+                - generic [ref=e464]:
+                  - button "Start playback for Alice in Borderland" [ref=e465] [cursor=pointer]:
+                    - img "Alice in Borderland" [ref=e466]
+                  - generic:
+                    - button "Play Alice in Borderland"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Alice in Borderland"
+                - generic [ref=e467]:
+                  - button "Alice in Borderland" [ref=e468] [cursor=pointer]
+                  - paragraph [ref=e469]: ★ 8.2 · Series · 2020
+              - article [ref=e470]:
+                - generic [ref=e472]:
+                  - button "Start playback for Itaewon Class" [ref=e473] [cursor=pointer]:
+                    - img "Itaewon Class" [ref=e474]
+                  - generic:
+                    - button "Play Itaewon Class"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Itaewon Class"
+                - generic [ref=e475]:
+                  - button "Itaewon Class" [ref=e476] [cursor=pointer]
+                  - paragraph [ref=e477]: ★ 8.4 · Series · 2020
+              - article [ref=e478]:
+                - generic [ref=e480]:
+                  - button "Start playback for Sweet Home" [ref=e481] [cursor=pointer]:
+                    - img "Sweet Home" [ref=e482]
+                  - generic:
+                    - button "Play Sweet Home"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Sweet Home"
+                - generic [ref=e483]:
+                  - button "Sweet Home" [ref=e484] [cursor=pointer]
+                  - paragraph [ref=e485]: ★ 8.2 · Series · 2020
+              - article [ref=e486]:
+                - generic [ref=e488]:
+                  - button "Start playback for Hometown Cha-Cha-Cha" [ref=e489] [cursor=pointer]:
+                    - img "Hometown Cha-Cha-Cha" [ref=e490]
+                  - generic:
+                    - button "Play Hometown Cha-Cha-Cha"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Hometown Cha-Cha-Cha"
+                - generic [ref=e491]:
+                  - button "Hometown Cha-Cha-Cha" [ref=e492] [cursor=pointer]
+                  - paragraph [ref=e493]: ★ 8.6 · Series · 2021
+              - article [ref=e494]:
+                - generic [ref=e496]:
+                  - button "Start playback for Kingdom" [ref=e497] [cursor=pointer]:
+                    - img "Kingdom" [ref=e498]
+                  - generic:
+                    - button "Play Kingdom"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Kingdom"
+                - generic [ref=e499]:
+                  - button "Kingdom" [ref=e500] [cursor=pointer]
+                  - paragraph [ref=e501]: ★ 8.4 · Series · 2019
+              - article [ref=e502]:
+                - generic [ref=e504]:
+                  - button "Start playback for Train to Busan" [ref=e505] [cursor=pointer]:
+                    - img "Train to Busan" [ref=e506]
+                  - generic:
+                    - button "Play Train to Busan"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Train to Busan"
+                - generic [ref=e507]:
+                  - button "Train to Busan" [ref=e508] [cursor=pointer]
+                  - paragraph [ref=e509]: ★ 7.8 · Movie · 2016
+              - article [ref=e510]:
+                - generic [ref=e512]:
+                  - 'button "Start playback for Goblin (Guardian: The Lonely and Great God)" [ref=e513] [cursor=pointer]':
+                    - 'img "Goblin (Guardian: The Lonely and Great God)" [ref=e514]'
+                  - generic:
+                    - 'button "Play Goblin (Guardian: The Lonely and Great God)"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - 'button "Share Goblin (Guardian: The Lonely and Great God)"'
+                - generic [ref=e515]:
+                  - 'button "Goblin (Guardian: The Lonely and Great God)" [ref=e516] [cursor=pointer]'
+                  - paragraph [ref=e517]: ★ 8.7 · Series · 2016
+              - article [ref=e518]:
+                - generic [ref=e520]:
+                  - 'button "Start playback for Spider-Man: Brand New Day" [ref=e521] [cursor=pointer]':
+                    - 'img "Spider-Man: Brand New Day" [ref=e522]'
+                  - generic:
+                    - 'button "Play Spider-Man: Brand New Day"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - 'button "Share Spider-Man: Brand New Day"'
+                - generic [ref=e523]:
+                  - 'button "Spider-Man: Brand New Day" [ref=e524] [cursor=pointer]'
+                  - paragraph [ref=e525]: ★ 8.4 · Movie · 2026
+              - article [ref=e526]:
+                - generic [ref=e528]:
+                  - button "Start playback for Clayface" [ref=e529] [cursor=pointer]:
+                    - img "Clayface" [ref=e530]
+                  - generic:
+                    - button "Play Clayface"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Clayface"
+                - generic [ref=e531]:
+                  - button "Clayface" [ref=e532] [cursor=pointer]
+                  - paragraph [ref=e533]: ★ 7.7 · Movie · 2026
+              - article [ref=e534]:
+                - generic [ref=e536]:
+                  - button "Start playback for Wildwood" [ref=e537] [cursor=pointer]:
+                    - img "Wildwood" [ref=e538]
+                  - generic:
+                    - button "Play Wildwood"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Wildwood"
+                - generic [ref=e539]:
+                  - button "Wildwood" [ref=e540] [cursor=pointer]
+                  - paragraph [ref=e541]: ★ 8.3 · Movie · 2026
+            - button "Scroll right" [ref=e542] [cursor=pointer]
+        - generic [ref=e545]:
+          - generic [ref=e546]:
+            - heading "Popular on Apple TV+" [level=2] [ref=e548]
+            - button "View all" [ref=e549] [cursor=pointer]
+          - generic [ref=e550]:
+            - generic [ref=e551]:
+              - article [ref=e552]:
+                - generic [ref=e554]:
+                  - button "Start playback for Clayface" [ref=e555] [cursor=pointer]:
+                    - img "Clayface" [ref=e556]
+                  - generic:
+                    - button "Play Clayface"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Clayface"
+                - generic [ref=e557]:
+                  - button "Clayface" [ref=e558] [cursor=pointer]
+                  - paragraph [ref=e559]: ★ 7.7 · Movie · 2026
+              - article [ref=e560]:
+                - generic [ref=e562]:
+                  - 'button "Start playback for Spider-Man: Brand New Day" [ref=e563] [cursor=pointer]':
+                    - 'img "Spider-Man: Brand New Day" [ref=e564]'
+                  - generic:
+                    - 'button "Play Spider-Man: Brand New Day"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - 'button "Share Spider-Man: Brand New Day"'
+                - generic [ref=e565]:
+                  - 'button "Spider-Man: Brand New Day" [ref=e566] [cursor=pointer]'
+                  - paragraph [ref=e567]: ★ 8.4 · Movie · 2026
+              - article [ref=e568]:
+                - generic [ref=e570]:
+                  - button "Start playback for Queen of Tears" [ref=e571] [cursor=pointer]:
+                    - img "Queen of Tears" [ref=e572]
+                  - generic:
+                    - button "Play Queen of Tears"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Queen of Tears"
+                - generic [ref=e573]:
+                  - button "Queen of Tears" [ref=e574] [cursor=pointer]
+                  - paragraph [ref=e575]: ★ 8.8 · Series · 2024
+              - article [ref=e576]:
+                - generic [ref=e578]:
+                  - button "Start playback for Obsession" [ref=e579] [cursor=pointer]:
+                    - img "Obsession" [ref=e580]
+                  - generic:
+                    - button "Play Obsession"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Obsession"
+                - generic [ref=e581]:
+                  - button "Obsession" [ref=e582] [cursor=pointer]
+                  - paragraph [ref=e583]: ★ 8.1 · Movie · 2026
+              - article [ref=e584]:
+                - generic [ref=e586]:
+                  - button "Start playback for All of Us Are Dead" [ref=e587] [cursor=pointer]:
+                    - img "All of Us Are Dead" [ref=e588]
+                  - generic:
+                    - button "Play All of Us Are Dead"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share All of Us Are Dead"
+                - generic [ref=e589]:
+                  - button "All of Us Are Dead" [ref=e590] [cursor=pointer]
+                  - paragraph [ref=e591]: ★ 8.3 · Series · 2022
+              - article [ref=e592]:
+                - generic [ref=e594]:
+                  - button "Start playback for Wildwood" [ref=e595] [cursor=pointer]:
+                    - img "Wildwood" [ref=e596]
+                  - generic:
+                    - button "Play Wildwood"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Wildwood"
+                - generic [ref=e597]:
+                  - button "Wildwood" [ref=e598] [cursor=pointer]
+                  - paragraph [ref=e599]: ★ 8.3 · Movie · 2026
+              - article [ref=e600]:
+                - generic [ref=e602]:
+                  - button "Start playback for Project Hail Mary" [ref=e603] [cursor=pointer]:
+                    - img "Project Hail Mary" [ref=e604]
+                  - generic:
+                    - button "Play Project Hail Mary"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Project Hail Mary"
+                - generic [ref=e605]:
+                  - button "Project Hail Mary" [ref=e606] [cursor=pointer]
+                  - paragraph [ref=e607]: ★ 8.6 · Movie · 2026
+              - article [ref=e608]:
+                - generic [ref=e610]:
+                  - button "Start playback for The Odyssey" [ref=e611] [cursor=pointer]:
+                    - img "The Odyssey" [ref=e612]
+                  - generic:
+                    - button "Play The Odyssey"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Odyssey"
+                - generic [ref=e613]:
+                  - button "The Odyssey" [ref=e614] [cursor=pointer]
+                  - paragraph [ref=e615]: ★ 8.0 · Movie · 2026
+              - article [ref=e616]:
+                - generic [ref=e618]:
+                  - button "Start playback for The Apothecary Diaries" [ref=e619] [cursor=pointer]:
+                    - img "The Apothecary Diaries" [ref=e620]
+                  - generic:
+                    - button "Play The Apothecary Diaries"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Apothecary Diaries"
+                - generic [ref=e621]:
+                  - button "The Apothecary Diaries" [ref=e622] [cursor=pointer]
+                  - paragraph [ref=e623]: ★ 8.1 · Series · 2023
+              - article [ref=e624]:
+                - generic [ref=e626]:
+                  - button "Start playback for You Can See Everything" [ref=e627] [cursor=pointer]:
+                    - img "You Can See Everything" [ref=e628]
+                  - generic:
+                    - button "Play You Can See Everything"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share You Can See Everything"
+                - generic [ref=e629]:
+                  - button "You Can See Everything" [ref=e630] [cursor=pointer]
+                  - paragraph [ref=e631]: ★ 8.3 · Movie · 2026
+              - article [ref=e632]:
+                - generic [ref=e634]:
+                  - button "Start playback for Exhuma" [ref=e635] [cursor=pointer]:
+                    - img "Exhuma" [ref=e636]
+                  - generic:
+                    - button "Play Exhuma"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Exhuma"
+                - generic [ref=e637]:
+                  - button "Exhuma" [ref=e638] [cursor=pointer]
+                  - paragraph [ref=e639]: ★ 7.7 · Movie · 2024
+              - article [ref=e640]:
+                - generic [ref=e642]:
+                  - 'button "Start playback for The Hunger Games: Sunrise on the Reaping" [ref=e643] [cursor=pointer]':
+                    - 'img "The Hunger Games: Sunrise on the Reaping" [ref=e644]'
+                  - generic:
+                    - 'button "Play The Hunger Games: Sunrise on the Reaping"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - 'button "Share The Hunger Games: Sunrise on the Reaping"'
+                - generic [ref=e645]:
+                  - 'button "The Hunger Games: Sunrise on the Reaping" [ref=e646] [cursor=pointer]'
+                  - paragraph [ref=e647]: ★ 7.6 · Movie · 2026
+              - article [ref=e648]:
+                - generic [ref=e650]:
+                  - button "Start playback for A Shop for Killers" [ref=e651] [cursor=pointer]:
+                    - img "A Shop for Killers" [ref=e652]
+                  - generic:
+                    - button "Play A Shop for Killers"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share A Shop for Killers"
+                - generic [ref=e653]:
+                  - button "A Shop for Killers" [ref=e654] [cursor=pointer]
+                  - paragraph [ref=e655]: ★ 8.4 · Series · 2024
+              - article [ref=e656]:
+                - generic [ref=e658]:
+                  - 'button "Start playback for Dexter: Resurrection" [ref=e659] [cursor=pointer]':
+                    - 'img "Dexter: Resurrection" [ref=e660]'
+                  - generic:
+                    - 'button "Play Dexter: Resurrection"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - 'button "Share Dexter: Resurrection"'
+                - generic [ref=e661]:
+                  - 'button "Dexter: Resurrection" [ref=e662] [cursor=pointer]'
+                  - paragraph [ref=e663]: ★ 8.0 · Series · 2025
+              - article [ref=e664]:
+                - generic [ref=e666]:
+                  - button "Start playback for Alchemy of Souls" [ref=e667] [cursor=pointer]:
+                    - img "Alchemy of Souls" [ref=e668]
+                  - generic:
+                    - button "Play Alchemy of Souls"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Alchemy of Souls"
+                - generic [ref=e669]:
+                  - button "Alchemy of Souls" [ref=e670] [cursor=pointer]
+                  - paragraph [ref=e671]: ★ 8.8 · Series · 2022
+              - article [ref=e672]:
+                - generic [ref=e674]:
+                  - button "Start playback for The Glory" [ref=e675] [cursor=pointer]:
+                    - img "The Glory" [ref=e676]
+                  - generic:
+                    - button "Play The Glory"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Glory"
+                - generic [ref=e677]:
+                  - button "The Glory" [ref=e678] [cursor=pointer]
+                  - paragraph [ref=e679]: ★ 8.5 · Series · 2022
+            - button "Scroll right" [ref=e680] [cursor=pointer]
+        - generic [ref=e683]:
+          - generic [ref=e684]:
+            - heading "New in 4K" [level=2] [ref=e686]
+            - button "View all" [ref=e687] [cursor=pointer]
+          - generic [ref=e688]:
+            - generic [ref=e689]:
+              - article [ref=e690]:
+                - generic [ref=e692]:
+                  - 'button "Start playback for Spider-Man: Brand New Day" [ref=e693] [cursor=pointer]':
+                    - 'img "Spider-Man: Brand New Day" [ref=e694]'
+                  - generic:
+                    - 'button "Play Spider-Man: Brand New Day"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - 'button "Share Spider-Man: Brand New Day"'
+                - generic [ref=e695]:
+                  - 'button "Spider-Man: Brand New Day" [ref=e696] [cursor=pointer]'
+                  - paragraph [ref=e697]: ★ 8.4 · Movie · 2026
+              - article [ref=e698]:
+                - generic [ref=e700]:
+                  - button "Start playback for Clayface" [ref=e701] [cursor=pointer]:
+                    - img "Clayface" [ref=e702]
+                  - generic:
+                    - button "Play Clayface"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Clayface"
+                - generic [ref=e703]:
+                  - button "Clayface" [ref=e704] [cursor=pointer]
+                  - paragraph [ref=e705]: ★ 7.7 · Movie · 2026
+              - article [ref=e706]:
+                - generic [ref=e708]:
+                  - button "Start playback for The Odyssey" [ref=e709] [cursor=pointer]:
+                    - img "The Odyssey" [ref=e710]
+                  - generic:
+                    - button "Play The Odyssey"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Odyssey"
+                - generic [ref=e711]:
+                  - button "The Odyssey" [ref=e712] [cursor=pointer]
+                  - paragraph [ref=e713]: ★ 8.0 · Movie · 2026
+              - article [ref=e714]:
+                - generic [ref=e716]:
+                  - button "Start playback for Bad Day" [ref=e717] [cursor=pointer]:
+                    - img "Bad Day" [ref=e718]
+                  - generic:
+                    - button "Play Bad Day"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Bad Day"
+                - generic [ref=e719]:
+                  - button "Bad Day" [ref=e720] [cursor=pointer]
+                  - paragraph [ref=e721]: ★ 7.0 · Movie · 2026
+              - article [ref=e722]:
+                - generic [ref=e724]:
+                  - button "Start playback for Wildwood" [ref=e725] [cursor=pointer]:
+                    - img "Wildwood" [ref=e726]
+                  - generic:
+                    - button "Play Wildwood"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Wildwood"
+                - generic [ref=e727]:
+                  - button "Wildwood" [ref=e728] [cursor=pointer]
+                  - paragraph [ref=e729]: ★ 8.3 · Movie · 2026
+              - article [ref=e730]:
+                - generic [ref=e732]:
+                  - button "Start playback for Proxies" [ref=e733] [cursor=pointer]:
+                    - img "Proxies" [ref=e734]
+                  - generic:
+                    - button "Play Proxies"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Proxies"
+                - generic [ref=e735]:
+                  - button "Proxies" [ref=e736] [cursor=pointer]
+                  - paragraph [ref=e737]: ★ 7.3 · Movie · 2026
+              - article [ref=e738]:
+                - generic [ref=e740]:
+                  - button "Start playback for How to Rob a Bank" [ref=e741] [cursor=pointer]:
+                    - img "How to Rob a Bank" [ref=e742]
+                  - generic:
+                    - button "Play How to Rob a Bank"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share How to Rob a Bank"
+                - generic [ref=e743]:
+                  - button "How to Rob a Bank" [ref=e744] [cursor=pointer]
+                  - paragraph [ref=e745]: ★ 7.0 · Movie · 2026
+              - article [ref=e746]:
+                - generic [ref=e748]:
+                  - button "Start playback for Resident Evil" [ref=e749] [cursor=pointer]:
+                    - img "Resident Evil" [ref=e750]
+                  - generic:
+                    - button "Play Resident Evil"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Resident Evil"
+                - generic [ref=e751]:
+                  - button "Resident Evil" [ref=e752] [cursor=pointer]
+                  - paragraph [ref=e753]: ★ 7.5 · Movie · 2026
+              - article [ref=e754]:
+                - generic [ref=e756]:
+                  - 'button "Start playback for The Hunger Games: Sunrise on the Reaping" [ref=e757] [cursor=pointer]':
+                    - 'img "The Hunger Games: Sunrise on the Reaping" [ref=e758]'
+                  - generic:
+                    - 'button "Play The Hunger Games: Sunrise on the Reaping"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - 'button "Share The Hunger Games: Sunrise on the Reaping"'
+                - generic [ref=e759]:
+                  - 'button "The Hunger Games: Sunrise on the Reaping" [ref=e760] [cursor=pointer]'
+                  - paragraph [ref=e761]: ★ 7.6 · Movie · 2026
+              - article [ref=e762]:
+                - generic [ref=e764]:
+                  - button "Start playback for Tantara" [ref=e765] [cursor=pointer]:
+                    - img "Tantara" [ref=e766]
+                  - generic:
+                    - button "Play Tantara"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Tantara"
+                - generic [ref=e767]:
+                  - button "Tantara" [ref=e768] [cursor=pointer]
+                  - paragraph [ref=e769]: ★ 7.2 · Series · 2026
+              - article [ref=e770]:
+                - generic [ref=e772]:
+                  - button "Start playback for You Can See Everything" [ref=e773] [cursor=pointer]:
+                    - img "You Can See Everything" [ref=e774]
+                  - generic:
+                    - button "Play You Can See Everything"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share You Can See Everything"
+                - generic [ref=e775]:
+                  - button "You Can See Everything" [ref=e776] [cursor=pointer]
+                  - paragraph [ref=e777]: ★ 8.3 · Movie · 2026
+              - article [ref=e778]:
+                - generic [ref=e780]:
+                  - button "Start playback for Project Hail Mary" [ref=e781] [cursor=pointer]:
+                    - img "Project Hail Mary" [ref=e782]
+                  - generic:
+                    - button "Play Project Hail Mary"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Project Hail Mary"
+                - generic [ref=e783]:
+                  - button "Project Hail Mary" [ref=e784] [cursor=pointer]
+                  - paragraph [ref=e785]: ★ 8.6 · Movie · 2026
+              - article [ref=e786]:
+                - generic [ref=e788]:
+                  - button "Start playback for Obsession" [ref=e789] [cursor=pointer]:
+                    - img "Obsession" [ref=e790]
+                  - generic:
+                    - button "Play Obsession"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Obsession"
+                - generic [ref=e791]:
+                  - button "Obsession" [ref=e792] [cursor=pointer]
+                  - paragraph [ref=e793]: ★ 8.1 · Movie · 2026
+              - article [ref=e794]:
+                - generic [ref=e796]:
+                  - button "Start playback for Overgeared" [ref=e797] [cursor=pointer]:
+                    - img "Overgeared" [ref=e798]
+                  - generic:
+                    - button "Play Overgeared"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Overgeared"
+                - generic [ref=e799]:
+                  - button "Overgeared" [ref=e800] [cursor=pointer]
+                  - paragraph [ref=e801]: ★ 7.2 · Series · 2026
+              - article [ref=e802]:
+                - generic [ref=e804]:
+                  - button "Start playback for Heart of the Beast" [ref=e805] [cursor=pointer]:
+                    - img "Heart of the Beast" [ref=e806]
+                  - generic:
+                    - button "Play Heart of the Beast"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Heart of the Beast"
+                - generic [ref=e807]:
+                  - button "Heart of the Beast" [ref=e808] [cursor=pointer]
+                  - paragraph [ref=e809]: ★ 7.7 · Movie · 2026
+              - article [ref=e810]:
+                - generic [ref=e812]:
+                  - button "Start playback for Hope" [ref=e813] [cursor=pointer]:
+                    - img "Hope" [ref=e814]
+                  - generic:
+                    - button "Play Hope"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Hope"
+                - generic [ref=e815]:
+                  - button "Hope" [ref=e816] [cursor=pointer]
+                  - paragraph [ref=e817]: ★ 8.0 · Movie · 2026
+            - button "Scroll right" [ref=e818] [cursor=pointer]
+        - generic [ref=e821]:
+          - generic [ref=e822]:
+            - heading "New episodes" [level=2] [ref=e824]
+            - button "View all" [ref=e825] [cursor=pointer]
+          - generic [ref=e826]:
+            - generic [ref=e827]:
+              - article [ref=e828]:
+                - generic [ref=e830]:
+                  - button "Start playback for EastEnders" [ref=e831] [cursor=pointer]:
+                    - img "EastEnders" [ref=e832]
+                  - generic [ref=e833]: S42 E197 · 10/12/2026
+                  - generic:
+                    - button "Play EastEnders"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share EastEnders"
+                - generic [ref=e834]:
+                  - button "EastEnders" [ref=e835] [cursor=pointer]
+                  - paragraph [ref=e836]: ★ 6.3 · Series · 1985
+              - article [ref=e837]:
+                - generic [ref=e839]:
+                  - button "Start playback for Jimmy Kimmel Live!" [ref=e840] [cursor=pointer]:
+                    - img "Jimmy Kimmel Live!" [ref=e841]
+                  - generic [ref=e842]: S25 E49 · Anthony Mackie; Aaron Taylor-Johnson; Chrissi Poland
+                  - generic:
+                    - button "Play Jimmy Kimmel Live!"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Jimmy Kimmel Live!"
+                - generic [ref=e843]:
+                  - button "Jimmy Kimmel Live!" [ref=e844] [cursor=pointer]
+                  - paragraph [ref=e845]: ★ 6.6 · Series · 2003
+              - article [ref=e846]:
+                - generic [ref=e848]:
+                  - button "Start playback for Raw" [ref=e849] [cursor=pointer]:
+                    - img "Raw" [ref=e850]
+                  - generic [ref=e851]: S34 E49 · December 7, 2026
+                  - generic:
+                    - button "Play Raw"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Raw"
+                - generic [ref=e852]:
+                  - button "Raw" [ref=e853] [cursor=pointer]
+                  - paragraph [ref=e854]: ★ 7.0 · Series · 1993
+              - article [ref=e855]:
+                - generic [ref=e857]:
+                  - button "Start playback for Coronation Street" [ref=e858] [cursor=pointer]:
+                    - img "Coronation Street" [ref=e859]
+                  - generic [ref=e860]: S67 E230 · Sunday, 13th December 2026
+                  - generic:
+                    - button "Play Coronation Street"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Coronation Street"
+                - generic [ref=e861]:
+                  - button "Coronation Street" [ref=e862] [cursor=pointer]
+                  - paragraph [ref=e863]: ★ 6.8 · Series · 1960
+              - article [ref=e864]:
+                - generic [ref=e866]:
+                  - button "Start playback for Chronicles of the Sun" [ref=e867] [cursor=pointer]:
+                    - img "Chronicles of the Sun" [ref=e868]
+                  - generic [ref=e869]: S9 E2 · Episode 2
+                  - generic:
+                    - button "Play Chronicles of the Sun"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Chronicles of the Sun"
+                - generic [ref=e870]:
+                  - button "Chronicles of the Sun" [ref=e871] [cursor=pointer]
+                  - paragraph [ref=e872]: ★ 7.1 · Series · 2018
+              - article [ref=e873]:
+                - generic [ref=e875]:
+                  - button "Start playback for Grifters" [ref=e876] [cursor=pointer]:
+                    - img "Grifters" [ref=e877]
+                  - generic:
+                    - button "Play Grifters"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Grifters"
+                - generic [ref=e878]:
+                  - button "Grifters" [ref=e879] [cursor=pointer]
+                  - paragraph [ref=e880]: ★ 7.2 · Series · 2026
+              - article [ref=e881]:
+                - generic [ref=e883]:
+                  - button "Start playback for Binnelanders" [ref=e884] [cursor=pointer]:
+                    - img "Binnelanders" [ref=e885]
+                  - generic [ref=e886]: S22 E140 · Episode 140
+                  - generic:
+                    - button "Play Binnelanders"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Binnelanders"
+                - generic [ref=e887]:
+                  - button "Binnelanders" [ref=e888] [cursor=pointer]
+                  - paragraph [ref=e889]: ★ 6.9 · Series · 2005
+              - article [ref=e890]:
+                - generic [ref=e892]:
+                  - button "Start playback for Ici tout commence" [ref=e893] [cursor=pointer]:
+                    - img "Ici tout commence" [ref=e894]
+                  - generic [ref=e895]: S3 E75 · Episode 75
+                  - generic:
+                    - button "Play Ici tout commence"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Ici tout commence"
+                - generic [ref=e896]:
+                  - button "Ici tout commence" [ref=e897] [cursor=pointer]
+                  - paragraph [ref=e898]: ★ 7.1 · Series · 2020
+              - article [ref=e899]:
+                - generic [ref=e901]:
+                  - button "Start playback for Watch What Happens Live with Andy Cohen" [ref=e902] [cursor=pointer]:
+                    - img "Watch What Happens Live with Andy Cohen" [ref=e903]
+                  - generic [ref=e904]: S23 E202 · CJ Perry & Sherri Shepherd
+                  - generic:
+                    - button "Play Watch What Happens Live with Andy Cohen"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Watch What Happens Live with Andy Cohen"
+                - generic [ref=e905]:
+                  - button "Watch What Happens Live with Andy Cohen" [ref=e906] [cursor=pointer]
+                  - paragraph [ref=e907]: ★ 6.8 · Series · 2009
+              - article [ref=e908]:
+                - generic [ref=e910]:
+                  - button "Start playback for A Shop for Killers" [ref=e911] [cursor=pointer]:
+                    - img "A Shop for Killers" [ref=e912]
+                  - generic:
+                    - button "Play A Shop for Killers"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share A Shop for Killers"
+                - generic [ref=e913]:
+                  - button "A Shop for Killers" [ref=e914] [cursor=pointer]
+                  - paragraph [ref=e915]: ★ 8.4 · Series · 2024
+              - article [ref=e916]:
+                - generic [ref=e918]:
+                  - button "Start playback for Tomorrow Is Ours" [ref=e919] [cursor=pointer]:
+                    - img "Tomorrow Is Ours" [ref=e920]
+                  - generic [ref=e921]: S3 E75 · Episode 75
+                  - generic:
+                    - button "Play Tomorrow Is Ours"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Tomorrow Is Ours"
+                - generic [ref=e922]:
+                  - button "Tomorrow Is Ours" [ref=e923] [cursor=pointer]
+                  - paragraph [ref=e924]: ★ 7.1 · Series · 2017
+              - article [ref=e925]:
+                - generic [ref=e927]:
+                  - button "Start playback for Tantara" [ref=e928] [cursor=pointer]:
+                    - img "Tantara" [ref=e929]
+                  - generic:
+                    - button "Play Tantara"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Tantara"
+                - generic [ref=e930]:
+                  - button "Tantara" [ref=e931] [cursor=pointer]
+                  - paragraph [ref=e932]: ★ 7.2 · Series · 2026
+              - article [ref=e933]:
+                - generic [ref=e935]:
+                  - button "Start playback for Goede Tijden, Slechte Tijden" [ref=e936] [cursor=pointer]:
+                    - img "Goede Tijden, Slechte Tijden" [ref=e937]
+                  - generic [ref=e938]: S37 E60 · Episode 60
+                  - generic:
+                    - button "Play Goede Tijden, Slechte Tijden"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Goede Tijden, Slechte Tijden"
+                - generic [ref=e939]:
+                  - button "Goede Tijden, Slechte Tijden" [ref=e940] [cursor=pointer]
+                  - paragraph [ref=e941]: ★ 7.1 · Series · 1990
+              - article [ref=e942]:
+                - generic [ref=e944]:
+                  - button "Start playback for Jeopardy!" [ref=e945] [cursor=pointer]:
+                    - img "Jeopardy!" [ref=e946]
+                  - generic [ref=e947]: "S43 E65 · Show #9680"
+                  - generic:
+                    - button "Play Jeopardy!"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Jeopardy!"
+                - generic [ref=e948]:
+                  - button "Jeopardy!" [ref=e949] [cursor=pointer]
+                  - paragraph [ref=e950]: ★ 7.1 · Series · 1984
+              - article [ref=e951]:
+                - generic [ref=e953]:
+                  - button "Start playback for Queen of Tears" [ref=e954] [cursor=pointer]:
+                    - img "Queen of Tears" [ref=e955]
+                  - generic:
+                    - button "Play Queen of Tears"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Queen of Tears"
+                - generic [ref=e956]:
+                  - button "Queen of Tears" [ref=e957] [cursor=pointer]
+                  - paragraph [ref=e958]: ★ 8.8 · Series · 2024
+              - article [ref=e959]:
+                - generic [ref=e961]:
+                  - button "Start playback for Sesame Street" [ref=e962] [cursor=pointer]:
+                    - img "Sesame Street" [ref=e963]
+                  - generic [ref=e964]: S56 E16 · Abby's Beastie Bestie
+                  - generic:
+                    - button "Play Sesame Street"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Sesame Street"
+                - generic [ref=e965]:
+                  - button "Sesame Street" [ref=e966] [cursor=pointer]
+                  - paragraph [ref=e967]: ★ 7.2 · Series · 1969
+            - button "Scroll right" [ref=e968] [cursor=pointer]
+        - generic [ref=e971]:
+          - heading "Revenge stories" [level=2] [ref=e974]
+          - generic [ref=e975]:
+            - generic [ref=e976]:
+              - article [ref=e977]:
+                - generic [ref=e979]:
+                  - button "Start playback for Lupin" [ref=e980] [cursor=pointer]:
+                    - img "Lupin" [ref=e981]
+                  - generic:
+                    - button "Play Lupin"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Lupin"
+                - generic [ref=e982]:
+                  - button "Lupin" [ref=e983] [cursor=pointer]
+                  - paragraph [ref=e984]: ★ 7.4 · Series · 2021
+              - article [ref=e985]:
+                - generic [ref=e987]:
+                  - button "Start playback for The Glory" [ref=e988] [cursor=pointer]:
+                    - img "The Glory" [ref=e989]
+                  - generic:
+                    - button "Play The Glory"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Glory"
+                - generic [ref=e990]:
+                  - button "The Glory" [ref=e991] [cursor=pointer]
+                  - paragraph [ref=e992]: ★ 8.5 · Series · 2022
+              - article [ref=e993]:
+                - generic [ref=e995]:
+                  - button "Start playback for Naagin" [ref=e996] [cursor=pointer]:
+                    - img "Naagin" [ref=e997]
+                  - generic:
+                    - button "Play Naagin"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Naagin"
+                - generic [ref=e998]:
+                  - button "Naagin" [ref=e999] [cursor=pointer]
+                  - paragraph [ref=e1000]: ★ 7.1 · Series · 2015
+              - article [ref=e1001]:
+                - generic [ref=e1003]:
+                  - button "Start playback for Sin senos sí hay paraíso" [ref=e1004] [cursor=pointer]:
+                    - img "Sin senos sí hay paraíso" [ref=e1005]
+                  - generic:
+                    - button "Play Sin senos sí hay paraíso"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Sin senos sí hay paraíso"
+                - generic [ref=e1006]:
+                  - button "Sin senos sí hay paraíso" [ref=e1007] [cursor=pointer]
+                  - paragraph [ref=e1008]: ★ 7.6 · Series · 2016
+              - article [ref=e1009]:
+                - generic [ref=e1011]:
+                  - button "Start playback for Ninja Hattori-kun" [ref=e1012] [cursor=pointer]:
+                    - img "Ninja Hattori-kun" [ref=e1013]
+                  - generic:
+                    - button "Play Ninja Hattori-kun"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Ninja Hattori-kun"
+                - generic [ref=e1014]:
+                  - button "Ninja Hattori-kun" [ref=e1015] [cursor=pointer]
+                  - paragraph [ref=e1016]: ★ 7.2 · Series · 1981
+              - article [ref=e1017]:
+                - generic [ref=e1019]:
+                  - button "Start playback for How the Grinch Stole Christmas" [ref=e1020] [cursor=pointer]:
+                    - img "How the Grinch Stole Christmas" [ref=e1021]
+                  - generic:
+                    - button "Play How the Grinch Stole Christmas"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share How the Grinch Stole Christmas"
+                - generic [ref=e1022]:
+                  - button "How the Grinch Stole Christmas" [ref=e1023] [cursor=pointer]
+                  - paragraph [ref=e1024]: ★ 6.6 · Movie · 2000
+              - article [ref=e1025]:
+                - generic [ref=e1027]:
+                  - button "Start playback for Temptation of Wife" [ref=e1028] [cursor=pointer]:
+                    - img "Temptation of Wife" [ref=e1029]
+                  - generic:
+                    - button "Play Temptation of Wife"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Temptation of Wife"
+                - generic [ref=e1030]:
+                  - button "Temptation of Wife" [ref=e1031] [cursor=pointer]
+                  - paragraph [ref=e1032]: ★ 7.2 · Series · 2008
+              - article [ref=e1033]:
+                - generic [ref=e1035]:
+                  - button "Start playback for Dark Fate" [ref=e1036] [cursor=pointer]:
+                    - img "Dark Fate" [ref=e1037]
+                  - generic:
+                    - button "Play Dark Fate"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Dark Fate"
+                - generic [ref=e1038]:
+                  - button "Dark Fate" [ref=e1039] [cursor=pointer]
+                  - paragraph [ref=e1040]: ★ 7.2 · Series · 2003
+              - article [ref=e1041]:
+                - generic [ref=e1043]:
+                  - button "Start playback for Blue Eye Samurai" [ref=e1044] [cursor=pointer]:
+                    - img "Blue Eye Samurai" [ref=e1045]
+                  - generic:
+                    - button "Play Blue Eye Samurai"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Blue Eye Samurai"
+                - generic [ref=e1046]:
+                  - button "Blue Eye Samurai" [ref=e1047] [cursor=pointer]
+                  - paragraph [ref=e1048]: ★ 8.3 · Series · 2023
+              - article [ref=e1049]:
+                - generic [ref=e1051]:
+                  - button "Start playback for Story of a Mermaid" [ref=e1052] [cursor=pointer]:
+                    - img "Story of a Mermaid" [ref=e1053]
+                  - generic:
+                    - button "Play Story of a Mermaid"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Story of a Mermaid"
+                - generic [ref=e1054]:
+                  - button "Story of a Mermaid" [ref=e1055] [cursor=pointer]
+                  - paragraph [ref=e1056]: ★ 7.2 · Series · 2002
+              - article [ref=e1057]:
+                - generic [ref=e1059]:
+                  - button "Start playback for The Revenant" [ref=e1060] [cursor=pointer]:
+                    - img "The Revenant" [ref=e1061]
+                  - generic:
+                    - button "Play The Revenant"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Revenant"
+                - generic [ref=e1062]:
+                  - button "The Revenant" [ref=e1063] [cursor=pointer]
+                  - paragraph [ref=e1064]: ★ 7.5 · Movie · 2015
+              - article [ref=e1065]:
+                - generic [ref=e1067]:
+                  - button "Start playback for Clayface" [ref=e1068] [cursor=pointer]:
+                    - img "Clayface" [ref=e1069]
+                  - generic:
+                    - button "Play Clayface"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Clayface"
+                - generic [ref=e1070]:
+                  - button "Clayface" [ref=e1071] [cursor=pointer]
+                  - paragraph [ref=e1072]: ★ 7.7 · Movie · 2026
+              - article [ref=e1073]:
+                - generic [ref=e1075]:
+                  - button "Start playback for The Godfather" [ref=e1076] [cursor=pointer]:
+                    - img "The Godfather" [ref=e1077]
+                  - generic:
+                    - button "Play The Godfather"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Godfather"
+                - generic [ref=e1078]:
+                  - button "The Godfather" [ref=e1079] [cursor=pointer]
+                  - paragraph [ref=e1080]: ★ 8.7 · Movie · 1972
+              - article [ref=e1081]:
+                - generic [ref=e1083]:
+                  - button "Start playback for M*A*S*H" [ref=e1084] [cursor=pointer]:
+                    - img "M*A*S*H" [ref=e1085]
+                  - generic:
+                    - button "Play M*A*S*H"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share M*A*S*H"
+                - generic [ref=e1086]:
+                  - button "M*A*S*H" [ref=e1087] [cursor=pointer]
+                  - paragraph [ref=e1088]: ★ 8.0 · Series · 1972
+              - article [ref=e1089]:
+                - generic [ref=e1091]:
+                  - button "Start playback for Taxi Driver" [ref=e1092] [cursor=pointer]:
+                    - img "Taxi Driver" [ref=e1093]
+                  - generic:
+                    - button "Play Taxi Driver"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Taxi Driver"
+                - generic [ref=e1094]:
+                  - button "Taxi Driver" [ref=e1095] [cursor=pointer]
+                  - paragraph [ref=e1096]: ★ 7.5 · Series · 2021
+              - article [ref=e1097]:
+                - generic [ref=e1099]:
+                  - 'button "Start playback for Dune: Part Two" [ref=e1100] [cursor=pointer]':
+                    - 'img "Dune: Part Two" [ref=e1101]'
+                  - generic:
+                    - 'button "Play Dune: Part Two"'
+                    - generic:
+                      - button "Remove from My List"
+                      - button "Liked"
+                      - button "More details"
+                      - 'button "Share Dune: Part Two"'
+                - generic [ref=e1102]:
+                  - 'button "Dune: Part Two" [ref=e1103] [cursor=pointer]'
+                  - paragraph [ref=e1104]: ★ 8.3 · Movie · 2024
+            - button "Scroll right" [ref=e1105] [cursor=pointer]
+        - generic [ref=e1108]:
+          - heading "Heist movies" [level=2] [ref=e1111]
+          - generic [ref=e1112]:
+            - generic [ref=e1113]:
+              - article [ref=e1114]:
+                - generic [ref=e1116]:
+                  - button "Start playback for Zootopia 2" [ref=e1117] [cursor=pointer]:
+                    - img "Zootopia 2" [ref=e1118]
+                  - generic:
+                    - button "Play Zootopia 2"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Zootopia 2"
+                - generic [ref=e1119]:
+                  - button "Zootopia 2" [ref=e1120] [cursor=pointer]
+                  - paragraph [ref=e1121]: ★ 7.7 · Movie · 2025
+              - article [ref=e1122]:
+                - generic [ref=e1124]:
+                  - button "Start playback for The Best Christmas Pageant Ever" [ref=e1125] [cursor=pointer]:
+                    - img "The Best Christmas Pageant Ever" [ref=e1126]
+                  - generic:
+                    - button "Play The Best Christmas Pageant Ever"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Best Christmas Pageant Ever"
+                - generic [ref=e1127]:
+                  - button "The Best Christmas Pageant Ever" [ref=e1128] [cursor=pointer]
+                  - paragraph [ref=e1129]: ★ 6.9 · Movie · 2024
+              - article [ref=e1130]:
+                - generic [ref=e1132]:
+                  - button "Start playback for Fury" [ref=e1133] [cursor=pointer]:
+                    - img "Fury" [ref=e1134]
+                  - generic:
+                    - button "Play Fury"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Fury"
+                - generic [ref=e1135]:
+                  - button "Fury" [ref=e1136] [cursor=pointer]
+                  - paragraph [ref=e1137]: ★ 7.5 · Movie · 2014
+              - article [ref=e1138]:
+                - generic [ref=e1140]:
+                  - button "Start playback for The Nightmare Before Christmas" [ref=e1141] [cursor=pointer]:
+                    - img "The Nightmare Before Christmas" [ref=e1142]
+                  - generic:
+                    - button "Play The Nightmare Before Christmas"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Nightmare Before Christmas"
+                - generic [ref=e1143]:
+                  - button "The Nightmare Before Christmas" [ref=e1144] [cursor=pointer]
+                  - paragraph [ref=e1145]: ★ 7.7 · Movie · 1993
+              - article [ref=e1146]:
+                - generic [ref=e1148]:
+                  - button "Start playback for Inception" [ref=e1149] [cursor=pointer]:
+                    - img "Inception" [ref=e1150]
+                  - generic:
+                    - button "Play Inception"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Inception"
+                - generic [ref=e1151]:
+                  - button "Inception" [ref=e1152] [cursor=pointer]
+                  - paragraph [ref=e1153]: ★ 8.4 · Movie · 2010
+              - article [ref=e1154]:
+                - generic [ref=e1156]:
+                  - button "Start playback for Wicker" [ref=e1157] [cursor=pointer]:
+                    - img "Wicker" [ref=e1158]
+                  - generic:
+                    - button "Play Wicker"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Wicker"
+                - generic [ref=e1159]:
+                  - button "Wicker" [ref=e1160] [cursor=pointer]
+                  - paragraph [ref=e1161]: ★ 7.5 · Movie · 2026
+              - article [ref=e1162]:
+                - generic [ref=e1164]:
+                  - button "Start playback for Cars" [ref=e1165] [cursor=pointer]:
+                    - img "Cars" [ref=e1166]
+                  - generic:
+                    - button "Play Cars"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Cars"
+                - generic [ref=e1167]:
+                  - button "Cars" [ref=e1168] [cursor=pointer]
+                  - paragraph [ref=e1169]: ★ 7.3 · Movie · 2006
+              - article [ref=e1170]:
+                - generic [ref=e1172]:
+                  - button "Start playback for In the Grey" [ref=e1173] [cursor=pointer]:
+                    - img "In the Grey" [ref=e1174]
+                  - generic:
+                    - button "Play In the Grey"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share In the Grey"
+                - generic [ref=e1175]:
+                  - button "In the Grey" [ref=e1176] [cursor=pointer]
+                  - paragraph [ref=e1177]: ★ 6.6 · Movie · 2026
+              - article [ref=e1178]:
+                - generic [ref=e1180]:
+                  - button "Start playback for Erin Brockovich" [ref=e1181] [cursor=pointer]:
+                    - img "Erin Brockovich" [ref=e1182]
+                  - generic:
+                    - button "Play Erin Brockovich"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Erin Brockovich"
+                - generic [ref=e1183]:
+                  - button "Erin Brockovich" [ref=e1184] [cursor=pointer]
+                  - paragraph [ref=e1185]: ★ 7.4 · Movie · 2000
+              - article [ref=e1186]:
+                - generic [ref=e1188]:
+                  - button "Start playback for Heat" [ref=e1189] [cursor=pointer]:
+                    - img "Heat" [ref=e1190]
+                  - generic:
+                    - button "Play Heat"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Heat"
+                - generic [ref=e1191]:
+                  - button "Heat" [ref=e1192] [cursor=pointer]
+                  - paragraph [ref=e1193]: ★ 8.0 · Movie · 1995
+              - article [ref=e1194]:
+                - generic [ref=e1196]:
+                  - button "Start playback for Coraline" [ref=e1197] [cursor=pointer]:
+                    - img "Coraline" [ref=e1198]
+                  - generic:
+                    - button "Play Coraline"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Coraline"
+                - generic [ref=e1199]:
+                  - button "Coraline" [ref=e1200] [cursor=pointer]
+                  - paragraph [ref=e1201]: ★ 8.0 · Movie · 2009
+              - article [ref=e1202]:
+                - generic [ref=e1204]:
+                  - button "Start playback for Nobody" [ref=e1205] [cursor=pointer]:
+                    - img "Nobody" [ref=e1206]
+                  - generic:
+                    - button "Play Nobody"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Nobody"
+                - generic [ref=e1207]:
+                  - button "Nobody" [ref=e1208] [cursor=pointer]
+                  - paragraph [ref=e1209]: ★ 7.3 · Movie · 2021
+              - article [ref=e1210]:
+                - generic [ref=e1212]:
+                  - button "Start playback for You Can See Everything" [ref=e1213] [cursor=pointer]:
+                    - img "You Can See Everything" [ref=e1214]
+                  - generic:
+                    - button "Play You Can See Everything"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share You Can See Everything"
+                - generic [ref=e1215]:
+                  - button "You Can See Everything" [ref=e1216] [cursor=pointer]
+                  - paragraph [ref=e1217]: ★ 8.3 · Movie · 2026
+              - article [ref=e1218]:
+                - generic [ref=e1220]:
+                  - button "Start playback for Home Alone" [ref=e1221] [cursor=pointer]:
+                    - img "Home Alone" [ref=e1222]
+                  - generic:
+                    - button "Play Home Alone"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Home Alone"
+                - generic [ref=e1223]:
+                  - button "Home Alone" [ref=e1224] [cursor=pointer]
+                  - paragraph [ref=e1225]: ★ 7.5 · Movie · 1990
+              - article [ref=e1226]:
+                - generic [ref=e1228]:
+                  - button "Start playback for Alien" [ref=e1229] [cursor=pointer]:
+                    - img "Alien" [ref=e1230]
+                  - generic:
+                    - button "Play Alien"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Alien"
+                - generic [ref=e1231]:
+                  - button "Alien" [ref=e1232] [cursor=pointer]
+                  - paragraph [ref=e1233]: ★ 8.2 · Movie · 1979
+              - article [ref=e1234]:
+                - generic [ref=e1236]:
+                  - button "Start playback for The Man with the Bag" [ref=e1237] [cursor=pointer]:
+                    - img "The Man with the Bag" [ref=e1238]
+                  - generic:
+                    - button "Play The Man with the Bag"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Man with the Bag"
+                - generic [ref=e1239]:
+                  - button "The Man with the Bag" [ref=e1240] [cursor=pointer]
+                  - paragraph [ref=e1241]: ★ 6.9 · Movie · 2026
+            - button "Scroll right" [ref=e1242] [cursor=pointer]
+        - generic [ref=e1245]:
+          - heading "Spy thrillers" [level=2] [ref=e1248]
+          - generic [ref=e1249]:
+            - generic [ref=e1250]:
+              - article [ref=e1251]:
+                - generic [ref=e1253]:
+                  - 'button "Start playback for Mission: Impossible - The Final Reckoning" [ref=e1254] [cursor=pointer]':
+                    - 'img "Mission: Impossible - The Final Reckoning" [ref=e1255]'
+                  - generic:
+                    - 'button "Play Mission: Impossible - The Final Reckoning"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - 'button "Share Mission: Impossible - The Final Reckoning"'
+                - generic [ref=e1256]:
+                  - 'button "Mission: Impossible - The Final Reckoning" [ref=e1257] [cursor=pointer]'
+                  - paragraph [ref=e1258]: ★ 7.2 · Movie · 2025
+              - article [ref=e1259]:
+                - generic [ref=e1261]:
+                  - button "Start playback for Zootopia 2" [ref=e1262] [cursor=pointer]:
+                    - img "Zootopia 2" [ref=e1263]
+                  - generic:
+                    - button "Play Zootopia 2"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Zootopia 2"
+                - generic [ref=e1264]:
+                  - button "Zootopia 2" [ref=e1265] [cursor=pointer]
+                  - paragraph [ref=e1266]: ★ 7.7 · Movie · 2025
+              - article [ref=e1267]:
+                - generic [ref=e1269]:
+                  - button "Start playback for Homeland" [ref=e1270] [cursor=pointer]:
+                    - img "Homeland" [ref=e1271]
+                  - generic:
+                    - button "Play Homeland"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Homeland"
+                - generic [ref=e1272]:
+                  - button "Homeland" [ref=e1273] [cursor=pointer]
+                  - paragraph [ref=e1274]: ★ 7.6 · Series · 2011
+              - article [ref=e1275]:
+                - generic [ref=e1277]:
+                  - button "Start playback for Love in Disguise" [ref=e1278] [cursor=pointer]:
+                    - img "Love in Disguise" [ref=e1279]
+                  - generic:
+                    - button "Play Love in Disguise"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Love in Disguise"
+                - generic [ref=e1280]:
+                  - button "Love in Disguise" [ref=e1281] [cursor=pointer]
+                  - paragraph [ref=e1282]: ★ 7.5 · Series · 2026
+              - article [ref=e1283]:
+                - generic [ref=e1285]:
+                  - button "Start playback for Madam Secretary" [ref=e1286] [cursor=pointer]:
+                    - img "Madam Secretary" [ref=e1287]
+                  - generic:
+                    - button "Play Madam Secretary"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Madam Secretary"
+                - generic [ref=e1288]:
+                  - button "Madam Secretary" [ref=e1289] [cursor=pointer]
+                  - paragraph [ref=e1290]: ★ 7.0 · Series · 2014
+              - article [ref=e1291]:
+                - generic [ref=e1293]:
+                  - button "Start playback for SPY x FAMILY" [ref=e1294] [cursor=pointer]:
+                    - img "SPY x FAMILY" [ref=e1295]
+                  - generic:
+                    - button "Play SPY x FAMILY"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share SPY x FAMILY"
+                - generic [ref=e1296]:
+                  - button "SPY x FAMILY" [ref=e1297] [cursor=pointer]
+                  - paragraph [ref=e1298]: ★ 8.3 · Series · 2022
+              - article [ref=e1299]:
+                - generic [ref=e1301]:
+                  - button "Start playback for Your Name (Kimi no Na wa)" [ref=e1302] [cursor=pointer]:
+                    - img "Your Name (Kimi no Na wa)" [ref=e1303]
+                  - generic:
+                    - button "Play Your Name (Kimi no Na wa)"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Your Name (Kimi no Na wa)"
+                - generic [ref=e1304]:
+                  - button "Your Name (Kimi no Na wa)" [ref=e1305] [cursor=pointer]
+                  - paragraph [ref=e1306]: ★ 8.5 · Movie · 2016
+              - article [ref=e1307]:
+                - generic [ref=e1309]:
+                  - button "Start playback for RRR (Rise Roar Revolt)" [ref=e1310] [cursor=pointer]:
+                    - img "RRR (Rise Roar Revolt)" [ref=e1311]
+                  - generic:
+                    - button "Play RRR (Rise Roar Revolt)"
+                    - generic:
+                      - button "Remove from My List"
+                      - button "Liked"
+                      - button "More details"
+                      - button "Share RRR (Rise Roar Revolt)"
+                - generic [ref=e1312]:
+                  - button "RRR (Rise Roar Revolt)" [ref=e1313] [cursor=pointer]
+                  - paragraph [ref=e1314]: ★ 7.9 · Movie · 2022
+              - article [ref=e1315]:
+                - generic [ref=e1317]:
+                  - 'button "Start playback for The Fantastic 4: First Steps" [ref=e1318] [cursor=pointer]':
+                    - 'img "The Fantastic 4: First Steps" [ref=e1319]'
+                  - generic:
+                    - 'button "Play The Fantastic 4: First Steps"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - 'button "Share The Fantastic 4: First Steps"'
+                - generic [ref=e1320]:
+                  - 'button "The Fantastic 4: First Steps" [ref=e1321] [cursor=pointer]'
+                  - paragraph [ref=e1322]: ★ 6.9 · Movie · 2025
+              - article [ref=e1323]:
+                - generic [ref=e1325]:
+                  - button "Start playback for Lee San, Wind in the Palace" [ref=e1326] [cursor=pointer]:
+                    - img "Lee San, Wind in the Palace" [ref=e1327]
+                  - generic:
+                    - button "Play Lee San, Wind in the Palace"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Lee San, Wind in the Palace"
+                - generic [ref=e1328]:
+                  - button "Lee San, Wind in the Palace" [ref=e1329] [cursor=pointer]
+                  - paragraph [ref=e1330]: ★ 7.2 · Series · 2007
+              - article [ref=e1331]:
+                - generic [ref=e1333]:
+                  - button "Start playback for How to Rob a Bank" [ref=e1334] [cursor=pointer]:
+                    - img "How to Rob a Bank" [ref=e1335]
+                  - generic:
+                    - button "Play How to Rob a Bank"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share How to Rob a Bank"
+                - generic [ref=e1336]:
+                  - button "How to Rob a Bank" [ref=e1337] [cursor=pointer]
+                  - paragraph [ref=e1338]: ★ 7.5 · Movie · 2026
+              - article [ref=e1339]:
+                - generic [ref=e1341]:
+                  - button "Start playback for Inception" [ref=e1342] [cursor=pointer]:
+                    - img "Inception" [ref=e1343]
+                  - generic:
+                    - button "Play Inception"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Inception"
+                - generic [ref=e1344]:
+                  - button "Inception" [ref=e1345] [cursor=pointer]
+                  - paragraph [ref=e1346]: ★ 8.4 · Movie · 2010
+              - article [ref=e1347]:
+                - generic [ref=e1349]:
+                  - button "Start playback for Detective Conan" [ref=e1350] [cursor=pointer]:
+                    - img "Detective Conan" [ref=e1351]
+                  - generic:
+                    - button "Play Detective Conan"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Detective Conan"
+                - generic [ref=e1352]:
+                  - button "Detective Conan" [ref=e1353] [cursor=pointer]
+                  - paragraph [ref=e1354]: ★ 8.0 · Series · 1996
+              - article [ref=e1355]:
+                - generic [ref=e1357]:
+                  - button "Start playback for Twin Peaks" [ref=e1358] [cursor=pointer]:
+                    - img "Twin Peaks" [ref=e1359]
+                  - generic:
+                    - button "Play Twin Peaks"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Twin Peaks"
+                - generic [ref=e1360]:
+                  - button "Twin Peaks" [ref=e1361] [cursor=pointer]
+                  - paragraph [ref=e1362]: ★ 8.3 · Series · 1990
+              - article [ref=e1363]:
+                - generic [ref=e1365]:
+                  - button "Start playback for Criminal Minds" [ref=e1366] [cursor=pointer]:
+                    - img "Criminal Minds" [ref=e1367]
+                  - generic:
+                    - button "Play Criminal Minds"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Criminal Minds"
+                - generic [ref=e1368]:
+                  - button "Criminal Minds" [ref=e1369] [cursor=pointer]
+                  - paragraph [ref=e1370]: ★ 8.3 · Series · 2005
+              - article [ref=e1371]:
+                - generic [ref=e1373]:
+                  - button "Start playback for Lioness" [ref=e1374] [cursor=pointer]:
+                    - img "Lioness" [ref=e1375]
+                  - generic:
+                    - button "Play Lioness"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Lioness"
+                - generic [ref=e1376]:
+                  - button "Lioness" [ref=e1377] [cursor=pointer]
+                  - paragraph [ref=e1378]: ★ 8.3 · Series · 2023
+            - button "Scroll right" [ref=e1379] [cursor=pointer]
+        - generic [ref=e1382]:
+          - heading "Psychological thrillers" [level=2] [ref=e1385]
+          - generic [ref=e1386]:
+            - generic [ref=e1387]:
+              - article [ref=e1388]:
+                - generic [ref=e1390]:
+                  - 'button "Start playback for Frieren: Beyond Journey''s End" [ref=e1391] [cursor=pointer]':
+                    - 'img "Frieren: Beyond Journey''s End" [ref=e1392]'
+                  - generic:
+                    - 'button "Play Frieren: Beyond Journey''s End"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - 'button "Share Frieren: Beyond Journey''s End"'
+                - generic [ref=e1393]:
+                  - 'button "Frieren: Beyond Journey''s End" [ref=e1394] [cursor=pointer]'
+                  - paragraph [ref=e1395]: ★ 8.3 · Series · 2023
+              - article [ref=e1396]:
+                - generic [ref=e1398]:
+                  - 'button "Start playback for Steel Ball Run: JoJo no Kimyou na Bouken" [ref=e1399] [cursor=pointer]':
+                    - 'img "Steel Ball Run: JoJo no Kimyou na Bouken" [ref=e1400]'
+                  - generic:
+                    - 'button "Play Steel Ball Run: JoJo no Kimyou na Bouken"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - 'button "Share Steel Ball Run: JoJo no Kimyou na Bouken"'
+                - generic [ref=e1401]:
+                  - 'button "Steel Ball Run: JoJo no Kimyou na Bouken" [ref=e1402] [cursor=pointer]'
+                  - paragraph [ref=e1403]: ★ 8.3 · Series · 2026
+              - article [ref=e1404]:
+                - generic [ref=e1406]:
+                  - button "Start playback for A Beautiful Mind" [ref=e1407] [cursor=pointer]:
+                    - img "A Beautiful Mind" [ref=e1408]
+                  - generic:
+                    - button "Play A Beautiful Mind"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share A Beautiful Mind"
+                - generic [ref=e1409]:
+                  - button "A Beautiful Mind" [ref=e1410] [cursor=pointer]
+                  - paragraph [ref=e1411]: ★ 7.9 · Movie · 2002
+              - article [ref=e1412]:
+                - generic [ref=e1414]:
+                  - button "Start playback for Binnelanders" [ref=e1415] [cursor=pointer]:
+                    - img "Binnelanders" [ref=e1416]
+                  - generic [ref=e1417]: S22 E140 · Episode 140
+                  - generic:
+                    - button "Play Binnelanders"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Binnelanders"
+                - generic [ref=e1418]:
+                  - button "Binnelanders" [ref=e1419] [cursor=pointer]
+                  - paragraph [ref=e1420]: ★ 6.9 · Series · 2005
+              - article [ref=e1421]:
+                - generic [ref=e1423]:
+                  - button "Start playback for Gone Girl" [ref=e1424] [cursor=pointer]:
+                    - img "Gone Girl" [ref=e1425]
+                  - generic:
+                    - button "Play Gone Girl"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Gone Girl"
+                - generic [ref=e1426]:
+                  - button "Gone Girl" [ref=e1427] [cursor=pointer]
+                  - paragraph [ref=e1428]: ★ 7.9 · Movie · 2014
+              - article [ref=e1429]:
+                - generic [ref=e1431]:
+                  - button "Start playback for Tulsa King" [ref=e1432] [cursor=pointer]:
+                    - img "Tulsa King" [ref=e1433]
+                  - generic:
+                    - button "Play Tulsa King"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Tulsa King"
+                - generic [ref=e1434]:
+                  - button "Tulsa King" [ref=e1435] [cursor=pointer]
+                  - paragraph [ref=e1436]: ★ 8.2 · Series · 2022
+              - article [ref=e1437]:
+                - generic [ref=e1439]:
+                  - button "Start playback for Project Hail Mary" [ref=e1440] [cursor=pointer]:
+                    - img "Project Hail Mary" [ref=e1441]
+                  - generic:
+                    - button "Play Project Hail Mary"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Project Hail Mary"
+                - generic [ref=e1442]:
+                  - button "Project Hail Mary" [ref=e1443] [cursor=pointer]
+                  - paragraph [ref=e1444]: ★ 8.6 · Movie · 2026
+              - article [ref=e1445]:
+                - generic [ref=e1447]:
+                  - button "Start playback for Sousou no Frieren" [ref=e1448] [cursor=pointer]:
+                    - img "Sousou no Frieren" [ref=e1449]
+                  - generic:
+                    - button "Play Sousou no Frieren"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Sousou no Frieren"
+                - generic [ref=e1450]:
+                  - button "Sousou no Frieren" [ref=e1451] [cursor=pointer]
+                  - paragraph [ref=e1452]: ★ 8.4 · Series · 2023
+              - article [ref=e1453]:
+                - generic [ref=e1455]:
+                  - button "Start playback for Hogan's Heroes" [ref=e1456] [cursor=pointer]:
+                    - img "Hogan's Heroes" [ref=e1457]
+                  - generic:
+                    - button "Play Hogan's Heroes"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Hogan's Heroes"
+                - generic [ref=e1458]:
+                  - button "Hogan's Heroes" [ref=e1459] [cursor=pointer]
+                  - paragraph [ref=e1460]: ★ 7.5 · Series · 1965
+              - article [ref=e1461]:
+                - generic [ref=e1463]:
+                  - button "Start playback for You Can See Everything" [ref=e1464] [cursor=pointer]:
+                    - img "You Can See Everything" [ref=e1465]
+                  - generic:
+                    - button "Play You Can See Everything"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share You Can See Everything"
+                - generic [ref=e1466]:
+                  - button "You Can See Everything" [ref=e1467] [cursor=pointer]
+                  - paragraph [ref=e1468]: ★ 8.3 · Movie · 2026
+              - article [ref=e1469]:
+                - generic [ref=e1471]:
+                  - button "Start playback for Inception" [ref=e1472] [cursor=pointer]:
+                    - img "Inception" [ref=e1473]
+                  - generic:
+                    - button "Play Inception"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Inception"
+                - generic [ref=e1474]:
+                  - button "Inception" [ref=e1475] [cursor=pointer]
+                  - paragraph [ref=e1476]: ★ 8.4 · Movie · 2010
+              - article [ref=e1477]:
+                - generic [ref=e1479]:
+                  - button "Start playback for The Prestige" [ref=e1480] [cursor=pointer]:
+                    - img "The Prestige" [ref=e1481]
+                  - generic:
+                    - button "Play The Prestige"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Prestige"
+                - generic [ref=e1482]:
+                  - button "The Prestige" [ref=e1483] [cursor=pointer]
+                  - paragraph [ref=e1484]: ★ 8.2 · Movie · 2006
+              - article [ref=e1485]:
+                - generic [ref=e1487]:
+                  - button "Start playback for Your Name (Kimi no Na wa)" [ref=e1488] [cursor=pointer]:
+                    - img "Your Name (Kimi no Na wa)" [ref=e1489]
+                  - generic:
+                    - button "Play Your Name (Kimi no Na wa)"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Your Name (Kimi no Na wa)"
+                - generic [ref=e1490]:
+                  - button "Your Name (Kimi no Na wa)" [ref=e1491] [cursor=pointer]
+                  - paragraph [ref=e1492]: ★ 8.5 · Movie · 2016
+              - article [ref=e1493]:
+                - generic [ref=e1495]:
+                  - button "Start playback for Severance" [ref=e1496] [cursor=pointer]:
+                    - img "Severance" [ref=e1497]
+                  - generic:
+                    - button "Play Severance"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Severance"
+                - generic [ref=e1498]:
+                  - button "Severance" [ref=e1499] [cursor=pointer]
+                  - paragraph [ref=e1500]: ★ 8.4 · Series · 2022
+              - article [ref=e1501]:
+                - generic [ref=e1503]:
+                  - button "Start playback for Yakeen Ka Safar" [ref=e1504] [cursor=pointer]:
+                    - img "Yakeen Ka Safar" [ref=e1505]
+                  - generic:
+                    - button "Play Yakeen Ka Safar"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Yakeen Ka Safar"
+                - generic [ref=e1506]:
+                  - button "Yakeen Ka Safar" [ref=e1507] [cursor=pointer]
+                  - paragraph [ref=e1508]: ★ 8.9 · Series · 2017
+              - article [ref=e1509]:
+                - generic [ref=e1511]:
+                  - button "Start playback for Se7en" [ref=e1512] [cursor=pointer]:
+                    - img "Se7en" [ref=e1513]
+                  - generic:
+                    - button "Play Se7en"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Se7en"
+                - generic [ref=e1514]:
+                  - button "Se7en" [ref=e1515] [cursor=pointer]
+                  - paragraph [ref=e1516]: ★ 8.4 · Movie · 1995
+            - button "Scroll right" [ref=e1517] [cursor=pointer]
+        - generic [ref=e1520]:
+          - heading "Space adventures" [level=2] [ref=e1523]
+          - generic [ref=e1524]:
+            - generic [ref=e1525]:
+              - article [ref=e1526]:
+                - generic [ref=e1528]:
+                  - 'button "Start playback for The Fantastic 4: First Steps" [ref=e1529] [cursor=pointer]':
+                    - 'img "The Fantastic 4: First Steps" [ref=e1530]'
+                  - generic:
+                    - 'button "Play The Fantastic 4: First Steps"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - 'button "Share The Fantastic 4: First Steps"'
+                - generic [ref=e1531]:
+                  - 'button "The Fantastic 4: First Steps" [ref=e1532] [cursor=pointer]'
+                  - paragraph [ref=e1533]: ★ 6.9 · Movie · 2025
+              - article [ref=e1534]:
+                - generic [ref=e1536]:
+                  - 'button "Start playback for 2001: A Space Odyssey" [ref=e1537] [cursor=pointer]':
+                    - 'img "2001: A Space Odyssey" [ref=e1538]'
+                  - generic:
+                    - 'button "Play 2001: A Space Odyssey"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - 'button "Share 2001: A Space Odyssey"'
+                - generic [ref=e1539]:
+                  - 'button "2001: A Space Odyssey" [ref=e1540] [cursor=pointer]'
+                  - paragraph [ref=e1541]: ★ 8.0 · Movie · 1968
+              - article [ref=e1542]:
+                - generic [ref=e1544]:
+                  - button "Start playback for Interstellar" [ref=e1545] [cursor=pointer]:
+                    - img "Interstellar" [ref=e1546]
+                  - generic:
+                    - button "Play Interstellar"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Interstellar"
+                - generic [ref=e1547]:
+                  - button "Interstellar" [ref=e1548] [cursor=pointer]
+                  - paragraph [ref=e1549]: ★ 8.5 · Movie · 2014
+              - article [ref=e1550]:
+                - generic [ref=e1552]:
+                  - button "Start playback for Rocket Boys" [ref=e1553] [cursor=pointer]:
+                    - img "Rocket Boys" [ref=e1554]
+                  - generic:
+                    - button "Play Rocket Boys"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Rocket Boys"
+                - generic [ref=e1555]:
+                  - button "Rocket Boys" [ref=e1556] [cursor=pointer]
+                  - paragraph [ref=e1557]: ★ 8.9 · Series · 2022
+              - article [ref=e1558]:
+                - generic [ref=e1560]:
+                  - button "Start playback for Dune" [ref=e1561] [cursor=pointer]:
+                    - img "Dune" [ref=e1562]
+                  - generic:
+                    - button "Play Dune"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Dune"
+                - generic [ref=e1563]:
+                  - button "Dune" [ref=e1564] [cursor=pointer]
+                  - paragraph [ref=e1565]: ★ 7.8 · Movie · 2021
+              - article [ref=e1566]:
+                - generic [ref=e1568]:
+                  - 'button "Start playback for The Hunger Games: Sunrise on the Reaping" [ref=e1569] [cursor=pointer]':
+                    - 'img "The Hunger Games: Sunrise on the Reaping" [ref=e1570]'
+                  - generic:
+                    - 'button "Play The Hunger Games: Sunrise on the Reaping"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - 'button "Share The Hunger Games: Sunrise on the Reaping"'
+                - generic [ref=e1571]:
+                  - 'button "The Hunger Games: Sunrise on the Reaping" [ref=e1572] [cursor=pointer]'
+                  - paragraph [ref=e1573]: ★ 7.6 · Movie · 2026
+              - article [ref=e1574]:
+                - generic [ref=e1576]:
+                  - 'button "Start playback for Dune: Part Two" [ref=e1577] [cursor=pointer]':
+                    - 'img "Dune: Part Two" [ref=e1578]'
+                  - generic:
+                    - 'button "Play Dune: Part Two"'
+                    - generic:
+                      - button "Remove from My List"
+                      - button "Liked"
+                      - button "More details"
+                      - 'button "Share Dune: Part Two"'
+                - generic [ref=e1579]:
+                  - 'button "Dune: Part Two" [ref=e1580] [cursor=pointer]'
+                  - paragraph [ref=e1581]: ★ 8.3 · Movie · 2024
+              - article [ref=e1582]:
+                - generic [ref=e1584]:
+                  - button "Start playback for Resident Evil" [ref=e1585] [cursor=pointer]:
+                    - img "Resident Evil" [ref=e1586]
+                  - generic:
+                    - button "Play Resident Evil"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Resident Evil"
+                - generic [ref=e1587]:
+                  - button "Resident Evil" [ref=e1588] [cursor=pointer]
+                  - paragraph [ref=e1589]: ★ 7.5 · Movie · 2026
+              - article [ref=e1590]:
+                - generic [ref=e1592]:
+                  - button "Start playback for For All Mankind" [ref=e1593] [cursor=pointer]:
+                    - img "For All Mankind" [ref=e1594]
+                  - generic:
+                    - button "Play For All Mankind"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share For All Mankind"
+                - generic [ref=e1595]:
+                  - button "For All Mankind" [ref=e1596] [cursor=pointer]
+                  - paragraph [ref=e1597]: ★ 7.7 · Series · 2019
+              - article [ref=e1598]:
+                - generic [ref=e1600]:
+                  - button "Start playback for The Avengers" [ref=e1601] [cursor=pointer]:
+                    - img "The Avengers" [ref=e1602]
+                  - generic:
+                    - button "Play The Avengers"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Avengers"
+                - generic [ref=e1603]:
+                  - button "The Avengers" [ref=e1604] [cursor=pointer]
+                  - paragraph [ref=e1605]: ★ 8.1 · Movie · 2012
+              - article [ref=e1606]:
+                - generic [ref=e1608]:
+                  - 'button "Start playback for Avengers: Infinity War" [ref=e1609] [cursor=pointer]':
+                    - 'img "Avengers: Infinity War" [ref=e1610]'
+                  - generic:
+                    - 'button "Play Avengers: Infinity War"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - 'button "Share Avengers: Infinity War"'
+                - generic [ref=e1611]:
+                  - 'button "Avengers: Infinity War" [ref=e1612] [cursor=pointer]'
+                  - paragraph [ref=e1613]: ★ 8.2 · Movie · 2018
+              - article [ref=e1614]:
+                - generic [ref=e1616]:
+                  - button "Start playback for Project Hail Mary" [ref=e1617] [cursor=pointer]:
+                    - img "Project Hail Mary" [ref=e1618]
+                  - generic:
+                    - button "Play Project Hail Mary"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Project Hail Mary"
+                - generic [ref=e1619]:
+                  - button "Project Hail Mary" [ref=e1620] [cursor=pointer]
+                  - paragraph [ref=e1621]: ★ 8.6 · Movie · 2026
+              - article [ref=e1622]:
+                - generic [ref=e1624]:
+                  - 'button "Start playback for Spider-Man: Brand New Day" [ref=e1625] [cursor=pointer]':
+                    - 'img "Spider-Man: Brand New Day" [ref=e1626]'
+                  - generic:
+                    - 'button "Play Spider-Man: Brand New Day"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - 'button "Share Spider-Man: Brand New Day"'
+                - generic [ref=e1627]:
+                  - 'button "Spider-Man: Brand New Day" [ref=e1628] [cursor=pointer]'
+                  - paragraph [ref=e1629]: ★ 8.4 · Movie · 2026
+              - article [ref=e1630]:
+                - generic [ref=e1632]:
+                  - 'button "Start playback for Avengers: Endgame" [ref=e1633] [cursor=pointer]':
+                    - 'img "Avengers: Endgame" [ref=e1634]'
+                  - generic:
+                    - 'button "Play Avengers: Endgame"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - 'button "Share Avengers: Endgame"'
+                - generic [ref=e1635]:
+                  - 'button "Avengers: Endgame" [ref=e1636] [cursor=pointer]'
+                  - paragraph [ref=e1637]: ★ 8.2 · Movie · 2019
+              - article [ref=e1638]:
+                - generic [ref=e1640]:
+                  - 'button "Start playback for Spider-Man: No Way Home" [ref=e1641] [cursor=pointer]':
+                    - 'img "Spider-Man: No Way Home" [ref=e1642]'
+                  - generic:
+                    - 'button "Play Spider-Man: No Way Home"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - 'button "Share Spider-Man: No Way Home"'
+                - generic [ref=e1643]:
+                  - 'button "Spider-Man: No Way Home" [ref=e1644] [cursor=pointer]'
+                  - paragraph [ref=e1645]: ★ 7.9 · Movie · 2021
+              - article [ref=e1646]:
+                - generic [ref=e1648]:
+                  - button "Start playback for American Dad!" [ref=e1649] [cursor=pointer]:
+                    - img "American Dad!" [ref=e1650]
+                  - generic:
+                    - button "Play American Dad!"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share American Dad!"
+                - generic [ref=e1651]:
+                  - button "American Dad!" [ref=e1652] [cursor=pointer]
+                  - paragraph [ref=e1653]: ★ 7.0 · Series · 2005
+            - button "Scroll right" [ref=e1654] [cursor=pointer]
+        - generic [ref=e1657]:
+          - heading "Time travel" [level=2] [ref=e1660]
+          - generic [ref=e1661]:
+            - generic [ref=e1662]:
+              - article [ref=e1663]:
+                - generic [ref=e1665]:
+                  - button "Start playback for How to Rob a Bank" [ref=e1666] [cursor=pointer]:
+                    - img "How to Rob a Bank" [ref=e1667]
+                  - generic:
+                    - button "Play How to Rob a Bank"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share How to Rob a Bank"
+                - generic [ref=e1668]:
+                  - button "How to Rob a Bank" [ref=e1669] [cursor=pointer]
+                  - paragraph [ref=e1670]: ★ 6.6 · Movie · 2026
+              - article [ref=e1671]:
+                - generic [ref=e1673]:
+                  - button "Start playback for Supernatural" [ref=e1674] [cursor=pointer]:
+                    - img "Supernatural" [ref=e1675]
+                  - generic:
+                    - button "Play Supernatural"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Supernatural"
+                - generic [ref=e1676]:
+                  - button "Supernatural" [ref=e1677] [cursor=pointer]
+                  - paragraph [ref=e1678]: ★ 8.2 · Series · 2005
+              - article [ref=e1679]:
+                - generic [ref=e1681]:
+                  - button "Start playback for One Piece" [ref=e1682] [cursor=pointer]:
+                    - img "One Piece" [ref=e1683]
+                  - generic:
+                    - button "Play One Piece"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share One Piece"
+                - generic [ref=e1684]:
+                  - button "One Piece" [ref=e1685] [cursor=pointer]
+                  - paragraph [ref=e1686]: ★ 8.6 · Series · 1999
+              - article [ref=e1687]:
+                - generic [ref=e1689]:
+                  - button "Start playback for The Dark Knight" [ref=e1690] [cursor=pointer]:
+                    - img "The Dark Knight" [ref=e1691]
+                  - generic:
+                    - button "Play The Dark Knight"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Dark Knight"
+                - generic [ref=e1692]:
+                  - button "The Dark Knight" [ref=e1693] [cursor=pointer]
+                  - paragraph [ref=e1694]: ★ 8.5 · Movie · 2008
+              - article [ref=e1695]:
+                - generic [ref=e1697]:
+                  - button "Start playback for Dune" [ref=e1698] [cursor=pointer]:
+                    - img "Dune" [ref=e1699]
+                  - generic:
+                    - button "Play Dune"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Dune"
+                - generic [ref=e1700]:
+                  - button "Dune" [ref=e1701] [cursor=pointer]
+                  - paragraph [ref=e1702]: ★ 7.8 · Movie · 2021
+              - article [ref=e1703]:
+                - generic [ref=e1705]:
+                  - 'button "Start playback for Dexter: Resurrection" [ref=e1706] [cursor=pointer]':
+                    - 'img "Dexter: Resurrection" [ref=e1707]'
+                  - generic:
+                    - 'button "Play Dexter: Resurrection"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - 'button "Share Dexter: Resurrection"'
+                - generic [ref=e1708]:
+                  - 'button "Dexter: Resurrection" [ref=e1709] [cursor=pointer]'
+                  - paragraph [ref=e1710]: ★ 8.5 · Series · 2025
+              - article [ref=e1711]:
+                - generic [ref=e1713]:
+                  - button "Start playback for The Chosen" [ref=e1714] [cursor=pointer]:
+                    - img "The Chosen" [ref=e1715]
+                  - generic:
+                    - button "Play The Chosen"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Chosen"
+                - generic [ref=e1716]:
+                  - button "The Chosen" [ref=e1717] [cursor=pointer]
+                  - paragraph [ref=e1718]: ★ 8.9 · Series · 2019
+              - article [ref=e1719]:
+                - generic [ref=e1721]:
+                  - button "Start playback for Moving" [ref=e1722] [cursor=pointer]:
+                    - img "Moving" [ref=e1723]
+                  - generic:
+                    - button "Play Moving"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Moving"
+                - generic [ref=e1724]:
+                  - button "Moving" [ref=e1725] [cursor=pointer]
+                  - paragraph [ref=e1726]: ★ 8.7 · Series · 2023
+              - article [ref=e1727]:
+                - generic [ref=e1729]:
+                  - button "Start playback for Ghost Soldier" [ref=e1730] [cursor=pointer]:
+                    - img "Ghost Soldier" [ref=e1731]
+                  - generic:
+                    - button "Play Ghost Soldier"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Ghost Soldier"
+                - generic [ref=e1732]:
+                  - button "Ghost Soldier" [ref=e1733] [cursor=pointer]
+                  - paragraph [ref=e1734]: ★ 7.3 · Movie · 2026
+              - article [ref=e1735]:
+                - generic [ref=e1737]:
+                  - 'button "Start playback for Beyblade: Metal Fight Beyblade" [ref=e1738] [cursor=pointer]':
+                    - 'img "Beyblade: Metal Fight Beyblade" [ref=e1739]'
+                  - generic:
+                    - 'button "Play Beyblade: Metal Fight Beyblade"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - 'button "Share Beyblade: Metal Fight Beyblade"'
+                - generic [ref=e1740]:
+                  - 'button "Beyblade: Metal Fight Beyblade" [ref=e1741] [cursor=pointer]'
+                  - paragraph [ref=e1742]: ★ 7.2 · Series · 2009
+              - article [ref=e1743]:
+                - generic [ref=e1745]:
+                  - button "Start playback for Street Fighter" [ref=e1746] [cursor=pointer]:
+                    - img "Street Fighter" [ref=e1747]
+                  - generic:
+                    - button "Play Street Fighter"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Street Fighter"
+                - generic [ref=e1748]:
+                  - button "Street Fighter" [ref=e1749] [cursor=pointer]
+                  - paragraph [ref=e1750]: ★ 6.8 · Movie · 2026
+              - article [ref=e1751]:
+                - generic [ref=e1753]:
+                  - button "Start playback for Obsession" [ref=e1754] [cursor=pointer]:
+                    - img "Obsession" [ref=e1755]
+                  - generic:
+                    - button "Play Obsession"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Obsession"
+                - generic [ref=e1756]:
+                  - button "Obsession" [ref=e1757] [cursor=pointer]
+                  - paragraph [ref=e1758]: ★ 8.1 · Movie · 2026
+              - article [ref=e1759]:
+                - generic [ref=e1761]:
+                  - 'button "Start playback for Dune: Part Two" [ref=e1762] [cursor=pointer]':
+                    - 'img "Dune: Part Two" [ref=e1763]'
+                  - generic:
+                    - 'button "Play Dune: Part Two"'
+                    - generic:
+                      - button "Remove from My List"
+                      - button "Liked"
+                      - button "More details"
+                      - 'button "Share Dune: Part Two"'
+                - generic [ref=e1764]:
+                  - 'button "Dune: Part Two" [ref=e1765] [cursor=pointer]'
+                  - paragraph [ref=e1766]: ★ 8.3 · Movie · 2024
+              - article [ref=e1767]:
+                - generic [ref=e1769]:
+                  - 'button "Start playback for Goblin (Guardian: The Lonely and Great God)" [ref=e1770] [cursor=pointer]':
+                    - 'img "Goblin (Guardian: The Lonely and Great God)" [ref=e1771]'
+                  - generic:
+                    - 'button "Play Goblin (Guardian: The Lonely and Great God)"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - 'button "Share Goblin (Guardian: The Lonely and Great God)"'
+                - generic [ref=e1772]:
+                  - 'button "Goblin (Guardian: The Lonely and Great God)" [ref=e1773] [cursor=pointer]'
+                  - paragraph [ref=e1774]: ★ 8.7 · Series · 2016
+              - article [ref=e1775]:
+                - generic [ref=e1777]:
+                  - 'button "Start playback for Mushoku Tensei: Jobless Reincarnation" [ref=e1778] [cursor=pointer]':
+                    - 'img "Mushoku Tensei: Jobless Reincarnation" [ref=e1779]'
+                  - generic:
+                    - 'button "Play Mushoku Tensei: Jobless Reincarnation"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - 'button "Share Mushoku Tensei: Jobless Reincarnation"'
+                - generic [ref=e1780]:
+                  - 'button "Mushoku Tensei: Jobless Reincarnation" [ref=e1781] [cursor=pointer]'
+                  - paragraph [ref=e1782]: ★ 8.1 · Series · 2021
+              - article [ref=e1783]:
+                - generic [ref=e1785]:
+                  - button "Start playback for American Experience" [ref=e1786] [cursor=pointer]:
+                    - img "American Experience" [ref=e1787]
+                  - generic:
+                    - button "Play American Experience"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share American Experience"
+                - generic [ref=e1788]:
+                  - button "American Experience" [ref=e1789] [cursor=pointer]
+                  - paragraph [ref=e1790]: ★ 6.5 · Series · 1988
+            - button "Scroll right" [ref=e1791] [cursor=pointer]
+        - generic [ref=e1794]:
+          - heading "Cyberpunk" [level=2] [ref=e1797]
+          - generic [ref=e1798]:
+            - generic [ref=e1799]:
+              - article [ref=e1800]:
+                - generic [ref=e1802]:
+                  - button "Start playback for Teen Titans Go!" [ref=e1803] [cursor=pointer]:
+                    - img "Teen Titans Go!" [ref=e1804]
+                  - generic:
+                    - button "Play Teen Titans Go!"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Teen Titans Go!"
+                - generic [ref=e1805]:
+                  - button "Teen Titans Go!" [ref=e1806] [cursor=pointer]
+                  - paragraph [ref=e1807]: ★ 6.4 · Series · 2013
+              - article [ref=e1808]:
+                - generic [ref=e1810]:
+                  - button "Start playback for Kamen Rider" [ref=e1811] [cursor=pointer]:
+                    - img "Kamen Rider" [ref=e1812]
+                  - generic:
+                    - button "Play Kamen Rider"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Kamen Rider"
+                - generic [ref=e1813]:
+                  - button "Kamen Rider" [ref=e1814] [cursor=pointer]
+                  - paragraph [ref=e1815]: ★ 7.1 · Series · 1971
+              - article [ref=e1816]:
+                - generic [ref=e1818]:
+                  - button "Start playback for Blade Runner" [ref=e1819] [cursor=pointer]:
+                    - img "Blade Runner" [ref=e1820]
+                  - generic:
+                    - button "Play Blade Runner"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Blade Runner"
+                - generic [ref=e1821]:
+                  - button "Blade Runner" [ref=e1822] [cursor=pointer]
+                  - paragraph [ref=e1823]: ★ 7.8 · Movie · 1982
+              - article [ref=e1824]:
+                - generic [ref=e1826]:
+                  - 'button "Start playback for Mission: Impossible - The Final Reckoning" [ref=e1827] [cursor=pointer]':
+                    - 'img "Mission: Impossible - The Final Reckoning" [ref=e1828]'
+                  - generic:
+                    - 'button "Play Mission: Impossible - The Final Reckoning"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - 'button "Share Mission: Impossible - The Final Reckoning"'
+                - generic [ref=e1829]:
+                  - 'button "Mission: Impossible - The Final Reckoning" [ref=e1830] [cursor=pointer]'
+                  - paragraph [ref=e1831]: ★ 7.2 · Movie · 2025
+              - article [ref=e1832]:
+                - generic [ref=e1834]:
+                  - button "Start playback for The Matrix" [ref=e1835] [cursor=pointer]:
+                    - img "The Matrix" [ref=e1836]
+                  - generic:
+                    - button "Play The Matrix"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Matrix"
+                - generic [ref=e1837]:
+                  - button "The Matrix" [ref=e1838] [cursor=pointer]
+                  - paragraph [ref=e1839]: ★ 8.2 · Movie · 1999
+              - article [ref=e1840]:
+                - generic [ref=e1842]:
+                  - 'button "Start playback for Neon Genesis Evangelion: The End of Evangelion" [ref=e1843] [cursor=pointer]':
+                    - 'img "Neon Genesis Evangelion: The End of Evangelion" [ref=e1844]'
+                  - generic:
+                    - 'button "Play Neon Genesis Evangelion: The End of Evangelion"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - 'button "Share Neon Genesis Evangelion: The End of Evangelion"'
+                - generic [ref=e1845]:
+                  - 'button "Neon Genesis Evangelion: The End of Evangelion" [ref=e1846] [cursor=pointer]'
+                  - paragraph [ref=e1847]: ★ 8.1 · Movie · 1997
+              - article [ref=e1848]:
+                - generic [ref=e1850]:
+                  - 'button "Start playback for Inside the Game – Cyberpunk 2077: Phantom Liberty" [ref=e1851] [cursor=pointer]':
+                    - 'img "Inside the Game – Cyberpunk 2077: Phantom Liberty" [ref=e1852]'
+                  - generic:
+                    - 'button "Play Inside the Game – Cyberpunk 2077: Phantom Liberty"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - 'button "Share Inside the Game – Cyberpunk 2077: Phantom Liberty"'
+                - generic [ref=e1853]:
+                  - 'button "Inside the Game – Cyberpunk 2077: Phantom Liberty" [ref=e1854] [cursor=pointer]'
+                  - paragraph [ref=e1855]: ★ 4.0 · Movie · 2023
+              - article [ref=e1856]:
+                - generic [ref=e1858]:
+                  - button "Start playback for Blade Runner 2099" [ref=e1859] [cursor=pointer]:
+                    - img "Blade Runner 2099" [ref=e1860]
+                  - generic:
+                    - button "Play Blade Runner 2099"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Blade Runner 2099"
+                - generic [ref=e1861]:
+                  - button "Blade Runner 2099" [ref=e1862] [cursor=pointer]
+                  - paragraph [ref=e1863]: ★ 7.5 · Series · 2026
+              - article [ref=e1864]:
+                - generic [ref=e1866]:
+                  - 'button "Start playback for Cyberpunk: Edgerunners" [ref=e1867] [cursor=pointer]':
+                    - 'img "Cyberpunk: Edgerunners" [ref=e1868]'
+                  - generic:
+                    - 'button "Play Cyberpunk: Edgerunners"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - 'button "Share Cyberpunk: Edgerunners"'
+                - generic [ref=e1869]:
+                  - 'button "Cyberpunk: Edgerunners" [ref=e1870] [cursor=pointer]'
+                  - paragraph [ref=e1871]: ★ 8.6 · Series · 2022
+              - article [ref=e1872]:
+                - generic [ref=e1874]:
+                  - button "Start playback for Sunset Boulevard" [ref=e1875] [cursor=pointer]:
+                    - img "Sunset Boulevard" [ref=e1876]
+                  - generic:
+                    - button "Play Sunset Boulevard"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Sunset Boulevard"
+                - generic [ref=e1877]:
+                  - button "Sunset Boulevard" [ref=e1878] [cursor=pointer]
+                  - paragraph [ref=e1879]: ★ 8.3 · Movie · 1950
+              - article [ref=e1880]:
+                - generic [ref=e1882]:
+                  - button "Start playback for Ghost in the Shell" [ref=e1883] [cursor=pointer]:
+                    - img "Ghost in the Shell" [ref=e1884]
+                  - generic:
+                    - button "Play Ghost in the Shell"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Ghost in the Shell"
+                - generic [ref=e1885]:
+                  - button "Ghost in the Shell" [ref=e1886] [cursor=pointer]
+                  - paragraph [ref=e1887]: ★ 7.9 · Movie · 1995
+              - article [ref=e1888]:
+                - generic [ref=e1890]:
+                  - button "Start playback for Cyberpunk Romance" [ref=e1891] [cursor=pointer]:
+                    - img "Cyberpunk Romance" [ref=e1892]
+                  - generic:
+                    - button "Play Cyberpunk Romance"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Cyberpunk Romance"
+                - generic [ref=e1893]:
+                  - button "Cyberpunk Romance" [ref=e1894] [cursor=pointer]
+                  - paragraph [ref=e1895]: ★ 7.2 · Movie · 2026
+              - article [ref=e1896]:
+                - generic [ref=e1898]:
+                  - button "Start playback for The Simpsons" [ref=e1899] [cursor=pointer]:
+                    - img "The Simpsons" [ref=e1900]
+                  - generic:
+                    - button "Play The Simpsons"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Simpsons"
+                - generic [ref=e1901]:
+                  - button "The Simpsons" [ref=e1902] [cursor=pointer]
+                  - paragraph [ref=e1903]: ★ 8.0 · Series · 1989
+              - article [ref=e1904]:
+                - generic [ref=e1906]:
+                  - button "Start playback for Sword Art Online" [ref=e1907] [cursor=pointer]:
+                    - img "Sword Art Online" [ref=e1908]
+                  - generic:
+                    - button "Play Sword Art Online"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Sword Art Online"
+                - generic [ref=e1909]:
+                  - button "Sword Art Online" [ref=e1910] [cursor=pointer]
+                  - paragraph [ref=e1911]: ★ 7.3 · Series · 2012
+              - article [ref=e1912]:
+                - generic [ref=e1914]:
+                  - button "Start playback for Blade Runner 2049" [ref=e1915] [cursor=pointer]:
+                    - img "Blade Runner 2049" [ref=e1916]
+                  - generic:
+                    - button "Play Blade Runner 2049"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Blade Runner 2049"
+                - generic [ref=e1917]:
+                  - button "Blade Runner 2049" [ref=e1918] [cursor=pointer]
+                  - paragraph [ref=e1919]: ★ 7.6 · Movie · 2017
+              - article [ref=e1920]:
+                - generic [ref=e1922]:
+                  - button "Start playback for One Punch Man" [ref=e1923] [cursor=pointer]:
+                    - img "One Punch Man" [ref=e1924]
+                  - generic:
+                    - button "Play One Punch Man"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share One Punch Man"
+                - generic [ref=e1925]:
+                  - button "One Punch Man" [ref=e1926] [cursor=pointer]
+                  - paragraph [ref=e1927]: ★ 8.0 · Series · 2015
+            - button "Scroll right" [ref=e1928] [cursor=pointer]
+        - generic [ref=e1931]:
+          - heading "Hidden gems" [level=2] [ref=e1934]
+          - generic [ref=e1935]:
+            - generic [ref=e1936]:
+              - article [ref=e1937]:
+                - generic [ref=e1939]:
+                  - button "Start playback for Exhuma" [ref=e1940] [cursor=pointer]:
+                    - img "Exhuma" [ref=e1941]
+                  - generic:
+                    - button "Play Exhuma"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Exhuma"
+                - generic [ref=e1942]:
+                  - button "Exhuma" [ref=e1943] [cursor=pointer]
+                  - paragraph [ref=e1944]: ★ 7.7 · Movie · 2024
+              - article [ref=e1945]:
+                - generic [ref=e1947]:
+                  - button "Start playback for Kamen Rider" [ref=e1948] [cursor=pointer]:
+                    - img "Kamen Rider" [ref=e1949]
+                  - generic:
+                    - button "Play Kamen Rider"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Kamen Rider"
+                - generic [ref=e1950]:
+                  - button "Kamen Rider" [ref=e1951] [cursor=pointer]
+                  - paragraph [ref=e1952]: ★ 7.1 · Series · 1971
+              - article [ref=e1953]:
+                - generic [ref=e1955]:
+                  - button "Start playback for Chronicles of the Sun" [ref=e1956] [cursor=pointer]:
+                    - img "Chronicles of the Sun" [ref=e1957]
+                  - generic [ref=e1958]: S9 E2 · Episode 2
+                  - generic:
+                    - button "Play Chronicles of the Sun"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Chronicles of the Sun"
+                - generic [ref=e1959]:
+                  - button "Chronicles of the Sun" [ref=e1960] [cursor=pointer]
+                  - paragraph [ref=e1961]: ★ 7.1 · Series · 2018
+              - article [ref=e1962]:
+                - generic [ref=e1964]:
+                  - button "Start playback for Law of the Jungle" [ref=e1965] [cursor=pointer]:
+                    - img "Law of the Jungle" [ref=e1966]
+                  - generic:
+                    - button "Play Law of the Jungle"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Law of the Jungle"
+                - generic [ref=e1967]:
+                  - button "Law of the Jungle" [ref=e1968] [cursor=pointer]
+                  - paragraph [ref=e1969]: ★ 7.2 · Series · 2011
+              - article [ref=e1970]:
+                - generic [ref=e1972]:
+                  - button "Start playback for Law & Order" [ref=e1973] [cursor=pointer]:
+                    - img "Law & Order" [ref=e1974]
+                  - generic:
+                    - button "Play Law & Order"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Law & Order"
+                - generic [ref=e1975]:
+                  - button "Law & Order" [ref=e1976] [cursor=pointer]
+                  - paragraph [ref=e1977]: ★ 7.3 · Series · 1990
+              - article [ref=e1978]:
+                - generic [ref=e1980]:
+                  - button "Start playback for Tomorrow Is Ours" [ref=e1981] [cursor=pointer]:
+                    - img "Tomorrow Is Ours" [ref=e1982]
+                  - generic [ref=e1983]: S3 E75 · Episode 75
+                  - generic:
+                    - button "Play Tomorrow Is Ours"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Tomorrow Is Ours"
+                - generic [ref=e1984]:
+                  - button "Tomorrow Is Ours" [ref=e1985] [cursor=pointer]
+                  - paragraph [ref=e1986]: ★ 7.1 · Series · 2017
+              - article [ref=e1987]:
+                - generic [ref=e1989]:
+                  - button "Start playback for Conan" [ref=e1990] [cursor=pointer]:
+                    - img "Conan" [ref=e1991]
+                  - generic:
+                    - button "Play Conan"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Conan"
+                - generic [ref=e1992]:
+                  - button "Conan" [ref=e1993] [cursor=pointer]
+                  - paragraph [ref=e1994]: ★ 7.2 · Series · 2010
+              - article [ref=e1995]:
+                - generic [ref=e1997]:
+                  - button "Start playback for The Tonight Show Starring Johnny Carson" [ref=e1998] [cursor=pointer]:
+                    - img "The Tonight Show Starring Johnny Carson" [ref=e1999]
+                  - generic:
+                    - button "Play The Tonight Show Starring Johnny Carson"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Tonight Show Starring Johnny Carson"
+                - generic [ref=e2000]:
+                  - button "The Tonight Show Starring Johnny Carson" [ref=e2001] [cursor=pointer]
+                  - paragraph [ref=e2002]: ★ 7.2 · Series · 1962
+              - article [ref=e2003]:
+                - generic [ref=e2005]:
+                  - button "Start playback for Late Show with David Letterman" [ref=e2006] [cursor=pointer]:
+                    - img "Late Show with David Letterman" [ref=e2007]
+                  - generic:
+                    - button "Play Late Show with David Letterman"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Late Show with David Letterman"
+                - generic [ref=e2008]:
+                  - button "Late Show with David Letterman" [ref=e2009] [cursor=pointer]
+                  - paragraph [ref=e2010]: ★ 7.0 · Series · 1993
+              - article [ref=e2011]:
+                - generic [ref=e2013]:
+                  - button "Start playback for Goede Tijden, Slechte Tijden" [ref=e2014] [cursor=pointer]:
+                    - img "Goede Tijden, Slechte Tijden" [ref=e2015]
+                  - generic [ref=e2016]: S37 E60 · Episode 60
+                  - generic:
+                    - button "Play Goede Tijden, Slechte Tijden"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Goede Tijden, Slechte Tijden"
+                - generic [ref=e2017]:
+                  - button "Goede Tijden, Slechte Tijden" [ref=e2018] [cursor=pointer]
+                  - paragraph [ref=e2019]: ★ 7.1 · Series · 1990
+              - article [ref=e2020]:
+                - generic [ref=e2022]:
+                  - button "Start playback for Men on a Mission" [ref=e2023] [cursor=pointer]:
+                    - img "Men on a Mission" [ref=e2024]
+                  - generic:
+                    - button "Play Men on a Mission"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Men on a Mission"
+                - generic [ref=e2025]:
+                  - button "Men on a Mission" [ref=e2026] [cursor=pointer]
+                  - paragraph [ref=e2027]: ★ 7.3 · Series · 2015
+              - article [ref=e2028]:
+                - generic [ref=e2030]:
+                  - button "Start playback for Tagesschau" [ref=e2031] [cursor=pointer]:
+                    - img "Tagesschau" [ref=e2032]
+                  - generic:
+                    - button "Play Tagesschau"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Tagesschau"
+                - generic [ref=e2033]:
+                  - button "Tagesschau" [ref=e2034] [cursor=pointer]
+                  - paragraph [ref=e2035]: ★ 7.0 · Series · 1952
+              - article [ref=e2036]:
+                - generic [ref=e2038]:
+                  - button "Start playback for Good Mythical Morning" [ref=e2039] [cursor=pointer]:
+                    - img "Good Mythical Morning" [ref=e2040]
+                  - generic:
+                    - button "Play Good Mythical Morning"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Good Mythical Morning"
+                - generic [ref=e2041]:
+                  - button "Good Mythical Morning" [ref=e2042] [cursor=pointer]
+                  - paragraph [ref=e2043]: ★ 7.2 · Series · 2012
+              - article [ref=e2044]:
+                - generic [ref=e2046]:
+                  - button "Start playback for Gute Zeiten, schlechte Zeiten" [ref=e2047] [cursor=pointer]:
+                    - img "Gute Zeiten, schlechte Zeiten" [ref=e2048]
+                  - generic:
+                    - button "Play Gute Zeiten, schlechte Zeiten"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Gute Zeiten, schlechte Zeiten"
+                - generic [ref=e2049]:
+                  - button "Gute Zeiten, schlechte Zeiten" [ref=e2050] [cursor=pointer]
+                  - paragraph [ref=e2051]: ★ 7.0 · Series · 1992
+              - article [ref=e2052]:
+                - generic [ref=e2054]:
+                  - button "Start playback for Raw" [ref=e2055] [cursor=pointer]:
+                    - img "Raw" [ref=e2056]
+                  - generic [ref=e2057]: S34 E49 · December 7, 2026
+                  - generic:
+                    - button "Play Raw"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Raw"
+                - generic [ref=e2058]:
+                  - button "Raw" [ref=e2059] [cursor=pointer]
+                  - paragraph [ref=e2060]: ★ 7.0 · Series · 1993
+              - article [ref=e2061]:
+                - generic [ref=e2063]:
+                  - button "Start playback for Running Man" [ref=e2064] [cursor=pointer]:
+                    - img "Running Man" [ref=e2065]
+                  - generic:
+                    - button "Play Running Man"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Running Man"
+                - generic [ref=e2066]:
+                  - button "Running Man" [ref=e2067] [cursor=pointer]
+                  - paragraph [ref=e2068]: ★ 8.1 · Series · 2010
+            - button "Scroll right" [ref=e2069] [cursor=pointer]
+        - generic [ref=e2072]:
+          - heading "Critically acclaimed" [level=2] [ref=e2075]
+          - generic [ref=e2076]:
+            - generic [ref=e2077]:
+              - article [ref=e2078]:
+                - generic [ref=e2080]:
+                  - button "Start playback for Extraordinary Attorney Woo" [ref=e2081] [cursor=pointer]:
+                    - img "Extraordinary Attorney Woo" [ref=e2082]
+                  - generic:
+                    - button "Play Extraordinary Attorney Woo"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Extraordinary Attorney Woo"
+                - generic [ref=e2083]:
+                  - button "Extraordinary Attorney Woo" [ref=e2084] [cursor=pointer]
+                  - paragraph [ref=e2085]: ★ 8.7 · Series · 2022
+              - article [ref=e2086]:
+                - generic [ref=e2088]:
+                  - button "Start playback for Queen of Tears" [ref=e2089] [cursor=pointer]:
+                    - img "Queen of Tears" [ref=e2090]
+                  - generic:
+                    - button "Play Queen of Tears"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Queen of Tears"
+                - generic [ref=e2091]:
+                  - button "Queen of Tears" [ref=e2092] [cursor=pointer]
+                  - paragraph [ref=e2093]: ★ 8.8 · Series · 2024
+              - article [ref=e2094]:
+                - generic [ref=e2096]:
+                  - button "Start playback for Crash Landing on You" [ref=e2097] [cursor=pointer]:
+                    - img "Crash Landing on You" [ref=e2098]
+                  - generic:
+                    - button "Play Crash Landing on You"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Crash Landing on You"
+                - generic [ref=e2099]:
+                  - button "Crash Landing on You" [ref=e2100] [cursor=pointer]
+                  - paragraph [ref=e2101]: ★ 8.7 · Series · 2019
+              - article [ref=e2102]:
+                - generic [ref=e2104]:
+                  - button "Start playback for Weak Hero Class 1" [ref=e2105] [cursor=pointer]:
+                    - img "Weak Hero Class 1" [ref=e2106]
+                  - generic:
+                    - button "Play Weak Hero Class 1"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Weak Hero Class 1"
+                - generic [ref=e2107]:
+                  - button "Weak Hero Class 1" [ref=e2108] [cursor=pointer]
+                  - paragraph [ref=e2109]: ★ 8.7 · Series · 2022
+              - article [ref=e2110]:
+                - generic [ref=e2112]:
+                  - button "Start playback for Alice in Borderland" [ref=e2113] [cursor=pointer]:
+                    - img "Alice in Borderland" [ref=e2114]
+                  - generic:
+                    - button "Play Alice in Borderland"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Alice in Borderland"
+                - generic [ref=e2115]:
+                  - button "Alice in Borderland" [ref=e2116] [cursor=pointer]
+                  - paragraph [ref=e2117]: ★ 8.2 · Series · 2020
+              - article [ref=e2118]:
+                - generic [ref=e2120]:
+                  - button "Start playback for Squid Game" [ref=e2121] [cursor=pointer]:
+                    - img "Squid Game" [ref=e2122]
+                  - generic:
+                    - button "Play Squid Game"
+                    - generic:
+                      - button "Remove from My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Squid Game"
+                - generic [ref=e2123]:
+                  - button "Squid Game" [ref=e2124] [cursor=pointer]
+                  - paragraph [ref=e2125]: ★ 8.1 · Series · 2021
+              - article [ref=e2126]:
+                - generic [ref=e2128]:
+                  - button "Start playback for Alchemy of Souls" [ref=e2129] [cursor=pointer]:
+                    - img "Alchemy of Souls" [ref=e2130]
+                  - generic:
+                    - button "Play Alchemy of Souls"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Alchemy of Souls"
+                - generic [ref=e2131]:
+                  - button "Alchemy of Souls" [ref=e2132] [cursor=pointer]
+                  - paragraph [ref=e2133]: ★ 8.8 · Series · 2022
+              - article [ref=e2134]:
+                - generic [ref=e2136]:
+                  - button "Start playback for Business Proposal" [ref=e2137] [cursor=pointer]:
+                    - img "Business Proposal" [ref=e2138]
+                  - generic:
+                    - button "Play Business Proposal"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Business Proposal"
+                - generic [ref=e2139]:
+                  - button "Business Proposal" [ref=e2140] [cursor=pointer]
+                  - paragraph [ref=e2141]: ★ 8.5 · Series · 2022
+              - article [ref=e2142]:
+                - generic [ref=e2144]:
+                  - 'button "Start playback for Goblin (Guardian: The Lonely and Great God)" [ref=e2145] [cursor=pointer]':
+                    - 'img "Goblin (Guardian: The Lonely and Great God)" [ref=e2146]'
+                  - generic:
+                    - 'button "Play Goblin (Guardian: The Lonely and Great God)"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - 'button "Share Goblin (Guardian: The Lonely and Great God)"'
+                - generic [ref=e2147]:
+                  - 'button "Goblin (Guardian: The Lonely and Great God)" [ref=e2148] [cursor=pointer]'
+                  - paragraph [ref=e2149]: ★ 8.7 · Series · 2016
+              - article [ref=e2150]:
+                - generic [ref=e2152]:
+                  - button "Start playback for All of Us Are Dead" [ref=e2153] [cursor=pointer]:
+                    - img "All of Us Are Dead" [ref=e2154]
+                  - generic:
+                    - button "Play All of Us Are Dead"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share All of Us Are Dead"
+                - generic [ref=e2155]:
+                  - button "All of Us Are Dead" [ref=e2156] [cursor=pointer]
+                  - paragraph [ref=e2157]: ★ 8.3 · Series · 2022
+              - article [ref=e2158]:
+                - generic [ref=e2160]:
+                  - button "Start playback for Vincenzo" [ref=e2161] [cursor=pointer]:
+                    - img "Vincenzo" [ref=e2162]
+                  - generic:
+                    - button "Play Vincenzo"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Vincenzo"
+                - generic [ref=e2163]:
+                  - button "Vincenzo" [ref=e2164] [cursor=pointer]
+                  - paragraph [ref=e2165]: ★ 8.6 · Series · 2021
+              - article [ref=e2166]:
+                - generic [ref=e2168]:
+                  - button "Start playback for My Demon" [ref=e2169] [cursor=pointer]:
+                    - img "My Demon" [ref=e2170]
+                  - generic:
+                    - button "Play My Demon"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share My Demon"
+                - generic [ref=e2171]:
+                  - button "My Demon" [ref=e2172] [cursor=pointer]
+                  - paragraph [ref=e2173]: ★ 8.5 · Series · 2023
+              - article [ref=e2174]:
+                - generic [ref=e2176]:
+                  - button "Start playback for The Glory" [ref=e2177] [cursor=pointer]:
+                    - img "The Glory" [ref=e2178]
+                  - generic:
+                    - button "Play The Glory"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Glory"
+                - generic [ref=e2179]:
+                  - button "The Glory" [ref=e2180] [cursor=pointer]
+                  - paragraph [ref=e2181]: ★ 8.5 · Series · 2022
+              - article [ref=e2182]:
+                - generic [ref=e2184]:
+                  - button "Start playback for Parasite" [ref=e2185] [cursor=pointer]:
+                    - img "Parasite" [ref=e2186]
+                  - generic:
+                    - button "Play Parasite"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Parasite"
+                - generic [ref=e2187]:
+                  - button "Parasite" [ref=e2188] [cursor=pointer]
+                  - paragraph [ref=e2189]: ★ 8.5 · Movie · 2019
+              - article [ref=e2190]:
+                - generic [ref=e2192]:
+                  - button "Start playback for A Shop for Killers" [ref=e2193] [cursor=pointer]:
+                    - img "A Shop for Killers" [ref=e2194]
+                  - generic:
+                    - button "Play A Shop for Killers"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share A Shop for Killers"
+                - generic [ref=e2195]:
+                  - button "A Shop for Killers" [ref=e2196] [cursor=pointer]
+                  - paragraph [ref=e2197]: ★ 8.4 · Series · 2024
+              - article [ref=e2198]:
+                - generic [ref=e2200]:
+                  - 'button "Start playback for Law & Order: Special Victims Unit" [ref=e2201] [cursor=pointer]':
+                    - 'img "Law & Order: Special Victims Unit" [ref=e2202]'
+                  - generic:
+                    - 'button "Play Law & Order: Special Victims Unit"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - 'button "Share Law & Order: Special Victims Unit"'
+                - generic [ref=e2203]:
+                  - 'button "Law & Order: Special Victims Unit" [ref=e2204] [cursor=pointer]'
+                  - paragraph [ref=e2205]: ★ 8.0 · Series · 1999
+            - button "Scroll right" [ref=e2206] [cursor=pointer]
+        - generic [ref=e2209]:
+          - heading "Romantic series" [level=2] [ref=e2212]
+          - generic [ref=e2213]:
+            - generic [ref=e2214]:
+              - article [ref=e2215]:
+                - generic [ref=e2217]:
+                  - button "Start playback for Business Proposal" [ref=e2218] [cursor=pointer]:
+                    - img "Business Proposal" [ref=e2219]
+                  - generic:
+                    - button "Play Business Proposal"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Business Proposal"
+                - generic [ref=e2220]:
+                  - button "Business Proposal" [ref=e2221] [cursor=pointer]
+                  - paragraph [ref=e2222]: ★ 8.5 · Series · 2022
+              - article [ref=e2223]:
+                - generic [ref=e2225]:
+                  - button "Start playback for Queen of Tears" [ref=e2226] [cursor=pointer]:
+                    - img "Queen of Tears" [ref=e2227]
+                  - generic:
+                    - button "Play Queen of Tears"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Queen of Tears"
+                - generic [ref=e2228]:
+                  - button "Queen of Tears" [ref=e2229] [cursor=pointer]
+                  - paragraph [ref=e2230]: ★ 8.8 · Series · 2024
+              - article [ref=e2231]:
+                - generic [ref=e2233]:
+                  - button "Start playback for Yakeen Ka Safar" [ref=e2234] [cursor=pointer]:
+                    - img "Yakeen Ka Safar" [ref=e2235]
+                  - generic:
+                    - button "Play Yakeen Ka Safar"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Yakeen Ka Safar"
+                - generic [ref=e2236]:
+                  - button "Yakeen Ka Safar" [ref=e2237] [cursor=pointer]
+                  - paragraph [ref=e2238]: ★ 8.9 · Series · 2017
+              - article [ref=e2239]:
+                - generic [ref=e2241]:
+                  - button "Start playback for Maison Ikkoku" [ref=e2242] [cursor=pointer]:
+                    - img "Maison Ikkoku" [ref=e2243]
+                  - generic:
+                    - button "Play Maison Ikkoku"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Maison Ikkoku"
+                - generic [ref=e2244]:
+                  - button "Maison Ikkoku" [ref=e2245] [cursor=pointer]
+                  - paragraph [ref=e2246]: ★ 7.7 · Series · 1986
+              - article [ref=e2247]:
+                - generic [ref=e2249]:
+                  - button "Start playback for My Demon" [ref=e2250] [cursor=pointer]:
+                    - img "My Demon" [ref=e2251]
+                  - generic:
+                    - button "Play My Demon"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share My Demon"
+                - generic [ref=e2252]:
+                  - button "My Demon" [ref=e2253] [cursor=pointer]
+                  - paragraph [ref=e2254]: ★ 8.5 · Series · 2023
+              - article [ref=e2255]:
+                - generic [ref=e2257]:
+                  - button "Start playback for Zindagi Gulzar Hai" [ref=e2258] [cursor=pointer]:
+                    - img "Zindagi Gulzar Hai" [ref=e2259]
+                  - generic:
+                    - button "Play Zindagi Gulzar Hai"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Zindagi Gulzar Hai"
+                - generic [ref=e2260]:
+                  - button "Zindagi Gulzar Hai" [ref=e2261] [cursor=pointer]
+                  - paragraph [ref=e2262]: ★ 9.1 · Series · 2012
+              - article [ref=e2263]:
+                - generic [ref=e2265]:
+                  - button "Start playback for Kabhi Main Kabhi Tum" [ref=e2266] [cursor=pointer]:
+                    - img "Kabhi Main Kabhi Tum" [ref=e2267]
+                  - generic:
+                    - button "Play Kabhi Main Kabhi Tum"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Kabhi Main Kabhi Tum"
+                - generic [ref=e2268]:
+                  - button "Kabhi Main Kabhi Tum" [ref=e2269] [cursor=pointer]
+                  - paragraph [ref=e2270]: ★ 9.3 · Series · 2024
+              - article [ref=e2271]:
+                - generic [ref=e2273]:
+                  - button "Start playback for Humsafar" [ref=e2274] [cursor=pointer]:
+                    - img "Humsafar" [ref=e2275]
+                  - generic:
+                    - button "Play Humsafar"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Humsafar"
+                - generic [ref=e2276]:
+                  - button "Humsafar" [ref=e2277] [cursor=pointer]
+                  - paragraph [ref=e2278]: ★ 9.0 · Series · 2011
+              - article [ref=e2279]:
+                - generic [ref=e2281]:
+                  - button "Start playback for Ishq Murshid" [ref=e2282] [cursor=pointer]:
+                    - img "Ishq Murshid" [ref=e2283]
+                  - generic:
+                    - button "Play Ishq Murshid"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Ishq Murshid"
+                - generic [ref=e2284]:
+                  - button "Ishq Murshid" [ref=e2285] [cursor=pointer]
+                  - paragraph [ref=e2286]: ★ 8.8 · Series · 2023
+              - article [ref=e2287]:
+                - generic [ref=e2289]:
+                  - button "Start playback for The Tudors" [ref=e2290] [cursor=pointer]:
+                    - img "The Tudors" [ref=e2291]
+                  - generic:
+                    - button "Play The Tudors"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Tudors"
+                - generic [ref=e2292]:
+                  - button "The Tudors" [ref=e2293] [cursor=pointer]
+                  - paragraph [ref=e2294]: ★ 7.8 · Series · 2007
+              - article [ref=e2295]:
+                - generic [ref=e2297]:
+                  - 'button "Start playback for Goblin (Guardian: The Lonely and Great God)" [ref=e2298] [cursor=pointer]':
+                    - 'img "Goblin (Guardian: The Lonely and Great God)" [ref=e2299]'
+                  - generic:
+                    - 'button "Play Goblin (Guardian: The Lonely and Great God)"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - 'button "Share Goblin (Guardian: The Lonely and Great God)"'
+                - generic [ref=e2300]:
+                  - 'button "Goblin (Guardian: The Lonely and Great God)" [ref=e2301] [cursor=pointer]'
+                  - paragraph [ref=e2302]: ★ 8.7 · Series · 2016
+              - article [ref=e2303]:
+                - generic [ref=e2305]:
+                  - button "Start playback for Pyarey Afzal" [ref=e2306] [cursor=pointer]:
+                    - img "Pyarey Afzal" [ref=e2307]
+                  - generic:
+                    - button "Play Pyarey Afzal"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Pyarey Afzal"
+                - generic [ref=e2308]:
+                  - button "Pyarey Afzal" [ref=e2309] [cursor=pointer]
+                  - paragraph [ref=e2310]: ★ 9.0 · Series · 2013
+              - article [ref=e2311]:
+                - generic [ref=e2313]:
+                  - button "Start playback for Crash Landing on You" [ref=e2314] [cursor=pointer]:
+                    - img "Crash Landing on You" [ref=e2315]
+                  - generic:
+                    - button "Play Crash Landing on You"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Crash Landing on You"
+                - generic [ref=e2316]:
+                  - button "Crash Landing on You" [ref=e2317] [cursor=pointer]
+                  - paragraph [ref=e2318]: ★ 8.7 · Series · 2019
+              - article [ref=e2319]:
+                - generic [ref=e2321]:
+                  - button "Start playback for Alchemy of Souls" [ref=e2322] [cursor=pointer]:
+                    - img "Alchemy of Souls" [ref=e2323]
+                  - generic:
+                    - button "Play Alchemy of Souls"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Alchemy of Souls"
+                - generic [ref=e2324]:
+                  - button "Alchemy of Souls" [ref=e2325] [cursor=pointer]
+                  - paragraph [ref=e2326]: ★ 8.8 · Series · 2022
+              - article [ref=e2327]:
+                - generic [ref=e2329]:
+                  - button "Start playback for Dastaan" [ref=e2330] [cursor=pointer]:
+                    - img "Dastaan" [ref=e2331]
+                  - generic:
+                    - button "Play Dastaan"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Dastaan"
+                - generic [ref=e2332]:
+                  - button "Dastaan" [ref=e2333] [cursor=pointer]
+                  - paragraph [ref=e2334]: ★ 9.2 · Series · 2010
+              - article [ref=e2335]:
+                - generic [ref=e2337]:
+                  - button "Start playback for Tere Bin" [ref=e2338] [cursor=pointer]:
+                    - img "Tere Bin" [ref=e2339]
+                  - generic:
+                    - button "Play Tere Bin"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Tere Bin"
+                - generic [ref=e2340]:
+                  - button "Tere Bin" [ref=e2341] [cursor=pointer]
+                  - paragraph [ref=e2342]: ★ 8.9 · Series · 2022
+            - button "Scroll right" [ref=e2343] [cursor=pointer]
+        - generic [ref=e2346]:
+          - heading "Dark romance" [level=2] [ref=e2349]
+          - generic [ref=e2350]:
+            - generic [ref=e2351]:
+              - article [ref=e2352]:
+                - generic [ref=e2354]:
+                  - button "Start playback for When Life Gives You Tangerines" [ref=e2355] [cursor=pointer]:
+                    - img "When Life Gives You Tangerines" [ref=e2356]
+                  - generic:
+                    - button "Play When Life Gives You Tangerines"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share When Life Gives You Tangerines"
+                - generic [ref=e2357]:
+                  - button "When Life Gives You Tangerines" [ref=e2358] [cursor=pointer]
+                  - paragraph [ref=e2359]: ★ 8.1 · Series · 2025
+              - article [ref=e2360]:
+                - generic [ref=e2362]:
+                  - button "Start playback for Teach You a Lesson" [ref=e2363] [cursor=pointer]:
+                    - img "Teach You a Lesson" [ref=e2364]
+                  - generic:
+                    - button "Play Teach You a Lesson"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Teach You a Lesson"
+                - generic [ref=e2365]:
+                  - button "Teach You a Lesson" [ref=e2366] [cursor=pointer]
+                  - paragraph [ref=e2367]: ★ 8.6 · Series · 2026
+              - article [ref=e2368]:
+                - generic [ref=e2370]:
+                  - button "Start playback for My Little Old Boy" [ref=e2371] [cursor=pointer]:
+                    - img "My Little Old Boy" [ref=e2372]
+                  - generic:
+                    - button "Play My Little Old Boy"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share My Little Old Boy"
+                - generic [ref=e2373]:
+                  - button "My Little Old Boy" [ref=e2374] [cursor=pointer]
+                  - paragraph [ref=e2375]: ★ 7.2 · Series · 2016
+              - article [ref=e2376]:
+                - generic [ref=e2378]:
+                  - button "Start playback for The Prestige" [ref=e2379] [cursor=pointer]:
+                    - img "The Prestige" [ref=e2380]
+                  - generic:
+                    - button "Play The Prestige"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Prestige"
+                - generic [ref=e2381]:
+                  - button "The Prestige" [ref=e2382] [cursor=pointer]
+                  - paragraph [ref=e2383]: ★ 8.2 · Movie · 2006
+              - article [ref=e2384]:
+                - generic [ref=e2386]:
+                  - button "Start playback for Horizon" [ref=e2387] [cursor=pointer]:
+                    - img "Horizon" [ref=e2388]
+                  - generic:
+                    - button "Play Horizon"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Horizon"
+                - generic [ref=e2389]:
+                  - button "Horizon" [ref=e2390] [cursor=pointer]
+                  - paragraph [ref=e2391]: ★ 7.5 · Series · 1964
+              - article [ref=e2392]:
+                - generic [ref=e2394]:
+                  - button "Start playback for Duel Masters" [ref=e2395] [cursor=pointer]:
+                    - img "Duel Masters" [ref=e2396]
+                  - generic:
+                    - button "Play Duel Masters"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Duel Masters"
+                - generic [ref=e2397]:
+                  - button "Duel Masters" [ref=e2398] [cursor=pointer]
+                  - paragraph [ref=e2399]: ★ 7.2 · Series · 2002
+              - article [ref=e2400]:
+                - generic [ref=e2402]:
+                  - button "Start playback for Rebelde" [ref=e2403] [cursor=pointer]:
+                    - img "Rebelde" [ref=e2404]
+                  - generic:
+                    - button "Play Rebelde"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Rebelde"
+                - generic [ref=e2405]:
+                  - button "Rebelde" [ref=e2406] [cursor=pointer]
+                  - paragraph [ref=e2407]: ★ 8.4 · Series · 2004
+              - article [ref=e2408]:
+                - generic [ref=e2410]:
+                  - button "Start playback for You Can See Everything" [ref=e2411] [cursor=pointer]:
+                    - img "You Can See Everything" [ref=e2412]
+                  - generic:
+                    - button "Play You Can See Everything"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share You Can See Everything"
+                - generic [ref=e2413]:
+                  - button "You Can See Everything" [ref=e2414] [cursor=pointer]
+                  - paragraph [ref=e2415]: ★ 8.3 · Movie · 2026
+              - article [ref=e2416]:
+                - generic [ref=e2418]:
+                  - button "Start playback for Glee" [ref=e2419] [cursor=pointer]:
+                    - img "Glee" [ref=e2420]
+                  - generic:
+                    - button "Play Glee"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Glee"
+                - generic [ref=e2421]:
+                  - button "Glee" [ref=e2422] [cursor=pointer]
+                  - paragraph [ref=e2423]: ★ 6.8 · Series · 2009
+              - article [ref=e2424]:
+                - generic [ref=e2426]:
+                  - 'button "Start playback for My Little Pony: Friendship Is Magic" [ref=e2427] [cursor=pointer]':
+                    - 'img "My Little Pony: Friendship Is Magic" [ref=e2428]'
+                  - generic:
+                    - 'button "Play My Little Pony: Friendship Is Magic"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - 'button "Share My Little Pony: Friendship Is Magic"'
+                - generic [ref=e2429]:
+                  - 'button "My Little Pony: Friendship Is Magic" [ref=e2430] [cursor=pointer]'
+                  - paragraph [ref=e2431]: ★ 8.2 · Series · 2010
+              - article [ref=e2432]:
+                - generic [ref=e2434]:
+                  - button "Start playback for How Do You Play?" [ref=e2435] [cursor=pointer]:
+                    - img "How Do You Play?" [ref=e2436]
+                  - generic:
+                    - button "Play How Do You Play?"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share How Do You Play?"
+                - generic [ref=e2437]:
+                  - button "How Do You Play?" [ref=e2438] [cursor=pointer]
+                  - paragraph [ref=e2439]: ★ 7.2 · Series · 2019
+              - article [ref=e2440]:
+                - generic [ref=e2442]:
+                  - button "Start playback for You Hee-yeol's Sketchbook" [ref=e2443] [cursor=pointer]:
+                    - img "You Hee-yeol's Sketchbook" [ref=e2444]
+                  - generic:
+                    - button "Play You Hee-yeol's Sketchbook"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share You Hee-yeol's Sketchbook"
+                - generic [ref=e2445]:
+                  - button "You Hee-yeol's Sketchbook" [ref=e2446] [cursor=pointer]
+                  - paragraph [ref=e2447]: ★ 7.2 · Series · 2009
+              - article [ref=e2448]:
+                - generic [ref=e2450]:
+                  - button "Start playback for Good Mythical Morning" [ref=e2451] [cursor=pointer]:
+                    - img "Good Mythical Morning" [ref=e2452]
+                  - generic:
+                    - button "Play Good Mythical Morning"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Good Mythical Morning"
+                - generic [ref=e2453]:
+                  - button "Good Mythical Morning" [ref=e2454] [cursor=pointer]
+                  - paragraph [ref=e2455]: ★ 7.2 · Series · 2012
+              - article [ref=e2456]:
+                - generic [ref=e2458]:
+                  - button "Start playback for Obsession" [ref=e2459] [cursor=pointer]:
+                    - img "Obsession" [ref=e2460]
+                  - generic:
+                    - button "Play Obsession"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Obsession"
+                - generic [ref=e2461]:
+                  - button "Obsession" [ref=e2462] [cursor=pointer]
+                  - paragraph [ref=e2463]: ★ 8.1 · Movie · 2026
+              - article [ref=e2464]:
+                - generic [ref=e2466]:
+                  - button "Start playback for Kamen Rider" [ref=e2467] [cursor=pointer]:
+                    - img "Kamen Rider" [ref=e2468]
+                  - generic:
+                    - button "Play Kamen Rider"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Kamen Rider"
+                - generic [ref=e2469]:
+                  - button "Kamen Rider" [ref=e2470] [cursor=pointer]
+                  - paragraph [ref=e2471]: ★ 7.1 · Series · 1971
+              - article [ref=e2472]:
+                - generic [ref=e2474]:
+                  - button "Start playback for Crash Landing on You" [ref=e2475] [cursor=pointer]:
+                    - img "Crash Landing on You" [ref=e2476]
+                  - generic:
+                    - button "Play Crash Landing on You"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Crash Landing on You"
+                - generic [ref=e2477]:
+                  - button "Crash Landing on You" [ref=e2478] [cursor=pointer]
+                  - paragraph [ref=e2479]: ★ 8.7 · Series · 2019
+            - button "Scroll right" [ref=e2480] [cursor=pointer]
+        - generic [ref=e2483]:
+          - heading "Survival horror" [level=2] [ref=e2486]
+          - generic [ref=e2487]:
+            - generic [ref=e2488]:
+              - article [ref=e2489]:
+                - generic [ref=e2491]:
+                  - button "Start playback for Hope" [ref=e2492] [cursor=pointer]:
+                    - img "Hope" [ref=e2493]
+                  - generic:
+                    - button "Play Hope"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Hope"
+                - generic [ref=e2494]:
+                  - button "Hope" [ref=e2495] [cursor=pointer]
+                  - paragraph [ref=e2496]: ★ 8.0 · Movie · 2026
+              - article [ref=e2497]:
+                - generic [ref=e2499]:
+                  - button "Start playback for Sweet Home" [ref=e2500] [cursor=pointer]:
+                    - img "Sweet Home" [ref=e2501]
+                  - generic:
+                    - button "Play Sweet Home"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Sweet Home"
+                - generic [ref=e2502]:
+                  - button "Sweet Home" [ref=e2503] [cursor=pointer]
+                  - paragraph [ref=e2504]: ★ 8.2 · Series · 2020
+              - article [ref=e2505]:
+                - generic [ref=e2507]:
+                  - button "Start playback for Alien" [ref=e2508] [cursor=pointer]:
+                    - img "Alien" [ref=e2509]
+                  - generic:
+                    - button "Play Alien"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Alien"
+                - generic [ref=e2510]:
+                  - button "Alien" [ref=e2511] [cursor=pointer]
+                  - paragraph [ref=e2512]: ★ 8.2 · Movie · 1979
+              - article [ref=e2513]:
+                - generic [ref=e2515]:
+                  - button "Start playback for Colony" [ref=e2516] [cursor=pointer]:
+                    - img "Colony" [ref=e2517]
+                  - generic:
+                    - button "Play Colony"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Colony"
+                - generic [ref=e2518]:
+                  - button "Colony" [ref=e2519] [cursor=pointer]
+                  - paragraph [ref=e2520]: ★ 7.9 · Movie · 2026
+              - article [ref=e2521]:
+                - generic [ref=e2523]:
+                  - button "Start playback for This Is the End" [ref=e2524] [cursor=pointer]:
+                    - img "This Is the End" [ref=e2525]
+                  - generic:
+                    - button "Play This Is the End"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share This Is the End"
+                - generic [ref=e2526]:
+                  - button "This Is the End" [ref=e2527] [cursor=pointer]
+                  - paragraph [ref=e2528]: ★ 6.3 · Movie · 2013
+              - article [ref=e2529]:
+                - generic [ref=e2531]:
+                  - button "Start playback for Resident Evil" [ref=e2532] [cursor=pointer]:
+                    - img "Resident Evil" [ref=e2533]
+                  - generic:
+                    - button "Play Resident Evil"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Resident Evil"
+                - generic [ref=e2534]:
+                  - button "Resident Evil" [ref=e2535] [cursor=pointer]
+                  - paragraph [ref=e2536]: ★ 7.5 · Movie · 2026
+              - article [ref=e2537]:
+                - generic [ref=e2539]:
+                  - button "Start playback for Kingdom" [ref=e2540] [cursor=pointer]:
+                    - img "Kingdom" [ref=e2541]
+                  - generic:
+                    - button "Play Kingdom"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Kingdom"
+                - generic [ref=e2542]:
+                  - button "Kingdom" [ref=e2543] [cursor=pointer]
+                  - paragraph [ref=e2544]: ★ 8.4 · Series · 2019
+              - article [ref=e2545]:
+                - generic [ref=e2547]:
+                  - button "Start playback for Obsession" [ref=e2548] [cursor=pointer]:
+                    - img "Obsession" [ref=e2549]
+                  - generic:
+                    - button "Play Obsession"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Obsession"
+                - generic [ref=e2550]:
+                  - button "Obsession" [ref=e2551] [cursor=pointer]
+                  - paragraph [ref=e2552]: ★ 8.1 · Movie · 2026
+              - article [ref=e2553]:
+                - generic [ref=e2555]:
+                  - button "Start playback for The Walking Dead" [ref=e2556] [cursor=pointer]:
+                    - img "The Walking Dead" [ref=e2557]
+                  - generic:
+                    - button "Play The Walking Dead"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Walking Dead"
+                - generic [ref=e2558]:
+                  - button "The Walking Dead" [ref=e2559] [cursor=pointer]
+                  - paragraph [ref=e2560]: ★ 8.1 · Series · 2010
+              - article [ref=e2561]:
+                - generic [ref=e2563]:
+                  - button "Start playback for Send Help" [ref=e2564] [cursor=pointer]:
+                    - img "Send Help" [ref=e2565]
+                  - generic:
+                    - button "Play Send Help"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Send Help"
+                - generic [ref=e2566]:
+                  - button "Send Help" [ref=e2567] [cursor=pointer]
+                  - paragraph [ref=e2568]: ★ 6.8 · Movie · 2026
+              - article [ref=e2569]:
+                - generic [ref=e2571]:
+                  - button "Start playback for Stranger Things" [ref=e2572] [cursor=pointer]:
+                    - img "Stranger Things" [ref=e2573]
+                  - generic:
+                    - button "Play Stranger Things"
+                    - generic:
+                      - button "Remove from My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Stranger Things"
+                - generic [ref=e2574]:
+                  - button "Stranger Things" [ref=e2575] [cursor=pointer]
+                  - paragraph [ref=e2576]: ★ 8.6 · Series · 2016
+              - article [ref=e2577]:
+                - generic [ref=e2579]:
+                  - button "Start playback for Clayface" [ref=e2580] [cursor=pointer]:
+                    - img "Clayface" [ref=e2581]
+                  - generic:
+                    - button "Play Clayface"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Clayface"
+                - generic [ref=e2582]:
+                  - button "Clayface" [ref=e2583] [cursor=pointer]
+                  - paragraph [ref=e2584]: ★ 7.7 · Movie · 2026
+              - article [ref=e2585]:
+                - generic [ref=e2587]:
+                  - button "Start playback for Exhuma" [ref=e2588] [cursor=pointer]:
+                    - img "Exhuma" [ref=e2589]
+                  - generic:
+                    - button "Play Exhuma"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Exhuma"
+                - generic [ref=e2590]:
+                  - button "Exhuma" [ref=e2591] [cursor=pointer]
+                  - paragraph [ref=e2592]: ★ 7.7 · Movie · 2024
+              - article [ref=e2593]:
+                - generic [ref=e2595]:
+                  - button "Start playback for Widow's Bay" [ref=e2596] [cursor=pointer]:
+                    - img "Widow's Bay" [ref=e2597]
+                  - generic:
+                    - button "Play Widow's Bay"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Widow's Bay"
+                - generic [ref=e2598]:
+                  - button "Widow's Bay" [ref=e2599] [cursor=pointer]
+                  - paragraph [ref=e2600]: ★ 7.8 · Series · 2026
+              - article [ref=e2601]:
+                - generic [ref=e2603]:
+                  - button "Start playback for Train to Busan" [ref=e2604] [cursor=pointer]:
+                    - img "Train to Busan" [ref=e2605]
+                  - generic:
+                    - button "Play Train to Busan"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Train to Busan"
+                - generic [ref=e2606]:
+                  - button "Train to Busan" [ref=e2607] [cursor=pointer]
+                  - paragraph [ref=e2608]: ★ 7.8 · Movie · 2016
+              - article [ref=e2609]:
+                - generic [ref=e2611]:
+                  - button "Start playback for Whalefall" [ref=e2612] [cursor=pointer]:
+                    - img "Whalefall" [ref=e2613]
+                  - generic:
+                    - button "Play Whalefall"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Whalefall"
+                - generic [ref=e2614]:
+                  - button "Whalefall" [ref=e2615] [cursor=pointer]
+                  - paragraph [ref=e2616]: ★ 7.5 · Movie · 2026
+            - button "Scroll right" [ref=e2617] [cursor=pointer]
+        - generic [ref=e2620]:
+          - heading "Dark comedy" [level=2] [ref=e2623]
+          - generic [ref=e2624]:
+            - generic [ref=e2625]:
+              - article [ref=e2626]:
+                - generic [ref=e2628]:
+                  - button "Start playback for Scene" [ref=e2629] [cursor=pointer]:
+                    - img "Scene" [ref=e2630]
+                  - generic:
+                    - button "Play Scene"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Scene"
+                - generic [ref=e2631]:
+                  - button "Scene" [ref=e2632] [cursor=pointer]
+                  - paragraph [ref=e2633]: ★ 7.2 · Movie · 2026
+              - article [ref=e2634]:
+                - generic [ref=e2636]:
+                  - button "Start playback for Only Murders in the Building" [ref=e2637] [cursor=pointer]:
+                    - img "Only Murders in the Building" [ref=e2638]
+                  - generic:
+                    - button "Play Only Murders in the Building"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Only Murders in the Building"
+                - generic [ref=e2639]:
+                  - button "Only Murders in the Building" [ref=e2640] [cursor=pointer]
+                  - paragraph [ref=e2641]: ★ 8.4 · Series · 2021
+              - article [ref=e2642]:
+                - generic [ref=e2644]:
+                  - button "Start playback for Succession" [ref=e2645] [cursor=pointer]:
+                    - img "Succession" [ref=e2646]
+                  - generic:
+                    - button "Play Succession"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Succession"
+                - generic [ref=e2647]:
+                  - button "Succession" [ref=e2648] [cursor=pointer]
+                  - paragraph [ref=e2649]: ★ 8.3 · Series · 2018
+              - article [ref=e2650]:
+                - generic [ref=e2652]:
+                  - button "Start playback for Pulp Fiction" [ref=e2653] [cursor=pointer]:
+                    - img "Pulp Fiction" [ref=e2654]
+                  - generic:
+                    - button "Play Pulp Fiction"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Pulp Fiction"
+                - generic [ref=e2655]:
+                  - button "Pulp Fiction" [ref=e2656] [cursor=pointer]
+                  - paragraph [ref=e2657]: ★ 8.5 · Movie · 1994
+              - article [ref=e2658]:
+                - generic [ref=e2660]:
+                  - button "Start playback for The Late Show with Stephen Colbert" [ref=e2661] [cursor=pointer]:
+                    - img "The Late Show with Stephen Colbert" [ref=e2662]
+                  - generic:
+                    - button "Play The Late Show with Stephen Colbert"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Late Show with Stephen Colbert"
+                - generic [ref=e2663]:
+                  - button "The Late Show with Stephen Colbert" [ref=e2664] [cursor=pointer]
+                  - paragraph [ref=e2665]: ★ 6.7 · Series · 2015
+              - article [ref=e2666]:
+                - generic [ref=e2668]:
+                  - button "Start playback for Zootopia" [ref=e2669] [cursor=pointer]:
+                    - img "Zootopia" [ref=e2670]
+                  - generic:
+                    - button "Play Zootopia"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Zootopia"
+                - generic [ref=e2671]:
+                  - button "Zootopia" [ref=e2672] [cursor=pointer]
+                  - paragraph [ref=e2673]: ★ 7.8 · Movie · 2016
+              - article [ref=e2674]:
+                - generic [ref=e2676]:
+                  - button "Start playback for Love in Disguise" [ref=e2677] [cursor=pointer]:
+                    - img "Love in Disguise" [ref=e2678]
+                  - generic:
+                    - button "Play Love in Disguise"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Love in Disguise"
+                - generic [ref=e2679]:
+                  - button "Love in Disguise" [ref=e2680] [cursor=pointer]
+                  - paragraph [ref=e2681]: ★ 7.5 · Series · 2026
+              - article [ref=e2682]:
+                - generic [ref=e2684]:
+                  - button "Start playback for Late Night with Seth Meyers" [ref=e2685] [cursor=pointer]:
+                    - img "Late Night with Seth Meyers" [ref=e2686]
+                  - generic:
+                    - button "Play Late Night with Seth Meyers"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Late Night with Seth Meyers"
+                - generic [ref=e2687]:
+                  - button "Late Night with Seth Meyers" [ref=e2688] [cursor=pointer]
+                  - paragraph [ref=e2689]: ★ 6.7 · Series · 2014
+              - article [ref=e2690]:
+                - generic [ref=e2692]:
+                  - button "Start playback for Wednesday" [ref=e2693] [cursor=pointer]:
+                    - img "Wednesday" [ref=e2694]
+                  - generic:
+                    - button "Play Wednesday"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Wednesday"
+                - generic [ref=e2695]:
+                  - button "Wednesday" [ref=e2696] [cursor=pointer]
+                  - paragraph [ref=e2697]: ★ 8.4 · Series · 2022
+              - article [ref=e2698]:
+                - generic [ref=e2700]:
+                  - button "Start playback for Parasite" [ref=e2701] [cursor=pointer]:
+                    - img "Parasite" [ref=e2702]
+                  - generic:
+                    - button "Play Parasite"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Parasite"
+                - generic [ref=e2703]:
+                  - button "Parasite" [ref=e2704] [cursor=pointer]
+                  - paragraph [ref=e2705]: ★ 8.5 · Movie · 2019
+              - article [ref=e2706]:
+                - generic [ref=e2708]:
+                  - button "Start playback for Casi Ángeles" [ref=e2709] [cursor=pointer]:
+                    - img "Casi Ángeles" [ref=e2710]
+                  - generic:
+                    - button "Play Casi Ángeles"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Casi Ángeles"
+                - generic [ref=e2711]:
+                  - button "Casi Ángeles" [ref=e2712] [cursor=pointer]
+                  - paragraph [ref=e2713]: ★ 7.2 · Series · 2007
+              - article [ref=e2714]:
+                - generic [ref=e2716]:
+                  - 'button "Start playback for Home Alone 2: Lost in New York" [ref=e2717] [cursor=pointer]':
+                    - 'img "Home Alone 2: Lost in New York" [ref=e2718]'
+                  - generic:
+                    - 'button "Play Home Alone 2: Lost in New York"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - 'button "Share Home Alone 2: Lost in New York"'
+                - generic [ref=e2719]:
+                  - 'button "Home Alone 2: Lost in New York" [ref=e2720] [cursor=pointer]'
+                  - paragraph [ref=e2721]: ★ 7.0 · Movie · 1992
+              - article [ref=e2722]:
+                - generic [ref=e2724]:
+                  - button "Start playback for Zootopia 2" [ref=e2725] [cursor=pointer]:
+                    - img "Zootopia 2" [ref=e2726]
+                  - generic:
+                    - button "Play Zootopia 2"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Zootopia 2"
+                - generic [ref=e2727]:
+                  - button "Zootopia 2" [ref=e2728] [cursor=pointer]
+                  - paragraph [ref=e2729]: ★ 7.7 · Movie · 2025
+              - article [ref=e2730]:
+                - generic [ref=e2732]:
+                  - button "Start playback for Tulsa King" [ref=e2733] [cursor=pointer]:
+                    - img "Tulsa King" [ref=e2734]
+                  - generic:
+                    - button "Play Tulsa King"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Tulsa King"
+                - generic [ref=e2735]:
+                  - button "Tulsa King" [ref=e2736] [cursor=pointer]
+                  - paragraph [ref=e2737]: ★ 8.2 · Series · 2022
+              - article [ref=e2738]:
+                - generic [ref=e2740]:
+                  - button "Start playback for Vincenzo" [ref=e2741] [cursor=pointer]:
+                    - img "Vincenzo" [ref=e2742]
+                  - generic:
+                    - button "Play Vincenzo"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Vincenzo"
+                - generic [ref=e2743]:
+                  - button "Vincenzo" [ref=e2744] [cursor=pointer]
+                  - paragraph [ref=e2745]: ★ 8.6 · Series · 2021
+              - article [ref=e2746]:
+                - generic [ref=e2748]:
+                  - button "Start playback for Detective Conan" [ref=e2749] [cursor=pointer]:
+                    - img "Detective Conan" [ref=e2750]
+                  - generic:
+                    - button "Play Detective Conan"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Detective Conan"
+                - generic [ref=e2751]:
+                  - button "Detective Conan" [ref=e2752] [cursor=pointer]
+                  - paragraph [ref=e2753]: ★ 8.0 · Series · 1996
+            - button "Scroll right" [ref=e2754] [cursor=pointer]
+        - generic [ref=e2757]:
+          - generic [ref=e2758]:
+            - heading "Family night" [level=2] [ref=e2760]
+            - button "View all" [ref=e2761] [cursor=pointer]
+          - generic [ref=e2762]:
+            - generic [ref=e2763]:
+              - article [ref=e2764]:
+                - generic [ref=e2766]:
+                  - button "Start playback for Doraemon" [ref=e2767] [cursor=pointer]:
+                    - img "Doraemon" [ref=e2768]
+                  - generic:
+                    - button "Play Doraemon"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Doraemon"
+                - generic [ref=e2769]:
+                  - button "Doraemon" [ref=e2770] [cursor=pointer]
+                  - paragraph [ref=e2771]: ★ 8.1 · Series · 2005
+              - article [ref=e2772]:
+                - generic [ref=e2774]:
+                  - button "Start playback for Chibi Maruko-chan" [ref=e2775] [cursor=pointer]:
+                    - img "Chibi Maruko-chan" [ref=e2776]
+                  - generic:
+                    - button "Play Chibi Maruko-chan"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Chibi Maruko-chan"
+                - generic [ref=e2777]:
+                  - button "Chibi Maruko-chan" [ref=e2778] [cursor=pointer]
+                  - paragraph [ref=e2779]: ★ 7.2 · Series · 1990
+              - article [ref=e2780]:
+                - generic [ref=e2782]:
+                  - button "Start playback for Family Guy" [ref=e2783] [cursor=pointer]:
+                    - img "Family Guy" [ref=e2784]
+                  - generic:
+                    - button "Play Family Guy"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Family Guy"
+                - generic [ref=e2785]:
+                  - button "Family Guy" [ref=e2786] [cursor=pointer]
+                  - paragraph [ref=e2787]: ★ 7.4 · Series · 1999
+              - article [ref=e2788]:
+                - generic [ref=e2790]:
+                  - button "Start playback for Duel Masters" [ref=e2791] [cursor=pointer]:
+                    - img "Duel Masters" [ref=e2792]
+                  - generic:
+                    - button "Play Duel Masters"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Duel Masters"
+                - generic [ref=e2793]:
+                  - button "Duel Masters" [ref=e2794] [cursor=pointer]
+                  - paragraph [ref=e2795]: ★ 6.2 · Series · 2002
+              - article [ref=e2796]:
+                - generic [ref=e2798]:
+                  - button "Start playback for Hunter x Hunter" [ref=e2799] [cursor=pointer]:
+                    - img "Hunter x Hunter" [ref=e2800]
+                  - generic:
+                    - button "Play Hunter x Hunter"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Hunter x Hunter"
+                - generic [ref=e2801]:
+                  - button "Hunter x Hunter" [ref=e2802] [cursor=pointer]
+                  - paragraph [ref=e2803]: ★ 8.7 · Series · 2011
+              - article [ref=e2804]:
+                - generic [ref=e2806]:
+                  - button "Start playback for Rick and Morty" [ref=e2807] [cursor=pointer]:
+                    - img "Rick and Morty" [ref=e2808]
+                  - generic:
+                    - button "Play Rick and Morty"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Rick and Morty"
+                - generic [ref=e2809]:
+                  - button "Rick and Morty" [ref=e2810] [cursor=pointer]
+                  - paragraph [ref=e2811]: ★ 8.7 · Series · 2013
+              - article [ref=e2812]:
+                - generic [ref=e2814]:
+                  - button "Start playback for Bleach" [ref=e2815] [cursor=pointer]:
+                    - img "Bleach" [ref=e2816]
+                  - generic:
+                    - button "Play Bleach"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Bleach"
+                - generic [ref=e2817]:
+                  - button "Bleach" [ref=e2818] [cursor=pointer]
+                  - paragraph [ref=e2819]: ★ 8.3 · Series · 2004
+              - article [ref=e2820]:
+                - generic [ref=e2822]:
+                  - button "Start playback for Pokémon" [ref=e2823] [cursor=pointer]:
+                    - img "Pokémon" [ref=e2824]
+                  - generic:
+                    - button "Play Pokémon"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Pokémon"
+                - generic [ref=e2825]:
+                  - button "Pokémon" [ref=e2826] [cursor=pointer]
+                  - paragraph [ref=e2827]: ★ 8.0 · Series · 1997
+              - article [ref=e2828]:
+                - generic [ref=e2830]:
+                  - button "Start playback for Jeopardy!" [ref=e2831] [cursor=pointer]:
+                    - img "Jeopardy!" [ref=e2832]
+                  - generic [ref=e2833]: "S43 E65 · Show #9680"
+                  - generic:
+                    - button "Play Jeopardy!"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Jeopardy!"
+                - generic [ref=e2834]:
+                  - button "Jeopardy!" [ref=e2835] [cursor=pointer]
+                  - paragraph [ref=e2836]: ★ 7.1 · Series · 1984
+              - article [ref=e2837]:
+                - generic [ref=e2839]:
+                  - button "Start playback for Ninja Boy Rantaro" [ref=e2840] [cursor=pointer]:
+                    - img "Ninja Boy Rantaro" [ref=e2841]
+                  - generic:
+                    - button "Play Ninja Boy Rantaro"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Ninja Boy Rantaro"
+                - generic [ref=e2842]:
+                  - button "Ninja Boy Rantaro" [ref=e2843] [cursor=pointer]
+                  - paragraph [ref=e2844]: ★ 7.2 · Series · 1993
+              - article [ref=e2845]:
+                - generic [ref=e2847]:
+                  - 'button "Start playback for Come Home Love: Lo and Behold" [ref=e2848] [cursor=pointer]':
+                    - 'img "Come Home Love: Lo and Behold" [ref=e2849]'
+                  - generic:
+                    - 'button "Play Come Home Love: Lo and Behold"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - 'button "Share Come Home Love: Lo and Behold"'
+                - generic [ref=e2850]:
+                  - 'button "Come Home Love: Lo and Behold" [ref=e2851] [cursor=pointer]'
+                  - paragraph [ref=e2852]: ★ 5.4 · Series · 2017
+              - article [ref=e2853]:
+                - generic [ref=e2855]:
+                  - button "Start playback for Kyunki Saas Bhi Kabhi Bahu Thi" [ref=e2856] [cursor=pointer]:
+                    - img "Kyunki Saas Bhi Kabhi Bahu Thi" [ref=e2857]
+                  - generic:
+                    - button "Play Kyunki Saas Bhi Kabhi Bahu Thi"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Kyunki Saas Bhi Kabhi Bahu Thi"
+                - generic [ref=e2858]:
+                  - button "Kyunki Saas Bhi Kabhi Bahu Thi" [ref=e2859] [cursor=pointer]
+                  - paragraph [ref=e2860]: ★ 7.1 · Series · 2000
+              - article [ref=e2861]:
+                - generic [ref=e2863]:
+                  - button "Start playback for The Simpsons" [ref=e2864] [cursor=pointer]:
+                    - img "The Simpsons" [ref=e2865]
+                  - generic:
+                    - button "Play The Simpsons"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Simpsons"
+                - generic [ref=e2866]:
+                  - button "The Simpsons" [ref=e2867] [cursor=pointer]
+                  - paragraph [ref=e2868]: ★ 8.0 · Series · 1989
+              - article [ref=e2869]:
+                - generic [ref=e2871]:
+                  - button "Start playback for American Dad!" [ref=e2872] [cursor=pointer]:
+                    - img "American Dad!" [ref=e2873]
+                  - generic:
+                    - button "Play American Dad!"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share American Dad!"
+                - generic [ref=e2874]:
+                  - button "American Dad!" [ref=e2875] [cursor=pointer]
+                  - paragraph [ref=e2876]: ★ 7.0 · Series · 2005
+              - article [ref=e2877]:
+                - generic [ref=e2879]:
+                  - button "Start playback for Sesame Street" [ref=e2880] [cursor=pointer]:
+                    - img "Sesame Street" [ref=e2881]
+                  - generic [ref=e2882]: S56 E16 · Abby's Beastie Bestie
+                  - generic:
+                    - button "Play Sesame Street"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Sesame Street"
+                - generic [ref=e2883]:
+                  - button "Sesame Street" [ref=e2884] [cursor=pointer]
+                  - paragraph [ref=e2885]: ★ 7.2 · Series · 1969
+              - article [ref=e2886]:
+                - generic [ref=e2888]:
+                  - button "Start playback for Kingdom" [ref=e2889] [cursor=pointer]:
+                    - img "Kingdom" [ref=e2890]
+                  - generic:
+                    - button "Play Kingdom"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Kingdom"
+                - generic [ref=e2891]:
+                  - button "Kingdom" [ref=e2892] [cursor=pointer]
+                  - paragraph [ref=e2893]: ★ 8.4 · Series · 2019
+            - button "Scroll right" [ref=e2894] [cursor=pointer]
+        - generic [ref=e2897]:
+          - heading "Adventure movies & series" [level=2] [ref=e2900]
+          - generic [ref=e2901]:
+            - generic [ref=e2902]:
+              - article [ref=e2903]:
+                - generic [ref=e2905]:
+                  - button "Start playback for Train to Busan" [ref=e2906] [cursor=pointer]:
+                    - img "Train to Busan" [ref=e2907]
+                  - generic:
+                    - button "Play Train to Busan"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Train to Busan"
+                - generic [ref=e2908]:
+                  - button "Train to Busan" [ref=e2909] [cursor=pointer]
+                  - paragraph [ref=e2910]: ★ 7.8 · Movie · 2016
+              - article [ref=e2911]:
+                - generic [ref=e2913]:
+                  - button "Start playback for A Shop for Killers" [ref=e2914] [cursor=pointer]:
+                    - img "A Shop for Killers" [ref=e2915]
+                  - generic:
+                    - button "Play A Shop for Killers"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share A Shop for Killers"
+                - generic [ref=e2916]:
+                  - button "A Shop for Killers" [ref=e2917] [cursor=pointer]
+                  - paragraph [ref=e2918]: ★ 8.4 · Series · 2024
+              - article [ref=e2919]:
+                - generic [ref=e2921]:
+                  - button "Start playback for Stranger Things" [ref=e2922] [cursor=pointer]:
+                    - img "Stranger Things" [ref=e2923]
+                  - generic:
+                    - button "Play Stranger Things"
+                    - generic:
+                      - button "Remove from My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Stranger Things"
+                - generic [ref=e2924]:
+                  - button "Stranger Things" [ref=e2925] [cursor=pointer]
+                  - paragraph [ref=e2926]: ★ 8.6 · Series · 2016
+              - article [ref=e2927]:
+                - generic [ref=e2929]:
+                  - button "Start playback for Alchemy of Souls" [ref=e2930] [cursor=pointer]:
+                    - img "Alchemy of Souls" [ref=e2931]
+                  - generic:
+                    - button "Play Alchemy of Souls"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Alchemy of Souls"
+                - generic [ref=e2932]:
+                  - button "Alchemy of Souls" [ref=e2933] [cursor=pointer]
+                  - paragraph [ref=e2934]: ★ 8.8 · Series · 2022
+              - article [ref=e2935]:
+                - generic [ref=e2937]:
+                  - button "Start playback for Duel Masters" [ref=e2938] [cursor=pointer]:
+                    - img "Duel Masters" [ref=e2939]
+                  - generic:
+                    - button "Play Duel Masters"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Duel Masters"
+                - generic [ref=e2940]:
+                  - button "Duel Masters" [ref=e2941] [cursor=pointer]
+                  - paragraph [ref=e2942]: ★ 7.2 · Series · 2002
+              - article [ref=e2943]:
+                - generic [ref=e2945]:
+                  - button "Start playback for Sweet Home" [ref=e2946] [cursor=pointer]:
+                    - img "Sweet Home" [ref=e2947]
+                  - generic:
+                    - button "Play Sweet Home"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Sweet Home"
+                - generic [ref=e2948]:
+                  - button "Sweet Home" [ref=e2949] [cursor=pointer]
+                  - paragraph [ref=e2950]: ★ 8.2 · Series · 2020
+              - article [ref=e2951]:
+                - generic [ref=e2953]:
+                  - button "Start playback for The Odyssey" [ref=e2954] [cursor=pointer]:
+                    - img "The Odyssey" [ref=e2955]
+                  - generic:
+                    - button "Play The Odyssey"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Odyssey"
+                - generic [ref=e2956]:
+                  - button "The Odyssey" [ref=e2957] [cursor=pointer]
+                  - paragraph [ref=e2958]: ★ 8.0 · Movie · 2026
+              - article [ref=e2959]:
+                - generic [ref=e2961]:
+                  - button "Start playback for Kamen Rider" [ref=e2962] [cursor=pointer]:
+                    - img "Kamen Rider" [ref=e2963]
+                  - generic:
+                    - button "Play Kamen Rider"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Kamen Rider"
+                - generic [ref=e2964]:
+                  - button "Kamen Rider" [ref=e2965] [cursor=pointer]
+                  - paragraph [ref=e2966]: ★ 7.1 · Series · 1971
+              - article [ref=e2967]:
+                - generic [ref=e2969]:
+                  - button "Start playback for Kingdom" [ref=e2970] [cursor=pointer]:
+                    - img "Kingdom" [ref=e2971]
+                  - generic:
+                    - button "Play Kingdom"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Kingdom"
+                - generic [ref=e2972]:
+                  - button "Kingdom" [ref=e2973] [cursor=pointer]
+                  - paragraph [ref=e2974]: ★ 8.4 · Series · 2019
+              - article [ref=e2975]:
+                - generic [ref=e2977]:
+                  - button "Start playback for Doraemon" [ref=e2978] [cursor=pointer]:
+                    - img "Doraemon" [ref=e2979]
+                  - generic:
+                    - button "Play Doraemon"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Doraemon"
+                - generic [ref=e2980]:
+                  - button "Doraemon" [ref=e2981] [cursor=pointer]
+                  - paragraph [ref=e2982]: ★ 8.1 · Series · 2005
+              - article [ref=e2983]:
+                - generic [ref=e2985]:
+                  - button "Start playback for Squid Game" [ref=e2986] [cursor=pointer]:
+                    - img "Squid Game" [ref=e2987]
+                  - generic:
+                    - button "Play Squid Game"
+                    - generic:
+                      - button "Remove from My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Squid Game"
+                - generic [ref=e2988]:
+                  - button "Squid Game" [ref=e2989] [cursor=pointer]
+                  - paragraph [ref=e2990]: ★ 8.1 · Series · 2021
+              - article [ref=e2991]:
+                - generic [ref=e2993]:
+                  - button "Start playback for Vincenzo" [ref=e2994] [cursor=pointer]:
+                    - img "Vincenzo" [ref=e2995]
+                  - generic:
+                    - button "Play Vincenzo"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Vincenzo"
+                - generic [ref=e2996]:
+                  - button "Vincenzo" [ref=e2997] [cursor=pointer]
+                  - paragraph [ref=e2998]: ★ 8.6 · Series · 2021
+              - article [ref=e2999]:
+                - generic [ref=e3001]:
+                  - button "Start playback for The Walking Dead" [ref=e3002] [cursor=pointer]:
+                    - img "The Walking Dead" [ref=e3003]
+                  - generic:
+                    - button "Play The Walking Dead"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Walking Dead"
+                - generic [ref=e3004]:
+                  - button "The Walking Dead" [ref=e3005] [cursor=pointer]
+                  - paragraph [ref=e3006]: ★ 8.1 · Series · 2010
+              - article [ref=e3007]:
+                - generic [ref=e3009]:
+                  - button "Start playback for C.I.D." [ref=e3010] [cursor=pointer]:
+                    - img "C.I.D." [ref=e3011]
+                  - generic:
+                    - button "Play C.I.D."
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share C.I.D."
+                - generic [ref=e3012]:
+                  - button "C.I.D." [ref=e3013] [cursor=pointer]
+                  - paragraph [ref=e3014]: ★ 8.5 · Series · 1998
+              - article [ref=e3015]:
+                - generic [ref=e3017]:
+                  - button "Start playback for Moving" [ref=e3018] [cursor=pointer]:
+                    - img "Moving" [ref=e3019]
+                  - generic:
+                    - button "Play Moving"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Moving"
+                - generic [ref=e3020]:
+                  - button "Moving" [ref=e3021] [cursor=pointer]
+                  - paragraph [ref=e3022]: ★ 8.7 · Series · 2023
+              - article [ref=e3023]:
+                - generic [ref=e3025]:
+                  - button "Start playback for Weak Hero Class 1" [ref=e3026] [cursor=pointer]:
+                    - img "Weak Hero Class 1" [ref=e3027]
+                  - generic:
+                    - button "Play Weak Hero Class 1"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Weak Hero Class 1"
+                - generic [ref=e3028]:
+                  - button "Weak Hero Class 1" [ref=e3029] [cursor=pointer]
+                  - paragraph [ref=e3030]: ★ 8.7 · Series · 2022
+            - button "Scroll right" [ref=e3031] [cursor=pointer]
+        - generic [ref=e3034]:
+          - heading "Mystery movies & series" [level=2] [ref=e3037]
+          - generic [ref=e3038]:
+            - generic [ref=e3039]:
+              - article [ref=e3040]:
+                - generic [ref=e3042]:
+                  - button "Start playback for Squid Game" [ref=e3043] [cursor=pointer]:
+                    - img "Squid Game" [ref=e3044]
+                  - generic:
+                    - button "Play Squid Game"
+                    - generic:
+                      - button "Remove from My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Squid Game"
+                - generic [ref=e3045]:
+                  - button "Squid Game" [ref=e3046] [cursor=pointer]
+                  - paragraph [ref=e3047]: ★ 8.1 · Series · 2021
+              - article [ref=e3048]:
+                - generic [ref=e3050]:
+                  - button "Start playback for The Mentalist" [ref=e3051] [cursor=pointer]:
+                    - img "The Mentalist" [ref=e3052]
+                  - generic:
+                    - button "Play The Mentalist"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Mentalist"
+                - generic [ref=e3053]:
+                  - button "The Mentalist" [ref=e3054] [cursor=pointer]
+                  - paragraph [ref=e3055]: ★ 8.4 · Series · 2008
+              - article [ref=e3056]:
+                - generic [ref=e3058]:
+                  - button "Start playback for Criminal Minds" [ref=e3059] [cursor=pointer]:
+                    - img "Criminal Minds" [ref=e3060]
+                  - generic:
+                    - button "Play Criminal Minds"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Criminal Minds"
+                - generic [ref=e3061]:
+                  - button "Criminal Minds" [ref=e3062] [cursor=pointer]
+                  - paragraph [ref=e3063]: ★ 8.3 · Series · 2005
+              - article [ref=e3064]:
+                - generic [ref=e3066]:
+                  - button "Start playback for Supernatural" [ref=e3067] [cursor=pointer]:
+                    - img "Supernatural" [ref=e3068]
+                  - generic:
+                    - button "Play Supernatural"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Supernatural"
+                - generic [ref=e3069]:
+                  - button "Supernatural" [ref=e3070] [cursor=pointer]
+                  - paragraph [ref=e3071]: ★ 8.2 · Series · 2005
+              - article [ref=e3072]:
+                - generic [ref=e3074]:
+                  - button "Start playback for Detective Conan" [ref=e3075] [cursor=pointer]:
+                    - img "Detective Conan" [ref=e3076]
+                  - generic:
+                    - button "Play Detective Conan"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Detective Conan"
+                - generic [ref=e3077]:
+                  - button "Detective Conan" [ref=e3078] [cursor=pointer]
+                  - paragraph [ref=e3079]: ★ 8.0 · Series · 1996
+              - article [ref=e3080]:
+                - generic [ref=e3082]:
+                  - 'button "Start playback for CSI: Crime Scene Investigation" [ref=e3083] [cursor=pointer]':
+                    - 'img "CSI: Crime Scene Investigation" [ref=e3084]'
+                  - generic:
+                    - 'button "Play CSI: Crime Scene Investigation"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - 'button "Share CSI: Crime Scene Investigation"'
+                - generic [ref=e3085]:
+                  - 'button "CSI: Crime Scene Investigation" [ref=e3086] [cursor=pointer]'
+                  - paragraph [ref=e3087]: ★ 7.6 · Series · 2000
+              - article [ref=e3088]:
+                - generic [ref=e3090]:
+                  - button "Start playback for Alice in Borderland" [ref=e3091] [cursor=pointer]:
+                    - img "Alice in Borderland" [ref=e3092]
+                  - generic:
+                    - button "Play Alice in Borderland"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Alice in Borderland"
+                - generic [ref=e3093]:
+                  - button "Alice in Borderland" [ref=e3094] [cursor=pointer]
+                  - paragraph [ref=e3095]: ★ 8.2 · Series · 2020
+              - article [ref=e3096]:
+                - generic [ref=e3098]:
+                  - button "Start playback for C.I.D." [ref=e3099] [cursor=pointer]:
+                    - img "C.I.D." [ref=e3100]
+                  - generic:
+                    - button "Play C.I.D."
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share C.I.D."
+                - generic [ref=e3101]:
+                  - button "C.I.D." [ref=e3102] [cursor=pointer]
+                  - paragraph [ref=e3103]: ★ 8.5 · Series · 1998
+              - article [ref=e3104]:
+                - generic [ref=e3106]:
+                  - 'button "Start playback for NCIS: Los Angeles" [ref=e3107] [cursor=pointer]':
+                    - 'img "NCIS: Los Angeles" [ref=e3108]'
+                  - generic:
+                    - 'button "Play NCIS: Los Angeles"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - 'button "Share NCIS: Los Angeles"'
+                - generic [ref=e3109]:
+                  - 'button "NCIS: Los Angeles" [ref=e3110] [cursor=pointer]'
+                  - paragraph [ref=e3111]: ★ 7.5 · Series · 2009
+              - article [ref=e3112]:
+                - generic [ref=e3114]:
+                  - button "Start playback for Dexter" [ref=e3115] [cursor=pointer]:
+                    - img "Dexter" [ref=e3116]
+                  - generic:
+                    - button "Play Dexter"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Dexter"
+                - generic [ref=e3117]:
+                  - button "Dexter" [ref=e3118] [cursor=pointer]
+                  - paragraph [ref=e3119]: ★ 8.2 · Series · 2006
+              - article [ref=e3120]:
+                - generic [ref=e3122]:
+                  - button "Start playback for The Glory" [ref=e3123] [cursor=pointer]:
+                    - img "The Glory" [ref=e3124]
+                  - generic:
+                    - button "Play The Glory"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Glory"
+                - generic [ref=e3125]:
+                  - button "The Glory" [ref=e3126] [cursor=pointer]
+                  - paragraph [ref=e3127]: ★ 8.5 · Series · 2022
+              - article [ref=e3128]:
+                - generic [ref=e3130]:
+                  - button "Start playback for Midsomer Murders" [ref=e3131] [cursor=pointer]:
+                    - img "Midsomer Murders" [ref=e3132]
+                  - generic:
+                    - button "Play Midsomer Murders"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Midsomer Murders"
+                - generic [ref=e3133]:
+                  - button "Midsomer Murders" [ref=e3134] [cursor=pointer]
+                  - paragraph [ref=e3135]: ★ 7.4 · Series · 1997
+              - article [ref=e3136]:
+                - generic [ref=e3138]:
+                  - button "Start playback for Exhuma" [ref=e3139] [cursor=pointer]:
+                    - img "Exhuma" [ref=e3140]
+                  - generic:
+                    - button "Play Exhuma"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Exhuma"
+                - generic [ref=e3141]:
+                  - button "Exhuma" [ref=e3142] [cursor=pointer]
+                  - paragraph [ref=e3143]: ★ 7.7 · Movie · 2024
+              - article [ref=e3144]:
+                - generic [ref=e3146]:
+                  - button "Start playback for The Blacklist" [ref=e3147] [cursor=pointer]:
+                    - img "The Blacklist" [ref=e3148]
+                  - generic:
+                    - button "Play The Blacklist"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Blacklist"
+                - generic [ref=e3149]:
+                  - button "The Blacklist" [ref=e3150] [cursor=pointer]
+                  - paragraph [ref=e3151]: ★ 7.6 · Series · 2013
+              - article [ref=e3152]:
+                - generic [ref=e3154]:
+                  - button "Start playback for Stranger Things" [ref=e3155] [cursor=pointer]:
+                    - img "Stranger Things" [ref=e3156]
+                  - generic:
+                    - button "Play Stranger Things"
+                    - generic:
+                      - button "Remove from My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Stranger Things"
+                - generic [ref=e3157]:
+                  - button "Stranger Things" [ref=e3158] [cursor=pointer]
+                  - paragraph [ref=e3159]: ★ 8.6 · Series · 2016
+              - article [ref=e3160]:
+                - generic [ref=e3162]:
+                  - 'button "Start playback for Law & Order: Special Victims Unit" [ref=e3163] [cursor=pointer]':
+                    - 'img "Law & Order: Special Victims Unit" [ref=e3164]'
+                  - generic:
+                    - 'button "Play Law & Order: Special Victims Unit"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - 'button "Share Law & Order: Special Victims Unit"'
+                - generic [ref=e3165]:
+                  - 'button "Law & Order: Special Victims Unit" [ref=e3166] [cursor=pointer]'
+                  - paragraph [ref=e3167]: ★ 8.0 · Series · 1999
+            - button "Scroll right" [ref=e3168] [cursor=pointer]
+        - generic [ref=e3171]:
+          - heading "Detective stories" [level=2] [ref=e3174]
+          - generic [ref=e3175]:
+            - generic [ref=e3176]:
+              - article [ref=e3177]:
+                - generic [ref=e3179]:
+                  - button "Start playback for Se7en" [ref=e3180] [cursor=pointer]:
+                    - img "Se7en" [ref=e3181]
+                  - generic:
+                    - button "Play Se7en"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Se7en"
+                - generic [ref=e3182]:
+                  - button "Se7en" [ref=e3183] [cursor=pointer]
+                  - paragraph [ref=e3184]: ★ 8.4 · Movie · 1995
+              - article [ref=e3185]:
+                - generic [ref=e3187]:
+                  - button "Start playback for The Shawshank Redemption" [ref=e3188] [cursor=pointer]:
+                    - img "The Shawshank Redemption" [ref=e3189]
+                  - generic:
+                    - button "Play The Shawshank Redemption"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Shawshank Redemption"
+                - generic [ref=e3190]:
+                  - button "The Shawshank Redemption" [ref=e3191] [cursor=pointer]
+                  - paragraph [ref=e3192]: ★ 8.7 · Movie · 1994
+              - article [ref=e3193]:
+                - generic [ref=e3195]:
+                  - button "Start playback for The X-Files" [ref=e3196] [cursor=pointer]:
+                    - img "The X-Files" [ref=e3197]
+                  - generic:
+                    - button "Play The X-Files"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The X-Files"
+                - generic [ref=e3198]:
+                  - button "The X-Files" [ref=e3199] [cursor=pointer]
+                  - paragraph [ref=e3200]: ★ 8.4 · Series · 1993
+              - article [ref=e3201]:
+                - generic [ref=e3203]:
+                  - button "Start playback for The Murder of JonBenét Ramsey" [ref=e3204] [cursor=pointer]:
+                    - img "The Murder of JonBenét Ramsey" [ref=e3205]
+                  - generic:
+                    - button "Play The Murder of JonBenét Ramsey"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Murder of JonBenét Ramsey"
+                - generic [ref=e3206]:
+                  - button "The Murder of JonBenét Ramsey" [ref=e3207] [cursor=pointer]
+                  - paragraph [ref=e3208]: ★ 7.2 · Series · 2026
+              - article [ref=e3209]:
+                - generic [ref=e3211]:
+                  - button "Start playback for Twin Peaks" [ref=e3212] [cursor=pointer]:
+                    - img "Twin Peaks" [ref=e3213]
+                  - generic:
+                    - button "Play Twin Peaks"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Twin Peaks"
+                - generic [ref=e3214]:
+                  - button "Twin Peaks" [ref=e3215] [cursor=pointer]
+                  - paragraph [ref=e3216]: ★ 8.3 · Series · 1990
+              - article [ref=e3217]:
+                - generic [ref=e3219]:
+                  - button "Start playback for Criminal Minds" [ref=e3220] [cursor=pointer]:
+                    - img "Criminal Minds" [ref=e3221]
+                  - generic:
+                    - button "Play Criminal Minds"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Criminal Minds"
+                - generic [ref=e3222]:
+                  - button "Criminal Minds" [ref=e3223] [cursor=pointer]
+                  - paragraph [ref=e3224]: ★ 8.3 · Series · 2005
+              - article [ref=e3225]:
+                - generic [ref=e3227]:
+                  - button "Start playback for How to Rob a Bank" [ref=e3228] [cursor=pointer]:
+                    - img "How to Rob a Bank" [ref=e3229]
+                  - generic:
+                    - button "Play How to Rob a Bank"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share How to Rob a Bank"
+                - generic [ref=e3230]:
+                  - button "How to Rob a Bank" [ref=e3231] [cursor=pointer]
+                  - paragraph [ref=e3232]: ★ 6.6 · Movie · 2026
+              - article [ref=e3233]:
+                - generic [ref=e3235]:
+                  - button "Start playback for Chronicles of the Sun" [ref=e3236] [cursor=pointer]:
+                    - img "Chronicles of the Sun" [ref=e3237]
+                  - generic [ref=e3238]: S9 E2 · Episode 2
+                  - generic:
+                    - button "Play Chronicles of the Sun"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Chronicles of the Sun"
+                - generic [ref=e3239]:
+                  - button "Chronicles of the Sun" [ref=e3240] [cursor=pointer]
+                  - paragraph [ref=e3241]: ★ 7.1 · Series · 2018
+              - article [ref=e3242]:
+                - generic [ref=e3244]:
+                  - button "Start playback for Lupin the 3rd" [ref=e3245] [cursor=pointer]:
+                    - img "Lupin the 3rd" [ref=e3246]
+                  - generic:
+                    - button "Play Lupin the 3rd"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Lupin the 3rd"
+                - generic [ref=e3247]:
+                  - button "Lupin the 3rd" [ref=e3248] [cursor=pointer]
+                  - paragraph [ref=e3249]: ★ 7.4 · Series · 1971
+              - article [ref=e3250]:
+                - generic [ref=e3252]:
+                  - button "Start playback for The Blacklist" [ref=e3253] [cursor=pointer]:
+                    - img "The Blacklist" [ref=e3254]
+                  - generic:
+                    - button "Play The Blacklist"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Blacklist"
+                - generic [ref=e3255]:
+                  - button "The Blacklist" [ref=e3256] [cursor=pointer]
+                  - paragraph [ref=e3257]: ★ 7.6 · Series · 2013
+              - article [ref=e3258]:
+                - generic [ref=e3260]:
+                  - button "Start playback for Who's the Murderer" [ref=e3261] [cursor=pointer]:
+                    - img "Who's the Murderer" [ref=e3262]
+                  - generic:
+                    - button "Play Who's the Murderer"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Who's the Murderer"
+                - generic [ref=e3263]:
+                  - button "Who's the Murderer" [ref=e3264] [cursor=pointer]
+                  - paragraph [ref=e3265]: ★ 8.6 · Series · 2016
+              - article [ref=e3266]:
+                - generic [ref=e3268]:
+                  - button "Start playback for Teach You a Lesson" [ref=e3269] [cursor=pointer]:
+                    - img "Teach You a Lesson" [ref=e3270]
+                  - generic:
+                    - button "Play Teach You a Lesson"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Teach You a Lesson"
+                - generic [ref=e3271]:
+                  - button "Teach You a Lesson" [ref=e3272] [cursor=pointer]
+                  - paragraph [ref=e3273]: ★ 8.6 · Series · 2026
+              - article [ref=e3274]:
+                - generic [ref=e3276]:
+                  - button "Start playback for Wildwood" [ref=e3277] [cursor=pointer]:
+                    - img "Wildwood" [ref=e3278]
+                  - generic:
+                    - button "Play Wildwood"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Wildwood"
+                - generic [ref=e3279]:
+                  - button "Wildwood" [ref=e3280] [cursor=pointer]
+                  - paragraph [ref=e3281]: ★ 8.3 · Movie · 2026
+              - article [ref=e3282]:
+                - generic [ref=e3284]:
+                  - button "Start playback for Proxies" [ref=e3285] [cursor=pointer]:
+                    - img "Proxies" [ref=e3286]
+                  - generic:
+                    - button "Play Proxies"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Proxies"
+                - generic [ref=e3287]:
+                  - button "Proxies" [ref=e3288] [cursor=pointer]
+                  - paragraph [ref=e3289]: ★ 7.3 · Movie · 2026
+              - article [ref=e3290]:
+                - generic [ref=e3292]:
+                  - button "Start playback for Snapped" [ref=e3293] [cursor=pointer]:
+                    - img "Snapped" [ref=e3294]
+                  - generic:
+                    - button "Play Snapped"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Snapped"
+                - generic [ref=e3295]:
+                  - button "Snapped" [ref=e3296] [cursor=pointer]
+                  - paragraph [ref=e3297]: ★ 7.8 · Series · 2004
+              - article [ref=e3298]:
+                - generic [ref=e3300]:
+                  - button "Start playback for Signal" [ref=e3301] [cursor=pointer]:
+                    - img "Signal" [ref=e3302]
+                  - generic:
+                    - button "Play Signal"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Signal"
+                - generic [ref=e3303]:
+                  - button "Signal" [ref=e3304] [cursor=pointer]
+                  - paragraph [ref=e3305]: ★ 7.5 · Series · 2016
+            - button "Scroll right" [ref=e3306] [cursor=pointer]
+        - generic [ref=e3309]:
+          - heading "War movies & series" [level=2] [ref=e3312]
+          - generic [ref=e3313]:
+            - generic [ref=e3314]:
+              - article [ref=e3315]:
+                - generic [ref=e3317]:
+                  - button "Start playback for Jujutsu Kaisen" [ref=e3318] [cursor=pointer]:
+                    - img "Jujutsu Kaisen" [ref=e3319]
+                  - generic:
+                    - button "Play Jujutsu Kaisen"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Jujutsu Kaisen"
+                - generic [ref=e3320]:
+                  - button "Jujutsu Kaisen" [ref=e3321] [cursor=pointer]
+                  - paragraph [ref=e3322]: ★ 8.6 · Series · 2020
+              - article [ref=e3323]:
+                - generic [ref=e3325]:
+                  - button "Start playback for Kuruluş Osman" [ref=e3326] [cursor=pointer]:
+                    - img "Kuruluş Osman" [ref=e3327]
+                  - generic:
+                    - button "Play Kuruluş Osman"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Kuruluş Osman"
+                - generic [ref=e3328]:
+                  - button "Kuruluş Osman" [ref=e3329] [cursor=pointer]
+                  - paragraph [ref=e3330]: ★ 8.0 · Series · 2019
+              - article [ref=e3331]:
+                - generic [ref=e3333]:
+                  - button "Start playback for The Odyssey" [ref=e3334] [cursor=pointer]:
+                    - img "The Odyssey" [ref=e3335]
+                  - generic:
+                    - button "Play The Odyssey"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Odyssey"
+                - generic [ref=e3336]:
+                  - button "The Odyssey" [ref=e3337] [cursor=pointer]
+                  - paragraph [ref=e3338]: ★ 8.0 · Movie · 2026
+              - article [ref=e3339]:
+                - generic [ref=e3341]:
+                  - button "Start playback for Street Fighter" [ref=e3342] [cursor=pointer]:
+                    - img "Street Fighter" [ref=e3343]
+                  - generic:
+                    - button "Play Street Fighter"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Street Fighter"
+                - generic [ref=e3344]:
+                  - button "Street Fighter" [ref=e3345] [cursor=pointer]
+                  - paragraph [ref=e3346]: ★ 6.8 · Movie · 2026
+              - article [ref=e3347]:
+                - generic [ref=e3349]:
+                  - 'button "Start playback for Star Wars: The Clone Wars" [ref=e3350] [cursor=pointer]':
+                    - 'img "Star Wars: The Clone Wars" [ref=e3351]'
+                  - generic:
+                    - 'button "Play Star Wars: The Clone Wars"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - 'button "Share Star Wars: The Clone Wars"'
+                - generic [ref=e3352]:
+                  - 'button "Star Wars: The Clone Wars" [ref=e3353] [cursor=pointer]'
+                  - paragraph [ref=e3354]: ★ 8.5 · Series · 2008
+              - article [ref=e3355]:
+                - generic [ref=e3357]:
+                  - button "Start playback for Percy Jackson and the Olympians" [ref=e3358] [cursor=pointer]:
+                    - img "Percy Jackson and the Olympians" [ref=e3359]
+                  - generic:
+                    - button "Play Percy Jackson and the Olympians"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Percy Jackson and the Olympians"
+                - generic [ref=e3360]:
+                  - button "Percy Jackson and the Olympians" [ref=e3361] [cursor=pointer]
+                  - paragraph [ref=e3362]: ★ 7.2 · Series · 2023
+              - article [ref=e3363]:
+                - generic [ref=e3365]:
+                  - button "Start playback for Oppenheimer" [ref=e3366] [cursor=pointer]:
+                    - img "Oppenheimer" [ref=e3367]
+                  - generic:
+                    - button "Play Oppenheimer"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Liked"
+                      - button "More details"
+                      - button "Share Oppenheimer"
+                - generic [ref=e3368]:
+                  - button "Oppenheimer" [ref=e3369] [cursor=pointer]
+                  - paragraph [ref=e3370]: ★ 8.1 · Movie · 2023
+              - article [ref=e3371]:
+                - generic [ref=e3373]:
+                  - button "Start playback for Weekly Idol" [ref=e3374] [cursor=pointer]:
+                    - img "Weekly Idol" [ref=e3375]
+                  - generic:
+                    - button "Play Weekly Idol"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Weekly Idol"
+                - generic [ref=e3376]:
+                  - button "Weekly Idol" [ref=e3377] [cursor=pointer]
+                  - paragraph [ref=e3378]: ★ 7.2 · Series · 2011
+              - article [ref=e3379]:
+                - generic [ref=e3381]:
+                  - button "Start playback for Homeland" [ref=e3382] [cursor=pointer]:
+                    - img "Homeland" [ref=e3383]
+                  - generic:
+                    - button "Play Homeland"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Homeland"
+                - generic [ref=e3384]:
+                  - button "Homeland" [ref=e3385] [cursor=pointer]
+                  - paragraph [ref=e3386]: ★ 7.6 · Series · 2011
+              - article [ref=e3387]:
+                - generic [ref=e3389]:
+                  - button "Start playback for The Voice" [ref=e3390] [cursor=pointer]:
+                    - img "The Voice" [ref=e3391]
+                  - generic:
+                    - button "Play The Voice"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Voice"
+                - generic [ref=e3392]:
+                  - button "The Voice" [ref=e3393] [cursor=pointer]
+                  - paragraph [ref=e3394]: ★ 6.7 · Series · 2011
+              - article [ref=e3395]:
+                - generic [ref=e3397]:
+                  - 'button "Start playback for Beyblade: Metal Fight Beyblade" [ref=e3398] [cursor=pointer]':
+                    - 'img "Beyblade: Metal Fight Beyblade" [ref=e3399]'
+                  - generic:
+                    - 'button "Play Beyblade: Metal Fight Beyblade"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - 'button "Share Beyblade: Metal Fight Beyblade"'
+                - generic [ref=e3400]:
+                  - 'button "Beyblade: Metal Fight Beyblade" [ref=e3401] [cursor=pointer]'
+                  - paragraph [ref=e3402]: ★ 7.2 · Series · 2009
+              - article [ref=e3403]:
+                - generic [ref=e3405]:
+                  - 'button "Start playback for Fullmetal Alchemist: Brotherhood" [ref=e3406] [cursor=pointer]':
+                    - 'img "Fullmetal Alchemist: Brotherhood" [ref=e3407]'
+                  - generic:
+                    - 'button "Play Fullmetal Alchemist: Brotherhood"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - 'button "Share Fullmetal Alchemist: Brotherhood"'
+                - generic [ref=e3408]:
+                  - 'button "Fullmetal Alchemist: Brotherhood" [ref=e3409] [cursor=pointer]'
+                  - paragraph [ref=e3410]: ★ 8.5 · Series · 2009
+              - article [ref=e3411]:
+                - generic [ref=e3413]:
+                  - button "Start playback for M*A*S*H" [ref=e3414] [cursor=pointer]:
+                    - img "M*A*S*H" [ref=e3415]
+                  - generic:
+                    - button "Play M*A*S*H"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share M*A*S*H"
+                - generic [ref=e3416]:
+                  - button "M*A*S*H" [ref=e3417] [cursor=pointer]
+                  - paragraph [ref=e3418]: ★ 8.0 · Series · 1972
+              - article [ref=e3419]:
+                - generic [ref=e3421]:
+                  - button "Start playback for Vikings" [ref=e3422] [cursor=pointer]:
+                    - img "Vikings" [ref=e3423]
+                  - generic:
+                    - button "Play Vikings"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Vikings"
+                - generic [ref=e3424]:
+                  - button "Vikings" [ref=e3425] [cursor=pointer]
+                  - paragraph [ref=e3426]: ★ 8.1 · Series · 2013
+              - article [ref=e3427]:
+                - generic [ref=e3429]:
+                  - button "Start playback for War of the Worlds" [ref=e3430] [cursor=pointer]:
+                    - img "War of the Worlds" [ref=e3431]
+                  - generic:
+                    - button "Play War of the Worlds"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share War of the Worlds"
+                - generic [ref=e3432]:
+                  - button "War of the Worlds" [ref=e3433] [cursor=pointer]
+                  - paragraph [ref=e3434]: ★ 4.9 · Movie · 2025
+              - article [ref=e3435]:
+                - generic [ref=e3437]:
+                  - button "Start playback for Lioness" [ref=e3438] [cursor=pointer]:
+                    - img "Lioness" [ref=e3439]
+                  - generic:
+                    - button "Play Lioness"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Lioness"
+                - generic [ref=e3440]:
+                  - button "Lioness" [ref=e3441] [cursor=pointer]
+                  - paragraph [ref=e3442]: ★ 8.3 · Series · 2023
+            - button "Scroll right" [ref=e3443] [cursor=pointer]
+        - generic [ref=e3446]:
+          - heading "Historical drama" [level=2] [ref=e3449]
+          - generic [ref=e3450]:
+            - generic [ref=e3451]:
+              - article [ref=e3452]:
+                - generic [ref=e3454]:
+                  - button "Start playback for The Chosen" [ref=e3455] [cursor=pointer]:
+                    - img "The Chosen" [ref=e3456]
+                  - generic:
+                    - button "Play The Chosen"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Chosen"
+                - generic [ref=e3457]:
+                  - button "The Chosen" [ref=e3458] [cursor=pointer]
+                  - paragraph [ref=e3459]: ★ 8.9 · Series · 2019
+              - article [ref=e3460]:
+                - generic [ref=e3462]:
+                  - button "Start playback for The Last Dance" [ref=e3463] [cursor=pointer]:
+                    - img "The Last Dance" [ref=e3464]
+                  - generic:
+                    - button "Play The Last Dance"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Last Dance"
+                - generic [ref=e3465]:
+                  - button "The Last Dance" [ref=e3466] [cursor=pointer]
+                  - paragraph [ref=e3467]: ★ 8.8 · Series · 2020
+              - article [ref=e3468]:
+                - generic [ref=e3470]:
+                  - button "Start playback for Queen of Tears" [ref=e3471] [cursor=pointer]:
+                    - img "Queen of Tears" [ref=e3472]
+                  - generic:
+                    - button "Play Queen of Tears"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Queen of Tears"
+                - generic [ref=e3473]:
+                  - button "Queen of Tears" [ref=e3474] [cursor=pointer]
+                  - paragraph [ref=e3475]: ★ 8.8 · Series · 2024
+              - article [ref=e3476]:
+                - generic [ref=e3478]:
+                  - button "Start playback for Vikings" [ref=e3479] [cursor=pointer]:
+                    - img "Vikings" [ref=e3480]
+                  - generic:
+                    - button "Play Vikings"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Vikings"
+                - generic [ref=e3481]:
+                  - button "Vikings" [ref=e3482] [cursor=pointer]
+                  - paragraph [ref=e3483]: ★ 8.1 · Series · 2013
+              - article [ref=e3484]:
+                - generic [ref=e3486]:
+                  - button "Start playback for Jodha & Akbar" [ref=e3487] [cursor=pointer]:
+                    - img "Jodha & Akbar" [ref=e3488]
+                  - generic:
+                    - button "Play Jodha & Akbar"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Jodha & Akbar"
+                - generic [ref=e3489]:
+                  - button "Jodha & Akbar" [ref=e3490] [cursor=pointer]
+                  - paragraph [ref=e3491]: ★ 7.2 · Series · 2013
+              - article [ref=e3492]:
+                - generic [ref=e3494]:
+                  - button "Start playback for Kuruluş Osman" [ref=e3495] [cursor=pointer]:
+                    - img "Kuruluş Osman" [ref=e3496]
+                  - generic:
+                    - button "Play Kuruluş Osman"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Kuruluş Osman"
+                - generic [ref=e3497]:
+                  - button "Kuruluş Osman" [ref=e3498] [cursor=pointer]
+                  - paragraph [ref=e3499]: ★ 8.0 · Series · 2019
+              - article [ref=e3500]:
+                - generic [ref=e3502]:
+                  - button "Start playback for LA BOLA NEGRA" [ref=e3503] [cursor=pointer]:
+                    - img "LA BOLA NEGRA" [ref=e3504]
+                  - generic:
+                    - button "Play LA BOLA NEGRA"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share LA BOLA NEGRA"
+                - generic [ref=e3505]:
+                  - button "LA BOLA NEGRA" [ref=e3506] [cursor=pointer]
+                  - paragraph [ref=e3507]: ★ 7.8 · Movie · 2026
+              - article [ref=e3508]:
+                - generic [ref=e3510]:
+                  - button "Start playback for House of the Dragon" [ref=e3511] [cursor=pointer]:
+                    - img "House of the Dragon" [ref=e3512]
+                  - generic:
+                    - button "Play House of the Dragon"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share House of the Dragon"
+                - generic [ref=e3513]:
+                  - button "House of the Dragon" [ref=e3514] [cursor=pointer]
+                  - paragraph [ref=e3515]: ★ 8.4 · Series · 2022
+              - article [ref=e3516]:
+                - generic [ref=e3518]:
+                  - button "Start playback for Haikyu!!" [ref=e3519] [cursor=pointer]:
+                    - img "Haikyu!!" [ref=e3520]
+                  - generic:
+                    - button "Play Haikyu!!"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Haikyu!!"
+                - generic [ref=e3521]:
+                  - button "Haikyu!!" [ref=e3522] [cursor=pointer]
+                  - paragraph [ref=e3523]: ★ 8.6 · Series · 2014
+              - article [ref=e3524]:
+                - generic [ref=e3526]:
+                  - 'button "Start playback for Mystery Music Show: King of Mask Singer" [ref=e3527] [cursor=pointer]':
+                    - 'img "Mystery Music Show: King of Mask Singer" [ref=e3528]'
+                  - generic:
+                    - 'button "Play Mystery Music Show: King of Mask Singer"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - 'button "Share Mystery Music Show: King of Mask Singer"'
+                - generic [ref=e3529]:
+                  - 'button "Mystery Music Show: King of Mask Singer" [ref=e3530] [cursor=pointer]'
+                  - paragraph [ref=e3531]: ★ 7.2 · Series · 2015
+              - article [ref=e3532]:
+                - generic [ref=e3534]:
+                  - button "Start playback for The Tudors" [ref=e3535] [cursor=pointer]:
+                    - img "The Tudors" [ref=e3536]
+                  - generic:
+                    - button "Play The Tudors"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Tudors"
+                - generic [ref=e3537]:
+                  - button "The Tudors" [ref=e3538] [cursor=pointer]
+                  - paragraph [ref=e3539]: ★ 7.8 · Series · 2007
+              - article [ref=e3540]:
+                - generic [ref=e3542]:
+                  - button "Start playback for Oppenheimer" [ref=e3543] [cursor=pointer]:
+                    - img "Oppenheimer" [ref=e3544]
+                  - generic:
+                    - button "Play Oppenheimer"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Liked"
+                      - button "More details"
+                      - button "Share Oppenheimer"
+                - generic [ref=e3545]:
+                  - button "Oppenheimer" [ref=e3546] [cursor=pointer]
+                  - paragraph [ref=e3547]: ★ 8.1 · Movie · 2023
+              - article [ref=e3548]:
+                - generic [ref=e3550]:
+                  - button "Start playback for The Odyssey" [ref=e3551] [cursor=pointer]:
+                    - img "The Odyssey" [ref=e3552]
+                  - generic:
+                    - button "Play The Odyssey"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Odyssey"
+                - generic [ref=e3553]:
+                  - button "The Odyssey" [ref=e3554] [cursor=pointer]
+                  - paragraph [ref=e3555]: ★ 8.0 · Movie · 2026
+              - article [ref=e3556]:
+                - generic [ref=e3558]:
+                  - button "Start playback for Kingdom" [ref=e3559] [cursor=pointer]:
+                    - img "Kingdom" [ref=e3560]
+                  - generic:
+                    - button "Play Kingdom"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Kingdom"
+                - generic [ref=e3561]:
+                  - button "Kingdom" [ref=e3562] [cursor=pointer]
+                  - paragraph [ref=e3563]: ★ 8.4 · Series · 2019
+              - article [ref=e3564]:
+                - generic [ref=e3566]:
+                  - button "Start playback for Pretty Little Liars" [ref=e3567] [cursor=pointer]:
+                    - img "Pretty Little Liars" [ref=e3568]
+                  - generic:
+                    - button "Play Pretty Little Liars"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Pretty Little Liars"
+                - generic [ref=e3569]:
+                  - button "Pretty Little Liars" [ref=e3570] [cursor=pointer]
+                  - paragraph [ref=e3571]: ★ 7.9 · Series · 2010
+              - article [ref=e3572]:
+                - generic [ref=e3574]:
+                  - button "Start playback for Tulsa King" [ref=e3575] [cursor=pointer]:
+                    - img "Tulsa King" [ref=e3576]
+                  - generic:
+                    - button "Play Tulsa King"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Tulsa King"
+                - generic [ref=e3577]:
+                  - button "Tulsa King" [ref=e3578] [cursor=pointer]
+                  - paragraph [ref=e3579]: ★ 8.2 · Series · 2022
+            - button "Scroll right" [ref=e3580] [cursor=pointer]
+        - generic [ref=e3583]:
+          - heading "Teen drama" [level=2] [ref=e3586]
+          - generic [ref=e3587]:
+            - generic [ref=e3588]:
+              - article [ref=e3589]:
+                - generic [ref=e3591]:
+                  - button "Start playback for Hello Saturday" [ref=e3592] [cursor=pointer]:
+                    - img "Hello Saturday" [ref=e3593]
+                  - generic:
+                    - button "Play Hello Saturday"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Hello Saturday"
+                - generic [ref=e3594]:
+                  - button "Hello Saturday" [ref=e3595] [cursor=pointer]
+                  - paragraph [ref=e3596]: ★ 7.2 · Series · 2022
+              - article [ref=e3597]:
+                - generic [ref=e3599]:
+                  - button "Start playback for Stranger Things" [ref=e3600] [cursor=pointer]:
+                    - img "Stranger Things" [ref=e3601]
+                  - generic:
+                    - button "Play Stranger Things"
+                    - generic:
+                      - button "Remove from My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Stranger Things"
+                - generic [ref=e3602]:
+                  - button "Stranger Things" [ref=e3603] [cursor=pointer]
+                  - paragraph [ref=e3604]: ★ 8.6 · Series · 2016
+              - article [ref=e3605]:
+                - generic [ref=e3607]:
+                  - button "Start playback for Criminal Minds" [ref=e3608] [cursor=pointer]:
+                    - img "Criminal Minds" [ref=e3609]
+                  - generic:
+                    - button "Play Criminal Minds"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Criminal Minds"
+                - generic [ref=e3610]:
+                  - button "Criminal Minds" [ref=e3611] [cursor=pointer]
+                  - paragraph [ref=e3612]: ★ 8.3 · Series · 2005
+              - article [ref=e3613]:
+                - generic [ref=e3615]:
+                  - button "Start playback for The Glory" [ref=e3616] [cursor=pointer]:
+                    - img "The Glory" [ref=e3617]
+                  - generic:
+                    - button "Play The Glory"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Glory"
+                - generic [ref=e3618]:
+                  - button "The Glory" [ref=e3619] [cursor=pointer]
+                  - paragraph [ref=e3620]: ★ 8.5 · Series · 2022
+              - article [ref=e3621]:
+                - generic [ref=e3623]:
+                  - button "Start playback for Re:ZERO -Starting Life in Another World-" [ref=e3624] [cursor=pointer]:
+                    - img "Re:ZERO -Starting Life in Another World-" [ref=e3625]
+                  - generic:
+                    - button "Play Re:ZERO -Starting Life in Another World-"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Re:ZERO -Starting Life in Another World-"
+                - generic [ref=e3626]:
+                  - button "Re:ZERO -Starting Life in Another World-" [ref=e3627] [cursor=pointer]
+                  - paragraph [ref=e3628]: ★ 7.8 · Series · 2016
+              - article [ref=e3629]:
+                - generic [ref=e3631]:
+                  - button "Start playback for All of Us Are Dead" [ref=e3632] [cursor=pointer]:
+                    - img "All of Us Are Dead" [ref=e3633]
+                  - generic:
+                    - button "Play All of Us Are Dead"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share All of Us Are Dead"
+                - generic [ref=e3634]:
+                  - button "All of Us Are Dead" [ref=e3635] [cursor=pointer]
+                  - paragraph [ref=e3636]: ★ 8.3 · Series · 2022
+              - article [ref=e3637]:
+                - generic [ref=e3639]:
+                  - button "Start playback for Sweet Home" [ref=e3640] [cursor=pointer]:
+                    - img "Sweet Home" [ref=e3641]
+                  - generic:
+                    - button "Play Sweet Home"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Sweet Home"
+                - generic [ref=e3642]:
+                  - button "Sweet Home" [ref=e3643] [cursor=pointer]
+                  - paragraph [ref=e3644]: ★ 8.2 · Series · 2020
+              - article [ref=e3645]:
+                - generic [ref=e3647]:
+                  - button "Start playback for Atashin'chi" [ref=e3648] [cursor=pointer]:
+                    - img "Atashin'chi" [ref=e3649]
+                  - generic:
+                    - button "Play Atashin'chi"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Atashin'chi"
+                - generic [ref=e3650]:
+                  - button "Atashin'chi" [ref=e3651] [cursor=pointer]
+                  - paragraph [ref=e3652]: ★ 7.2 · Series · 2002
+              - article [ref=e3653]:
+                - generic [ref=e3655]:
+                  - button "Start playback for Chihayafuru" [ref=e3656] [cursor=pointer]:
+                    - img "Chihayafuru" [ref=e3657]
+                  - generic:
+                    - button "Play Chihayafuru"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Chihayafuru"
+                - generic [ref=e3658]:
+                  - button "Chihayafuru" [ref=e3659] [cursor=pointer]
+                  - paragraph [ref=e3660]: ★ 7.5 · Series · 2011
+              - article [ref=e3661]:
+                - generic [ref=e3663]:
+                  - button "Start playback for Gilmore Girls" [ref=e3664] [cursor=pointer]:
+                    - img "Gilmore Girls" [ref=e3665]
+                  - generic:
+                    - button "Play Gilmore Girls"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Gilmore Girls"
+                - generic [ref=e3666]:
+                  - button "Gilmore Girls" [ref=e3667] [cursor=pointer]
+                  - paragraph [ref=e3668]: ★ 7.9 · Series · 2000
+              - article [ref=e3669]:
+                - generic [ref=e3671]:
+                  - 'button "Start playback for NCIS: Los Angeles" [ref=e3672] [cursor=pointer]':
+                    - 'img "NCIS: Los Angeles" [ref=e3673]'
+                  - generic:
+                    - 'button "Play NCIS: Los Angeles"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - 'button "Share NCIS: Los Angeles"'
+                - generic [ref=e3674]:
+                  - 'button "NCIS: Los Angeles" [ref=e3675] [cursor=pointer]'
+                  - paragraph [ref=e3676]: ★ 7.5 · Series · 2009
+              - article [ref=e3677]:
+                - generic [ref=e3679]:
+                  - button "Start playback for A Shop for Killers" [ref=e3680] [cursor=pointer]:
+                    - img "A Shop for Killers" [ref=e3681]
+                  - generic:
+                    - button "Play A Shop for Killers"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share A Shop for Killers"
+                - generic [ref=e3682]:
+                  - button "A Shop for Killers" [ref=e3683] [cursor=pointer]
+                  - paragraph [ref=e3684]: ★ 8.4 · Series · 2024
+              - article [ref=e3685]:
+                - generic [ref=e3687]:
+                  - button "Start playback for Twin Peaks" [ref=e3688] [cursor=pointer]:
+                    - img "Twin Peaks" [ref=e3689]
+                  - generic:
+                    - button "Play Twin Peaks"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Twin Peaks"
+                - generic [ref=e3690]:
+                  - button "Twin Peaks" [ref=e3691] [cursor=pointer]
+                  - paragraph [ref=e3692]: ★ 8.3 · Series · 1990
+              - article [ref=e3693]:
+                - generic [ref=e3695]:
+                  - 'button "Start playback for Law & Order: Special Victims Unit" [ref=e3696] [cursor=pointer]':
+                    - 'img "Law & Order: Special Victims Unit" [ref=e3697]'
+                  - generic:
+                    - 'button "Play Law & Order: Special Victims Unit"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - 'button "Share Law & Order: Special Victims Unit"'
+                - generic [ref=e3698]:
+                  - 'button "Law & Order: Special Victims Unit" [ref=e3699] [cursor=pointer]'
+                  - paragraph [ref=e3700]: ★ 8.0 · Series · 1999
+              - article [ref=e3701]:
+                - generic [ref=e3703]:
+                  - button "Start playback for American Dad!" [ref=e3704] [cursor=pointer]:
+                    - img "American Dad!" [ref=e3705]
+                  - generic:
+                    - button "Play American Dad!"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share American Dad!"
+                - generic [ref=e3706]:
+                  - button "American Dad!" [ref=e3707] [cursor=pointer]
+                  - paragraph [ref=e3708]: ★ 7.0 · Series · 2005
+              - article [ref=e3709]:
+                - generic [ref=e3711]:
+                  - button "Start playback for Ulice" [ref=e3712] [cursor=pointer]:
+                    - img "Ulice" [ref=e3713]
+                  - generic:
+                    - button "Play Ulice"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Ulice"
+                - generic [ref=e3714]:
+                  - button "Ulice" [ref=e3715] [cursor=pointer]
+                  - paragraph [ref=e3716]: ★ 4.8 · Series · 2005
+            - button "Scroll right" [ref=e3717] [cursor=pointer]
+        - generic [ref=e3720]:
+          - heading "Teen romance" [level=2] [ref=e3723]
+          - generic [ref=e3724]:
+            - generic [ref=e3725]:
+              - article [ref=e3726]:
+                - generic [ref=e3728]:
+                  - button "Start playback for My Demon" [ref=e3729] [cursor=pointer]:
+                    - img "My Demon" [ref=e3730]
+                  - generic:
+                    - button "Play My Demon"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share My Demon"
+                - generic [ref=e3731]:
+                  - button "My Demon" [ref=e3732] [cursor=pointer]
+                  - paragraph [ref=e3733]: ★ 8.5 · Series · 2023
+              - article [ref=e3734]:
+                - generic [ref=e3736]:
+                  - button "Start playback for Ao no Hako 2nd Season" [ref=e3737] [cursor=pointer]:
+                    - img "Ao no Hako 2nd Season" [ref=e3738]
+                  - generic:
+                    - button "Play Ao no Hako 2nd Season"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Ao no Hako 2nd Season"
+                - generic [ref=e3739]:
+                  - button "Ao no Hako 2nd Season" [ref=e3740] [cursor=pointer]
+                  - paragraph [ref=e3741]: ★ 7.9 · Series · 2026
+              - article [ref=e3742]:
+                - generic [ref=e3744]:
+                  - button "Start playback for Youth" [ref=e3745] [cursor=pointer]:
+                    - img "Youth" [ref=e3746]
+                  - generic:
+                    - button "Play Youth"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Youth"
+                - generic [ref=e3747]:
+                  - button "Youth" [ref=e3748] [cursor=pointer]
+                  - paragraph [ref=e3749]: ★ 7.2 · Movie · 2026
+              - article [ref=e3750]:
+                - generic [ref=e3752]:
+                  - button "Start playback for Weathering with You" [ref=e3753] [cursor=pointer]:
+                    - img "Weathering with You" [ref=e3754]
+                  - generic:
+                    - button "Play Weathering with You"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Weathering with You"
+                - generic [ref=e3755]:
+                  - button "Weathering with You" [ref=e3756] [cursor=pointer]
+                  - paragraph [ref=e3757]: ★ 8.0 · Movie · 2019
+              - article [ref=e3758]:
+                - generic [ref=e3760]:
+                  - button "Start playback for Tere Naam" [ref=e3761] [cursor=pointer]:
+                    - img "Tere Naam" [ref=e3762]
+                  - generic:
+                    - button "Play Tere Naam"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Tere Naam"
+                - generic [ref=e3763]:
+                  - button "Tere Naam" [ref=e3764] [cursor=pointer]
+                  - paragraph [ref=e3765]: ★ 7.1 · Movie · 2003
+              - article [ref=e3766]:
+                - generic [ref=e3768]:
+                  - button "Start playback for Revenge" [ref=e3769] [cursor=pointer]:
+                    - img "Revenge" [ref=e3770]
+                  - generic:
+                    - button "Play Revenge"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Revenge"
+                - generic [ref=e3771]:
+                  - button "Revenge" [ref=e3772] [cursor=pointer]
+                  - paragraph [ref=e3773]: ★ 6.6 · Movie · 2017
+              - article [ref=e3774]:
+                - generic [ref=e3776]:
+                  - button "Start playback for Queen of Tears" [ref=e3777] [cursor=pointer]:
+                    - img "Queen of Tears" [ref=e3778]
+                  - generic:
+                    - button "Play Queen of Tears"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Queen of Tears"
+                - generic [ref=e3779]:
+                  - button "Queen of Tears" [ref=e3780] [cursor=pointer]
+                  - paragraph [ref=e3781]: ★ 8.8 · Series · 2024
+              - article [ref=e3782]:
+                - generic [ref=e3784]:
+                  - button "Start playback for Business Proposal" [ref=e3785] [cursor=pointer]:
+                    - img "Business Proposal" [ref=e3786]
+                  - generic:
+                    - button "Play Business Proposal"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Business Proposal"
+                - generic [ref=e3787]:
+                  - button "Business Proposal" [ref=e3788] [cursor=pointer]
+                  - paragraph [ref=e3789]: ★ 8.5 · Series · 2022
+              - article [ref=e3790]:
+                - generic [ref=e3792]:
+                  - button "Start playback for 20th Century Girl" [ref=e3793] [cursor=pointer]:
+                    - img "20th Century Girl" [ref=e3794]
+                  - generic:
+                    - button "Play 20th Century Girl"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share 20th Century Girl"
+                - generic [ref=e3795]:
+                  - button "20th Century Girl" [ref=e3796] [cursor=pointer]
+                  - paragraph [ref=e3797]: ★ 7.8 · Movie · 2022
+              - article [ref=e3798]:
+                - generic [ref=e3800]:
+                  - button "Start playback for Alchemy of Souls" [ref=e3801] [cursor=pointer]:
+                    - img "Alchemy of Souls" [ref=e3802]
+                  - generic:
+                    - button "Play Alchemy of Souls"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Alchemy of Souls"
+                - generic [ref=e3803]:
+                  - button "Alchemy of Souls" [ref=e3804] [cursor=pointer]
+                  - paragraph [ref=e3805]: ★ 8.8 · Series · 2022
+              - article [ref=e3806]:
+                - generic [ref=e3808]:
+                  - button "Start playback for Crash Landing on You" [ref=e3809] [cursor=pointer]:
+                    - img "Crash Landing on You" [ref=e3810]
+                  - generic:
+                    - button "Play Crash Landing on You"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Crash Landing on You"
+                - generic [ref=e3811]:
+                  - button "Crash Landing on You" [ref=e3812] [cursor=pointer]
+                  - paragraph [ref=e3813]: ★ 8.7 · Series · 2019
+              - article [ref=e3814]:
+                - generic [ref=e3816]:
+                  - button "Start playback for Do Revenge" [ref=e3817] [cursor=pointer]:
+                    - img "Do Revenge" [ref=e3818]
+                  - generic:
+                    - button "Play Do Revenge"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Do Revenge"
+                - generic [ref=e3819]:
+                  - button "Do Revenge" [ref=e3820] [cursor=pointer]
+                  - paragraph [ref=e3821]: ★ 6.4 · Movie · 2022
+              - article [ref=e3822]:
+                - generic [ref=e3824]:
+                  - button "Start playback for Hometown Cha-Cha-Cha" [ref=e3825] [cursor=pointer]:
+                    - img "Hometown Cha-Cha-Cha" [ref=e3826]
+                  - generic:
+                    - button "Play Hometown Cha-Cha-Cha"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Hometown Cha-Cha-Cha"
+                - generic [ref=e3827]:
+                  - button "Hometown Cha-Cha-Cha" [ref=e3828] [cursor=pointer]
+                  - paragraph [ref=e3829]: ★ 8.6 · Series · 2021
+              - article [ref=e3830]:
+                - generic [ref=e3832]:
+                  - button "Start playback for The Tudors" [ref=e3833] [cursor=pointer]:
+                    - img "The Tudors" [ref=e3834]
+                  - generic:
+                    - button "Play The Tudors"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Tudors"
+                - generic [ref=e3835]:
+                  - button "The Tudors" [ref=e3836] [cursor=pointer]
+                  - paragraph [ref=e3837]: ★ 7.8 · Series · 2007
+              - article [ref=e3838]:
+                - generic [ref=e3840]:
+                  - button "Start playback for Obsessed" [ref=e3841] [cursor=pointer]:
+                    - img "Obsessed" [ref=e3842]
+                  - generic:
+                    - button "Play Obsessed"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Obsessed"
+                - generic [ref=e3843]:
+                  - button "Obsessed" [ref=e3844] [cursor=pointer]
+                  - paragraph [ref=e3845]: ★ 7.1 · Movie · 2014
+              - article [ref=e3846]:
+                - generic [ref=e3848]:
+                  - button "Start playback for Koori no Jouheki 2nd Season" [ref=e3849] [cursor=pointer]:
+                    - img "Koori no Jouheki 2nd Season" [ref=e3850]
+                  - generic:
+                    - button "Play Koori no Jouheki 2nd Season"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Koori no Jouheki 2nd Season"
+                - generic [ref=e3851]:
+                  - button "Koori no Jouheki 2nd Season" [ref=e3852] [cursor=pointer]
+                  - paragraph [ref=e3853]: ★ 7.8 · Series · 2026
+            - button "Scroll right" [ref=e3854] [cursor=pointer]
+        - generic [ref=e3857]:
+          - heading "Spanish series" [level=2] [ref=e3860]
+          - generic [ref=e3861]:
+            - generic [ref=e3862]:
+              - article [ref=e3863]:
+                - generic [ref=e3865]:
+                  - button "Start playback for La resistencia" [ref=e3866] [cursor=pointer]:
+                    - img "La resistencia" [ref=e3867]
+                  - generic:
+                    - button "Play La resistencia"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share La resistencia"
+                - generic [ref=e3868]:
+                  - button "La resistencia" [ref=e3869] [cursor=pointer]
+                  - paragraph [ref=e3870]: ★ 7.1 · Series · 2018
+              - article [ref=e3871]:
+                - generic [ref=e3873]:
+                  - button "Start playback for Sin senos sí hay paraíso" [ref=e3874] [cursor=pointer]:
+                    - img "Sin senos sí hay paraíso" [ref=e3875]
+                  - generic:
+                    - button "Play Sin senos sí hay paraíso"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Sin senos sí hay paraíso"
+                - generic [ref=e3876]:
+                  - button "Sin senos sí hay paraíso" [ref=e3877] [cursor=pointer]
+                  - paragraph [ref=e3878]: ★ 7.6 · Series · 2016
+              - article [ref=e3879]:
+                - generic [ref=e3881]:
+                  - button "Start playback for Alma de Hierro" [ref=e3882] [cursor=pointer]:
+                    - img "Alma de Hierro" [ref=e3883]
+                  - generic:
+                    - button "Play Alma de Hierro"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Alma de Hierro"
+                - generic [ref=e3884]:
+                  - button "Alma de Hierro" [ref=e3885] [cursor=pointer]
+                  - paragraph [ref=e3886]: ★ 7.8 · Series · 2008
+              - article [ref=e3887]:
+                - generic [ref=e3889]:
+                  - button "Start playback for Elite" [ref=e3890] [cursor=pointer]:
+                    - img "Elite" [ref=e3891]
+                  - generic:
+                    - button "Play Elite"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Elite"
+                - generic [ref=e3892]:
+                  - button "Elite" [ref=e3893] [cursor=pointer]
+                  - paragraph [ref=e3894]: ★ 8.0 · Series · 2018
+              - article [ref=e3895]:
+                - generic [ref=e3897]:
+                  - button "Start playback for Al Fondo Hay Sitio" [ref=e3898] [cursor=pointer]:
+                    - img "Al Fondo Hay Sitio" [ref=e3899]
+                  - generic:
+                    - button "Play Al Fondo Hay Sitio"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Al Fondo Hay Sitio"
+                - generic [ref=e3900]:
+                  - button "Al Fondo Hay Sitio" [ref=e3901] [cursor=pointer]
+                  - paragraph [ref=e3902]: ★ 7.8 · Series · 2009
+              - article [ref=e3903]:
+                - generic [ref=e3905]:
+                  - button "Start playback for Camera Café" [ref=e3906] [cursor=pointer]:
+                    - img "Camera Café" [ref=e3907]
+                  - generic:
+                    - button "Play Camera Café"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Camera Café"
+                - generic [ref=e3908]:
+                  - button "Camera Café" [ref=e3909] [cursor=pointer]
+                  - paragraph [ref=e3910]: ★ 7.1 · Series · 2005
+              - article [ref=e3911]:
+                - generic [ref=e3913]:
+                  - button "Start playback for Casi Ángeles" [ref=e3914] [cursor=pointer]:
+                    - img "Casi Ángeles" [ref=e3915]
+                  - generic:
+                    - button "Play Casi Ángeles"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Casi Ángeles"
+                - generic [ref=e3916]:
+                  - button "Casi Ángeles" [ref=e3917] [cursor=pointer]
+                  - paragraph [ref=e3918]: ★ 7.2 · Series · 2007
+              - article [ref=e3919]:
+                - generic [ref=e3921]:
+                  - button "Start playback for La fea más bella" [ref=e3922] [cursor=pointer]:
+                    - img "La fea más bella" [ref=e3923]
+                  - generic:
+                    - button "Play La fea más bella"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share La fea más bella"
+                - generic [ref=e3924]:
+                  - button "La fea más bella" [ref=e3925] [cursor=pointer]
+                  - paragraph [ref=e3926]: ★ 7.7 · Series · 2006
+              - article [ref=e3927]:
+                - generic [ref=e3929]:
+                  - button "Start playback for Senora Acero" [ref=e3930] [cursor=pointer]:
+                    - img "Senora Acero" [ref=e3931]
+                  - generic:
+                    - button "Play Senora Acero"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Senora Acero"
+                - generic [ref=e3932]:
+                  - button "Senora Acero" [ref=e3933] [cursor=pointer]
+                  - paragraph [ref=e3934]: ★ 7.9 · Series · 2014
+              - article [ref=e3935]:
+                - generic [ref=e3937]:
+                  - button "Start playback for El Señor de los Cielos" [ref=e3938] [cursor=pointer]:
+                    - img "El Señor de los Cielos" [ref=e3939]
+                  - generic:
+                    - button "Play El Señor de los Cielos"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share El Señor de los Cielos"
+                - generic [ref=e3940]:
+                  - button "El Señor de los Cielos" [ref=e3941] [cursor=pointer]
+                  - paragraph [ref=e3942]: ★ 8.1 · Series · 2013
+              - article [ref=e3943]:
+                - generic [ref=e3945]:
+                  - button "Start playback for El hormiguero" [ref=e3946] [cursor=pointer]:
+                    - img "El hormiguero" [ref=e3947]
+                  - generic:
+                    - button "Play El hormiguero"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share El hormiguero"
+                - generic [ref=e3948]:
+                  - button "El hormiguero" [ref=e3949] [cursor=pointer]
+                  - paragraph [ref=e3950]: ★ 4.4 · Series · 2006
+              - article [ref=e3951]:
+                - generic [ref=e3953]:
+                  - button "Start playback for La rosa de Guadalupe" [ref=e3954] [cursor=pointer]:
+                    - img "La rosa de Guadalupe" [ref=e3955]
+                  - generic:
+                    - button "Play La rosa de Guadalupe"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share La rosa de Guadalupe"
+                - generic [ref=e3956]:
+                  - button "La rosa de Guadalupe" [ref=e3957] [cursor=pointer]
+                  - paragraph [ref=e3958]: ★ 7.2 · Series · 2008
+              - article [ref=e3959]:
+                - generic [ref=e3961]:
+                  - button "Start playback for La promesa" [ref=e3962] [cursor=pointer]:
+                    - img "La promesa" [ref=e3963]
+                  - generic:
+                    - button "Play La promesa"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share La promesa"
+                - generic [ref=e3964]:
+                  - button "La promesa" [ref=e3965] [cursor=pointer]
+                  - paragraph [ref=e3966]: ★ 8.6 · Series · 2023
+              - article [ref=e3967]:
+                - generic [ref=e3969]:
+                  - button "Start playback for El Chavo del Ocho" [ref=e3970] [cursor=pointer]:
+                    - img "El Chavo del Ocho" [ref=e3971]
+                  - generic:
+                    - button "Play El Chavo del Ocho"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share El Chavo del Ocho"
+                - generic [ref=e3972]:
+                  - button "El Chavo del Ocho" [ref=e3973] [cursor=pointer]
+                  - paragraph [ref=e3974]: ★ 8.1 · Series · 1973
+              - article [ref=e3975]:
+                - generic [ref=e3977]:
+                  - button "Start playback for Marimar" [ref=e3978] [cursor=pointer]:
+                    - img "Marimar" [ref=e3979]
+                  - generic:
+                    - button "Play Marimar"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Marimar"
+                - generic [ref=e3980]:
+                  - button "Marimar" [ref=e3981] [cursor=pointer]
+                  - paragraph [ref=e3982]: ★ 7.1 · Series · 1994
+              - article [ref=e3983]:
+                - generic [ref=e3985]:
+                  - button "Start playback for Cuéntame cómo pasó" [ref=e3986] [cursor=pointer]:
+                    - img "Cuéntame cómo pasó" [ref=e3987]
+                  - generic:
+                    - button "Play Cuéntame cómo pasó"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Cuéntame cómo pasó"
+                - generic [ref=e3988]:
+                  - button "Cuéntame cómo pasó" [ref=e3989] [cursor=pointer]
+                  - paragraph [ref=e3990]: ★ 7.1 · Series · 2001
+            - button "Scroll right" [ref=e3991] [cursor=pointer]
+        - generic [ref=e3994]:
+          - heading "Action Series" [level=2] [ref=e3997]
+          - generic [ref=e3998]:
+            - generic [ref=e3999]:
+              - article [ref=e4000]:
+                - generic [ref=e4002]:
+                  - button "Start playback for Kamen Rider" [ref=e4003] [cursor=pointer]:
+                    - img "Kamen Rider" [ref=e4004]
+                  - generic:
+                    - button "Play Kamen Rider"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Kamen Rider"
+                - generic [ref=e4005]:
+                  - button "Kamen Rider" [ref=e4006] [cursor=pointer]
+                  - paragraph [ref=e4007]: ★ 7.1 · Series · 1971
+              - article [ref=e4008]:
+                - generic [ref=e4010]:
+                  - button "Start playback for Pokémon" [ref=e4011] [cursor=pointer]:
+                    - img "Pokémon" [ref=e4012]
+                  - generic:
+                    - button "Play Pokémon"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Pokémon"
+                - generic [ref=e4013]:
+                  - button "Pokémon" [ref=e4014] [cursor=pointer]
+                  - paragraph [ref=e4015]: ★ 8.0 · Series · 1997
+              - article [ref=e4016]:
+                - generic [ref=e4018]:
+                  - button "Start playback for Weak Hero Class 1" [ref=e4019] [cursor=pointer]:
+                    - img "Weak Hero Class 1" [ref=e4020]
+                  - generic:
+                    - button "Play Weak Hero Class 1"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Weak Hero Class 1"
+                - generic [ref=e4021]:
+                  - button "Weak Hero Class 1" [ref=e4022] [cursor=pointer]
+                  - paragraph [ref=e4023]: ★ 8.7 · Series · 2022
+              - article [ref=e4024]:
+                - generic [ref=e4026]:
+                  - button "Start playback for Squid Game" [ref=e4027] [cursor=pointer]:
+                    - img "Squid Game" [ref=e4028]
+                  - generic:
+                    - button "Play Squid Game"
+                    - generic:
+                      - button "Remove from My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Squid Game"
+                - generic [ref=e4029]:
+                  - button "Squid Game" [ref=e4030] [cursor=pointer]
+                  - paragraph [ref=e4031]: ★ 8.1 · Series · 2021
+              - article [ref=e4032]:
+                - generic [ref=e4034]:
+                  - button "Start playback for Stranger Things" [ref=e4035] [cursor=pointer]:
+                    - img "Stranger Things" [ref=e4036]
+                  - generic:
+                    - button "Play Stranger Things"
+                    - generic:
+                      - button "Remove from My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Stranger Things"
+                - generic [ref=e4037]:
+                  - button "Stranger Things" [ref=e4038] [cursor=pointer]
+                  - paragraph [ref=e4039]: ★ 8.6 · Series · 2016
+              - article [ref=e4040]:
+                - generic [ref=e4042]:
+                  - button "Start playback for Doraemon" [ref=e4043] [cursor=pointer]:
+                    - img "Doraemon" [ref=e4044]
+                  - generic:
+                    - button "Play Doraemon"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Doraemon"
+                - generic [ref=e4045]:
+                  - button "Doraemon" [ref=e4046] [cursor=pointer]
+                  - paragraph [ref=e4047]: ★ 8.1 · Series · 2005
+              - article [ref=e4048]:
+                - generic [ref=e4050]:
+                  - button "Start playback for Kingdom" [ref=e4051] [cursor=pointer]:
+                    - img "Kingdom" [ref=e4052]
+                  - generic:
+                    - button "Play Kingdom"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Kingdom"
+                - generic [ref=e4053]:
+                  - button "Kingdom" [ref=e4054] [cursor=pointer]
+                  - paragraph [ref=e4055]: ★ 8.4 · Series · 2019
+              - article [ref=e4056]:
+                - generic [ref=e4058]:
+                  - button "Start playback for All of Us Are Dead" [ref=e4059] [cursor=pointer]:
+                    - img "All of Us Are Dead" [ref=e4060]
+                  - generic:
+                    - button "Play All of Us Are Dead"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share All of Us Are Dead"
+                - generic [ref=e4061]:
+                  - button "All of Us Are Dead" [ref=e4062] [cursor=pointer]
+                  - paragraph [ref=e4063]: ★ 8.3 · Series · 2022
+              - article [ref=e4064]:
+                - generic [ref=e4066]:
+                  - button "Start playback for Sweet Home" [ref=e4067] [cursor=pointer]:
+                    - img "Sweet Home" [ref=e4068]
+                  - generic:
+                    - button "Play Sweet Home"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Sweet Home"
+                - generic [ref=e4069]:
+                  - button "Sweet Home" [ref=e4070] [cursor=pointer]
+                  - paragraph [ref=e4071]: ★ 8.2 · Series · 2020
+              - article [ref=e4072]:
+                - generic [ref=e4074]:
+                  - button "Start playback for Tulsa King" [ref=e4075] [cursor=pointer]:
+                    - img "Tulsa King" [ref=e4076]
+                  - generic:
+                    - button "Play Tulsa King"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Tulsa King"
+                - generic [ref=e4077]:
+                  - button "Tulsa King" [ref=e4078] [cursor=pointer]
+                  - paragraph [ref=e4079]: ★ 8.2 · Series · 2022
+              - article [ref=e4080]:
+                - generic [ref=e4082]:
+                  - button "Start playback for Moving" [ref=e4083] [cursor=pointer]:
+                    - img "Moving" [ref=e4084]
+                  - generic:
+                    - button "Play Moving"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Moving"
+                - generic [ref=e4085]:
+                  - button "Moving" [ref=e4086] [cursor=pointer]
+                  - paragraph [ref=e4087]: ★ 8.7 · Series · 2023
+              - article [ref=e4088]:
+                - generic [ref=e4090]:
+                  - button "Start playback for Duel Masters" [ref=e4091] [cursor=pointer]:
+                    - img "Duel Masters" [ref=e4092]
+                  - generic:
+                    - button "Play Duel Masters"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Duel Masters"
+                - generic [ref=e4093]:
+                  - button "Duel Masters" [ref=e4094] [cursor=pointer]
+                  - paragraph [ref=e4095]: ★ 7.2 · Series · 2002
+              - article [ref=e4096]:
+                - generic [ref=e4098]:
+                  - button "Start playback for C.I.D." [ref=e4099] [cursor=pointer]:
+                    - img "C.I.D." [ref=e4100]
+                  - generic:
+                    - button "Play C.I.D."
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share C.I.D."
+                - generic [ref=e4101]:
+                  - button "C.I.D." [ref=e4102] [cursor=pointer]
+                  - paragraph [ref=e4103]: ★ 8.5 · Series · 1998
+              - article [ref=e4104]:
+                - generic [ref=e4106]:
+                  - button "Start playback for A Shop for Killers" [ref=e4107] [cursor=pointer]:
+                    - img "A Shop for Killers" [ref=e4108]
+                  - generic:
+                    - button "Play A Shop for Killers"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share A Shop for Killers"
+                - generic [ref=e4109]:
+                  - button "A Shop for Killers" [ref=e4110] [cursor=pointer]
+                  - paragraph [ref=e4111]: ★ 8.4 · Series · 2024
+              - article [ref=e4112]:
+                - generic [ref=e4114]:
+                  - button "Start playback for NCIS" [ref=e4115] [cursor=pointer]:
+                    - img "NCIS" [ref=e4116]
+                  - generic:
+                    - button "Play NCIS"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share NCIS"
+                - generic [ref=e4117]:
+                  - button "NCIS" [ref=e4118] [cursor=pointer]
+                  - paragraph [ref=e4119]: ★ 7.5 · Series · 2003
+              - article [ref=e4120]:
+                - generic [ref=e4122]:
+                  - button "Start playback for Alchemy of Souls" [ref=e4123] [cursor=pointer]:
+                    - img "Alchemy of Souls" [ref=e4124]
+                  - generic:
+                    - button "Play Alchemy of Souls"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Alchemy of Souls"
+                - generic [ref=e4125]:
+                  - button "Alchemy of Souls" [ref=e4126] [cursor=pointer]
+                  - paragraph [ref=e4127]: ★ 8.8 · Series · 2022
+            - button "Scroll right" [ref=e4128] [cursor=pointer]
+        - generic [ref=e4131]:
+          - heading "Sci-Fi Series" [level=2] [ref=e4134]
+          - generic [ref=e4135]:
+            - generic [ref=e4136]:
+              - article [ref=e4137]:
+                - generic [ref=e4139]:
+                  - button "Start playback for Stranger Things" [ref=e4140] [cursor=pointer]:
+                    - img "Stranger Things" [ref=e4141]
+                  - generic:
+                    - button "Play Stranger Things"
+                    - generic:
+                      - button "Remove from My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Stranger Things"
+                - generic [ref=e4142]:
+                  - button "Stranger Things" [ref=e4143] [cursor=pointer]
+                  - paragraph [ref=e4144]: ★ 8.6 · Series · 2016
+              - article [ref=e4145]:
+                - generic [ref=e4147]:
+                  - button "Start playback for All of Us Are Dead" [ref=e4148] [cursor=pointer]:
+                    - img "All of Us Are Dead" [ref=e4149]
+                  - generic:
+                    - button "Play All of Us Are Dead"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share All of Us Are Dead"
+                - generic [ref=e4150]:
+                  - button "All of Us Are Dead" [ref=e4151] [cursor=pointer]
+                  - paragraph [ref=e4152]: ★ 8.3 · Series · 2022
+              - article [ref=e4153]:
+                - generic [ref=e4155]:
+                  - button "Start playback for Hunter x Hunter" [ref=e4156] [cursor=pointer]:
+                    - img "Hunter x Hunter" [ref=e4157]
+                  - generic:
+                    - button "Play Hunter x Hunter"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Hunter x Hunter"
+                - generic [ref=e4158]:
+                  - button "Hunter x Hunter" [ref=e4159] [cursor=pointer]
+                  - paragraph [ref=e4160]: ★ 8.7 · Series · 2011
+              - article [ref=e4161]:
+                - generic [ref=e4163]:
+                  - button "Start playback for Bleach" [ref=e4164] [cursor=pointer]:
+                    - img "Bleach" [ref=e4165]
+                  - generic:
+                    - button "Play Bleach"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Bleach"
+                - generic [ref=e4166]:
+                  - button "Bleach" [ref=e4167] [cursor=pointer]
+                  - paragraph [ref=e4168]: ★ 8.3 · Series · 2004
+              - article [ref=e4169]:
+                - generic [ref=e4171]:
+                  - button "Start playback for Rick and Morty" [ref=e4172] [cursor=pointer]:
+                    - img "Rick and Morty" [ref=e4173]
+                  - generic:
+                    - button "Play Rick and Morty"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Rick and Morty"
+                - generic [ref=e4174]:
+                  - button "Rick and Morty" [ref=e4175] [cursor=pointer]
+                  - paragraph [ref=e4176]: ★ 8.7 · Series · 2013
+              - article [ref=e4177]:
+                - generic [ref=e4179]:
+                  - button "Start playback for Duel Masters" [ref=e4180] [cursor=pointer]:
+                    - img "Duel Masters" [ref=e4181]
+                  - generic:
+                    - button "Play Duel Masters"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Duel Masters"
+                - generic [ref=e4182]:
+                  - button "Duel Masters" [ref=e4183] [cursor=pointer]
+                  - paragraph [ref=e4184]: ★ 6.2 · Series · 2002
+              - article [ref=e4185]:
+                - generic [ref=e4187]:
+                  - button "Start playback for My Demon" [ref=e4188] [cursor=pointer]:
+                    - img "My Demon" [ref=e4189]
+                  - generic:
+                    - button "Play My Demon"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share My Demon"
+                - generic [ref=e4190]:
+                  - button "My Demon" [ref=e4191] [cursor=pointer]
+                  - paragraph [ref=e4192]: ★ 8.5 · Series · 2023
+              - article [ref=e4193]:
+                - generic [ref=e4195]:
+                  - button "Start playback for Pokémon" [ref=e4196] [cursor=pointer]:
+                    - img "Pokémon" [ref=e4197]
+                  - generic:
+                    - button "Play Pokémon"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Pokémon"
+                - generic [ref=e4198]:
+                  - button "Pokémon" [ref=e4199] [cursor=pointer]
+                  - paragraph [ref=e4200]: ★ 8.0 · Series · 1997
+              - article [ref=e4201]:
+                - generic [ref=e4203]:
+                  - button "Start playback for The Walking Dead" [ref=e4204] [cursor=pointer]:
+                    - img "The Walking Dead" [ref=e4205]
+                  - generic:
+                    - button "Play The Walking Dead"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Walking Dead"
+                - generic [ref=e4206]:
+                  - button "The Walking Dead" [ref=e4207] [cursor=pointer]
+                  - paragraph [ref=e4208]: ★ 8.1 · Series · 2010
+              - article [ref=e4209]:
+                - generic [ref=e4211]:
+                  - button "Start playback for Alchemy of Souls" [ref=e4212] [cursor=pointer]:
+                    - img "Alchemy of Souls" [ref=e4213]
+                  - generic:
+                    - button "Play Alchemy of Souls"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Alchemy of Souls"
+                - generic [ref=e4214]:
+                  - button "Alchemy of Souls" [ref=e4215] [cursor=pointer]
+                  - paragraph [ref=e4216]: ★ 8.8 · Series · 2022
+              - article [ref=e4217]:
+                - generic [ref=e4219]:
+                  - button "Start playback for Teen Titans Go!" [ref=e4220] [cursor=pointer]:
+                    - img "Teen Titans Go!" [ref=e4221]
+                  - generic:
+                    - button "Play Teen Titans Go!"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Teen Titans Go!"
+                - generic [ref=e4222]:
+                  - button "Teen Titans Go!" [ref=e4223] [cursor=pointer]
+                  - paragraph [ref=e4224]: ★ 6.4 · Series · 2013
+              - article [ref=e4225]:
+                - generic [ref=e4227]:
+                  - button "Start playback for Doraemon" [ref=e4228] [cursor=pointer]:
+                    - img "Doraemon" [ref=e4229]
+                  - generic:
+                    - button "Play Doraemon"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Doraemon"
+                - generic [ref=e4230]:
+                  - button "Doraemon" [ref=e4231] [cursor=pointer]
+                  - paragraph [ref=e4232]: ★ 8.1 · Series · 2005
+              - article [ref=e4233]:
+                - generic [ref=e4235]:
+                  - 'button "Start playback for Goblin (Guardian: The Lonely and Great God)" [ref=e4236] [cursor=pointer]':
+                    - 'img "Goblin (Guardian: The Lonely and Great God)" [ref=e4237]'
+                  - generic:
+                    - 'button "Play Goblin (Guardian: The Lonely and Great God)"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - 'button "Share Goblin (Guardian: The Lonely and Great God)"'
+                - generic [ref=e4238]:
+                  - 'button "Goblin (Guardian: The Lonely and Great God)" [ref=e4239] [cursor=pointer]'
+                  - paragraph [ref=e4240]: ★ 8.7 · Series · 2016
+              - article [ref=e4241]:
+                - generic [ref=e4243]:
+                  - button "Start playback for Kamen Rider" [ref=e4244] [cursor=pointer]:
+                    - img "Kamen Rider" [ref=e4245]
+                  - generic:
+                    - button "Play Kamen Rider"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Kamen Rider"
+                - generic [ref=e4246]:
+                  - button "Kamen Rider" [ref=e4247] [cursor=pointer]
+                  - paragraph [ref=e4248]: ★ 7.1 · Series · 1971
+              - article [ref=e4249]:
+                - generic [ref=e4251]:
+                  - button "Start playback for Moving" [ref=e4252] [cursor=pointer]:
+                    - img "Moving" [ref=e4253]
+                  - generic:
+                    - button "Play Moving"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Moving"
+                - generic [ref=e4254]:
+                  - button "Moving" [ref=e4255] [cursor=pointer]
+                  - paragraph [ref=e4256]: ★ 8.7 · Series · 2023
+              - article [ref=e4257]:
+                - generic [ref=e4259]:
+                  - button "Start playback for Supernatural" [ref=e4260] [cursor=pointer]:
+                    - img "Supernatural" [ref=e4261]
+                  - generic:
+                    - button "Play Supernatural"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Supernatural"
+                - generic [ref=e4262]:
+                  - button "Supernatural" [ref=e4263] [cursor=pointer]
+                  - paragraph [ref=e4264]: ★ 8.2 · Series · 2005
+            - button "Scroll right" [ref=e4265] [cursor=pointer]
+        - generic [ref=e4268]:
+          - heading "Romantic Movies" [level=2] [ref=e4271]
+          - generic [ref=e4272]:
+            - generic [ref=e4273]:
+              - article [ref=e4274]:
+                - generic [ref=e4276]:
+                  - button "Start playback for Drummer Boy" [ref=e4277] [cursor=pointer]:
+                    - img "Drummer Boy" [ref=e4278]
+                  - generic:
+                    - button "Play Drummer Boy"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Drummer Boy"
+                - generic [ref=e4279]:
+                  - button "Drummer Boy" [ref=e4280] [cursor=pointer]
+                  - paragraph [ref=e4281]: ★ 7.2 · Movie · 2026
+              - article [ref=e4282]:
+                - generic [ref=e4284]:
+                  - button "Start playback for Les Misérables" [ref=e4285] [cursor=pointer]:
+                    - img "Les Misérables" [ref=e4286]
+                  - generic:
+                    - button "Play Les Misérables"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Les Misérables"
+                - generic [ref=e4287]:
+                  - button "Les Misérables" [ref=e4288] [cursor=pointer]
+                  - paragraph [ref=e4289]: ★ 7.0 · Movie · 2026
+              - article [ref=e4290]:
+                - generic [ref=e4292]:
+                  - button "Start playback for The Holiday" [ref=e4293] [cursor=pointer]:
+                    - img "The Holiday" [ref=e4294]
+                  - generic:
+                    - button "Play The Holiday"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Holiday"
+                - generic [ref=e4295]:
+                  - button "The Holiday" [ref=e4296] [cursor=pointer]
+                  - paragraph [ref=e4297]: ★ 7.1 · Movie · 2006
+              - article [ref=e4298]:
+                - generic [ref=e4300]:
+                  - button "Start playback for My Fault" [ref=e4301] [cursor=pointer]:
+                    - img "My Fault" [ref=e4302]
+                  - generic:
+                    - button "Play My Fault"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share My Fault"
+                - generic [ref=e4303]:
+                  - button "My Fault" [ref=e4304] [cursor=pointer]
+                  - paragraph [ref=e4305]: ★ 7.7 · Movie · 2023
+              - article [ref=e4306]:
+                - generic [ref=e4308]:
+                  - button "Start playback for Love Actually" [ref=e4309] [cursor=pointer]:
+                    - img "Love Actually" [ref=e4310]
+                  - generic:
+                    - button "Play Love Actually"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Love Actually"
+                - generic [ref=e4311]:
+                  - button "Love Actually" [ref=e4312] [cursor=pointer]
+                  - paragraph [ref=e4313]: ★ 7.1 · Movie · 2003
+              - article [ref=e4314]:
+                - generic [ref=e4316]:
+                  - button "Start playback for Forrest Gump" [ref=e4317] [cursor=pointer]:
+                    - img "Forrest Gump" [ref=e4318]
+                  - generic:
+                    - button "Play Forrest Gump"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Forrest Gump"
+                - generic [ref=e4319]:
+                  - button "Forrest Gump" [ref=e4320] [cursor=pointer]
+                  - paragraph [ref=e4321]: ★ 8.5 · Movie · 1994
+              - article [ref=e4322]:
+                - generic [ref=e4324]:
+                  - button "Start playback for The Invite" [ref=e4325] [cursor=pointer]:
+                    - img "The Invite" [ref=e4326]
+                  - generic:
+                    - button "Play The Invite"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Invite"
+                - generic [ref=e4327]:
+                  - button "The Invite" [ref=e4328] [cursor=pointer]
+                  - paragraph [ref=e4329]: ★ 7.2 · Movie · 2026
+              - article [ref=e4330]:
+                - generic [ref=e4332]:
+                  - button "Start playback for Sex and the Single Girl" [ref=e4333] [cursor=pointer]:
+                    - img "Sex and the Single Girl" [ref=e4334]
+                  - generic:
+                    - button "Play Sex and the Single Girl"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Sex and the Single Girl"
+                - generic [ref=e4335]:
+                  - button "Sex and the Single Girl" [ref=e4336] [cursor=pointer]
+                  - paragraph [ref=e4337]: ★ 7.1 · Movie · 1964
+              - article [ref=e4338]:
+                - generic [ref=e4340]:
+                  - button "Start playback for Elf" [ref=e4341] [cursor=pointer]:
+                    - img "Elf" [ref=e4342]
+                  - generic:
+                    - button "Play Elf"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Elf"
+                - generic [ref=e4343]:
+                  - button "Elf" [ref=e4344] [cursor=pointer]
+                  - paragraph [ref=e4345]: ★ 6.7 · Movie · 2003
+              - article [ref=e4346]:
+                - generic [ref=e4348]:
+                  - 'button "Start playback for Spider-Man: Across the Spider-Verse" [ref=e4349] [cursor=pointer]':
+                    - 'img "Spider-Man: Across the Spider-Verse" [ref=e4350]'
+                  - generic:
+                    - 'button "Play Spider-Man: Across the Spider-Verse"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - 'button "Share Spider-Man: Across the Spider-Verse"'
+                - generic [ref=e4351]:
+                  - 'button "Spider-Man: Across the Spider-Verse" [ref=e4352] [cursor=pointer]'
+                  - paragraph [ref=e4353]: ★ 8.4 · Movie · 2023
+              - article [ref=e4354]:
+                - generic [ref=e4356]:
+                  - button "Start playback for WALL·E" [ref=e4357] [cursor=pointer]:
+                    - img "WALL·E" [ref=e4358]
+                  - generic:
+                    - button "Play WALL·E"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share WALL·E"
+                - generic [ref=e4359]:
+                  - button "WALL·E" [ref=e4360] [cursor=pointer]
+                  - paragraph [ref=e4361]: ★ 8.1 · Movie · 2008
+              - article [ref=e4362]:
+                - generic [ref=e4364]:
+                  - button "Start playback for Wicker" [ref=e4365] [cursor=pointer]:
+                    - img "Wicker" [ref=e4366]
+                  - generic:
+                    - button "Play Wicker"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Wicker"
+                - generic [ref=e4367]:
+                  - button "Wicker" [ref=e4368] [cursor=pointer]
+                  - paragraph [ref=e4369]: ★ 7.5 · Movie · 2026
+              - article [ref=e4370]:
+                - generic [ref=e4372]:
+                  - button "Start playback for Pride & Prejudice" [ref=e4373] [cursor=pointer]:
+                    - img "Pride & Prejudice" [ref=e4374]
+                  - generic:
+                    - button "Play Pride & Prejudice"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Pride & Prejudice"
+                - generic [ref=e4375]:
+                  - button "Pride & Prejudice" [ref=e4376] [cursor=pointer]
+                  - paragraph [ref=e4377]: ★ 8.0 · Movie · 2005
+              - article [ref=e4378]:
+                - generic [ref=e4380]:
+                  - button "Start playback for Titanic" [ref=e4381] [cursor=pointer]:
+                    - img "Titanic" [ref=e4382]
+                  - generic:
+                    - button "Play Titanic"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Titanic"
+                - generic [ref=e4383]:
+                  - button "Titanic" [ref=e4384] [cursor=pointer]
+                  - paragraph [ref=e4385]: ★ 7.9 · Movie · 1997
+              - article [ref=e4386]:
+                - generic [ref=e4388]:
+                  - button "Start playback for Your Name (Kimi no Na wa)" [ref=e4389] [cursor=pointer]:
+                    - img "Your Name (Kimi no Na wa)" [ref=e4390]
+                  - generic:
+                    - button "Play Your Name (Kimi no Na wa)"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Your Name (Kimi no Na wa)"
+                - generic [ref=e4391]:
+                  - button "Your Name (Kimi no Na wa)" [ref=e4392] [cursor=pointer]
+                  - paragraph [ref=e4393]: ★ 8.5 · Movie · 2016
+              - article [ref=e4394]:
+                - generic [ref=e4396]:
+                  - button "Start playback for Focker In-Law" [ref=e4397] [cursor=pointer]:
+                    - img "Focker In-Law" [ref=e4398]
+                  - generic:
+                    - button "Play Focker In-Law"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Focker In-Law"
+                - generic [ref=e4399]:
+                  - button "Focker In-Law" [ref=e4400] [cursor=pointer]
+                  - paragraph [ref=e4401]: ★ 7.0 · Movie · 2026
+            - button "Scroll right" [ref=e4402] [cursor=pointer]
+        - generic [ref=e4405]:
+          - heading "Horror Movies" [level=2] [ref=e4408]
+          - generic [ref=e4409]:
+            - generic [ref=e4410]:
+              - article [ref=e4411]:
+                - generic [ref=e4413]:
+                  - button "Start playback for Alien" [ref=e4414] [cursor=pointer]:
+                    - img "Alien" [ref=e4415]
+                  - generic:
+                    - button "Play Alien"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Alien"
+                - generic [ref=e4416]:
+                  - button "Alien" [ref=e4417] [cursor=pointer]
+                  - paragraph [ref=e4418]: ★ 8.2 · Movie · 1979
+              - article [ref=e4419]:
+                - generic [ref=e4421]:
+                  - button "Start playback for Hope" [ref=e4422] [cursor=pointer]:
+                    - img "Hope" [ref=e4423]
+                  - generic:
+                    - button "Play Hope"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Hope"
+                - generic [ref=e4424]:
+                  - button "Hope" [ref=e4425] [cursor=pointer]
+                  - paragraph [ref=e4426]: ★ 8.0 · Movie · 2026
+              - article [ref=e4427]:
+                - generic [ref=e4429]:
+                  - button "Start playback for Other Mommy" [ref=e4430] [cursor=pointer]:
+                    - img "Other Mommy" [ref=e4431]
+                  - generic:
+                    - button "Play Other Mommy"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Other Mommy"
+                - generic [ref=e4432]:
+                  - button "Other Mommy" [ref=e4433] [cursor=pointer]
+                  - paragraph [ref=e4434]: ★ 6.6 · Movie · 2026
+              - article [ref=e4435]:
+                - generic [ref=e4437]:
+                  - button "Start playback for Exhuma" [ref=e4438] [cursor=pointer]:
+                    - img "Exhuma" [ref=e4439]
+                  - generic:
+                    - button "Play Exhuma"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Exhuma"
+                - generic [ref=e4440]:
+                  - button "Exhuma" [ref=e4441] [cursor=pointer]
+                  - paragraph [ref=e4442]: ★ 7.7 · Movie · 2024
+              - article [ref=e4443]:
+                - generic [ref=e4445]:
+                  - button "Start playback for Obsession" [ref=e4446] [cursor=pointer]:
+                    - img "Obsession" [ref=e4447]
+                  - generic:
+                    - button "Play Obsession"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Obsession"
+                - generic [ref=e4448]:
+                  - button "Obsession" [ref=e4449] [cursor=pointer]
+                  - paragraph [ref=e4450]: ★ 8.1 · Movie · 2026
+              - article [ref=e4451]:
+                - generic [ref=e4453]:
+                  - button "Start playback for Minions & Monsters" [ref=e4454] [cursor=pointer]:
+                    - img "Minions & Monsters" [ref=e4455]
+                  - generic:
+                    - button "Play Minions & Monsters"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Minions & Monsters"
+                - generic [ref=e4456]:
+                  - button "Minions & Monsters" [ref=e4457] [cursor=pointer]
+                  - paragraph [ref=e4458]: ★ 7.5 · Movie · 2026
+              - article [ref=e4459]:
+                - generic [ref=e4461]:
+                  - button "Start playback for Once Upon a Time in... Hollywood" [ref=e4462] [cursor=pointer]:
+                    - img "Once Upon a Time in... Hollywood" [ref=e4463]
+                  - generic:
+                    - button "Play Once Upon a Time in... Hollywood"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Once Upon a Time in... Hollywood"
+                - generic [ref=e4464]:
+                  - button "Once Upon a Time in... Hollywood" [ref=e4465] [cursor=pointer]
+                  - paragraph [ref=e4466]: ★ 7.4 · Movie · 2019
+              - article [ref=e4467]:
+                - generic [ref=e4469]:
+                  - button "Start playback for La La Land" [ref=e4470] [cursor=pointer]:
+                    - img "La La Land" [ref=e4471]
+                  - generic:
+                    - button "Play La La Land"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share La La Land"
+                - generic [ref=e4472]:
+                  - button "La La Land" [ref=e4473] [cursor=pointer]
+                  - paragraph [ref=e4474]: ★ 7.9 · Movie · 2016
+              - article [ref=e4475]:
+                - generic [ref=e4477]:
+                  - button "Start playback for I Play Rocky" [ref=e4478] [cursor=pointer]:
+                    - img "I Play Rocky" [ref=e4479]
+                  - generic:
+                    - button "Play I Play Rocky"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share I Play Rocky"
+                - generic [ref=e4480]:
+                  - button "I Play Rocky" [ref=e4481] [cursor=pointer]
+                  - paragraph [ref=e4482]: ★ 8.3 · Movie · 2026
+              - article [ref=e4483]:
+                - generic [ref=e4485]:
+                  - button "Start playback for Backrooms" [ref=e4486] [cursor=pointer]:
+                    - img "Backrooms" [ref=e4487]
+                  - generic:
+                    - button "Play Backrooms"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Backrooms"
+                - generic [ref=e4488]:
+                  - button "Backrooms" [ref=e4489] [cursor=pointer]
+                  - paragraph [ref=e4490]: ★ 7.0 · Movie · 2026
+              - article [ref=e4491]:
+                - generic [ref=e4493]:
+                  - button "Start playback for Whalefall" [ref=e4494] [cursor=pointer]:
+                    - img "Whalefall" [ref=e4495]
+                  - generic:
+                    - button "Play Whalefall"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Whalefall"
+                - generic [ref=e4496]:
+                  - button "Whalefall" [ref=e4497] [cursor=pointer]
+                  - paragraph [ref=e4498]: ★ 7.5 · Movie · 2026
+              - article [ref=e4499]:
+                - generic [ref=e4501]:
+                  - button "Start playback for Godzilla Minus Zero" [ref=e4502] [cursor=pointer]:
+                    - img "Godzilla Minus Zero" [ref=e4503]
+                  - generic:
+                    - button "Play Godzilla Minus Zero"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Godzilla Minus Zero"
+                - generic [ref=e4504]:
+                  - button "Godzilla Minus Zero" [ref=e4505] [cursor=pointer]
+                  - paragraph [ref=e4506]: ★ 7.6 · Movie · 2026
+              - article [ref=e4507]:
+                - generic [ref=e4509]:
+                  - button "Start playback for THE FURTHER MIS-ADVENTURES OF CLIFF BOOTH" [ref=e4510] [cursor=pointer]:
+                    - img "THE FURTHER MIS-ADVENTURES OF CLIFF BOOTH" [ref=e4511]
+                  - generic:
+                    - button "Play THE FURTHER MIS-ADVENTURES OF CLIFF BOOTH"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share THE FURTHER MIS-ADVENTURES OF CLIFF BOOTH"
+                - generic [ref=e4512]:
+                  - button "THE FURTHER MIS-ADVENTURES OF CLIFF BOOTH" [ref=e4513] [cursor=pointer]
+                  - paragraph [ref=e4514]: ★ 7.7 · Movie · 2026
+              - article [ref=e4515]:
+                - generic [ref=e4517]:
+                  - button "Start playback for Train to Busan" [ref=e4518] [cursor=pointer]:
+                    - img "Train to Busan" [ref=e4519]
+                  - generic:
+                    - button "Play Train to Busan"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Train to Busan"
+                - generic [ref=e4520]:
+                  - button "Train to Busan" [ref=e4521] [cursor=pointer]
+                  - paragraph [ref=e4522]: ★ 7.8 · Movie · 2016
+              - article [ref=e4523]:
+                - generic [ref=e4525]:
+                  - button "Start playback for X" [ref=e4526] [cursor=pointer]:
+                    - img "X" [ref=e4527]
+                  - generic:
+                    - button "Play X"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share X"
+                - generic [ref=e4528]:
+                  - button "X" [ref=e4529] [cursor=pointer]
+                  - paragraph [ref=e4530]: ★ 6.7 · Movie · 2022
+              - article [ref=e4531]:
+                - generic [ref=e4533]:
+                  - button "Start playback for Clayface" [ref=e4534] [cursor=pointer]:
+                    - img "Clayface" [ref=e4535]
+                  - generic:
+                    - button "Play Clayface"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Clayface"
+                - generic [ref=e4536]:
+                  - button "Clayface" [ref=e4537] [cursor=pointer]
+                  - paragraph [ref=e4538]: ★ 7.7 · Movie · 2026
+            - button "Scroll right" [ref=e4539] [cursor=pointer]
+        - generic [ref=e4542]:
+          - heading "Comedy Movies" [level=2] [ref=e4545]
+          - generic [ref=e4546]:
+            - generic [ref=e4547]:
+              - article [ref=e4548]:
+                - generic [ref=e4550]:
+                  - button "Start playback for Bad Day" [ref=e4551] [cursor=pointer]:
+                    - img "Bad Day" [ref=e4552]
+                  - generic:
+                    - button "Play Bad Day"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Bad Day"
+                - generic [ref=e4553]:
+                  - button "Bad Day" [ref=e4554] [cursor=pointer]
+                  - paragraph [ref=e4555]: ★ 7.0 · Movie · 2026
+              - article [ref=e4556]:
+                - generic [ref=e4558]:
+                  - button "Start playback for Home Alone" [ref=e4559] [cursor=pointer]:
+                    - img "Home Alone" [ref=e4560]
+                  - generic:
+                    - button "Play Home Alone"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Home Alone"
+                - generic [ref=e4561]:
+                  - button "Home Alone" [ref=e4562] [cursor=pointer]
+                  - paragraph [ref=e4563]: ★ 7.5 · Movie · 1990
+              - article [ref=e4564]:
+                - generic [ref=e4566]:
+                  - button "Start playback for The Gallerist" [ref=e4567] [cursor=pointer]:
+                    - img "The Gallerist" [ref=e4568]
+                  - generic:
+                    - button "Play The Gallerist"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Gallerist"
+                - generic [ref=e4569]:
+                  - button "The Gallerist" [ref=e4570] [cursor=pointer]
+                  - paragraph [ref=e4571]: ★ 7.0 · Movie · 2026
+              - article [ref=e4572]:
+                - generic [ref=e4574]:
+                  - button "Start playback for Scene" [ref=e4575] [cursor=pointer]:
+                    - img "Scene" [ref=e4576]
+                  - generic:
+                    - button "Play Scene"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Scene"
+                - generic [ref=e4577]:
+                  - button "Scene" [ref=e4578] [cursor=pointer]
+                  - paragraph [ref=e4579]: ★ 7.2 · Movie · 2026
+              - article [ref=e4580]:
+                - generic [ref=e4582]:
+                  - button "Start playback for Steps" [ref=e4583] [cursor=pointer]:
+                    - img "Steps" [ref=e4584]
+                  - generic:
+                    - button "Play Steps"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Steps"
+                - generic [ref=e4585]:
+                  - button "Steps" [ref=e4586] [cursor=pointer]
+                  - paragraph [ref=e4587]: ★ 7.4 · Movie · 2026
+              - article [ref=e4588]:
+                - generic [ref=e4590]:
+                  - button "Start playback for Guarding Stars" [ref=e4591] [cursor=pointer]:
+                    - img "Guarding Stars" [ref=e4592]
+                  - generic:
+                    - button "Play Guarding Stars"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Guarding Stars"
+                - generic [ref=e4593]:
+                  - button "Guarding Stars" [ref=e4594] [cursor=pointer]
+                  - paragraph [ref=e4595]: ★ 6.7 · Movie · 2026
+              - article [ref=e4596]:
+                - generic [ref=e4598]:
+                  - button "Start playback for Toy Story 5" [ref=e4599] [cursor=pointer]:
+                    - img "Toy Story 5" [ref=e4600]
+                  - generic:
+                    - button "Play Toy Story 5"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Toy Story 5"
+                - generic [ref=e4601]:
+                  - button "Toy Story 5" [ref=e4602] [cursor=pointer]
+                  - paragraph [ref=e4603]: ★ 8.2 · Movie · 2026
+              - article [ref=e4604]:
+                - generic [ref=e4606]:
+                  - 'button "Start playback for Home Alone 2: Lost in New York" [ref=e4607] [cursor=pointer]':
+                    - 'img "Home Alone 2: Lost in New York" [ref=e4608]'
+                  - generic:
+                    - 'button "Play Home Alone 2: Lost in New York"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - 'button "Share Home Alone 2: Lost in New York"'
+                - generic [ref=e4609]:
+                  - 'button "Home Alone 2: Lost in New York" [ref=e4610] [cursor=pointer]'
+                  - paragraph [ref=e4611]: ★ 7.0 · Movie · 1992
+              - article [ref=e4612]:
+                - generic [ref=e4614]:
+                  - button "Start playback for Parasite" [ref=e4615] [cursor=pointer]:
+                    - img "Parasite" [ref=e4616]
+                  - generic:
+                    - button "Play Parasite"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Parasite"
+                - generic [ref=e4617]:
+                  - button "Parasite" [ref=e4618] [cursor=pointer]
+                  - paragraph [ref=e4619]: ★ 8.5 · Movie · 2019
+              - article [ref=e4620]:
+                - generic [ref=e4622]:
+                  - button "Start playback for Permafrost" [ref=e4623] [cursor=pointer]:
+                    - img "Permafrost" [ref=e4624]
+                  - generic:
+                    - button "Play Permafrost"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Permafrost"
+                - generic [ref=e4625]:
+                  - button "Permafrost" [ref=e4626] [cursor=pointer]
+                  - paragraph [ref=e4627]: ★ 7.2 · Movie · 2026
+              - article [ref=e4628]:
+                - generic [ref=e4630]:
+                  - button "Start playback for Digger" [ref=e4631] [cursor=pointer]:
+                    - img "Digger" [ref=e4632]
+                  - generic:
+                    - button "Play Digger"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Digger"
+                - generic [ref=e4633]:
+                  - button "Digger" [ref=e4634] [cursor=pointer]
+                  - paragraph [ref=e4635]: ★ 7.3 · Movie · 2026
+              - article [ref=e4636]:
+                - generic [ref=e4638]:
+                  - button "Start playback for The Man with the Bag" [ref=e4639] [cursor=pointer]:
+                    - img "The Man with the Bag" [ref=e4640]
+                  - generic:
+                    - button "Play The Man with the Bag"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Man with the Bag"
+                - generic [ref=e4641]:
+                  - button "The Man with the Bag" [ref=e4642] [cursor=pointer]
+                  - paragraph [ref=e4643]: ★ 6.9 · Movie · 2026
+              - article [ref=e4644]:
+                - generic [ref=e4646]:
+                  - button "Start playback for Project Hail Mary" [ref=e4647] [cursor=pointer]:
+                    - img "Project Hail Mary" [ref=e4648]
+                  - generic:
+                    - button "Play Project Hail Mary"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Project Hail Mary"
+                - generic [ref=e4649]:
+                  - button "Project Hail Mary" [ref=e4650] [cursor=pointer]
+                  - paragraph [ref=e4651]: ★ 8.6 · Movie · 2026
+              - article [ref=e4652]:
+                - generic [ref=e4654]:
+                  - button "Start playback for Sex and the Single Girl" [ref=e4655] [cursor=pointer]:
+                    - img "Sex and the Single Girl" [ref=e4656]
+                  - generic:
+                    - button "Play Sex and the Single Girl"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Sex and the Single Girl"
+                - generic [ref=e4657]:
+                  - button "Sex and the Single Girl" [ref=e4658] [cursor=pointer]
+                  - paragraph [ref=e4659]: ★ 7.1 · Movie · 1964
+              - article [ref=e4660]:
+                - generic [ref=e4662]:
+                  - button "Start playback for Zootopia 2" [ref=e4663] [cursor=pointer]:
+                    - img "Zootopia 2" [ref=e4664]
+                  - generic:
+                    - button "Play Zootopia 2"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Zootopia 2"
+                - generic [ref=e4665]:
+                  - button "Zootopia 2" [ref=e4666] [cursor=pointer]
+                  - paragraph [ref=e4667]: ★ 7.7 · Movie · 2025
+              - article [ref=e4668]:
+                - generic [ref=e4670]:
+                  - button "Start playback for The Holiday" [ref=e4671] [cursor=pointer]:
+                    - img "The Holiday" [ref=e4672]
+                  - generic:
+                    - button "Play The Holiday"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Holiday"
+                - generic [ref=e4673]:
+                  - button "The Holiday" [ref=e4674] [cursor=pointer]
+                  - paragraph [ref=e4675]: ★ 7.1 · Movie · 2006
+            - button "Scroll right" [ref=e4676] [cursor=pointer]
+        - generic [ref=e4679]:
+          - heading "Anime" [level=2] [ref=e4682]
+          - generic [ref=e4683]:
+            - generic [ref=e4684]:
+              - article [ref=e4685]:
+                - generic [ref=e4687]:
+                  - button "Start playback for Chibi Maruko-chan" [ref=e4688] [cursor=pointer]:
+                    - img "Chibi Maruko-chan" [ref=e4689]
+                  - generic:
+                    - button "Play Chibi Maruko-chan"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Chibi Maruko-chan"
+                - generic [ref=e4690]:
+                  - button "Chibi Maruko-chan" [ref=e4691] [cursor=pointer]
+                  - paragraph [ref=e4692]: ★ 7.2 · Series · 1990
+              - article [ref=e4693]:
+                - generic [ref=e4695]:
+                  - 'button "Start playback for Miraculous: Tales of Ladybug & Cat Noir" [ref=e4696] [cursor=pointer]':
+                    - 'img "Miraculous: Tales of Ladybug & Cat Noir" [ref=e4697]'
+                  - generic:
+                    - 'button "Play Miraculous: Tales of Ladybug & Cat Noir"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - 'button "Share Miraculous: Tales of Ladybug & Cat Noir"'
+                - generic [ref=e4698]:
+                  - 'button "Miraculous: Tales of Ladybug & Cat Noir" [ref=e4699] [cursor=pointer]'
+                  - paragraph [ref=e4700]: ★ 8.1 · Series · 2015
+              - article [ref=e4701]:
+                - generic [ref=e4703]:
+                  - button "Start playback for Duel Masters" [ref=e4704] [cursor=pointer]:
+                    - img "Duel Masters" [ref=e4705]
+                  - generic:
+                    - button "Play Duel Masters"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Duel Masters"
+                - generic [ref=e4706]:
+                  - button "Duel Masters" [ref=e4707] [cursor=pointer]
+                  - paragraph [ref=e4708]: ★ 6.2 · Series · 2002
+              - article [ref=e4709]:
+                - generic [ref=e4711]:
+                  - button "Start playback for Detective Conan" [ref=e4712] [cursor=pointer]:
+                    - img "Detective Conan" [ref=e4713]
+                  - generic:
+                    - button "Play Detective Conan"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Detective Conan"
+                - generic [ref=e4714]:
+                  - button "Detective Conan" [ref=e4715] [cursor=pointer]
+                  - paragraph [ref=e4716]: ★ 8.0 · Series · 1996
+              - article [ref=e4717]:
+                - generic [ref=e4719]:
+                  - button "Start playback for Hunter x Hunter" [ref=e4720] [cursor=pointer]:
+                    - img "Hunter x Hunter" [ref=e4721]
+                  - generic:
+                    - button "Play Hunter x Hunter"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Hunter x Hunter"
+                - generic [ref=e4722]:
+                  - button "Hunter x Hunter" [ref=e4723] [cursor=pointer]
+                  - paragraph [ref=e4724]: ★ 8.7 · Series · 2011
+              - article [ref=e4725]:
+                - generic [ref=e4727]:
+                  - button "Start playback for Kingdom" [ref=e4728] [cursor=pointer]:
+                    - img "Kingdom" [ref=e4729]
+                  - generic:
+                    - button "Play Kingdom"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Kingdom"
+                - generic [ref=e4730]:
+                  - button "Kingdom" [ref=e4731] [cursor=pointer]
+                  - paragraph [ref=e4732]: ★ 8.4 · Series · 2019
+              - article [ref=e4733]:
+                - generic [ref=e4735]:
+                  - button "Start playback for Ninja Boy Rantaro" [ref=e4736] [cursor=pointer]:
+                    - img "Ninja Boy Rantaro" [ref=e4737]
+                  - generic:
+                    - button "Play Ninja Boy Rantaro"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Ninja Boy Rantaro"
+                - generic [ref=e4738]:
+                  - button "Ninja Boy Rantaro" [ref=e4739] [cursor=pointer]
+                  - paragraph [ref=e4740]: ★ 6.9 · Series · 1993
+              - article [ref=e4741]:
+                - generic [ref=e4743]:
+                  - button "Start playback for Family Guy" [ref=e4744] [cursor=pointer]:
+                    - img "Family Guy" [ref=e4745]
+                  - generic:
+                    - button "Play Family Guy"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Family Guy"
+                - generic [ref=e4746]:
+                  - button "Family Guy" [ref=e4747] [cursor=pointer]
+                  - paragraph [ref=e4748]: ★ 7.4 · Series · 1999
+              - article [ref=e4749]:
+                - generic [ref=e4751]:
+                  - button "Start playback for South Park" [ref=e4752] [cursor=pointer]:
+                    - img "South Park" [ref=e4753]
+                  - generic:
+                    - button "Play South Park"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share South Park"
+                - generic [ref=e4754]:
+                  - button "South Park" [ref=e4755] [cursor=pointer]
+                  - paragraph [ref=e4756]: ★ 8.3 · Series · 1997
+              - article [ref=e4757]:
+                - generic [ref=e4759]:
+                  - button "Start playback for American Dad!" [ref=e4760] [cursor=pointer]:
+                    - img "American Dad!" [ref=e4761]
+                  - generic:
+                    - button "Play American Dad!"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share American Dad!"
+                - generic [ref=e4762]:
+                  - button "American Dad!" [ref=e4763] [cursor=pointer]
+                  - paragraph [ref=e4764]: ★ 7.0 · Series · 2005
+              - article [ref=e4765]:
+                - generic [ref=e4767]:
+                  - button "Start playback for Doraemon" [ref=e4768] [cursor=pointer]:
+                    - img "Doraemon" [ref=e4769]
+                  - generic:
+                    - button "Play Doraemon"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Doraemon"
+                - generic [ref=e4770]:
+                  - button "Doraemon" [ref=e4771] [cursor=pointer]
+                  - paragraph [ref=e4772]: ★ 8.1 · Series · 2005
+              - article [ref=e4773]:
+                - generic [ref=e4775]:
+                  - button "Start playback for Bleach" [ref=e4776] [cursor=pointer]:
+                    - img "Bleach" [ref=e4777]
+                  - generic:
+                    - button "Play Bleach"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Bleach"
+                - generic [ref=e4778]:
+                  - button "Bleach" [ref=e4779] [cursor=pointer]
+                  - paragraph [ref=e4780]: ★ 8.3 · Series · 2004
+              - article [ref=e4781]:
+                - generic [ref=e4783]:
+                  - 'button "Start playback for Frieren: Beyond Journey''s End" [ref=e4784] [cursor=pointer]':
+                    - 'img "Frieren: Beyond Journey''s End" [ref=e4785]'
+                  - generic:
+                    - 'button "Play Frieren: Beyond Journey''s End"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - 'button "Share Frieren: Beyond Journey''s End"'
+                - generic [ref=e4786]:
+                  - 'button "Frieren: Beyond Journey''s End" [ref=e4787] [cursor=pointer]'
+                  - paragraph [ref=e4788]: ★ 8.3 · Series · 2023
+              - article [ref=e4789]:
+                - generic [ref=e4791]:
+                  - button "Start playback for The Simpsons" [ref=e4792] [cursor=pointer]:
+                    - img "The Simpsons" [ref=e4793]
+                  - generic:
+                    - button "Play The Simpsons"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Simpsons"
+                - generic [ref=e4794]:
+                  - button "The Simpsons" [ref=e4795] [cursor=pointer]
+                  - paragraph [ref=e4796]: ★ 8.0 · Series · 1989
+              - article [ref=e4797]:
+                - generic [ref=e4799]:
+                  - button "Start playback for Pokémon" [ref=e4800] [cursor=pointer]:
+                    - img "Pokémon" [ref=e4801]
+                  - generic:
+                    - button "Play Pokémon"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Pokémon"
+                - generic [ref=e4802]:
+                  - button "Pokémon" [ref=e4803] [cursor=pointer]
+                  - paragraph [ref=e4804]: ★ 8.0 · Series · 1997
+              - article [ref=e4805]:
+                - generic [ref=e4807]:
+                  - button "Start playback for Rick and Morty" [ref=e4808] [cursor=pointer]:
+                    - img "Rick and Morty" [ref=e4809]
+                  - generic:
+                    - button "Play Rick and Morty"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Rick and Morty"
+                - generic [ref=e4810]:
+                  - button "Rick and Morty" [ref=e4811] [cursor=pointer]
+                  - paragraph [ref=e4812]: ★ 8.7 · Series · 2013
+            - button "Scroll right" [ref=e4813] [cursor=pointer]
+        - generic [ref=e4816]:
+          - heading "Korean Dramas" [level=2] [ref=e4819]
+          - generic [ref=e4820]:
+            - generic [ref=e4821]:
+              - article [ref=e4822]:
+                - generic [ref=e4824]:
+                  - button "Start playback for Train to Busan" [ref=e4825] [cursor=pointer]:
+                    - img "Train to Busan" [ref=e4826]
+                  - generic:
+                    - button "Play Train to Busan"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Train to Busan"
+                - generic [ref=e4827]:
+                  - button "Train to Busan" [ref=e4828] [cursor=pointer]
+                  - paragraph [ref=e4829]: ★ 7.8 · Movie · 2016
+              - article [ref=e4830]:
+                - generic [ref=e4832]:
+                  - button "Start playback for Squid Game" [ref=e4833] [cursor=pointer]:
+                    - img "Squid Game" [ref=e4834]
+                  - generic:
+                    - button "Play Squid Game"
+                    - generic:
+                      - button "Remove from My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Squid Game"
+                - generic [ref=e4835]:
+                  - button "Squid Game" [ref=e4836] [cursor=pointer]
+                  - paragraph [ref=e4837]: ★ 8.1 · Series · 2021
+              - article [ref=e4838]:
+                - generic [ref=e4840]:
+                  - button "Start playback for Sweet Home" [ref=e4841] [cursor=pointer]:
+                    - img "Sweet Home" [ref=e4842]
+                  - generic:
+                    - button "Play Sweet Home"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Sweet Home"
+                - generic [ref=e4843]:
+                  - button "Sweet Home" [ref=e4844] [cursor=pointer]
+                  - paragraph [ref=e4845]: ★ 8.2 · Series · 2020
+              - article [ref=e4846]:
+                - generic [ref=e4848]:
+                  - button "Start playback for The Glory" [ref=e4849] [cursor=pointer]:
+                    - img "The Glory" [ref=e4850]
+                  - generic:
+                    - button "Play The Glory"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share The Glory"
+                - generic [ref=e4851]:
+                  - button "The Glory" [ref=e4852] [cursor=pointer]
+                  - paragraph [ref=e4853]: ★ 8.5 · Series · 2022
+              - article [ref=e4854]:
+                - generic [ref=e4856]:
+                  - button "Start playback for Moving" [ref=e4857] [cursor=pointer]:
+                    - img "Moving" [ref=e4858]
+                  - generic:
+                    - button "Play Moving"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Moving"
+                - generic [ref=e4859]:
+                  - button "Moving" [ref=e4860] [cursor=pointer]
+                  - paragraph [ref=e4861]: ★ 8.7 · Series · 2023
+              - article [ref=e4862]:
+                - generic [ref=e4864]:
+                  - button "Start playback for My Demon" [ref=e4865] [cursor=pointer]:
+                    - img "My Demon" [ref=e4866]
+                  - generic:
+                    - button "Play My Demon"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share My Demon"
+                - generic [ref=e4867]:
+                  - button "My Demon" [ref=e4868] [cursor=pointer]
+                  - paragraph [ref=e4869]: ★ 8.5 · Series · 2023
+              - article [ref=e4870]:
+                - generic [ref=e4872]:
+                  - button "Start playback for All of Us Are Dead" [ref=e4873] [cursor=pointer]:
+                    - img "All of Us Are Dead" [ref=e4874]
+                  - generic:
+                    - button "Play All of Us Are Dead"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share All of Us Are Dead"
+                - generic [ref=e4875]:
+                  - button "All of Us Are Dead" [ref=e4876] [cursor=pointer]
+                  - paragraph [ref=e4877]: ★ 8.3 · Series · 2022
+              - article [ref=e4878]:
+                - generic [ref=e4880]:
+                  - button "Start playback for Weak Hero Class 1" [ref=e4881] [cursor=pointer]:
+                    - img "Weak Hero Class 1" [ref=e4882]
+                  - generic:
+                    - button "Play Weak Hero Class 1"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Weak Hero Class 1"
+                - generic [ref=e4883]:
+                  - button "Weak Hero Class 1" [ref=e4884] [cursor=pointer]
+                  - paragraph [ref=e4885]: ★ 8.7 · Series · 2022
+              - article [ref=e4886]:
+                - generic [ref=e4888]:
+                  - button "Start playback for Alchemy of Souls" [ref=e4889] [cursor=pointer]:
+                    - img "Alchemy of Souls" [ref=e4890]
+                  - generic:
+                    - button "Play Alchemy of Souls"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Alchemy of Souls"
+                - generic [ref=e4891]:
+                  - button "Alchemy of Souls" [ref=e4892] [cursor=pointer]
+                  - paragraph [ref=e4893]: ★ 8.8 · Series · 2022
+              - article [ref=e4894]:
+                - generic [ref=e4896]:
+                  - button "Start playback for Business Proposal" [ref=e4897] [cursor=pointer]:
+                    - img "Business Proposal" [ref=e4898]
+                  - generic:
+                    - button "Play Business Proposal"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Business Proposal"
+                - generic [ref=e4899]:
+                  - button "Business Proposal" [ref=e4900] [cursor=pointer]
+                  - paragraph [ref=e4901]: ★ 8.5 · Series · 2022
+              - article [ref=e4902]:
+                - generic [ref=e4904]:
+                  - button "Start playback for Alice in Borderland" [ref=e4905] [cursor=pointer]:
+                    - img "Alice in Borderland" [ref=e4906]
+                  - generic:
+                    - button "Play Alice in Borderland"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Alice in Borderland"
+                - generic [ref=e4907]:
+                  - button "Alice in Borderland" [ref=e4908] [cursor=pointer]
+                  - paragraph [ref=e4909]: ★ 8.2 · Series · 2020
+              - article [ref=e4910]:
+                - generic [ref=e4912]:
+                  - button "Start playback for Parasite" [ref=e4913] [cursor=pointer]:
+                    - img "Parasite" [ref=e4914]
+                  - generic:
+                    - button "Play Parasite"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Parasite"
+                - generic [ref=e4915]:
+                  - button "Parasite" [ref=e4916] [cursor=pointer]
+                  - paragraph [ref=e4917]: ★ 8.5 · Movie · 2019
+              - article [ref=e4918]:
+                - generic [ref=e4920]:
+                  - button "Start playback for Running Man" [ref=e4921] [cursor=pointer]:
+                    - img "Running Man" [ref=e4922]
+                  - generic:
+                    - button "Play Running Man"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Running Man"
+                - generic [ref=e4923]:
+                  - button "Running Man" [ref=e4924] [cursor=pointer]
+                  - paragraph [ref=e4925]: ★ 8.1 · Series · 2010
+              - article [ref=e4926]:
+                - generic [ref=e4928]:
+                  - button "Start playback for Vincenzo" [ref=e4929] [cursor=pointer]:
+                    - img "Vincenzo" [ref=e4930]
+                  - generic:
+                    - button "Play Vincenzo"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Vincenzo"
+                - generic [ref=e4931]:
+                  - button "Vincenzo" [ref=e4932] [cursor=pointer]
+                  - paragraph [ref=e4933]: ★ 8.6 · Series · 2021
+              - article [ref=e4934]:
+                - generic [ref=e4936]:
+                  - 'button "Start playback for Goblin (Guardian: The Lonely and Great God)" [ref=e4937] [cursor=pointer]':
+                    - 'img "Goblin (Guardian: The Lonely and Great God)" [ref=e4938]'
+                  - generic:
+                    - 'button "Play Goblin (Guardian: The Lonely and Great God)"'
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - 'button "Share Goblin (Guardian: The Lonely and Great God)"'
+                - generic [ref=e4939]:
+                  - 'button "Goblin (Guardian: The Lonely and Great God)" [ref=e4940] [cursor=pointer]'
+                  - paragraph [ref=e4941]: ★ 8.7 · Series · 2016
+              - article [ref=e4942]:
+                - generic [ref=e4944]:
+                  - button "Start playback for Crash Landing on You" [ref=e4945] [cursor=pointer]:
+                    - img "Crash Landing on You" [ref=e4946]
+                  - generic:
+                    - button "Play Crash Landing on You"
+                    - generic:
+                      - button "Add to My List"
+                      - button "Like"
+                      - button "More details"
+                      - button "Share Crash Landing on You"
+                - generic [ref=e4947]:
+                  - button "Crash Landing on You" [ref=e4948] [cursor=pointer]
+                  - paragraph [ref=e4949]: ★ 8.7 · Series · 2019
+            - button "Scroll right" [ref=e4950] [cursor=pointer]
+        - button "Discover" [ref=e4954] [cursor=pointer]
+  - contentinfo [ref=e4955]:
+    - generic [ref=e4956]:
+      - button "Stardusty back to top" [ref=e4957] [cursor=pointer]:
+        - generic [ref=e4958]: Stardusty
+      - navigation "Site" [ref=e4968]:
+        - button "Movies" [ref=e4969] [cursor=pointer]
+        - button "Series" [ref=e4970] [cursor=pointer]
+        - button "4K" [ref=e4971] [cursor=pointer]
+        - button "Watchlist" [ref=e4972] [cursor=pointer]
+        - button "Settings" [ref=e4973] [cursor=pointer]
+        - button "Get the app" [ref=e4974] [cursor=pointer]
+      - paragraph [ref=e4975]: This site does not host any streams; it links to content on third-party sites.
+```
+
+# Test source
+
+```ts
+  1   | import { test, expect } from '@playwright/test';
+  2   | 
+  3   | async function openExplore(page: import('@playwright/test').Page) {
+  4   |   await page.getByRole('button', { name: 'Account profile' }).click();
+  5   |   await page.getByRole('button', { name: 'Explore options' }).click();
+  6   | }
+  7   | 
+  8   | async function firstPopularMediaCard(page: import('@playwright/test').Page) {
+  9   |   const row = page
+  10  |     .locator('.flix-media-row')
+  11  |     .filter({ has: page.getByRole('heading', { name: 'Popular movies', exact: true }) });
+  12  |   const card = row.locator('article').first();
+> 13  |   await card.waitFor({ state: 'visible' });
+      |              ^ Error: locator.waitFor: Test timeout of 60000ms exceeded.
+  14  |   await expect.poll(async () => {
+  15  |     await card.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'nearest' }));
+  16  |     const box = await card.boundingBox();
+  17  |     return box ? Math.round(box.y) : 0;
+  18  |   }).toBeGreaterThanOrEqual(110);
+  19  |   await card.getByTestId('media-card-poster').focus();
+  20  |   await card.hover();
+  21  |   return card;
+  22  | }
+  23  | 
+  24  | test.describe('Stardusty streaming platform', () => {
+  25  |   test.beforeEach(async ({ page }) => {
+  26  |     await page.goto('/', { waitUntil: 'domcontentloaded' });
+  27  |   });
+  28  | 
+  29  |   test('should open OTT platforms from Explore options', async ({ page }) => {
+  30  |     await openExplore(page);
+  31  |     await page.getByTestId('navbar-ott-modal-trigger').click();
+  32  | 
+  33  |     const ottDialog = page.getByRole('dialog', { name: /OTT Platforms/i });
+  34  |     await expect(ottDialog).toBeVisible();
+  35  |     await expect(page.getByText('Amazon Prime Video').first()).toBeVisible();
+  36  |     await expect(page.getByText('Crunchyroll').first()).toBeVisible();
+  37  |   });
+  38  | 
+  39  |   test('should load the Nova-style homepage shelves with Stardusty branding', async ({ page }) => {
+  40  |     // Check page title
+  41  |     await expect(page).toHaveTitle(/Stardusty — Discover your next favorite/);
+  42  | 
+  43  |     // Check the Stardusty brand mark
+  44  |     const brand = page.locator('text=Stardusty').first();
+  45  |     await expect(brand).toBeVisible();
+  46  | 
+  47  |     // Check navigation links
+  48  |     await expect(page.locator('button:has-text("Home")').first()).toBeVisible();
+  49  |     await expect(page.locator('button:has-text("Series")').first()).toBeVisible();
+  50  |     await expect(page.locator('button:has-text("Movies")').first()).toBeVisible();
+  51  |     const primaryNav = page.locator('nav[aria-label="Primary Navigation"]');
+  52  |     await expect(primaryNav.getByRole('button', { name: 'Discover' })).toBeVisible();
+  53  |     await expect(primaryNav.getByRole('button', { name: 'Bollywood' })).toBeVisible();
+  54  |     await expect(primaryNav.getByRole('button', { name: 'Anime' })).toBeVisible();
+  55  |     await expect(primaryNav.getByRole('button')).toHaveCount(6);
+  56  |     await expect.poll(() => primaryNav.evaluate((nav) => Math.round(nav.getBoundingClientRect().height)))
+  57  |       .toBe(44);
+  58  |     await expect(page.locator('header').getByRole('button', { name: 'Explore options' })).toHaveCount(0);
+  59  |     await page.getByRole('button', { name: 'Account profile' }).click();
+  60  |     await expect(page.getByRole('button', { name: /My List \(/ })).toBeVisible();
+  61  |     await page.keyboard.press('Escape');
+  62  | 
+  63  |     await primaryNav.getByRole('button', { name: 'Discover' }).click();
+  64  |     await expect(page.getByRole('heading', { name: 'Discover' })).toBeVisible();
+  65  |     await primaryNav.getByRole('button', { name: 'Home' }).click();
+  66  | 
+  67  |     await page.getByRole('button', { name: 'Search titles' }).click();
+  68  |     const searchInput = page.getByRole('textbox', { name: 'Search movies and series' });
+  69  |     await expect(searchInput).toBeVisible();
+  70  |     await expect(primaryNav.getByRole('button', { name: 'Anime' })).toBeVisible();
+  71  |     const searchTop = await searchInput.evaluate((input) => input.getBoundingClientRect().top);
+  72  |     const headerBottom = await page.locator('header').evaluate((header) => header.getBoundingClientRect().bottom);
+  73  |     expect(searchTop).toBeGreaterThanOrEqual(headerBottom);
+  74  |     await page.keyboard.press('Escape');
+  75  |     await expect(searchInput).toBeHidden();
+  76  | 
+  77  |     await openExplore(page);
+  78  |     await expect(page.locator('#flix-explore-menu').getByRole('button', { name: 'Bollywood', exact: true })).toBeVisible();
+  79  |     await expect(page.getByRole('button', { name: 'Sports', exact: true })).toBeVisible();
+  80  |     await expect(page.locator('#flix-explore-menu').getByRole('button', { name: 'Anime', exact: true })).toBeVisible();
+  81  |     await expect(page.getByRole('button', { name: 'Asian Drama', exact: true })).toBeVisible();
+  82  |     await expect(page.getByRole('button', { name: 'A-Z', exact: true })).toBeVisible();
+  83  |     await expect(page.getByTestId('navbar-ott-modal-trigger')).toBeVisible();
+  84  |     await page.keyboard.press('Escape');
+  85  | 
+  86  |     await page.setViewportSize({ width: 1750, height: 768 });
+  87  |     await expect(page.locator('.flix-hero')).toBeVisible();
+  88  |     const homeShelfHeadings = page.locator('.flix-home-feed .flix-media-row h2');
+  89  |     await expect(homeShelfHeadings.nth(0)).toHaveText('Top 10 today');
+  90  |     await expect(page.locator('.flix-personalized-row h2')).toBeVisible();
+  91  |     await expect(homeShelfHeadings.nth(1)).toHaveText('Popular movies');
+  92  |     await expect(homeShelfHeadings.nth(2)).toHaveText('Top rated series');
+  93  |     await expect(homeShelfHeadings.nth(3)).toHaveText('New releases');
+  94  |     await expect(homeShelfHeadings).toHaveCount(4);
+  95  |     await expect(page.getByRole('button', { name: 'Discover', exact: true }).last()).toBeVisible();
+  96  |     await expect(searchInput).toBeHidden();
+  97  |     await expect(page.locator('.flix-top10-card')).toHaveCount(10);
+  98  |     const popularRow = page
+  99  |       .locator('.flix-media-row')
+  100 |       .filter({ has: page.getByRole('heading', { name: 'Popular movies', exact: true }) });
+  101 |     await expect(popularRow.locator('article')).toHaveCount(8);
+  102 | 
+  103 |     await page.setViewportSize({ width: 920, height: 538 });
+  104 |     const heroGeometry = await page.evaluate(() => {
+  105 |       const bounds = (selector: string) => {
+  106 |         const element = document.querySelector(selector);
+  107 |         if (!element) throw new Error(`Missing homepage element: ${selector}`);
+  108 |         const rect = element.getBoundingClientRect();
+  109 |         return {
+  110 |           y: Math.round(rect.y),
+  111 |           width: Math.round(rect.width),
+  112 |           height: Math.round(rect.height)
+  113 |         };
+```

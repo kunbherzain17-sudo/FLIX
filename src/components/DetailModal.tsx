@@ -9,8 +9,7 @@ import {
   Layers,
   Clapperboard,
   Tv,
-  Film,
-  MessageCircle
+  Film
 } from 'lucide-react';
 import { MediaItem, Season } from '../types/media';
 import { getOttPlatformById } from '../data/ottPlatforms';
@@ -71,14 +70,11 @@ export const DetailModal: React.FC<DetailModalProps> = ({
   const [episodeSortOrder, setEpisodeSortOrder] = useState<'oldest' | 'newest'>('oldest');
   const [isLoadingSeasons, setIsLoadingSeasons] = useState<boolean>(false);
   const [isOverviewExpanded, setIsOverviewExpanded] = useState<boolean>(false);
-  const [isCommentsOpen, setIsCommentsOpen] = useState<boolean>(false);
-  const [commentDraft, setCommentDraft] = useState<string>('');
-  const [comments, setComments] = useState<Array<{ id: string; text: string; createdAt: string }>>([]);
-  const [activeReaction, setActiveReaction] = useState<string>('');
   const [hydratedDetails, setHydratedDetails] = useState<{
     overview?: string;
     runtime?: string;
     cast?: string[];
+    creditProfiles?: Array<{ name: string; role: string; profile_path: string | null }>;
     director?: string;
     releaseDate?: string;
   } | null>(null);
@@ -99,19 +95,8 @@ export const DetailModal: React.FC<DetailModalProps> = ({
     setBackdropFailed(!initialBackdrop);
     setAttemptedBackdropResolve(false);
     setIsOverviewExpanded(false);
-    setIsCommentsOpen(false);
     setEpisodeSortOrder('oldest');
     setHydratedDetails(null);
-
-    const storageKey = `stardusty_detail_social:${media.media_type}:${media.id}`;
-    try {
-      const saved = JSON.parse(localStorage.getItem(storageKey) || '{}');
-      setActiveReaction(typeof saved.reaction === 'string' ? saved.reaction : '');
-      setComments(Array.isArray(saved.comments) ? saved.comments : []);
-    } catch {
-      setActiveReaction('');
-      setComments([]);
-    }
 
     const isUpcoming = isComingSoonMedia(media);
     if (!isUpcoming) {
@@ -119,43 +104,47 @@ export const DetailModal: React.FC<DetailModalProps> = ({
     }
 
     const logoController = new AbortController();
-    if (
-      isSynthesizedOrEmptyOverview(media.overview) ||
-      !media.cast?.length ||
-      !media.director ||
-      !media.runtime
-    ) {
-      const detailsParams = new URLSearchParams({
-        type: media.media_type,
-        id: String(media.tmdbId || ''),
-        title: media.title,
-        imdbId: media.imdbId || ''
-      });
-      haFetch(endpointRegistry.resolveApiUrl(`/api/media-details?${detailsParams.toString()}`), {
-        signal: logoController.signal,
-        timeoutMs: 7000
+    const detailsParams = new URLSearchParams({
+      type: media.media_type,
+      id: String(media.tmdbId || ''),
+      title: media.title,
+      imdbId: media.imdbId || ''
+    });
+    haFetch(endpointRegistry.resolveApiUrl(`/api/media-details?${detailsParams.toString()}`), {
+      signal: logoController.signal,
+      timeoutMs: 7000
+    })
+      .then(async (response) => (response.ok ? response.json() : null))
+      .then((payload: unknown) => {
+        if (
+          !logoController.signal.aborted &&
+          payload &&
+          typeof payload === 'object'
+        ) {
+          const record = payload as Record<string, unknown>;
+          const parsedProfiles = Array.isArray(record.creditProfiles)
+            ? record.creditProfiles
+                .filter((p): p is Record<string, unknown> => Boolean(p && typeof p === 'object'))
+                .map((p) => ({
+                  name: typeof p.name === 'string' ? p.name : '',
+                  role: typeof p.role === 'string' ? p.role : 'Cast',
+                  profile_path: typeof p.profile_path === 'string' ? p.profile_path : null
+                }))
+                .filter((p) => Boolean(p.name))
+            : undefined;
+          setHydratedDetails({
+            overview: typeof record.overview === 'string' ? record.overview : undefined,
+            runtime: typeof record.runtime === 'string' ? record.runtime : undefined,
+            director: typeof record.director === 'string' ? record.director : undefined,
+            releaseDate: typeof record.releaseDate === 'string' ? record.releaseDate : undefined,
+            cast: Array.isArray(record.cast)
+              ? record.cast.filter((c): c is string => typeof c === 'string')
+              : undefined,
+            creditProfiles: parsedProfiles
+          });
+        }
       })
-        .then(async (response) => (response.ok ? response.json() : null))
-        .then((payload: unknown) => {
-          if (
-            !logoController.signal.aborted &&
-            payload &&
-            typeof payload === 'object'
-          ) {
-            const record = payload as Record<string, unknown>;
-            setHydratedDetails({
-              overview: typeof record.overview === 'string' ? record.overview : undefined,
-              runtime: typeof record.runtime === 'string' ? record.runtime : undefined,
-              director: typeof record.director === 'string' ? record.director : undefined,
-              releaseDate: typeof record.releaseDate === 'string' ? record.releaseDate : undefined,
-              cast: Array.isArray(record.cast)
-                ? record.cast.filter((c): c is string => typeof c === 'string')
-                : undefined
-            });
-          }
-        })
-        .catch(() => {});
-    }
+      .catch(() => {});
 
     if (Number.isSafeInteger(media.tmdbId) && media.tmdbId > 0 && media.tmdbId < 90000000) {
       haFetch(
@@ -284,40 +273,6 @@ export const DetailModal: React.FC<DetailModalProps> = ({
     } else {
       setIsShareOpen(true);
     }
-  };
-
-  const persistSocialState = (
-    nextReaction: string,
-    nextComments: Array<{ id: string; text: string; createdAt: string }>
-  ) => {
-    const storageKey = `stardusty_detail_social:${media.media_type}:${media.id}`;
-    try {
-      localStorage.setItem(
-        storageKey,
-        JSON.stringify({ reaction: nextReaction, comments: nextComments })
-      );
-    } catch {
-      // Ignore storage error
-    }
-  };
-
-  const handleToggleReaction = (emoji: string) => {
-    const nextReaction = activeReaction === emoji ? '' : emoji;
-    setActiveReaction(nextReaction);
-    persistSocialState(nextReaction, comments);
-  };
-
-  const handleSubmitComment = (event: React.FormEvent) => {
-    event.preventDefault();
-    const text = commentDraft.trim();
-    if (!text) return;
-    const nextComments = [
-      { id: `${Date.now()}`, text, createdAt: new Date().toLocaleDateString() },
-      ...comments
-    ].slice(0, 20);
-    setComments(nextComments);
-    setCommentDraft('');
-    persistSocialState(activeReaction, nextComments);
   };
 
   const displayedEpisodes =
@@ -481,34 +436,6 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                   >
                     <ThumbsUp className={`h-4 w-4 ${isLiked ? 'fill-current' : ''}`} />
                   </button>
-                </div>
-
-                {/* Comment & Reaction Bar */}
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setIsCommentsOpen((open) => !open)}
-                    className="inline-flex h-[34px] items-center gap-1.5 rounded-full bg-white/14 px-3.5 text-[13px] font-bold text-white backdrop-blur-md transition-colors hover:bg-white/22 cursor-pointer"
-                  >
-                    <MessageCircle className="h-3.5 w-3.5 text-white/85" />
-                    <span>Comment{comments.length > 0 ? ` (${comments.length})` : ''}</span>
-                  </button>
-                  {['🔥', '🤯', '😱', '😍', '👏'].map((emoji) => (
-                    <button
-                      key={emoji}
-                      type="button"
-                      onClick={() => handleToggleReaction(emoji)}
-                      aria-pressed={activeReaction === emoji}
-                      aria-label={`React ${emoji}`}
-                      className={`grid h-8 w-8 place-items-center rounded-full border text-sm backdrop-blur-md transition-all cursor-pointer ${
-                        activeReaction === emoji
-                          ? 'border-[#ff8a3d]/75 bg-[#ff8a3d]/20 text-[#ffd0ad] scale-105'
-                          : 'border-white/12 bg-white/[0.06] hover:bg-white/15'
-                      }`}
-                    >
-                      {emoji}
-                    </button>
-                  ))}
                 </div>
 
                 <p className="flix-detail-byline flex flex-wrap items-center gap-x-2 gap-y-1 pt-1 text-sm text-white/85">
@@ -792,74 +719,59 @@ export const DetailModal: React.FC<DetailModalProps> = ({
             </button>
           </div>
 
-          {/* Comments Section */}
-          {(isCommentsOpen || comments.length > 0) && (
-            <div className="pt-6 border-t border-white/10 space-y-4">
-              <div className="flex items-center justify-between">
-                <h3 className="text-lg sm:text-xl font-bold text-white">Comments</h3>
-                <span className="text-xs text-white/55">
-                  {comments.length} {comments.length === 1 ? 'note' : 'notes'} on this device
-                </span>
-              </div>
-              <form onSubmit={handleSubmitComment} className="flex gap-2.5 max-w-2xl">
-                <input
-                  type="text"
-                  value={commentDraft}
-                  onChange={(e) => setCommentDraft(e.target.value)}
-                  placeholder="Share your thoughts on this title..."
-                  aria-label="Add comment"
-                  className="flex-1 rounded-full border border-white/14 bg-[#151518] px-4 py-2.5 text-sm text-white placeholder-white/40 focus:outline-none focus:border-white/45"
-                />
-                <button
-                  type="submit"
-                  className="rounded-full bg-white hover:bg-[#eaeaea] px-5 py-2.5 text-xs font-bold text-[#0b0b0d] cursor-pointer transition-all"
-                >
-                  Post
-                </button>
-              </form>
-              {comments.length > 0 && (
-                <div className="space-y-2 max-w-2xl">
-                  {comments.map((entry) => (
-                    <div
-                      key={entry.id}
-                      className="rounded-xl border border-white/10 bg-[#121216] px-4 py-3 text-sm text-white/90"
-                    >
-                      <p>{entry.text}</p>
-                      <span className="mt-1 block text-[11px] text-white/50">{entry.createdAt}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-
           {/* Cast & Crew Circular Strip */}
-          {effectiveCast && effectiveCast.length > 0 && (
-            <div className="pt-6 border-t border-white/10">
-              <h3 className="text-lg sm:text-xl font-bold text-white mb-4">Cast &amp; crew</h3>
-              <div className="flex items-start gap-5 overflow-x-auto no-scrollbar pb-2">
-                {effectiveCast.slice(0, 12).map((actor) => {
-                  const initials = actor
-                    .split(/\s+/)
-                    .filter(Boolean)
-                    .slice(0, 2)
-                    .map((p) => p[0]?.toUpperCase() || '')
-                    .join('');
-                  return (
-                    <div key={actor} className="flex w-24 shrink-0 flex-col items-center text-center">
-                      <div className="grid h-20 w-20 place-items-center rounded-full border border-white/12 bg-[#151518] text-lg font-bold text-white/85 shadow-inner">
-                        {initials || '★'}
+          {(() => {
+            const credits =
+              hydratedDetails?.creditProfiles && hydratedDetails.creditProfiles.length > 0
+                ? hydratedDetails.creditProfiles
+                : (effectiveCast || []).map((name) => ({
+                    name,
+                    role: 'Cast',
+                    profile_path: null as string | null
+                  }));
+            if (credits.length === 0) return null;
+            return (
+              <div className="pt-6 border-t border-white/10" data-testid="detail-cast-crew">
+                <h3 className="text-lg sm:text-xl font-bold text-white mb-4">Cast &amp; crew</h3>
+                <div className="flex items-start gap-5 overflow-x-auto no-scrollbar pb-2">
+                  {credits.slice(0, 12).map((person) => {
+                    const initials = person.name
+                      .split(/\s+/)
+                      .filter(Boolean)
+                      .slice(0, 2)
+                      .map((p) => p[0]?.toUpperCase() || '')
+                      .join('');
+                    const photoUrl = person.profile_path
+                      ? getOptimizedImageUrl(person.profile_path, 'w342')
+                      : '';
+                    return (
+                      <div key={`${person.name}:${person.role}`} className="flex w-24 shrink-0 flex-col items-center text-center">
+                        <div className="relative h-20 w-20 overflow-hidden rounded-full border border-white/14 bg-[#151518] grid place-items-center text-lg font-bold text-white/85 shadow-inner">
+                          <span>{initials || '★'}</span>
+                          {photoUrl && (
+                            <img
+                              src={photoUrl}
+                              alt={person.name}
+                              loading="lazy"
+                              decoding="async"
+                              onError={(e) => {
+                                e.currentTarget.style.display = 'none';
+                              }}
+                              className="absolute inset-0 h-full w-full object-cover object-top"
+                            />
+                          )}
+                        </div>
+                        <p className="mt-2 line-clamp-2 text-xs font-semibold text-white">
+                          {person.name}
+                        </p>
+                        <p className="mt-0.5 line-clamp-1 text-[11px] text-white/50">{person.role}</p>
                       </div>
-                      <p className="mt-2 line-clamp-2 text-xs font-semibold text-white">
-                        {actor}
-                      </p>
-                      <p className="text-[11px] text-white/50">Cast</p>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* More Like This Recommendations */}
           {similarItems.length > 0 && (

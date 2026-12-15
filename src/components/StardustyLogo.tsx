@@ -6,6 +6,22 @@ interface StardustyLogoProps {
   className?: string;
 }
 
+export const StardustyMark: React.FC<{ className?: string }> = ({ className = 'h-7 w-auto' }) => (
+  <span className={`inline-flex items-center justify-center overflow-visible aspect-[7/4] shrink-0 select-none ${className}`}>
+    <img
+      src="/assets/stardusty_mark_clean.png"
+      alt="Stardusty"
+      width={260}
+      height={148}
+      decoding="async"
+      className="h-full w-full object-contain object-center filter drop-shadow-[0_0_10px_rgba(255,255,255,0.6)] select-none"
+      draggable={false}
+    />
+  </span>
+);
+
+export const SweetFoxMark = StardustyMark;
+
 export const StardustyLogo: React.FC<StardustyLogoProps> = ({
   size = 'md',
   showWordmark = true,
@@ -13,33 +29,21 @@ export const StardustyLogo: React.FC<StardustyLogoProps> = ({
 }) => {
   const markSizeClasses =
     size === 'sm'
-      ? 'h-6 w-8'
+      ? 'h-5 w-auto max-h-[20px]'
       : size === 'lg'
-        ? 'h-9 w-12'
-        : 'h-7 w-9';
+        ? 'h-9 w-auto max-h-[36px]'
+        : 'h-6.5 sm:h-7 w-auto max-h-[28px]';
 
   const wordmarkClasses =
     size === 'sm'
-      ? 'text-[16px]'
+      ? 'text-[15px]'
       : size === 'lg'
         ? 'text-[22px]'
-        : 'text-[17px]';
+        : 'text-[17px] sm:text-[18px]';
 
   return (
     <span className={`inline-flex items-center gap-2 select-none group/logo ${className}`}>
-      <span
-        className={`stardusty-logo-glow relative inline-flex shrink-0 items-center justify-center ${markSizeClasses}`}
-        aria-hidden="true"
-      >
-        <span className="relative h-full w-full overflow-hidden">
-          <img
-            src="/assets/aistudio/sojBrU_a2038fef.png"
-            alt=""
-            draggable={false}
-            className="stardusty-logo-img pointer-events-none absolute left-1/2 top-1/2 h-[370%] w-[140%] max-w-none -translate-x-[53%] -translate-y-1/2 object-contain"
-          />
-        </span>
-      </span>
+      <StardustyMark className={markSizeClasses} />
       {showWordmark && (
         <span
           className={`stardusty-wordmark-glow font-extrabold tracking-[-0.02em] text-white leading-none ${wordmarkClasses}`}
@@ -50,3 +54,5 @@ export const StardustyLogo: React.FC<StardustyLogoProps> = ({
     </span>
   );
 };
+
+export const SweetFoxLogo = StardustyLogo;

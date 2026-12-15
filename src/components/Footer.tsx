@@ -1,6 +1,8 @@
 import React from 'react';
+import { Send } from 'lucide-react';
 import { NavTab } from './Navbar';
 import { StardustyLogo } from './StardustyLogo';
+import { TELEGRAM_CHANNEL_URL, TELEGRAM_HANDLE } from '../config/community';
 
 interface FooterProps {
   onSelectTab: (tab: NavTab) => void;
@@ -15,19 +17,18 @@ export const Footer: React.FC<FooterProps> = ({ onSelectTab, onOpenOttModal, onO
   };
 
   return (
-    <footer className="flix-footer bg-[#070707] px-6 md:px-16 lg:px-18 pt-14 md:pt-18 pb-10 border-t border-white/[0.04]">
-      {/* SweetFox .Layout-module__jbLzUW__footerTop 1:1 */}
-      <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
+    <footer className="flix-footer bg-[#070707]">
+      <div className="flex flex-col items-center text-center gap-6">
         <button
           type="button"
           onClick={() => scrollAndSelect('home')}
-          className="inline-flex w-fit items-center focus:outline-none cursor-pointer"
-          aria-label="SweetFox back to top"
+          className="inline-flex w-fit items-center justify-center focus:outline-none cursor-pointer"
+          aria-label="Stardusty back to top"
         >
-          <StardustyLogo size="md" />
+          <StardustyLogo size="lg" />
         </button>
 
-        <nav aria-label="Site" className="flex flex-wrap items-center gap-x-7 gap-y-2.5 text-[14px] sm:text-[15px] font-medium text-white/80">
+        <nav aria-label="Site" className="flex flex-wrap items-center justify-center gap-x-7 gap-y-2.5 text-[14px] sm:text-[15px] font-medium text-white/80">
           <button
             type="button"
             onClick={() => scrollAndSelect('movies')}
@@ -73,15 +74,26 @@ export const Footer: React.FC<FooterProps> = ({ onSelectTab, onOpenOttModal, onO
             Get the app
           </button>
         </nav>
-      </div>
 
-      {/* SweetFox .Layout-module__jbLzUW__footerNote 1:1 */}
-      <p
-        data-testid="legal-safe-harbor-disclaimer"
-        className="Layout-module__jbLzUW__footerNote mt-4 text-[13px] text-white/56 leading-normal font-normal m-0"
-      >
-        This site does not host any streams; it links to content on third-party sites.
-      </p>
+        <div className="flex flex-col items-center gap-2 mt-1 max-w-2xl">
+          <p
+            data-testid="legal-safe-harbor-disclaimer"
+            className="Layout-module__jbLzUW__footerNote text-[13px] text-white/56 leading-normal font-normal m-0"
+          >
+            This site does not host any streams; it links to content on third-party sites.
+          </p>
+          <a
+            href={TELEGRAM_CHANNEL_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="footer-telegram-link"
+            className="inline-flex items-center justify-center gap-1.5 text-[11.5px] font-medium text-white/45 hover:text-white/85 transition-colors"
+          >
+            <Send className="h-3 w-3 shrink-0 opacity-75" aria-hidden="true" />
+            <span>Telegram Channel · {TELEGRAM_HANDLE}</span>
+          </a>
+        </div>
+      </div>
     </footer>
   );
 };

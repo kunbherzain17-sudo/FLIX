@@ -9,14 +9,21 @@ import {
   UserRound,
   Settings,
   Download,
+  Smartphone,
   Home,
   Tv,
-  Film
+  Film,
+  X,
+  Flame,
+  Trophy,
+  Sparkles,
+  Compass,
+  TrendingUp
 } from 'lucide-react';
+import { usePWAInstall } from '../hooks/usePWAInstall';
 import { MediaItem } from '../types/media';
 import { getOptimizedImageUrl } from '../utils/mediaEnricher';
-import { StardustyLogo } from './StardustyLogo';
-import { PWAInstallButton } from './PWAInstallButton';
+import { StardustyLogo, StardustyMark } from './StardustyLogo';
 
 export type NavTab =
   | 'home'
@@ -48,7 +55,7 @@ interface NavbarProps {
   onPlayMedia: (item: MediaItem) => void;
   onShowDetails: (item: MediaItem) => void;
   recentItems: MediaItem[];
-  onOpenOttModal: () => void;
+  onOpenOttModal?: () => void;
   onOpenSettings?: () => void;
   selectedOttPlatform?: string | null;
 }
@@ -81,18 +88,38 @@ const FourKIcon: React.FC<{ className?: string }> = ({ className }) => (
   </svg>
 );
 
-const SweetFoxAvatarIcon: React.FC<{ className?: string }> = ({ className = 'h-[18px] w-[18px]' }) => (
-  <svg
-    viewBox="0 0 496 512"
-    width="18"
-    height="18"
-    fill="currentColor"
-    className={className}
-    aria-hidden="true"
-  >
-    <path d="M248 8C111 8 0 119 0 256s111 248 248 248 248-111 248-248S385 8 248 8zm0 96c48.6 0 88 39.4 88 88s-39.4 88-88 88-88-39.4-88-88 39.4-88 88-88zm0 344c-58.7 0-111.3-26.6-146.5-68.2 18.8-35.4 55.6-59.8 98.5-59.8 2.4 0 4.8.4 7.1 1.1 13 4.2 26.6 6.9 40.9 6.9 14.3 0 28-2.7 40.9-6.9 2.3-.7 4.7-1.1 7.1-1.1 42.9 0 79.7 24.4 98.5 59.8C359.3 421.4 306.7 448 248 448z" />
-  </svg>
-);
+const ANIME_AVATARS = [
+  { id: 'cyber', label: 'Cyber', src: '/avatars/anime_avatar_cyber.jpg' },
+  { id: 'shinobi', label: 'Shinobi', src: '/avatars/anime_avatar_shinobi.jpg' },
+  { id: 'sorceress', label: 'Sorceress', src: '/avatars/anime_avatar_sorceress.jpg' },
+  { id: 'knight', label: 'Knight', src: '/avatars/anime_avatar_knight.jpg' },
+  { id: 'strategist', label: 'Strategist', src: '/avatars/anime_avatar_strategist.jpg' },
+  { id: 'stargazer', label: 'Stargazer', src: '/avatars/anime_avatar_stargazer.jpg' }
+] as const;
+
+type AnimeAvatarId = (typeof ANIME_AVATARS)[number]['id'];
+
+const AnimeProfileAvatarIcon: React.FC<{
+  avatarId?: string;
+  className?: string;
+}> = ({ avatarId = 'cyber', className = 'h-[30px] w-[30px]' }) => {
+  const avatar = ANIME_AVATARS.find((item) => item.id === avatarId) || ANIME_AVATARS[0];
+  return (
+    <img
+      src={avatar.src}
+      alt={avatar.label}
+      loading="lazy"
+      decoding="async"
+      onError={(e) => {
+        // Fallback to primary cyber avatar if an asset is unavailable
+        if (e.currentTarget.src.endsWith('/avatars/anime_avatar_cyber.jpg')) return;
+        e.currentTarget.src = '/avatars/anime_avatar_cyber.jpg';
+      }}
+      className={`${className} rounded-full object-cover object-center select-none bg-[#1a1b22]`}
+      draggable={false}
+    />
+  );
+};
 
 const PRIMARY_NAV_ITEMS: ReadonlyArray<{ id: NavTab; label: string }> = [
   { id: 'home', label: 'Home' },
@@ -112,15 +139,19 @@ const MOBILE_DOCK_ITEMS: ReadonlyArray<{
   { id: '4k', label: '4K', Icon: FourKIcon }
 ];
 
-const MORE_NAV_ITEMS: ReadonlyArray<{ id: NavTab; label: string }> = [
-  { id: 'kdrama', label: 'K-Drama' },
-  { id: 'bollywood', label: 'Bollywood' },
-  { id: 'anime', label: 'Anime' },
-  { id: 'pakistani', label: 'Pakistani' },
-  { id: 'sports', label: 'Sports' },
-  { id: 'nextpage', label: 'Discover' },
-  { id: 'popular', label: 'New & Popular' },
-  { id: 'atoz', label: 'A-Z' }
+const MORE_NAV_ITEMS: ReadonlyArray<{
+  id: NavTab;
+  label: string;
+  Icon: React.ComponentType<{ className?: string }>;
+}> = [
+  { id: 'anime', label: 'Anime', Icon: Flame },
+  { id: 'bollywood', label: 'Bollywood', Icon: Film },
+  { id: 'kdrama', label: 'K-Drama', Icon: Sparkles },
+  { id: 'pakistani', label: 'Pakistani', Icon: Tv },
+  { id: 'sports', label: 'Sports', Icon: Trophy },
+  { id: 'nextpage', label: 'Discover', Icon: Compass },
+  { id: 'popular', label: 'New & Popular', Icon: TrendingUp },
+  { id: 'downloads', label: 'Downloaded', Icon: Download }
 ];
 
 function getNotificationKey(item: MediaItem): string {
@@ -144,9 +175,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
   onPlayMedia,
   onShowDetails,
   recentItems,
-  onOpenOttModal,
-  onOpenSettings,
-  selectedOttPlatform
+  onOpenSettings
 }) => {
   const [isScrolled, setIsScrolled] = useState(false);
   const scrolledRef = useRef(false);
@@ -162,13 +191,42 @@ const NavbarComponent: React.FC<NavbarProps> = ({
   };
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
-  const [isExploreOpen, setIsExploreOpen] = useState(true);
+  const [isMoreOpen, setIsMoreOpen] = useState(false);
+  const [showAppModal, setShowAppModal] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(max-width: 767px)').matches : false
+  );
+  const [desktopMoreLeft, setDesktopMoreLeft] = useState<number | null>(null);
+  const moreDropdownRef = useRef<HTMLDivElement>(null);
+  const mobileMoreRef = useRef<HTMLDivElement>(null);
+  const desktopShellRef = useRef<HTMLDivElement>(null);
+  const moreTriggerRef = useRef<HTMLButtonElement>(null);
+  const mobileMoreTriggerRef = useRef<HTMLButtonElement>(null);
+
+  const isMoreActive = useMemo(
+    () => MORE_NAV_ITEMS.some((item) => item.id === activeTab),
+    [activeTab]
+  );
+  const activeMoreItem = useMemo(
+    () => MORE_NAV_ITEMS.find((item) => item.id === activeTab),
+    [activeTab]
+  );
+  const { isInstallable, install } = usePWAInstall();
   const [profileName, setProfileName] = useState(() => {
     try {
       return localStorage.getItem('flix_profile_name') || 'My Profile';
     } catch {
       return 'My Profile';
     }
+  });
+  const [selectedAvatarId, setSelectedAvatarId] = useState<AnimeAvatarId>(() => {
+    try {
+      const saved = localStorage.getItem('flix_profile_avatar');
+      if (saved && ANIME_AVATARS.some((item) => item.id === saved)) {
+        return saved as AnimeAvatarId;
+      }
+    } catch {}
+    return 'cyber';
   });
   const [profileSaveMessage, setProfileSaveMessage] = useState('');
   const [readNotificationIds, setReadNotificationIds] = useState<string[]>(() => {
@@ -204,6 +262,15 @@ const NavbarComponent: React.FC<NavbarProps> = ({
     }
   }, [readNotificationIds]);
 
+  const selectAvatar = (avatarId: AnimeAvatarId) => {
+    setSelectedAvatarId(avatarId);
+    try {
+      localStorage.setItem('flix_profile_avatar', avatarId);
+    } catch {
+      // ignore storage errors
+    }
+  };
+
   const saveProfileName = () => {
     const trimmedName = profileName.trim().slice(0, 32);
     if (!trimmedName) {
@@ -213,7 +280,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
     try {
       localStorage.setItem('flix_profile_name', trimmedName);
       setProfileName(trimmedName);
-      setProfileSaveMessage('Profile name saved on this device.');
+      setProfileSaveMessage('Saved');
     } catch {
       setProfileSaveMessage('Could not save your profile name in this browser.');
     }
@@ -232,26 +299,59 @@ const NavbarComponent: React.FC<NavbarProps> = ({
   }, []);
 
   useEffect(() => {
-    if (!isNotificationsOpen && !isProfileOpen && !isExploreOpen) return;
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(max-width: 767px)');
+    const syncViewport = () => setIsMobileViewport(mq.matches);
+    syncViewport();
+    mq.addEventListener('change', syncViewport);
+    return () => mq.removeEventListener('change', syncViewport);
+  }, []);
+
+  useEffect(() => {
+    if (!isMoreOpen || isMobileViewport) return;
+    const shell = desktopShellRef.current;
+    const trigger = moreTriggerRef.current;
+    if (!shell || !trigger) return;
+    const shellRect = shell.getBoundingClientRect();
+    const triggerRect = trigger.getBoundingClientRect();
+    const menuWidth = 328;
+    const centered = triggerRect.left - shellRect.left + triggerRect.width / 2 - menuWidth / 2;
+    const clamped = Math.max(8, Math.min(centered, shellRect.width - menuWidth - 8));
+    setDesktopMoreLeft(Math.round(clamped));
+  }, [isMoreOpen, isMobileViewport]);
+
+  useEffect(() => {
+    if (!isNotificationsOpen && !isProfileOpen && !isMoreOpen) return;
     const handlePointerDown = (event: MouseEvent) => {
       const target = event.target;
       if (!(target instanceof Node)) return;
       const inDesktop = desktopToolsRef.current?.contains(target);
       const inMobile = mobileToolsRef.current?.contains(target);
-      if (!inDesktop && !inMobile) {
+      const inMoreDesktop = moreDropdownRef.current?.contains(target);
+      const inMoreMobile = mobileMoreRef.current?.contains(target);
+      const inMoreTrigger = moreTriggerRef.current?.contains(target);
+      const inMobileMoreTrigger = mobileMoreTriggerRef.current?.contains(target);
+      if (
+        !inDesktop &&
+        !inMobile &&
+        !inMoreDesktop &&
+        !inMoreMobile &&
+        !inMoreTrigger &&
+        !inMobileMoreTrigger
+      ) {
         setIsNotificationsOpen(false);
         setIsProfileOpen(false);
-        setIsExploreOpen(false);
+        setIsMoreOpen(false);
       }
     };
     document.addEventListener('mousedown', handlePointerDown);
     return () => document.removeEventListener('mousedown', handlePointerDown);
-  }, [isNotificationsOpen, isProfileOpen, isExploreOpen]);
+  }, [isNotificationsOpen, isProfileOpen, isMoreOpen]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setIsExploreOpen(false);
+        setIsMoreOpen(false);
         setIsNotificationsOpen(false);
         setIsProfileOpen(false);
         setIsSearchOpen(false);
@@ -273,16 +373,15 @@ const NavbarComponent: React.FC<NavbarProps> = ({
   const handleSearchToggle = () => {
     setIsNotificationsOpen(false);
     setIsProfileOpen(false);
-    setIsExploreOpen(false);
-    setIsSearchOpen(true);
-    onOpenSearch?.();
+    setIsMoreOpen(false);
+    setIsSearchOpen(!isSearchOpen);
   };
 
   const handleNavigation = (tab: NavTab) => {
     setIsSearchOpen(false);
     setIsProfileOpen(false);
     setIsNotificationsOpen(false);
-    setIsExploreOpen(false);
+    setIsMoreOpen(false);
     onSelectTab(tab);
   };
 
@@ -356,137 +455,131 @@ const NavbarComponent: React.FC<NavbarProps> = ({
   );
 
   const renderProfileMenu = () => (
-    <div className="flix-profile-menu absolute right-0 mt-3 max-h-[calc(100vh-var(--flix-header-height)-1.5rem)] w-72 max-w-[calc(100vw-1.5rem)] overflow-y-auto py-2 z-50 text-xs animate-fade-in">
-      <div className="px-4 py-3 border-b border-white/10 flex items-center gap-3">
-        <div className="w-9 h-9 rounded-full bg-white/10 border border-white/15 flex items-center justify-center text-white font-semibold text-sm">
-          {profileName.slice(0, 1).toUpperCase()}
+    <div
+      data-testid="profile-menu-dropdown"
+      className="flix-profile-menu absolute right-0 mt-3 max-h-[calc(100vh-var(--flix-header-height)-1.5rem)] w-[308px] max-w-[calc(100vw-1.5rem)] overflow-y-auto z-50 text-xs animate-fade-in"
+    >
+      {/* Header Identity */}
+      <div className="px-4 py-3.5 border-b border-white/[0.08] flex items-center gap-3.5">
+        <div className="h-11 w-11 rounded-full overflow-hidden ring-1 ring-white/25 bg-[#0b0b0d] shrink-0 shadow-lg">
+          <AnimeProfileAvatarIcon avatarId={selectedAvatarId} className="h-11 w-11" />
         </div>
-        <div className="min-w-0">
-          <p className="font-semibold text-white truncate">{profileName}</p>
-          <p className="text-[11px] text-white/55 font-medium truncate">This device</p>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-bold text-white truncate tracking-tight">{profileName}</p>
+          <p className="text-[11px] text-white/50 font-medium truncate">
+            {ANIME_AVATARS.find((a) => a.id === selectedAvatarId)?.label || 'Cyber'} Avatar · This device
+          </p>
         </div>
       </div>
 
-      <div className="py-1">
-        <div className="px-4 py-2">
-          <label
-            htmlFor="flix-profile-name"
-            className="block text-[11px] text-white/55 mb-1.5"
-          >
-            Profile name
-          </label>
-          <div className="flex gap-2">
-            <input
-              id="flix-profile-name"
-              value={profileName}
-              maxLength={32}
-              onChange={(event) => {
-                setProfileName(event.target.value);
-                setProfileSaveMessage('');
-              }}
-              className="min-w-0 flex-1 bg-[#181920] border border-white/12 rounded-xl px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-white/45"
-            />
-            <button
-              onClick={saveProfileName}
-              className="px-3 py-1.5 bg-white hover:bg-[#e8e8ea] rounded-xl text-[#0b0b0d] font-bold cursor-pointer transition-colors"
-            >
-              Save
-            </button>
-          </div>
-          {profileSaveMessage && (
-            <p role="status" className="mt-1.5 text-[11px] text-white/80">
-              {profileSaveMessage}
-            </p>
-          )}
+      {/* HD Anime Avatar Picker */}
+      <div className="px-4 py-3 border-b border-white/[0.08]">
+        <p className="text-[11px] font-medium text-white/55 mb-2.5">Choose avatar</p>
+        <div className="grid grid-cols-6 gap-2" role="radiogroup" aria-label="Choose anime avatar">
+          {ANIME_AVATARS.map((avatar) => {
+            const isSelected = selectedAvatarId === avatar.id;
+            return (
+              <button
+                key={avatar.id}
+                type="button"
+                role="radio"
+                aria-checked={isSelected}
+                aria-label={`${avatar.label} anime avatar`}
+                title={avatar.label}
+                data-testid={`avatar-option-${avatar.id}`}
+                onClick={() => selectAvatar(avatar.id)}
+                className={`relative h-10 w-10 rounded-full overflow-hidden transition-all cursor-pointer ${
+                  isSelected
+                    ? 'ring-2 ring-white scale-105 shadow-[0_0_16px_rgba(255,255,255,0.28)]'
+                    : 'ring-1 ring-white/15 opacity-75 hover:opacity-100 hover:ring-white/45'
+                }`}
+              >
+                <img
+                  src={avatar.src}
+                  alt={avatar.label}
+                  className="h-full w-full object-cover"
+                  draggable={false}
+                />
+              </button>
+            );
+          })}
         </div>
+      </div>
 
-        <button
-          type="button"
-          onClick={() => setIsExploreOpen((open) => !open)}
-          aria-expanded={isExploreOpen}
-          aria-controls="flix-explore-menu"
-          aria-label="Explore options"
-          className="flex w-full items-center gap-2.5 px-4 py-2 text-left text-white/85 transition-colors hover:bg-white/[0.07] hover:text-white cursor-pointer"
+      {/* Profile Name Editor */}
+      <div className="px-4 py-3 border-b border-white/[0.08]">
+        <label
+          htmlFor="flix-profile-name"
+          className="block text-[11px] font-medium text-white/55 mb-1.5"
         >
-          <Clapperboard className="h-4 w-4 text-white/75" />
-          <span>Explore categories</span>
-          <ChevronDown
-            className={`ml-auto h-3.5 w-3.5 text-white/60 transition-transform ${
-              isExploreOpen ? 'rotate-180' : ''
-            }`}
+          Profile name
+        </label>
+        <div className="flex items-center gap-2">
+          <input
+            id="flix-profile-name"
+            value={profileName}
+            maxLength={32}
+            onChange={(event) => {
+              setProfileName(event.target.value);
+              setProfileSaveMessage('');
+            }}
+            className="min-w-0 flex-1 rounded-full bg-white/[0.06] border border-white/10 px-3.5 py-1.5 text-xs text-white placeholder-white/40 focus:outline-none focus:border-white/40"
           />
-        </button>
-
-        {isExploreOpen && (
-          <div id="flix-explore-menu" className="px-3 pb-2">
-            <div className="grid grid-cols-2 gap-1">
-              {MORE_NAV_ITEMS.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => handleNavigation(item.id)}
-                  aria-current={activeTab === item.id ? 'page' : undefined}
-                  className={`rounded-lg px-2.5 py-2 text-left transition-colors cursor-pointer ${
-                    activeTab === item.id
-                      ? 'bg-white font-bold text-[#0b0b0d]'
-                      : 'text-white/85 hover:bg-white/[0.08] hover:text-white'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                onOpenOttModal();
-                setIsExploreOpen(false);
-                setIsProfileOpen(false);
-              }}
-              data-testid="navbar-ott-modal-trigger"
-              aria-label={selectedOttPlatform ? `OTT Platforms: ${selectedOttPlatform}` : 'OTT Platforms'}
-              className="mt-1 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-white/85 transition-colors hover:bg-white/[0.08] hover:text-white cursor-pointer"
-            >
-              <Clapperboard className="h-4 w-4 text-white/75" />
-              <span>{selectedOttPlatform || 'OTT Platforms'}</span>
-              <span className="ml-auto text-[10px] text-white/50">45+</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={saveProfileName}
+            className="px-3.5 py-1.5 bg-white hover:bg-[#e8e8ea] rounded-full text-[#0b0b0d] text-[11.5px] font-bold cursor-pointer transition-colors shrink-0"
+          >
+            Save
+          </button>
+        </div>
+        {profileSaveMessage && (
+          <p role="status" className="mt-1.5 text-[11px] text-white/70">
+            {profileSaveMessage}
+          </p>
         )}
+      </div>
 
+      {/* Account & App Links */}
+      <div className="py-1.5">
         <button
           onClick={() => handleNavigation('mylist')}
-          className="w-full text-left px-4 py-2 hover:bg-white/[0.07] text-white/85 hover:text-white flex items-center gap-2.5 transition-colors cursor-pointer"
+          className="w-full text-left px-4 py-2 hover:bg-white/[0.06] text-white/85 hover:text-white flex items-center gap-2.5 transition-colors cursor-pointer"
         >
-          <Heart className="w-4 h-4 text-white/75" />
-          <span>My List ({watchlistCount})</span>
+          <Heart className="w-4 h-4 text-white/65" />
+          <span>My List</span>
+          {watchlistCount > 0 && (
+            <span className="ml-auto text-[11px] text-white/45 tabular-nums">{watchlistCount}</span>
+          )}
         </button>
         <button
           onClick={() => handleNavigation('downloads')}
-          className="w-full text-left px-4 py-2 hover:bg-white/[0.07] text-white/85 hover:text-white flex items-center gap-2.5 cursor-pointer"
+          className="w-full text-left px-4 py-2 hover:bg-white/[0.06] text-white/85 hover:text-white flex items-center gap-2.5 cursor-pointer"
         >
-          <Download className="w-4 h-4 text-white/75" />
-          <span>Offline Downloads ({downloadsCount})</span>
+          <Download className="w-4 h-4 text-white/65" />
+          <span>Offline Downloads</span>
+          {downloadsCount > 0 && (
+            <span className="ml-auto text-[11px] text-white/45 tabular-nums">{downloadsCount}</span>
+          )}
         </button>
         <button
           onClick={() => handleNavigation('myflix')}
-          className="w-full text-left px-4 py-2 hover:bg-white/[0.07] text-white/85 hover:text-white flex items-center gap-2.5 cursor-pointer"
+          className="w-full text-left px-4 py-2 hover:bg-white/[0.06] text-white/85 hover:text-white flex items-center gap-2.5 cursor-pointer"
         >
-          <Heart className="w-4 h-4 text-white/75" />
-          <span>My Stardusty</span>
+          <UserRound className="w-4 h-4 text-white/65" />
+          <span>My Activity</span>
         </button>
         <button
           type="button"
           onClick={() => {
             setIsProfileOpen(false);
-            setIsExploreOpen(false);
             setIsNotificationsOpen(true);
             markNotificationsRead();
           }}
-          className="w-full cursor-pointer px-4 py-2 text-left text-white/85 transition-colors hover:bg-white/[0.07] hover:text-white flex items-center gap-2.5"
+          className="w-full cursor-pointer px-4 py-2 text-left text-white/85 transition-colors hover:bg-white/[0.06] hover:text-white flex items-center gap-2.5"
           aria-label="View notifications"
         >
-          <Bell className="h-4 w-4 text-white/75" />
+          <Bell className="h-4 w-4 text-white/65" />
           <span>Updates</span>
           {unreadNotificationCount > 0 && (
             <span className="ml-auto rounded-full bg-[#ff3b5c] px-1.5 text-[10px] font-bold text-white">
@@ -494,34 +587,123 @@ const NavbarComponent: React.FC<NavbarProps> = ({
             </span>
           )}
         </button>
-        <PWAInstallButton
-          variant="menu-item"
-          onInstalled={() => setIsProfileOpen(false)}
-        />
+        <button
+          type="button"
+          data-testid="profile-get-app-button"
+          onClick={async () => {
+            setIsProfileOpen(false);
+            if (isInstallable) {
+              await install();
+            } else {
+              setShowAppModal(true);
+            }
+          }}
+          className="w-full cursor-pointer px-4 py-2 text-left text-white/85 transition-colors hover:bg-white/[0.06] hover:text-white flex items-center gap-2.5"
+        >
+          <Smartphone className="h-4 w-4 text-white/65" />
+          <span>Get the app</span>
+          <span className="ml-auto rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold text-white/70">
+            PWA
+          </span>
+        </button>
         {onOpenSettings && (
           <button
             type="button"
             onClick={() => {
               setIsProfileOpen(false);
-              setIsExploreOpen(false);
               onOpenSettings();
             }}
-            className="w-full cursor-pointer px-4 py-2 text-left text-white/85 transition-colors hover:bg-white/[0.07] hover:text-white flex items-center gap-2.5"
+            className="w-full cursor-pointer px-4 py-2 text-left text-white/85 transition-colors hover:bg-white/[0.06] hover:text-white flex items-center gap-2.5"
           >
-            <Settings className="h-4 w-4 text-white/75" />
+            <Settings className="h-4 w-4 text-white/65" />
             <span>Settings</span>
           </button>
         )}
       </div>
 
-      <div className="pt-1 border-t border-white/10">
+      <div className="py-1 border-t border-white/[0.08]">
         <button
           onClick={() => setIsProfileOpen(false)}
-          className="w-full text-left px-4 py-2 hover:bg-white/[0.07] text-white/55 hover:text-white flex items-center gap-2.5 transition-colors cursor-pointer"
+          className="w-full text-left px-4 py-2 hover:bg-white/[0.06] text-white/50 hover:text-white flex items-center gap-2.5 transition-colors cursor-pointer"
         >
           <LogOut className="w-4 h-4" />
           <span>Close Menu</span>
         </button>
+      </div>
+    </div>
+  );
+
+  const renderMoreCategoriesMenu = (position: 'desktop' | 'mobile' = 'desktop') => (
+    <div
+      id="flix-explore-menu"
+      ref={position === 'desktop' ? moreDropdownRef : mobileMoreRef}
+      data-testid="navbar-more-dropdown"
+      style={
+        position === 'desktop' && desktopMoreLeft !== null
+          ? { left: `${desktopMoreLeft}px` }
+          : undefined
+      }
+      className={
+        position === 'desktop'
+          ? 'absolute top-full mt-3 w-[328px] rounded-[22px] border border-white/[0.14] bg-[#11131c]/96 backdrop-blur-2xl p-3.5 shadow-[0_24px_64px_rgba(0,0,0,0.82),inset_0_1px_0_rgba(255,255,255,0.12)] z-50 text-xs animate-fade-in'
+          : 'fixed inset-x-4 bottom-[82px] mx-auto max-w-[364px] rounded-[24px] border border-white/[0.14] bg-[#11131c]/97 backdrop-blur-2xl p-4 shadow-[0_28px_72px_rgba(0,0,0,0.88),inset_0_1px_0_rgba(255,255,255,0.14)] z-50 text-xs animate-fade-in'
+      }
+    >
+      <div className="px-1 pb-2.5 mb-3 flex items-center justify-between border-b border-white/[0.08]">
+        <div className="flex items-center gap-2">
+          <span className="grid h-6 w-6 place-items-center rounded-lg bg-white/[0.08] border border-white/[0.1] text-white/85">
+            <Clapperboard className="h-3.5 w-3.5" />
+          </span>
+          <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-white/85">
+            Explore Hubs
+          </span>
+        </div>
+        <span className="rounded-full border border-white/[0.1] bg-white/[0.05] px-2.5 py-0.5 text-[10px] font-semibold tracking-wide text-white/60">
+          4K &amp; HD
+        </span>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2">
+        {MORE_NAV_ITEMS.map(({ id, label, Icon }) => {
+          const isCurrent = activeTab === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              data-testid={`more-nav-item-${id}`}
+              onClick={() => handleNavigation(id)}
+              className={`group flex items-center gap-2.5 rounded-xl border px-2.5 py-2.5 text-left transition-all duration-150 cursor-pointer ${
+                isCurrent
+                  ? 'border-white bg-white font-bold text-[#0b0b0d] shadow-[0_6px_18px_rgba(255,255,255,0.16)]'
+                  : 'border-white/[0.08] bg-white/[0.035] font-medium text-white/88 hover:border-white/[0.2] hover:bg-white/[0.09] hover:text-white active:scale-[0.98]'
+              }`}
+            >
+              <span
+                className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg transition-colors ${
+                  isCurrent
+                    ? 'bg-[#0b0b0d]/10 text-[#0b0b0d]'
+                    : 'bg-white/[0.07] text-white/75 group-hover:bg-white/[0.12] group-hover:text-white'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+              </span>
+              <span className="min-w-0 flex-1 truncate text-[12.5px] leading-tight">
+                {label}
+              </span>
+              {id === 'downloads' && downloadsCount > 0 && (
+                <span
+                  className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
+                    isCurrent
+                      ? 'bg-[#0b0b0d]/12 text-[#0b0b0d]'
+                      : 'bg-white/12 text-white/85'
+                  }`}
+                >
+                  {downloadsCount}
+                </span>
+              )}
+            </button>
+          );
+        })}
       </div>
     </div>
   );
@@ -532,7 +714,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
       <header
         className={`flix-floating-header kn-wrap ${isScrolled ? 'is-scrolled' : ''}`}
       >
-        <div className="flix-header-inner kn-shell">
+        <div ref={desktopShellRef} className="flix-header-inner kn-shell">
           <div className="flix-header-brand flex items-center shrink-0">
             <button
               onClick={() => handleNavigation('home')}
@@ -557,6 +739,30 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                 </button>
               );
             })}
+
+            <div className="relative inline-flex items-center">
+              <button
+                ref={moreTriggerRef}
+                type="button"
+                data-testid="desktop-more-nav-trigger"
+                onClick={() => {
+                  const next = !isMoreOpen;
+                  setIsMoreOpen(next);
+                  setIsProfileOpen(false);
+                  setIsNotificationsOpen(false);
+                }}
+                aria-expanded={isMoreOpen}
+                aria-label="More categories"
+                className={`flix-nav-link kn-tab cursor-pointer flex items-center gap-1.5 ${isMoreActive ? 'is-on' : ''}`}
+              >
+                <span>{isMoreActive ? activeMoreItem?.label || 'More' : 'More'}</span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 text-current transition-transform duration-200 ${
+                    isMoreOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+            </div>
           </nav>
 
           <span className="flix-pill-divider kn-div" aria-hidden="true" />
@@ -568,10 +774,11 @@ const NavbarComponent: React.FC<NavbarProps> = ({
             <button
               type="button"
               onClick={handleSearchToggle}
-              className={`kn-icon ${isSearchOpen ? 'bg-white text-[#0b0b0d] hover:bg-white hover:text-[#0b0b0d]' : ''}`}
+              aria-pressed={isSearchOpen}
+              className={`kn-icon ${isSearchOpen ? 'is-on' : ''}`}
               aria-label="Search titles"
             >
-              <Search className="w-[18px] h-[18px]" strokeWidth={2} />
+              <Search className="w-[18px] h-[18px]" strokeWidth={2.1} />
             </button>
 
             <div className="relative">
@@ -581,7 +788,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                   const next = !isNotificationsOpen;
                   setIsNotificationsOpen(next);
                   setIsProfileOpen(false);
-                  setIsExploreOpen(false);
+                  setIsMoreOpen(false);
                   if (next) markNotificationsRead();
                 }}
                 aria-label="Notifications"
@@ -600,19 +807,25 @@ const NavbarComponent: React.FC<NavbarProps> = ({
             <div className="relative">
               <button
                 type="button"
+                data-testid="desktop-profile-trigger"
                 onClick={() => {
-                  setIsProfileOpen(!isProfileOpen);
+                  const next = !isProfileOpen;
+                  setIsProfileOpen(next);
                   setIsNotificationsOpen(false);
-                  setIsExploreOpen(false);
+                  setIsMoreOpen(false);
                 }}
-                className="kn-icon relative"
+                className="kn-icon relative overflow-hidden"
                 aria-label="Account profile"
               >
-                <SweetFoxAvatarIcon className="h-[18px] w-[18px]" />
+                <AnimeProfileAvatarIcon
+                  avatarId={selectedAvatarId}
+                  className="h-[30px] w-[30px] ring-1 ring-white/25"
+                />
               </button>
               {isProfileOpen && renderProfileMenu()}
             </div>
           </div>
+          {isMoreOpen && !isMobileViewport && renderMoreCategoriesMenu('desktop')}
         </div>
       </header>
 
@@ -623,7 +836,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
             type="button"
             onClick={() => handleNavigation('home')}
             className="flex items-center cursor-pointer"
-            aria-label="SweetFox home"
+            aria-label="Stardusty home"
           >
             <StardustyLogo size="sm" />
           </button>
@@ -637,7 +850,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                 const next = !isNotificationsOpen;
                 setIsNotificationsOpen(next);
                 setIsProfileOpen(false);
-                setIsExploreOpen(false);
+                setIsMoreOpen(false);
                 if (next) markNotificationsRead();
               }}
               aria-label="Mobile notifications"
@@ -656,15 +869,20 @@ const NavbarComponent: React.FC<NavbarProps> = ({
           <div className="relative">
             <button
               type="button"
+              data-testid="mobile-profile-trigger"
               onClick={() => {
-                setIsProfileOpen(!isProfileOpen);
+                const next = !isProfileOpen;
+                setIsProfileOpen(next);
                 setIsNotificationsOpen(false);
-                setIsExploreOpen(false);
+                setIsMoreOpen(false);
               }}
-              className="kn-macct"
+              className="kn-macct overflow-hidden"
               aria-label="Mobile account profile"
             >
-              <SweetFoxAvatarIcon className="h-[18px] w-[18px]" />
+              <AnimeProfileAvatarIcon
+                avatarId={selectedAvatarId}
+                className="h-[30px] w-[30px]"
+              />
             </button>
             {isProfileOpen && renderProfileMenu()}
           </div>
@@ -691,14 +909,119 @@ const NavbarComponent: React.FC<NavbarProps> = ({
         })}
 
         <button
+          ref={mobileMoreTriggerRef}
+          type="button"
+          data-testid="mobile-more-nav-trigger"
+          onClick={() => {
+            setIsMoreOpen((prev) => !prev);
+            setIsProfileOpen(false);
+            setIsNotificationsOpen(false);
+          }}
+          aria-label="More categories"
+          className={`kn-dtab ${isMoreActive ? 'is-on' : ''}`}
+        >
+          <ChevronDown
+            className={`h-[18px] w-[18px] shrink-0 transition-transform ${isMoreOpen ? 'rotate-180' : ''}`}
+          />
+          {isMoreActive && <span>{activeMoreItem?.label || 'More'}</span>}
+        </button>
+
+        <button
           type="button"
           onClick={handleSearchToggle}
+          aria-pressed={isSearchOpen}
           aria-label="Search catalog"
-          className={`kn-dicon ${isSearchOpen ? 'bg-white text-[#0b0b0d]' : ''}`}
+          className={`kn-dicon ${isSearchOpen ? 'is-on' : ''}`}
         >
           <Search className="h-[18px] w-[18px]" strokeWidth={2.1} />
         </button>
       </nav>
+
+      {/* Mobile More Categories Drawer */}
+      {isMoreOpen && isMobileViewport && renderMoreCategoriesMenu('mobile')}
+
+      {/* Dedicated Functional Stardusty App Install Dialog */}
+      {showAppModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="stardusty-app-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-md animate-fade-in"
+        >
+          <div className="relative w-full max-w-md rounded-3xl border border-white/20 bg-[#101117] p-6 shadow-2xl text-white">
+            <button
+              type="button"
+              onClick={() => setShowAppModal(false)}
+              className="absolute right-4 top-4 rounded-full p-2 text-white/60 hover:bg-white/10 hover:text-white cursor-pointer"
+              aria-label="Close dialog"
+            >
+              <X className="h-4 w-4" />
+            </button>
+
+            <div className="flex items-center gap-3.5 mb-5">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/[0.08] border border-white/15 p-2">
+                <StardustyMark className="h-7 w-auto" />
+              </div>
+              <div>
+                <h3 id="stardusty-app-modal-title" className="font-extrabold text-lg text-white">
+                  Get Stardusty App
+                </h3>
+                <p className="text-xs text-white/55">Seamless 4K streaming &amp; offline playback</p>
+              </div>
+            </div>
+
+            <div className="space-y-3 mb-6 text-xs text-white/80">
+              <div className="flex items-center gap-3 p-3 rounded-2xl bg-white/[0.04] border border-white/[0.08]">
+                <Smartphone className="h-5 w-5 text-white/80 shrink-0" />
+                <div>
+                  <p className="font-bold text-white">1-Tap Launch &amp; Full Screen</p>
+                  <p className="text-[11px] text-white/55">Standalone native experience, zero address bar clutter.</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-3 p-3 rounded-2xl bg-white/[0.04] border border-white/[0.08]">
+                <Download className="h-5 w-5 text-white/80 shrink-0" />
+                <div>
+                  <p className="font-bold text-white">Offline Downloads</p>
+                  <p className="text-[11px] text-white/55">Download movies and full seasons to watch offline anywhere.</p>
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-2xl bg-white/[0.03] border border-white/[0.08] p-4 mb-6 text-xs text-white/75 space-y-2">
+              <p className="font-bold text-white text-[11px] uppercase tracking-wider">How to install on your device:</p>
+              <p>• <strong>Chrome / Edge / Desktop</strong>: Click the install icon in the URL bar, or click &ldquo;Install App&rdquo; below.</p>
+              <p>• <strong>iPhone / iPad</strong>: Tap <strong>Share</strong> in Safari, then tap <strong>Add to Home Screen</strong>.</p>
+              <p>• <strong>Android</strong>: Tap the menu (⋮) in Chrome and select <strong>Install app</strong> or <strong>Add to Home screen</strong>.</p>
+            </div>
+
+            <div className="flex gap-2.5">
+              {isInstallable && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await install();
+                    setShowAppModal(false);
+                  }}
+                  className="flex-1 rounded-full bg-white hover:bg-[#eaeaea] py-3 text-xs font-bold text-[#0b0b0d] transition-colors cursor-pointer flex items-center justify-center gap-2"
+                >
+                  <Download className="h-4 w-4" />
+                  <span>Install App Now</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setShowAppModal(false);
+                  handleNavigation('downloads');
+                }}
+                className="flex-1 rounded-full border border-white/20 bg-white/10 hover:bg-white/15 py-3 text-xs font-bold text-white transition-colors cursor-pointer text-center"
+              >
+                Go to Offline Library
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 };

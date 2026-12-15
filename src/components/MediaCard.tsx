@@ -48,8 +48,8 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
   const isLandscape = true;
   const artworkPath = media.backdrop_path || media.poster_path;
   const artworkKind = 'backdrop';
-  const artworkSize = 'w1280';
-  const imageSizes = layout === 'grid' ? '(min-width: 1024px) 420px, 320px' : '(min-width: 640px) 568px, 320px';
+  const artworkSize = 'w500';
+  const imageSizes = layout === 'grid' ? '(min-width: 1024px) 380px, 280px' : '(min-width: 640px) 420px, 280px';
   const nextPosterSrc = artworkPath ? getOptimizedImageUrl(artworkPath, artworkSize) : '';
   const [posterSrc, setPosterSrc] = useState<string>(nextPosterSrc);
   const [attemptedLiveResolve, setAttemptedLiveResolve] = useState<boolean>(false);
@@ -235,7 +235,7 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
               <img
                 ref={imgRef}
                 src={posterSrc}
-                srcSet={getResponsiveSrcSet(posterSrc, artworkKind)}
+                srcSet={getResponsiveSrcSet(posterSrc, 'card')}
                 sizes={imageSizes}
                 alt={media.title}
                 onLoad={() => {
@@ -251,15 +251,15 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
                 } hd-thumbnail brightness-[1.02] text-transparent transition-transform duration-300 group-hover:scale-[1.04] ${
                   isImageFailed ? 'opacity-0 pointer-events-none' : 'opacity-100'
                 }`}
-                loading={eager || layout === 'row' ? 'eager' : 'lazy'}
+                loading={eager ? 'eager' : 'lazy'}
                 fetchPriority={eager ? 'high' : 'auto'}
-                decoding={eager || layout === 'row' ? 'sync' : 'async'}
+                decoding={eager ? 'sync' : 'async'}
               />
             )}
           </button>
 
           {bottomRibbonLabel && rank === undefined && (
-            <span className="absolute left-2.5 top-2.5 z-20 max-w-[calc(100%-1.25rem)] truncate rounded-md border border-white/15 bg-[#101014]/88 px-2 py-0.5 text-[10px] font-bold text-white backdrop-blur-sm">
+            <span className="absolute left-2.5 top-2.5 z-20 max-w-[calc(100%-1.25rem)] truncate rounded-md border border-white/15 bg-[#101014]/92 px-2 py-0.5 text-[10px] font-bold text-white">
               {bottomRibbonLabel}
             </span>
           )}

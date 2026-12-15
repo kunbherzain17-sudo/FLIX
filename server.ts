@@ -17,6 +17,7 @@ import {
   rankVidQueenCandidates,
   buildQualitySourceOptions,
   inferHeightFromStreamUrl,
+  UpstreamHostHealthTracker,
   QualitySourceMap,
   VidQueenCandidate
 } from './src/utils/vidqueenEngine';
@@ -40,9 +41,7 @@ const PORT = Number(process.env.PORT) || 3000;
 const TMDB_API_KEYS: readonly string[] = [
   ...(process.env.VITE_TMDB_API_KEY ? [process.env.VITE_TMDB_API_KEY] : []),
   'e9e9d8da18ae29fc430845952232787c',
-  '4113f36a348e6522c4293fe52a222896',
-  '8265bd1679663a7ea12ac168da84d2e8',
-  'b5f48483b3d4f107386051787c944883'
+  '8265bd1679663a7ea12ac168da84d2e8'
 ];
 
 const UPSTREAM_USER_AGENT =
@@ -333,6 +332,204 @@ const DUB_LANGUAGE_CATALOG: DubLanguageDef[] = [
     dmLangCodes: ['ku'],
     archiveKeywords: ['kurdish', 'sorani', 'kurmanji'],
     titleMarkers: /\b(kurdish|kurd|sorani|kurmanji|ckb|kmr|دۆبلاژکراو)\b/i
+  },
+  {
+    code: 'gu',
+    name: 'Gujarati',
+    nativeName: 'ગુજરાતી',
+    dmKeywords: ['Gujarati dubbed', 'Gujarati'],
+    dmLangCodes: ['gu'],
+    archiveKeywords: ['gujarati'],
+    titleMarkers: /\b(gujarati|guj|ગુજરાતી)\b/i
+  },
+  {
+    code: 'ms',
+    name: 'Malay',
+    nativeName: 'Bahasa Melayu',
+    dmKeywords: ['Malay dubbed', 'Bahasa Melayu'],
+    dmLangCodes: ['ms'],
+    archiveKeywords: ['malay', 'melayu'],
+    titleMarkers: /\b(malay|melayu|msa)\b/i
+  },
+  {
+    code: 'tl',
+    name: 'Filipino',
+    nativeName: 'Wikang Tagalog',
+    dmKeywords: ['Tagalog dubbed', 'Filipino dubbed', 'Tagalog'],
+    dmLangCodes: ['tl'],
+    archiveKeywords: ['tagalog', 'filipino'],
+    titleMarkers: /\b(tagalog|filipino|tgl|fil)\b/i
+  },
+  {
+    code: 'fa',
+    name: 'Persian',
+    nativeName: 'فارسی',
+    dmKeywords: ['Persian dubbed', 'Farsi dubbed', 'دوبله فارسی'],
+    dmLangCodes: ['fa'],
+    archiveKeywords: ['persian', 'farsi'],
+    titleMarkers: /\b(persian|farsi|fas|دوبله|فارسی)\b/i
+  },
+  {
+    code: 'ps',
+    name: 'Pashto',
+    nativeName: 'پښتو',
+    dmKeywords: ['Pashto dubbed', 'Pashto'],
+    dmLangCodes: ['ps'],
+    archiveKeywords: ['pashto'],
+    titleMarkers: /\b(pashto|pus|پښتو)\b/i
+  },
+  {
+    code: 'pl',
+    name: 'Polish',
+    nativeName: 'Polski',
+    dmKeywords: ['Polish dubbed', 'Polski dubbing', 'Lektor PL'],
+    dmLangCodes: ['pl'],
+    archiveKeywords: ['polish', 'polski', 'lektor'],
+    titleMarkers: /\b(polish|polski|lektor|pol)\b/i
+  },
+  {
+    code: 'nl',
+    name: 'Dutch',
+    nativeName: 'Nederlands',
+    dmKeywords: ['Nederlands gesproken', 'Dutch dubbed'],
+    dmLangCodes: ['nl'],
+    archiveKeywords: ['dutch', 'nederlands'],
+    titleMarkers: /\b(dutch|nederlands|vlaams|nld)\b/i
+  },
+  {
+    code: 'sv',
+    name: 'Swedish',
+    nativeName: 'Svenska',
+    dmKeywords: ['Svenskt tal', 'Swedish dubbed'],
+    dmLangCodes: ['sv'],
+    archiveKeywords: ['swedish', 'svenska'],
+    titleMarkers: /\b(swedish|svenska|swe)\b/i
+  },
+  {
+    code: 'no',
+    name: 'Norwegian',
+    nativeName: 'Norsk',
+    dmKeywords: ['Norsk tale', 'Norwegian dubbed'],
+    dmLangCodes: ['no'],
+    archiveKeywords: ['norwegian', 'norsk'],
+    titleMarkers: /\b(norwegian|norsk|nor)\b/i
+  },
+  {
+    code: 'da',
+    name: 'Danish',
+    nativeName: 'Dansk',
+    dmKeywords: ['Dansk tale', 'Danish dubbed'],
+    dmLangCodes: ['da'],
+    archiveKeywords: ['danish', 'dansk'],
+    titleMarkers: /\b(danish|dansk|dan)\b/i
+  },
+  {
+    code: 'fi',
+    name: 'Finnish',
+    nativeName: 'Suomi',
+    dmKeywords: ['Suomeksi puhuttu', 'Finnish dubbed'],
+    dmLangCodes: ['fi'],
+    archiveKeywords: ['finnish', 'suomi'],
+    titleMarkers: /\b(finnish|suomi|fin)\b/i
+  },
+  {
+    code: 'el',
+    name: 'Greek',
+    nativeName: 'Ελληνικά',
+    dmKeywords: ['Greek dubbed', 'Μεταγλωττισμένο'],
+    dmLangCodes: ['el'],
+    archiveKeywords: ['greek'],
+    titleMarkers: /\b(greek|ell|ελληνικά)\b/i
+  },
+  {
+    code: 'cs',
+    name: 'Czech',
+    nativeName: 'Čeština',
+    dmKeywords: ['CZ dabing', 'Czech dubbed'],
+    dmLangCodes: ['cs'],
+    archiveKeywords: ['czech', 'dabing'],
+    titleMarkers: /\b(czech|cestina|dabing|ces)\b/i
+  },
+  {
+    code: 'hu',
+    name: 'Hungarian',
+    nativeName: 'Magyar',
+    dmKeywords: ['Magyar szinkron', 'Hungarian dubbed'],
+    dmLangCodes: ['hu'],
+    archiveKeywords: ['hungarian', 'szinkron'],
+    titleMarkers: /\b(hungarian|magyar|szinkron|hun)\b/i
+  },
+  {
+    code: 'ro',
+    name: 'Romanian',
+    nativeName: 'Română',
+    dmKeywords: ['Dublat in romana', 'Romanian dubbed'],
+    dmLangCodes: ['ro'],
+    archiveKeywords: ['romanian', 'romana'],
+    titleMarkers: /\b(romanian|romana|dublat|ron)\b/i
+  },
+  {
+    code: 'uk',
+    name: 'Ukrainian',
+    nativeName: 'Українська',
+    dmKeywords: ['Ukrainian dubbed', 'Українською'],
+    dmLangCodes: ['uk'],
+    archiveKeywords: ['ukrainian'],
+    titleMarkers: /\b(ukrainian|ukr|українська)\b/i
+  },
+  {
+    code: 'he',
+    name: 'Hebrew',
+    nativeName: 'עברית',
+    dmKeywords: ['Hebrew dubbed', 'מדובב לעברית'],
+    dmLangCodes: ['he'],
+    archiveKeywords: ['hebrew'],
+    titleMarkers: /\b(hebrew|heb|עברית)\b/i
+  },
+  {
+    code: 'sw',
+    name: 'Swahili',
+    nativeName: 'Kiswahili',
+    dmKeywords: ['Swahili dubbed', 'Kiswahili'],
+    dmLangCodes: ['sw'],
+    archiveKeywords: ['swahili', 'kiswahili'],
+    titleMarkers: /\b(swahili|kiswahili|swa)\b/i
+  },
+  {
+    code: 'my',
+    name: 'Burmese',
+    nativeName: 'မြန်မာဘာသာ',
+    dmKeywords: ['Burmese dubbed', 'Myanmar dubbed'],
+    dmLangCodes: ['my'],
+    archiveKeywords: ['burmese', 'myanmar'],
+    titleMarkers: /\b(burmese|myanmar|mya)\b/i
+  },
+  {
+    code: 'km',
+    name: 'Khmer',
+    nativeName: 'ភាសាខ្មែរ',
+    dmKeywords: ['Khmer dubbed', 'Khmer'],
+    dmLangCodes: ['km'],
+    archiveKeywords: ['khmer', 'cambodian'],
+    titleMarkers: /\b(khmer|cambodian|khm)\b/i
+  },
+  {
+    code: 'ne',
+    name: 'Nepali',
+    nativeName: 'नेपाली',
+    dmKeywords: ['Nepali dubbed', 'Nepali'],
+    dmLangCodes: ['ne'],
+    archiveKeywords: ['nepali'],
+    titleMarkers: /\b(nepali|nep|नेपाली)\b/i
+  },
+  {
+    code: 'si',
+    name: 'Sinhala',
+    nativeName: 'සිංහල',
+    dmKeywords: ['Sinhala dubbed', 'Sinhala'],
+    dmLangCodes: ['si'],
+    archiveKeywords: ['sinhala'],
+    titleMarkers: /\b(sinhala|sin|සිංහල)\b/i
   }
 ];
 
@@ -360,6 +557,11 @@ function findDubLangMeta(
     por: 'pt', ita: 'it', ara: 'ar', tur: 'tr', jpn: 'ja', kor: 'ko', tam: 'ta', tel: 'te',
     ben: 'bn', pan: 'pa', ind: 'id', rus: 'ru', chi: 'zh', zho: 'zh', cmn: 'zh', yue: 'zh',
     kan: 'kn', mal: 'ml', mar: 'mr', tha: 'th', vie: 'vi', kur: 'ku', ckb: 'ku', kmr: 'ku',
+    guj: 'gu', msa: 'ms', may: 'ms', tgl: 'tl', fil: 'tl', fas: 'fa', per: 'fa', prs: 'fa',
+    pus: 'ps', pol: 'pl', nld: 'nl', dut: 'nl', swe: 'sv', nor: 'no', nob: 'no', nno: 'no',
+    dan: 'da', fin: 'fi', ell: 'el', gre: 'el', ces: 'cs', cze: 'cs', hun: 'hu', ron: 'ro',
+    rum: 'ro', ukr: 'uk', heb: 'he', iw: 'he', swa: 'sw', mya: 'my', bur: 'my', khm: 'km',
+    nep: 'ne', sin: 'si',
     english: 'en', hindi: 'hi', urdu: 'ur', french: 'fr', français: 'fr', francais: 'fr',
     spanish: 'es', español: 'es', espanol: 'es', latino: 'es', castellano: 'es',
     german: 'de', deutsch: 'de', portuguese: 'pt', português: 'pt', dublado: 'pt',
@@ -367,7 +569,15 @@ function findDubLangMeta(
     japanese: 'ja', korean: 'ko', tamil: 'ta', telugu: 'te', bengali: 'bn', bangla: 'bn',
     punjabi: 'pa', indonesian: 'id', bahasa: 'id', russian: 'ru', kannada: 'kn',
     malayalam: 'ml', marathi: 'mr', chinese: 'zh', mandarin: 'zh', cantonese: 'zh',
-    thai: 'th', vietnamese: 'vi', kurdish: 'ku', sorani: 'ku', kurmanji: 'ku'
+    thai: 'th', vietnamese: 'vi', kurdish: 'ku', sorani: 'ku', kurmanji: 'ku',
+    gujarati: 'gu', malay: 'ms', melayu: 'ms', tagalog: 'tl', filipino: 'tl',
+    persian: 'fa', farsi: 'fa', pashto: 'ps', polish: 'pl', polski: 'pl',
+    dutch: 'nl', nederlands: 'nl', swedish: 'sv', svenska: 'sv',
+    norwegian: 'no', norsk: 'no', danish: 'da', dansk: 'da',
+    finnish: 'fi', suomi: 'fi', greek: 'el', czech: 'cs', cestina: 'cs',
+    hungarian: 'hu', magyar: 'hu', romanian: 'ro', romana: 'ro',
+    ukrainian: 'uk', hebrew: 'he', swahili: 'sw', burmese: 'my',
+    khmer: 'km', nepali: 'ne', sinhala: 'si'
   };
   const mappedCode = iso3Map[clean] || normalizeSubtitleLangCode(clean);
   const found = DUB_LANGUAGE_CATALOG.find(
@@ -460,7 +670,8 @@ const inflightDubResolves = new Map<
 
 // Fast in-memory caches for rewritten HLS manifests, recent segments, and HD thumbnails
 const m3u8PlaylistCache = new Map<string, { content: string; timestamp: number; ttlMs: number }>();
-const segmentBufferCache = new Map<string, { buffer: Buffer; timestamp: number }>();
+const segmentBufferCache = new Map<string, { buffer: Buffer; contentType: string; timestamp: number }>();
+const upstreamHostHealth = new UpstreamHostHealthTracker(2, 90_000);
 const imageBufferCache = new Map<string, { buffer: Buffer; contentType: string; timestamp: number }>();
 const registeredIptvHosts = new Set<string>();
 const MAX_CACHED_SEGMENTS = 120;
@@ -531,13 +742,34 @@ let catalogUpdatesRefresh: Promise<CatalogUpdatesSnapshot> | null = null;
 const trailerLookupCache = new Map<string, { key: string; expiresAt: number }>();
 const titleLogoCache = new Map<string, { path: string | null; expiresAt: number }>();
 
-function cacheSegmentBuffer(url: string, buffer: Buffer) {
+function detectHlsSegmentMimeType(buf: Buffer, url: string, upstreamContentType = ''): string {
+  const ct = upstreamContentType.toLowerCase();
+  if (buf.byteLength >= 8) {
+    const boxType = buf.subarray(4, 8).toString('ascii');
+    if (boxType === 'ftyp' || boxType === 'styp' || boxType === 'moof' || boxType === 'moov' || boxType === 'sidx') {
+      return 'video/mp4';
+    }
+    if (buf[0] === 0x47) {
+      return 'video/mp2t';
+    }
+    if (buf.subarray(0, 3).toString('ascii') === 'ID3' || (buf[0] === 0xff && (buf[1] & 0xf0) === 0xf0)) {
+      return 'audio/aac';
+    }
+  }
+  const cleanUrl = url.split('?')[0].toLowerCase();
+  if (/\.m4s$|\.mp4$|\.cmfv$|\.cmfa$|\.m4a$/.test(cleanUrl) || ct.includes('video/mp4')) return 'video/mp4';
+  if (/\.aac$|\.adts$/.test(cleanUrl) || ct.includes('audio/aac')) return 'audio/aac';
+  if (/\.vtt$/.test(cleanUrl) || ct.includes('text/vtt')) return 'text/vtt; charset=utf-8';
+  return 'video/mp2t';
+}
+
+function cacheSegmentBuffer(url: string, buffer: Buffer, contentType = 'video/mp2t') {
   if (buffer.byteLength > 4 * 1024 * 1024) return; // Only cache segments <= 4MB
   if (segmentBufferCache.size >= MAX_CACHED_SEGMENTS) {
     const oldestKey = segmentBufferCache.keys().next().value;
     if (oldestKey) segmentBufferCache.delete(oldestKey);
   }
-  segmentBufferCache.set(url, { buffer, timestamp: Date.now() });
+  segmentBufferCache.set(url, { buffer, contentType, timestamp: Date.now() });
 }
 
 function cacheImageBuffer(url: string, buffer: Buffer, contentType: string) {
@@ -1839,20 +2071,55 @@ interface VidSparkApiResponse {
 }
 
 function normalizeSubtitleLangCode(label: string): string {
-  const lower = label.toLowerCase();
-  if (lower.includes('english') || lower === 'eng' || lower === 'en') return 'en';
+  const lower = (label || '').trim().toLowerCase();
+  if (!lower) return 'en';
+  if (lower.includes('english') || lower === 'eng' || lower === 'en' || lower.startsWith('en-')) return 'en';
   if (lower.includes('hindi') || lower === 'hin' || lower === 'hi') return 'hi';
   if (lower.includes('urdu') || lower === 'urd' || lower === 'ur') return 'ur';
-  if (lower.includes('spanish') || lower.includes('español') || lower === 'spa' || lower === 'es') return 'es';
-  if (lower.includes('french') || lower.includes('français') || lower === 'fre' || lower === 'fra' || lower === 'fr') return 'fr';
+  if (lower.includes('spanish') || lower.includes('español') || lower === 'spa' || lower === 'es' || lower.startsWith('es-')) return 'es';
+  if (lower.includes('french') || lower.includes('français') || lower === 'fre' || lower === 'fra' || lower === 'fr' || lower.startsWith('fr-')) return 'fr';
   if (lower.includes('arabic') || lower === 'ara' || lower === 'ar') return 'ar';
   if (lower.includes('japanese') || lower === 'jpn' || lower === 'ja') return 'ja';
   if (lower.includes('korean') || lower === 'kor' || lower === 'ko') return 'ko';
   if (lower.includes('german') || lower === 'ger' || lower === 'deu' || lower === 'de') return 'de';
-  if (lower.includes('portuguese') || lower === 'por' || lower === 'pt') return 'pt';
-  if (lower.includes('bengali') || lower === 'ben' || lower === 'bn') return 'bn';
+  if (lower.includes('portuguese') || lower === 'por' || lower === 'pt' || lower.startsWith('pt-')) return 'pt';
+  if (lower.includes('italian') || lower === 'ita' || lower === 'it') return 'it';
+  if (lower.includes('bengali') || lower.includes('bangla') || lower === 'ben' || lower === 'bn') return 'bn';
   if (lower.includes('turkish') || lower === 'tur' || lower === 'tr') return 'tr';
   if (lower.includes('indonesian') || lower === 'ind' || lower === 'id') return 'id';
+  if (lower.includes('russian') || lower === 'rus' || lower === 'ru') return 'ru';
+  if (lower.includes('chinese') || lower.includes('mandarin') || lower.includes('cantonese') || lower === 'chi' || lower === 'zho' || lower === 'cmn' || lower === 'yue' || lower.startsWith('zh')) return 'zh';
+  if (lower.includes('tamil') || lower === 'tam' || lower === 'ta') return 'ta';
+  if (lower.includes('telugu') || lower === 'tel' || lower === 'te') return 'te';
+  if (lower.includes('malayalam') || lower === 'mal' || lower === 'ml') return 'ml';
+  if (lower.includes('kannada') || lower === 'kan' || lower === 'kn') return 'kn';
+  if (lower.includes('marathi') || lower === 'mar' || lower === 'mr') return 'mr';
+  if (lower.includes('punjabi') || lower === 'pan' || lower === 'pa') return 'pa';
+  if (lower.includes('gujarati') || lower === 'guj' || lower === 'gu') return 'gu';
+  if (lower.includes('thai') || lower === 'tha' || lower === 'th') return 'th';
+  if (lower.includes('vietnamese') || lower === 'vie' || lower === 'vi') return 'vi';
+  if (lower.includes('persian') || lower.includes('farsi') || lower === 'fas' || lower === 'per' || lower === 'fa') return 'fa';
+  if (lower.includes('polish') || lower === 'pol' || lower === 'pl') return 'pl';
+  if (lower.includes('dutch') || lower === 'nld' || lower === 'dut' || lower === 'nl') return 'nl';
+  if (lower.includes('swedish') || lower === 'swe' || lower === 'sv') return 'sv';
+  if (lower.includes('norwegian') || lower === 'nor' || lower === 'no') return 'no';
+  if (lower.includes('danish') || lower === 'dan' || lower === 'da') return 'da';
+  if (lower.includes('finnish') || lower === 'fin' || lower === 'fi') return 'fi';
+  if (lower.includes('greek') || lower === 'ell' || lower === 'gre' || lower === 'el') return 'el';
+  if (lower.includes('czech') || lower === 'ces' || lower === 'cze' || lower === 'cs') return 'cs';
+  if (lower.includes('hungarian') || lower === 'hun' || lower === 'hu') return 'hu';
+  if (lower.includes('romanian') || lower === 'ron' || lower === 'rum' || lower === 'ro') return 'ro';
+  if (lower.includes('ukrainian') || lower === 'ukr' || lower === 'uk') return 'uk';
+  if (lower.includes('hebrew') || lower === 'heb' || lower === 'he' || lower === 'iw') return 'he';
+  if (lower.includes('malay') || lower === 'msa' || lower === 'may' || lower === 'ms') return 'ms';
+  if (lower.includes('filipino') || lower.includes('tagalog') || lower === 'fil' || lower === 'tgl' || lower === 'tl') return 'tl';
+  if (lower.includes('swahili') || lower === 'swa' || lower === 'sw') return 'sw';
+  if (lower.includes('burmese') || lower === 'mya' || lower === 'bur' || lower === 'my') return 'my';
+  if (lower.includes('khmer') || lower === 'khm' || lower === 'km') return 'km';
+  if (lower.includes('nepali') || lower === 'nep' || lower === 'ne') return 'ne';
+  if (lower.includes('sinhala') || lower === 'sin' || lower === 'si') return 'si';
+  if (lower.includes('pashto') || lower === 'pus' || lower === 'ps') return 'ps';
+  if (lower.includes('kurdish') || lower === 'kur' || lower === 'ckb' || lower === 'kmr' || lower === 'ku') return 'ku';
   return lower.slice(0, 2) || 'en';
 }
 
@@ -4337,7 +4604,7 @@ async function discoverAllDubbedStreams(params: {
         : streamResolveCache.get(`v12:${type}:${bestTmdbId || cleanImdbId || title.toLowerCase().trim()}:${season}:${episode}:${title}`)?.proxiedStreams || [];
     const firstProxied = cachedStreams[0];
 
-    for (let mIdx = 0; mIdx < Math.min(4, cachedStreams.length); mIdx++) {
+    for (let mIdx = 0; mIdx < Math.min(8, cachedStreams.length); mIdx++) {
       const proxied = cachedStreams[mIdx];
       try {
         const uObj = new URL(proxied, 'http://local');
@@ -4709,12 +4976,27 @@ async function discoverAllDubbedStreams(params: {
       for (const t of tracks) pushTrack(t);
     });
 
+    const runBoundedDmDiscovery = async () => {
+      let cursor = 0;
+      const concurrency = Math.min(8, Math.max(1, targetLangs.length));
+      await Promise.all(
+        Array.from({ length: concurrency }, async () => {
+          while (cursor < targetLangs.length) {
+            const langDef = targetLangs[cursor++];
+            if (langDef) {
+              await searchLangDailymotion(langDef);
+            }
+          }
+        })
+      );
+    };
+
     await Promise.all([
       vidRockDubsPromise,
       castleDubsPromise,
       vidSparkEngPromise,
       searchArchiveDubs(),
-      ...targetLangs.map((langDef) => searchLangDailymotion(langDef))
+      runBoundedDmDiscovery()
     ]);
 
     const genuineOrigHit = collected.find((d) => d.lang === langInfo.originalLanguage.code);
@@ -5060,9 +5342,13 @@ async function extractFullHlsStreamsWithFailover(params: {
     ? extractDecryptedVidSrcStreams(effectiveType, effectiveTmdbId || effectiveImdbId, season, episode)
     : Promise.resolve({ streams: [] as string[], backdrop: undefined });
 
-  // Wait for VidRock first; if it already delivered verified HD streams, give secondary/vsembed at most 300ms grace
+  // Wait for VidRock first; only truncate secondary 1080p+ providers cleanly when VidRock already verified >= 1080p
   const vidRockRes = await vidRockPromise;
-  const secondaryGraceMs = vidRockRes.streams.length > 0 ? 300 : 1200;
+  const hasVidRock1080 = Object.values(vidRockRes.verifiedMeta || {}).some(
+    (m) => (m?.maxHeight || 0) >= 1080
+  );
+  const secondaryGraceMs =
+    vidRockRes.streams.length > 0 && hasVidRock1080 ? 350 : 1650;
 
   const [primary, secondaryApi, earlyVidSrc] = await Promise.all([
     Promise.race([
@@ -5821,6 +6107,7 @@ async function resolveStreamForRequest(params: {
         explicitSource?: string
       ): Promise<VerifiedCandidateInternal | null> => {
         if (!rawUrl || isPreviewOrShortClipUrl(rawUrl)) return null;
+        if (upstreamHostHealth.isCoolingDown(rawUrl)) return null;
         try {
           if (/\.mp4(\?|$)/i.test(rawUrl)) {
             const t0 = Date.now();
@@ -5831,6 +6118,7 @@ async function resolveStreamForRequest(params: {
             );
             const ttfbMs = Date.now() - t0;
             if (headRes.ok) {
+              upstreamHostHealth.markSuccess(rawUrl);
               return {
                 proxiedUrl: `/api/mp4-proxy?url=${encodeURIComponent(rawUrl)}`,
                 rawUrl,
@@ -5957,8 +6245,9 @@ async function resolveStreamForRequest(params: {
                   }
                 }
               }
-              const rewritten = rewriteAndPrioritizeM3u8(text, stamped, 0, false);
+              const rewritten = rewriteAndPrioritizeM3u8(text, stamped, 0, true);
               cacheM3u8Playlist(stamped, rewritten);
+              upstreamHostHealth.markSuccess(stamped);
               const maxHeight = getM3u8MaxHeight(text, stamped);
               const levelMatches = text.match(/#EXT-X-STREAM-INF/g);
               const isMultiVariant = Boolean(levelMatches && levelMatches.length >= 2);
@@ -5975,9 +6264,11 @@ async function resolveStreamForRequest(params: {
                 sourceTag: inferSourceTagFromUrl(stamped, explicitSource)
               };
             }
+          } else {
+            upstreamHostHealth.markFailure(stamped);
           }
         } catch {
-          // Ignore dead mirror
+          upstreamHostHealth.markFailure(rawUrl);
         }
         return null;
       };
@@ -6532,6 +6823,9 @@ async function startServer() {
 
   app.get('/remote-config.json', serveRemoteConfig);
   app.get('/api/remote-config', serveRemoteConfig);
+  app.get('/api/health', (_req, res) => {
+    res.json({ status: 'ok', uptime: process.uptime() });
+  });
 
   const sendCachedJson = (
     req: express.Request,
@@ -6667,10 +6961,34 @@ async function startServer() {
     const cast = Array.isArray(data.credits?.cast)
       ? data.credits.cast.slice(0, 6).map((c: any) => String(c?.name || '')).filter(Boolean)
       : undefined;
-    const crewDir = Array.isArray(data.credits?.crew)
-      ? data.credits.crew.find((c: any) => c?.job === 'Director')?.name
+    const crewDirEntry = Array.isArray(data.credits?.crew)
+      ? data.credits.crew.find((c: any) => c?.job === 'Director')
       : undefined;
-    const creator = Array.isArray(data.created_by) ? data.created_by[0]?.name : undefined;
+    const creatorEntry = Array.isArray(data.created_by) ? data.created_by[0] : undefined;
+    const seenCreditNames = new Set<string>();
+    const creditProfiles: Array<{ name: string; role: string; profile_path: string | null }> = [];
+    const leadEntry = crewDirEntry || creatorEntry;
+    if (leadEntry?.name) {
+      const leadName = String(leadEntry.name).trim();
+      seenCreditNames.add(leadName.toLowerCase());
+      creditProfiles.push({
+        name: leadName,
+        role: crewDirEntry ? 'Director' : 'Creator',
+        profile_path: typeof leadEntry.profile_path === 'string' ? leadEntry.profile_path : null
+      });
+    }
+    if (Array.isArray(data.credits?.cast)) {
+      for (const c of data.credits.cast.slice(0, 12)) {
+        const name = String(c?.name || '').trim();
+        if (!name || seenCreditNames.has(name.toLowerCase())) continue;
+        seenCreditNames.add(name.toLowerCase());
+        creditProfiles.push({
+          name,
+          role: String(c?.character || '').trim() || 'Cast',
+          profile_path: typeof c?.profile_path === 'string' ? c.profile_path : null
+        });
+      }
+    }
     const ytVideos = Array.isArray(data.videos?.results)
       ? data.videos.results.filter((v: any) => v?.site === 'YouTube' && /^[\w-]{11}$/.test(String(v?.key || '')))
       : [];
@@ -6691,7 +7009,8 @@ async function startServer() {
         releaseDate: data.release_date || data.first_air_date || '',
         status: data.status || '',
         cast,
-        director: crewDir || creator || undefined,
+        creditProfiles,
+        director: crewDirEntry?.name || creatorEntry?.name || undefined,
         trailerKey
       },
       'public, max-age=21600, stale-while-revalidate=86400'
@@ -7053,6 +7372,20 @@ async function startServer() {
     }
   });
 
+  const setMobileProxyCorsHeaders = (res: express.Response) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Range, Content-Type');
+    res.setHeader('Access-Control-Expose-Headers', 'Content-Length, Content-Range, Accept-Ranges');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+  };
+
+  app.options(['/api/hls-proxy', '/api/mp4-proxy', '/api/hls-master'], (_req, res) => {
+    setMobileProxyCorsHeaders(res);
+    res.setHeader('Access-Control-Max-Age', '86400');
+    res.status(204).end();
+  });
+
   app.get('/api/hls-proxy', async (req, res) => {
     const targetUrl = String(req.query.url || '');
     if (!targetUrl || !isPublicHttpUrl(targetUrl)) {
@@ -7064,7 +7397,7 @@ async function startServer() {
     const strictHd = req.query.strictHd === '1';
     const cacheKey = `${targetUrl}${apid > 0 ? `|apid=${apid}` : ''}${strictHd ? '|strictHd=1' : ''}`;
 
-    res.setHeader('Access-Control-Allow-Origin', '*');
+    setMobileProxyCorsHeaders(res);
 
     const cachedM3u8 = m3u8PlaylistCache.get(cacheKey);
     if (cachedM3u8 && Date.now() - cachedM3u8.timestamp < cachedM3u8.ttlMs) {
@@ -7078,8 +7411,9 @@ async function startServer() {
     }
 
     const cachedSeg = segmentBufferCache.get(cacheKey);
-    if (cachedSeg && Date.now() - cachedSeg.timestamp < 10 * 60 * 1000) {
-      res.setHeader('Content-Type', 'video/mp2t');
+    if (cachedSeg && Date.now() - cachedSeg.timestamp < 10 * 60 * 1000 && !req.headers.range) {
+      res.setHeader('Content-Type', cachedSeg.contentType || 'video/mp2t');
+      res.setHeader('Accept-Ranges', 'bytes');
       res.setHeader('Content-Length', String(cachedSeg.buffer.byteLength));
       res.setHeader('Cache-Control', 'public, max-age=7200, immutable');
       res.send(cachedSeg.buffer);
@@ -7122,11 +7456,13 @@ async function startServer() {
         }
       }
 
-      if (!upstream.ok) {
+      if (!upstream.ok && upstream.status !== 206) {
+        upstreamHostHealth.markFailure(currentTargetUrl);
         res.status(upstream.status).send(`Upstream error ${upstream.status}`);
         return;
       }
 
+      upstreamHostHealth.markSuccess(currentTargetUrl);
       const contentType = (upstream.headers.get('content-type') || '').toLowerCase();
       const maybePlaylist =
         looksLikeM3u8ByUrl ||
@@ -7135,12 +7471,14 @@ async function startServer() {
         contentType.includes('text/');
 
       const upstreamLenHeader = Number(upstream.headers.get('content-length') || 0);
+      const isPartial206 = upstream.status === 206 || Boolean(upstream.headers.get('content-range'));
       const shouldBufferForInspection =
-        maybePlaylist ||
-        isVidSparkUrl ||
-        apid > 0 ||
-        upstreamLenHeader === 0 ||
-        upstreamLenHeader <= 12 * 1024 * 1024;
+        !isPartial206 &&
+        (maybePlaylist ||
+          isVidSparkUrl ||
+          apid > 0 ||
+          upstreamLenHeader === 0 ||
+          upstreamLenHeader <= 12 * 1024 * 1024);
 
       if (shouldBufferForInspection) {
         const rawBuf = Buffer.from(await upstream.arrayBuffer());
@@ -7174,16 +7512,25 @@ async function startServer() {
           res.status(502).send('Empty upstream segment');
           return;
         }
-        cacheSegmentBuffer(cacheKey, cleanSegment);
-        res.setHeader('Content-Type', 'video/mp2t');
+        const detectedMime = detectHlsSegmentMimeType(cleanSegment, currentTargetUrl, contentType);
+        cacheSegmentBuffer(cacheKey, cleanSegment, detectedMime);
+        res.setHeader('Content-Type', detectedMime);
+        res.setHeader('Accept-Ranges', 'bytes');
         res.setHeader('Content-Length', String(cleanSegment.byteLength));
         res.setHeader('Cache-Control', 'public, max-age=7200, immutable');
         res.send(cleanSegment);
         return;
       }
 
-      // Large raw binary segment stream fallback
-      res.setHeader('Content-Type', 'video/mp2t');
+      // Partial range (iOS fMP4 byte-range) or large binary segment stream
+      if (isPartial206) {
+        res.status(206);
+      }
+      const fallbackMime = detectHlsSegmentMimeType(Buffer.alloc(0), currentTargetUrl, contentType);
+      res.setHeader('Content-Type', fallbackMime);
+      res.setHeader('Accept-Ranges', upstream.headers.get('accept-ranges') || 'bytes');
+      const contentRange = upstream.headers.get('content-range');
+      if (contentRange) res.setHeader('Content-Range', contentRange);
       res.setHeader('Cache-Control', 'public, max-age=7200, immutable');
       if (upstreamLenHeader > 0) {
         res.setHeader('Content-Length', String(upstreamLenHeader));
@@ -7192,6 +7539,9 @@ async function startServer() {
       if (upstream.body) {
         const nodeStream = Readable.fromWeb(upstream.body as Parameters<typeof Readable.fromWeb>[0]);
         nodeStream.pipe(res);
+        req.on('close', () => {
+          nodeStream.destroy();
+        });
         return;
       }
 
@@ -7199,6 +7549,7 @@ async function startServer() {
       const buf = Buffer.from(arrayBuf);
       res.send(buf);
     } catch {
+      upstreamHostHealth.markFailure(targetUrl);
       if (!res.headersSent) {
         res.status(502).send('Stream proxy error');
       }
@@ -7212,7 +7563,7 @@ async function startServer() {
       res.status(400).send('Invalid URL');
       return;
     }
-    res.setHeader('Access-Control-Allow-Origin', '*');
+    setMobileProxyCorsHeaders(res);
 
     try {
       const headers: Record<string, string> = {
@@ -8690,7 +9041,7 @@ async function startServer() {
     res.send(buildSitemapXml(origin, dynamicEntries, undefined, DEFAULT_SEO_CATEGORY_PATHS));
   });
 
-  const isProd = process.env.NODE_ENV === 'production' || fs.existsSync(path.join(__dirname, 'dist'));
+  const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(path.join(__dirname, 'dist'));
   if (!isProd) {
     const viteModule = (await import('vite')) as any;
     const createViteServer =

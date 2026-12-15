@@ -35,6 +35,7 @@ export const DownloadsView: React.FC<DownloadsViewProps> = ({
 }) => {
   const [records, setRecords] = useState<OfflineDownloadRecord[]>([]);
   const [openingKey, setOpeningKey] = useState<string | null>(null);
+  const [pendingDeleteRecord, setPendingDeleteRecord] = useState<OfflineDownloadRecord | null>(null);
 
   useEffect(() => {
     return subscribeOfflineState(setRecords);
@@ -52,7 +53,7 @@ export const DownloadsView: React.FC<DownloadsViewProps> = ({
       if (!source) {
         onNotify?.({
           title: 'Offline file unavailable',
-          description: 'Please re-download this title to restore offline playback.',
+          description: 'Please re-download to restore offline playback.',
           type: 'warning'
         });
         return;
@@ -69,11 +70,14 @@ export const DownloadsView: React.FC<DownloadsViewProps> = ({
     }
   };
 
-  const handleDelete = async (record: OfflineDownloadRecord) => {
-    await deleteOfflineDownload(record.key);
+  const confirmDelete = async () => {
+    if (!pendingDeleteRecord) return;
+    const target = pendingDeleteRecord;
+    setPendingDeleteRecord(null);
+    await deleteOfflineDownload(target.key);
     onNotify?.({
       title: 'Removed from Offline Library',
-      description: record.title,
+      description: target.title,
       type: 'info'
     });
   };
@@ -93,16 +97,12 @@ export const DownloadsView: React.FC<DownloadsViewProps> = ({
           <h1 className="flix-display text-3xl sm:text-5xl text-white mt-1.5">
             Downloads
           </h1>
-          <p className="mt-1.5 text-sm text-white/55">
-            Watch your downloaded movies, series, anime &amp; K-Dramas offline inside Stardusty — stored privately in-app just like YouTube Downloads (never appears in phone gallery).
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
           <div className="rounded-2xl border border-white/12 bg-[#141418] px-4 py-2.5 text-xs">
             <span className="text-white/55">Offline storage: </span>
             <strong className="text-white">
-              {readyDownloads.length} {readyDownloads.length === 1 ? 'title' : 'titles'} ·{' '}
               {formatDownloadSize(totalBytes)}
             </strong>
           </div>
@@ -222,7 +222,8 @@ export const DownloadsView: React.FC<DownloadsViewProps> = ({
 
                     <button
                       type="button"
-                      onClick={() => handleDelete(record)}
+                      data-testid={`delete-offline-${record.key}`}
+                      onClick={() => setPendingDeleteRecord(record)}
                       aria-label={`Delete ${record.title} from offline library`}
                       title="Remove offline download"
                       className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-white/15 bg-[#1a1a20] text-white/65 hover:bg-red-900/50 hover:text-white cursor-pointer"
@@ -282,13 +283,58 @@ export const DownloadsView: React.FC<DownloadsViewProps> = ({
                 </div>
                 <button
                   type="button"
-                  onClick={() => handleDelete(item)}
+                  onClick={() => setPendingDeleteRecord(item)}
                   className="rounded-full border border-white/15 bg-[#1a1a20] px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/15 cursor-pointer shrink-0"
                 >
                   Dismiss
                 </button>
               </div>
             ))}
+          </div>
+        </div>
+      )}
+
+      {pendingDeleteRecord && (
+        <div
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="delete-offline-heading"
+          data-testid="delete-confirm-modal"
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-black/75 backdrop-blur-md p-4"
+          onClick={() => setPendingDeleteRecord(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl border border-white/14 bg-[#121216] p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 id="delete-offline-heading" className="text-lg font-bold text-white">
+              Remove download?
+            </h2>
+            <p className="mt-2 text-sm text-white/65 leading-relaxed">
+              Delete <strong className="text-white">{pendingDeleteRecord.title}</strong>
+              {pendingDeleteRecord.season && pendingDeleteRecord.episode
+                ? ` (S${pendingDeleteRecord.season}:E${pendingDeleteRecord.episode})`
+                : ''}{' '}
+              from your offline library?
+            </p>
+            <div className="mt-6 flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                data-testid="cancel-delete-offline"
+                onClick={() => setPendingDeleteRecord(null)}
+                className="rounded-full border border-white/15 bg-[#1a1a20] px-4 py-2 text-xs font-semibold text-white/85 hover:bg-white/15 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                data-testid="confirm-delete-offline"
+                onClick={() => void confirmDelete()}
+                className="rounded-full bg-red-600 hover:bg-red-500 px-4 py-2 text-xs font-bold text-white cursor-pointer"
+              >
+                Delete
+              </button>
+            </div>
           </div>
         </div>
       )}

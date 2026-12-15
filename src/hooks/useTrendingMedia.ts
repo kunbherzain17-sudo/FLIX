@@ -21,6 +21,7 @@ import { MediaItem, CategorySection } from '../types/media';
 import { MOCK_MEDIA_CATALOG } from '../data/mockCatalog';
 import { SOUTH_ASIA_CATALOG } from '../data/southAsiaCatalog';
 import { KDRAMA_CATALOG } from '../data/kdramaCatalog';
+import { CURATED_GENRES_CATALOG } from '../data/curatedGenresCatalog';
 import { dailyShuffle } from '../utils/dailyRotation';
 import { selectHollywoodHeroCandidates } from '../utils/heroFilter';
 import { isLiveChannel } from '../utils/mediaFilters';
@@ -42,7 +43,7 @@ import {
 /* -------------------------------------------------------------------------- */
 
 export type CategoryGroup = 'featured' | 'format' | 'region' | 'platform' | 'genre';
-export type CatalogProvider = 'cinemeta' | 'kitsu' | 'tmdb';
+export type CatalogProvider = 'cinemeta' | 'kitsu' | 'tmdb' | 'anilist' | 'tvmaze' | 'archive';
 export type LoadStatus = 'idle' | 'loading' | 'partial' | 'ready' | 'error';
 
 export interface SourceError {
@@ -102,9 +103,7 @@ const ENV_TMDB_KEY =
 const TMDB_API_KEYS: readonly string[] = [
   ...(ENV_TMDB_KEY ? [ENV_TMDB_KEY] : []),
   'e9e9d8da18ae29fc430845952232787c',
-  '4113f36a348e6522c4293fe52a222896',
-  '8265bd1679663a7ea12ac168da84d2e8',
-  'b5f48483b3d4f107386051787c944883'
+  '8265bd1679663a7ea12ac168da84d2e8'
 ];
 
 const CINEMETA_BASE = 'https://v3-cinemeta.strem.io';
@@ -119,7 +118,7 @@ const FLUSH_INTERVAL_MS = 240;
 const DEFAULT_TTL_MS = 20 * 60 * 1000;
 const STORAGE_KEY = 'flix_enterprise_catalog_v14_clean';
 const STORAGE_MAX_AGE_MS = 30 * 60 * 1000;
-const STORAGE_MAX_ITEMS = 400;
+const STORAGE_MAX_ITEMS = 450;
 
 export function getVerifiedImageUrl(
   path: string | null | undefined,
@@ -512,6 +511,197 @@ function parseTmdbResults(json: any, opts: TmdbParseOptions): MediaItem[] {
     });
   }
 
+  return out;
+}
+
+function parseAniListMedia(json: any, userFavoriteGenres: string[]): MediaItem[] {
+  const list = json?.data?.Page?.media;
+  if (!Array.isArray(list)) return [];
+  const out: MediaItem[] = [];
+  for (const raw of list) {
+    if (!raw || typeof raw !== 'object') continue;
+    const title = String(raw?.title?.english || raw?.title?.romaji || '').trim();
+    const anilistId = Number(raw?.id);
+    if (!title || !Number.isFinite(anilistId)) continue;
+    const poster = getVerifiedImageUrl(raw?.coverImage?.extraLarge || raw?.coverImage?.large, 'poster');
+    const backdrop = getVerifiedImageUrl(raw?.bannerImage || raw?.coverImage?.extraLarge, 'backdrop');
+    if (!poster && !backdrop) continue;
+
+    const isMovie = raw.format === 'MOVIE';
+    const media_type: 'movie' | 'tv' = isMovie ? 'movie' : 'tv';
+    const yearStr = Number(raw.seasonYear) > 1950 ? `${raw.seasonYear}-01-01` : '2024-01-01';
+    const rawVote = Number(raw.averageScore) > 0 ? Number(raw.averageScore) / 10 : 7.8;
+    const voteCnt = Math.max(250, Math.round(Number(raw.popularity) || 600));
+    const rawGenres: string[] = Array.isArray(raw.genres) ? raw.genres.slice(0, 3) : [];
+    const genres = Array.from(new Set(['Anime', ...rawGenres])).slice(0, 4);
+    const cleanOverview = String(raw.description || '')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    out.push({
+      id: `anilist-${anilistId}`,
+      tmdbId: extractNumericHash(`anilist:${anilistId}`),
+      imdbId: '',
+      title,
+      overview: ensureCleanSynopsis(cleanOverview, {
+        title,
+        media_type,
+        genres,
+        year: yearStr.slice(0, 4),
+        original_language: 'ja',
+        category: 'anime'
+      }),
+      backdrop_path: backdrop || poster,
+      poster_path: poster || backdrop,
+      media_type,
+      category: 'anime',
+      release_date: yearStr,
+      first_air_date: yearStr,
+      vote_average: calculateBayesianRating(rawVote, voteCnt),
+      vote_count: voteCnt,
+      popularity: Number(raw.popularity) || 500,
+      original_language: 'ja',
+      genres,
+      runtime: isMovie ? '1h 52m' : raw.episodes ? `${raw.episodes} Episodes` : 'Multi-Season',
+      age_rating: '14+',
+      match_score: calculatePersonalizedMatchScore(
+        genres,
+        rawVote,
+        voteCnt,
+        userFavoriteGenres.length > 0 ? userFavoriteGenres : ['Action', 'Anime']
+      ),
+      badge: 'AniList HD',
+      trailer_key: 'Way9Dexny3w'
+    });
+  }
+  return out;
+}
+
+function parseTvMazeShows(shows: any, userFavoriteGenres: string[]): MediaItem[] {
+  if (!Array.isArray(shows)) return [];
+  const out: MediaItem[] = [];
+  for (const show of shows) {
+    if (!show || typeof show !== 'object' || out.length >= 60) continue;
+    const title = String(show.name || '').trim();
+    const imgUrl = getVerifiedImageUrl(show?.image?.original || show?.image?.medium, 'poster');
+    const avg = Number(show?.rating?.average) || 0;
+    if (!title || !imgUrl || (avg > 0 && avg < 5.5)) continue;
+
+    const imdbId =
+      typeof show?.externals?.imdb === 'string' && /^tt\d{6,10}$/.test(show.externals.imdb)
+        ? show.externals.imdb
+        : '';
+    const tvMazeId = Number(show.id) || extractNumericHash(`tvmaze:${title}`);
+    const yearStr = typeof show.premiered === 'string' && show.premiered ? show.premiered : '2023-01-01';
+    const rawGenres: string[] = Array.isArray(show.genres) ? show.genres.slice(0, 3) : ['Drama'];
+    const langLower = String(show.language || '').toLowerCase();
+    const origLang =
+      langLower.includes('korean') ? 'ko' :
+      langLower.includes('japanese') ? 'ja' :
+      langLower.includes('hindi') ? 'hi' :
+      langLower.includes('urdu') ? 'ur' :
+      langLower.includes('spanish') ? 'es' :
+      langLower.includes('turkish') ? 'tr' : 'en';
+    const category: MediaItem['category'] =
+      origLang === 'ko' ? 'kdrama' :
+      rawGenres.some((g) => g.toLowerCase().includes('anime')) ? 'anime' :
+      rawGenres.some((g) => g.toLowerCase().includes('sport')) ? 'sports' : 'tv';
+    const voteAvg = avg > 0 ? avg : 7.3;
+    const cleanSummary = String(show.summary || '')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    out.push({
+      id: imdbId || `tvmaze-${tvMazeId}`,
+      tmdbId: extractNumericHash(imdbId || `tvmaze:${tvMazeId}`),
+      imdbId,
+      title,
+      overview: ensureCleanSynopsis(cleanSummary, {
+        title,
+        media_type: 'tv',
+        genres: rawGenres,
+        year: yearStr.slice(0, 4),
+        original_language: origLang,
+        category
+      }),
+      backdrop_path: imgUrl,
+      poster_path: imgUrl,
+      media_type: 'tv',
+      category,
+      release_date: yearStr,
+      first_air_date: yearStr,
+      vote_average: calculateBayesianRating(voteAvg, 900),
+      vote_count: 900,
+      original_language: origLang,
+      genres: rawGenres.length > 0 ? rawGenres : ['Drama'],
+      runtime: show.runtime ? `${show.runtime}m / Ep` : 'Multi-Season',
+      age_rating: '14+',
+      match_score: calculatePersonalizedMatchScore(
+        rawGenres,
+        voteAvg,
+        900,
+        userFavoriteGenres.length > 0 ? userFavoriteGenres : ['Drama', 'Thriller']
+      ),
+      trailer_key: 'Way9Dexny3w'
+    });
+  }
+  return out;
+}
+
+function parseArchiveFeatureFilms(json: any, userFavoriteGenres: string[]): MediaItem[] {
+  const docs = json?.response?.docs;
+  if (!Array.isArray(docs)) return [];
+  const out: MediaItem[] = [];
+  for (const doc of docs) {
+    const identifier = String(doc?.identifier || '').trim();
+    const title = (Array.isArray(doc?.title) ? doc.title[0] : String(doc?.title || '')).trim();
+    if (!identifier || !title || title.length > 90) continue;
+    const poster = `https://archive.org/services/img/${encodeURIComponent(identifier)}`;
+    const yearRaw = String(doc?.year || '').match(/(?:19|20)\d{2}/)?.[0] || '1965';
+    const yearStr = `${yearRaw}-01-01`;
+    const desc = (Array.isArray(doc?.description) ? doc.description.join(' ') : String(doc?.description || ''))
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const downloads = Number(doc?.downloads) || 5000;
+    const genres = ['Classic', 'Drama'];
+
+    out.push({
+      id: identifier,
+      tmdbId: extractNumericHash(`archive:${identifier}`),
+      imdbId: '',
+      title,
+      overview: ensureCleanSynopsis(desc, {
+        title,
+        media_type: 'movie',
+        genres,
+        year: yearRaw,
+        original_language: 'en',
+        category: 'movie'
+      }),
+      backdrop_path: poster,
+      poster_path: poster,
+      media_type: 'movie',
+      category: 'movie',
+      release_date: yearStr,
+      vote_average: 7.4,
+      vote_count: Math.min(8000, Math.max(400, Math.round(downloads / 10))),
+      original_language: 'en',
+      genres,
+      runtime: 'Feature Film',
+      age_rating: '13+',
+      match_score: calculatePersonalizedMatchScore(
+        genres,
+        7.4,
+        1200,
+        userFavoriteGenres.length > 0 ? userFavoriteGenres : ['Drama', 'Classic']
+      ),
+      badge: 'Classic Vault',
+      trailer_key: 'Way9Dexny3w'
+    });
+  }
   return out;
 }
 
@@ -1049,7 +1239,7 @@ function buildBatchSources(
     }
   });
 
-  // 6. TMDB Sports Documentaries & Championship Sagas
+  // 6. TMDB Sports Documentaries & Specialty Genres (Western, War, Documentary, Reality, Kids, War & Politics, Spanish, French)
   sources.push({
     id: `tmdb:sports:doc:${batchNumber}`,
     provider: 'tmdb',
@@ -1065,6 +1255,56 @@ function buildBatchSources(
         badge: 'Sports Documentary',
         userFavoriteGenres
       });
+    }
+  });
+
+  sources.push({
+    id: `tmdb:specialty:spanish-tv:${batchNumber}`,
+    provider: 'tmdb',
+    tier: 1,
+    execute: async () => {
+      const json = await fetchTmdbWithKeyFailover(
+        `/discover/tv?with_original_language=es&first_air_date.lte=${todayStr}&vote_count.gte=20&sort_by=popularity.desc&page=${batchNumber}`
+      );
+      return parseTmdbResults(json, {
+        forcedMediaType: 'tv',
+        extraGenres: ['Spanish Series'],
+        userFavoriteGenres
+      });
+    }
+  });
+
+  sources.push({
+    id: `tmdb:specialty:french-movie:${batchNumber}`,
+    provider: 'tmdb',
+    tier: 1,
+    execute: async () => {
+      const json = await fetchTmdbWithKeyFailover(
+        `/discover/movie?with_original_language=fr&primary_release_date.lte=${todayStr}&vote_count.gte=30&sort_by=popularity.desc&page=${batchNumber}`
+      );
+      return parseTmdbResults(json, {
+        forcedMediaType: 'movie',
+        extraGenres: ['French Cinema'],
+        userFavoriteGenres
+      });
+    }
+  });
+
+  sources.push({
+    id: `tmdb:specialty:reality-kids:${batchNumber}`,
+    provider: 'tmdb',
+    tier: 1,
+    execute: async () => {
+      const [realityJson, kidsJson, westernJson] = await Promise.all([
+        fetchTmdbWithKeyFailover(`/discover/tv?with_genres=10764&sort_by=popularity.desc&vote_count.gte=10&page=${batchNumber}`),
+        fetchTmdbWithKeyFailover(`/discover/tv?with_genres=10762&sort_by=popularity.desc&vote_count.gte=15&page=${batchNumber}`),
+        fetchTmdbWithKeyFailover(`/discover/movie?with_genres=37&sort_by=popularity.desc&vote_count.gte=25&page=${batchNumber}`)
+      ]);
+      return [
+        ...parseTmdbResults(realityJson, { forcedMediaType: 'tv', extraGenres: ['Reality'], userFavoriteGenres }),
+        ...parseTmdbResults(kidsJson, { forcedMediaType: 'tv', extraGenres: ['Kids', 'Family'], userFavoriteGenres }),
+        ...parseTmdbResults(westernJson, { forcedMediaType: 'movie', extraGenres: ['Western'], userFavoriteGenres })
+      ];
     }
   });
 
@@ -1161,6 +1401,128 @@ function buildBatchSources(
     }
   }
 
+  // 9. TMDB Top Rated, Now Playing, & On The Air (Expands verified HD Movies & Series significantly)
+  sources.push({
+    id: `tmdb:curated-lists:${batchNumber}`,
+    provider: 'tmdb',
+    tier: 1,
+    execute: async () => {
+      const [topMovies, topTv, nowPlaying, onTheAir] = await Promise.all([
+        fetchTmdbWithKeyFailover(`/movie/top_rated?page=${batchNumber}`),
+        fetchTmdbWithKeyFailover(`/tv/top_rated?page=${batchNumber}`),
+        fetchTmdbWithKeyFailover(`/movie/now_playing?page=${batchNumber}`),
+        fetchTmdbWithKeyFailover(`/tv/on_the_air?page=${batchNumber}`)
+      ]);
+      return [
+        ...parseTmdbResults(topMovies, { forcedMediaType: 'movie', badge: 'Top Rated', userFavoriteGenres }),
+        ...parseTmdbResults(topTv, { forcedMediaType: 'tv', badge: 'Top Rated Series', userFavoriteGenres }),
+        ...parseTmdbResults(nowPlaying, { forcedMediaType: 'movie', badge: 'In Theaters', userFavoriteGenres }),
+        ...parseTmdbResults(onTheAir, { forcedMediaType: 'tv', badge: 'New Episodes', userFavoriteGenres })
+      ];
+    }
+  });
+
+  // 10. TMDB International Cinema & Series Hubs (Turkish, Arabic, Chinese, Thai, German, Italian, Portuguese)
+  const internationalHubs: Array<{ code: string; label: string; type: 'movie' | 'tv' }> = [
+    { code: 'tr', label: 'Turkish Drama', type: 'tv' },
+    { code: 'ar', label: 'Arabic Series', type: 'tv' },
+    { code: 'zh', label: 'Chinese Cinema', type: 'movie' },
+    { code: 'th', label: 'Thai Cinema', type: 'movie' },
+    { code: 'de', label: 'German Series', type: 'tv' },
+    { code: 'it', label: 'Italian Cinema', type: 'movie' },
+    { code: 'pt', label: 'Portuguese Series', type: 'tv' }
+  ];
+  const hubOffset = ((batchNumber - 1) * 3) % internationalHubs.length;
+  for (let i = 0; i < 3; i++) {
+    const hub = internationalHubs[(hubOffset + i) % internationalHubs.length];
+    sources.push({
+      id: `tmdb:intl:${hub.code}:${hub.type}:${batchNumber}`,
+      provider: 'tmdb',
+      tier: 2,
+      execute: async () => {
+        const dateParam = hub.type === 'movie' ? `primary_release_date.lte=${todayStr}` : `first_air_date.lte=${todayStr}`;
+        const json = await fetchTmdbWithKeyFailover(
+          `/discover/${hub.type}?with_original_language=${hub.code}&${dateParam}&vote_count.gte=12&sort_by=popularity.desc&page=${Math.ceil(batchNumber / 2)}`
+        );
+        return parseTmdbResults(json, {
+          forcedMediaType: hub.type,
+          extraGenres: [hub.label],
+          userFavoriteGenres
+        });
+      }
+    });
+  }
+
+  // 11. AniList GraphQL Genuine Anime Indexer
+  sources.push({
+    id: `anilist:trending:${batchNumber}`,
+    provider: 'anilist',
+    tier: batchNumber === 1 ? 1 : 2,
+    execute: async () => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 5000);
+      try {
+        const res = await fetch('https://graphql.anilist.co', {
+          method: 'POST',
+          signal: controller.signal,
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({
+            query: `query ($page: Int, $perPage: Int) {
+              Page(page: $page, perPage: $perPage) {
+                media(type: ANIME, sort: [TRENDING_DESC, POPULARITY_DESC]) {
+                  id
+                  format
+                  seasonYear
+                  episodes
+                  averageScore
+                  popularity
+                  genres
+                  description(asHtml: false)
+                  bannerImage
+                  coverImage { extraLarge large }
+                  title { english romaji }
+                }
+              }
+            }`,
+            variables: { page: batchNumber, perPage: 36 }
+          })
+        });
+        clearTimeout(timer);
+        if (!res.ok) return [];
+        const json = await res.json();
+        return parseAniListMedia(json, userFavoriteGenres);
+      } catch {
+        clearTimeout(timer);
+        return [];
+      }
+    }
+  });
+
+  // 12. TVMaze Series Indexer
+  sources.push({
+    id: `tvmaze:shows:${batchNumber}`,
+    provider: 'tvmaze',
+    tier: 2,
+    execute: async () => {
+      const json = await fetchWithTimeout(`https://api.tvmaze.com/shows?page=${batchNumber - 1}`, 5000);
+      return parseTvMazeShows(json, userFavoriteGenres);
+    }
+  });
+
+  // 13. Internet Archive Verified Public-Domain Feature Films
+  sources.push({
+    id: `archive:classics:${batchNumber}`,
+    provider: 'archive',
+    tier: 2,
+    execute: async () => {
+      const url =
+        `https://archive.org/advancedsearch.php?q=collection:(feature_films)+AND+mediatype:movies` +
+        `&fl[]=identifier,title,description,year,downloads&sort[]=downloads+desc&rows=40&page=${batchNumber}&output=json`;
+      const json = await fetchWithTimeout(url, 5500);
+      return parseArchiveFeatureFilms(json, userFavoriteGenres);
+    }
+  });
+
   return sources.sort((a, b) => a.tier - b.tier);
 }
 
@@ -1206,6 +1568,7 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
     initialStore.ingest(MOCK_MEDIA_CATALOG);
     initialStore.ingest(SOUTH_ASIA_CATALOG);
     initialStore.ingest(KDRAMA_CATALOG);
+    initialStore.ingest(CURATED_GENRES_CATALOG);
     const cached = readSessionCache();
     if (cached.length > 0) {
       initialStore.ingest(cached);

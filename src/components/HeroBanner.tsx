@@ -43,6 +43,7 @@ export const HeroBannerComponent: React.FC<HeroBannerProps> = ({
 }) => {
   const [heroSrc, setHeroSrc] = useState<string>('');
   const [heroLogoSrc, setHeroLogoSrc] = useState<string>('');
+  const [heroLogoLoaded, setHeroLogoLoaded] = useState<boolean>(false);
   const [heroFailed, setHeroFailed] = useState<boolean>(false);
   const [attemptedHeroResolve, setAttemptedHeroResolve] = useState<boolean>(false);
 
@@ -51,6 +52,7 @@ export const HeroBannerComponent: React.FC<HeroBannerProps> = ({
     const initial = getOptimizedImageUrl(media.backdrop_path || media.poster_path, 'original');
     setHeroSrc(initial);
     setHeroLogoSrc('');
+    setHeroLogoLoaded(false);
     setHeroFailed(!initial);
     setAttemptedHeroResolve(false);
 
@@ -166,18 +168,23 @@ export const HeroBannerComponent: React.FC<HeroBannerProps> = ({
 
       {/* Centered Logo/Title + Dual Play/Info Buttons (SweetFox kh-content 1:1) */}
       <div className="flix-hero-content kh-content">
-        <h1 className="flix-hero-title">
-          {heroLogoSrc ? (
+        <h1 className="flix-hero-title" aria-label={media.title}>
+          {heroLogoSrc && (
             <img
               src={heroLogoSrc}
-              alt={media.title}
+              alt=""
+              aria-hidden="true"
               decoding="async"
+              onLoad={() => setHeroLogoLoaded(true)}
               onError={() => {
                 console.warn(`Stardusty title logo failed to load for "${media.title}".`);
                 setHeroLogoSrc('');
+                setHeroLogoLoaded(false);
               }}
+              className={heroLogoLoaded ? 'is-loaded' : 'is-loading'}
             />
-          ) : (
+          )}
+          {(!heroLogoSrc || !heroLogoLoaded) && (
             <span className="line-clamp-2 uppercase tracking-[-0.03em]">{media.title}</span>
           )}
         </h1>
@@ -191,11 +198,13 @@ export const HeroBannerComponent: React.FC<HeroBannerProps> = ({
               aria-label={
                 isUpcomingTrailerOnly
                   ? `Watch official trailer for ${media.title}`
-                  : `Play ${media.title}`
+                  : is4KMode
+                    ? `Play ${media.title} in 4K`
+                    : `Play ${media.title}`
               }
             >
               <Play className="h-[18px] w-[18px] fill-current shrink-0" />
-              <span>{isUpcomingTrailerOnly ? 'Trailer' : 'Play'}</span>
+              <span>{isUpcomingTrailerOnly ? 'Trailer' : is4KMode ? 'Play in 4K' : 'Play'}</span>
             </button>
 
             <button

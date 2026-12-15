@@ -15,6 +15,8 @@ interface MediaRowProps {
   sectionTestId?: string;
   progressMap?: Record<string, WatchProgressRecord>;
   onSeeAll?: () => void;
+  onClear?: () => void;
+  clearLabel?: string;
   onPlay: (item: MediaItem) => void;
   onMoreInfo: (item: MediaItem) => void;
   isInWatchlist: (id: number | string) => boolean;
@@ -35,6 +37,8 @@ const MediaRowComponent: React.FC<MediaRowProps> = ({
   sectionTestId,
   progressMap,
   onSeeAll,
+  onClear,
+  clearLabel = 'Clear',
   onPlay,
   onMoreInfo,
   isInWatchlist,
@@ -96,10 +100,29 @@ const MediaRowComponent: React.FC<MediaRowProps> = ({
             <p className="mt-0.5 truncate text-xs text-white/55">{subtitle}</p>
           )}
         </div>
-        {onSeeAll && (
-          <button type="button" className="flix-see-all cursor-pointer" onClick={onSeeAll}>
-            View all
-          </button>
+        {(onClear || onSeeAll) && (
+          <div className="flex items-center gap-4 shrink-0">
+            {onClear && (
+              <button
+                type="button"
+                data-testid={sectionTestId ? `${sectionTestId}-clear` : undefined}
+                className="flix-see-all cursor-pointer text-white/55 hover:text-white"
+                onClick={onClear}
+              >
+                {clearLabel}
+              </button>
+            )}
+            {onSeeAll && (
+              <button
+                type="button"
+                data-testid={sectionTestId ? `${sectionTestId}-view-all` : undefined}
+                className="flix-see-all cursor-pointer"
+                onClick={onSeeAll}
+              >
+                View all
+              </button>
+            )}
+          </div>
         )}
       </div>
 
@@ -191,6 +214,7 @@ export const MediaRow = React.memo(MediaRowComponent, (prev, next) => {
     prev.progressMap !== next.progressMap ||
     prev.sectionTestId !== next.sectionTestId ||
     prev.onSeeAll !== next.onSeeAll ||
+    prev.onClear !== next.onClear ||
     prev.isInWatchlist !== next.isInWatchlist ||
     prev.isLiked !== next.isLiked ||
     prev.items.length !== next.items.length

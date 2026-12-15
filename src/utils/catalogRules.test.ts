@@ -2,16 +2,22 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MediaItem } from '../types/media';
 import {
+  build4KCatalogItems,
   buildDailyTop10,
   buildLegitPakistanTrending,
   buildModernPopularMovies,
+  buildNewAndPopularItems,
   buildNewIn4KItems,
   buildNewReleasesItems,
+  buildSearchTrendingItems,
   ensureCleanSynopsis,
+  isAnimeMediaItem,
   isComingSoonMedia,
   matchesOttPlatform,
   sortOttShowcaseItems
 } from './catalogRules';
+import { buildTabHeroCandidates } from './heroFilter';
+import { dailyShuffle } from './dailyRotation';
 
 function makeItem(overrides: Partial<MediaItem>): MediaItem {
   return {
@@ -20,8 +26,8 @@ function makeItem(overrides: Partial<MediaItem>): MediaItem {
     imdbId: overrides.imdbId ?? 'tt1234567',
     title: overrides.title ?? 'Sample Title',
     overview: overrides.overview ?? 'A compelling cinematic story built for streaming audiences.',
-    backdrop_path: '/back.jpg',
-    poster_path: '/post.jpg',
+    backdrop_path: overrides.backdrop_path ?? '/back.jpg',
+    poster_path: overrides.poster_path ?? '/post.jpg',
     media_type: overrides.media_type ?? 'movie',
     release_date: overrides.release_date ?? '2025-02-10',
     vote_average: overrides.vote_average ?? 8.0,
@@ -221,4 +227,77 @@ test('buildLegitPakistanTrending ranks acclaimed high-engagement Pakistani hits 
 
   const pkList = buildLegitPakistanTrending([filler, kmkt], '2026-05-01');
   assert.equal(pkList[0].title, 'Kabhi Main Kabhi Tum');
+});
+
+test('build4KCatalogItems supports Anime filter separately from Western animated films', () => {
+  const animeHit = makeItem({
+    id: 501,
+    title: 'Solo Leveling',
+    media_type: 'tv',
+    category: 'anime',
+    original_language: 'ja',
+    genres: ['Anime', 'Action'],
+    badge: '4K UHD',
+    release_date: '2025-01-10'
+  });
+  const pixarFilm = makeItem({
+    id: 502,
+    title: 'Inside Out 2',
+    media_type: 'movie',
+    category: 'movie',
+    original_language: 'en',
+    genres: ['Animation', 'Family'],
+    badge: '4K UHD',
+    release_date: '2024-06-14'
+  });
+
+  assert.equal(isAnimeMediaItem(animeHit), true);
+  assert.equal(isAnimeMediaItem(pixarFilm), false);
+
+  const anime4K = build4KCatalogItems([animeHit, pixarFilm], 'anime', '2026-05-01');
+  assert.deepEqual(anime4K.map((m) => m.title), ['Solo Leveling']);
+
+  const films4K = build4KCatalogItems([animeHit, pixarFilm], 'movie', '2026-05-01');
+  assert.deepEqual(films4K.map((m) => m.title), ['Inside Out 2']);
+});
+
+test('buildSearchTrendingItems and buildNewAndPopularItems prioritize 2025-2026 recent launches over decade-old titles', () => {
+  const recentPool = Array.from({ length: 18 }, (_, i) =>
+    makeItem({
+      id: 700 + i,
+      title: `Recent 2026 Launch ${i}`,
+      release_date: i % 2 === 0 ? '2026-02-15' : '2025-11-20',
+      popularity: 300 + i
+    })
+  );
+  const oldTitle = makeItem({
+    id: 888,
+    title: 'Old 2004 Classic',
+    release_date: '2004-03-01',
+    popularity: 9999,
+    vote_count: 50000
+  });
+
+  const trending = buildSearchTrendingItems([oldTitle, ...recentPool], 42, dailyShuffle, '2026-05-01');
+  assert.ok(trending.length >= 16);
+  assert.ok(!trending.some((m) => m.title === 'Old 2004 Classic'));
+
+  const newPopular = buildNewAndPopularItems([oldTitle, ...recentPool], 42, dailyShuffle, '2026-05-01');
+  assert.ok(!newPopular.slice(0, 18).some((m) => m.title === 'Old 2004 Classic'));
+});
+
+test('buildTabHeroCandidates isolates category-accurate heroes per tab', () => {
+  const hollywood = makeItem({ id: 1, title: 'Hollywood Blockbuster', media_type: 'movie', original_language: 'en' });
+  const anime = makeItem({ id: 2, title: 'Jujutsu Kaisen', media_type: 'tv', category: 'anime', original_language: 'ja', genres: ['Anime'] });
+  const bollywood = makeItem({ id: 3, title: 'Pathaan', media_type: 'movie', category: 'bollywood', original_language: 'hi', genres: ['Bollywood'] });
+  const pakistani = makeItem({ id: 4, title: 'Humsafar', media_type: 'tv', category: 'pakistani', original_language: 'ur', genres: ['Pakistani Drama'] });
+  const kdrama = makeItem({ id: 5, title: 'Moving', media_type: 'tv', category: 'kdrama', original_language: 'ko', genres: ['K-Drama'] });
+  const sports = makeItem({ id: 6, title: 'Formula Drive', media_type: 'tv', category: 'sports', genres: ['Sports'] });
+
+  const catalog = [hollywood, anime, bollywood, pakistani, kdrama, sports];
+  assert.equal(buildTabHeroCandidates('anime', catalog, [hollywood], 1, dailyShuffle)[0].title, 'Jujutsu Kaisen');
+  assert.equal(buildTabHeroCandidates('bollywood', catalog, [hollywood], 1, dailyShuffle)[0].title, 'Pathaan');
+  assert.equal(buildTabHeroCandidates('pakistani', catalog, [hollywood], 1, dailyShuffle)[0].title, 'Humsafar');
+  assert.equal(buildTabHeroCandidates('kdrama', catalog, [hollywood], 1, dailyShuffle)[0].title, 'Moving');
+  assert.equal(buildTabHeroCandidates('sports', catalog, [hollywood], 1, dailyShuffle)[0].title, 'Formula Drive');
 });

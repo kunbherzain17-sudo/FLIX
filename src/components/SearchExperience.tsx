@@ -86,24 +86,24 @@ export const SearchExperience: React.FC<SearchExperienceProps> = ({
   const showResults = hasActiveQuery || hasCustomFilter;
 
   return (
-    <div className="flix-search-experience min-h-[85vh] pt-28 sm:pt-32 pb-20 max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-12 animate-fade-in">
+    <div className="flix-search-experience min-h-[85vh] pt-28 sm:pt-32 pb-20 max-w-[1600px] mx-auto flix-page-gutter animate-fade-in">
       {/* Heading */}
       <div className="text-center mb-7">
-        <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-white">
+        <h1 className="text-[clamp(2rem,4vw,2.85rem)] font-extrabold tracking-[-0.025em] text-white">
           {hasActiveQuery ? `Search Results for "${searchQuery}"` : 'Find something to watch'}
         </h1>
       </div>
 
       {/* Search Input Pill */}
-      <div className={isSearchInputVisible ? 'max-w-3xl mx-auto mb-6' : 'hidden'}>
+      <div className={isSearchInputVisible ? 'max-w-[740px] mx-auto mb-6' : 'hidden'}>
         <div
           onClick={() => {
             onRequestShowInput?.();
             inputRef.current?.focus();
           }}
-          className="relative flex items-center h-14 w-full rounded-full border border-white/12 bg-[#151518] hover:border-white/25 px-5 shadow-2xl transition-all duration-200 focus-within:border-white/45 cursor-text"
+          className="relative flex items-center h-[52px] w-full rounded-full border border-white/18 bg-[#141416] hover:border-white/30 px-5 shadow-[0_14px_34px_rgba(0,0,0,0.45)] transition-all duration-200 focus-within:border-white/55 cursor-text"
         >
-          <Search className="w-5 h-5 text-white/70 shrink-0 mr-3" aria-hidden="true" />
+          <Search className="w-[18px] h-[18px] text-white/70 shrink-0 mr-3" aria-hidden="true" />
           <input
             ref={inputRef}
             type="text"
@@ -111,9 +111,9 @@ export const SearchExperience: React.FC<SearchExperienceProps> = ({
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Search films, series, people, or describe a story"
+            placeholder="Films, series, people, or describe a story"
             aria-label="Search movies and series"
-            className="w-full bg-transparent text-sm sm:text-base font-medium text-white placeholder-white/40 outline-none focus:outline-none focus-visible:outline-none"
+            className="w-full bg-transparent text-[15px] font-medium text-white placeholder-white/45 outline-none focus:outline-none focus-visible:outline-none"
           />
           {hasActiveQuery && (
             <button
@@ -215,15 +215,16 @@ export const SearchExperience: React.FC<SearchExperienceProps> = ({
 
       {/* Recent Searches Section */}
       {!hasActiveQuery && recentSearches.length > 0 && (
-        <section className="mb-10 max-w-5xl mx-auto">
+        <section className="mb-10" data-testid="recent-searches-section">
           <div className="flex items-center justify-between mb-3.5">
-            <h2 className="text-lg sm:text-xl font-bold text-white tracking-tight">
+            <h2 className="text-[19px] sm:text-[21px] font-bold text-white tracking-tight">
               Recent searches
             </h2>
             <button
               type="button"
+              data-testid="clear-recent-searches"
               onClick={onClearRecentSearches}
-              className="text-xs text-white/55 hover:text-white font-medium transition-colors cursor-pointer"
+              className="text-[13.5px] text-white/56 hover:text-white font-semibold transition-colors cursor-pointer"
             >
               Clear
             </button>
@@ -234,7 +235,7 @@ export const SearchExperience: React.FC<SearchExperienceProps> = ({
                 key={term}
                 type="button"
                 onClick={() => onSelectRecentSearch(term)}
-                className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-[#151518] hover:bg-[#1e1e24] hover:border-white/25 px-4 py-2 text-xs font-medium text-white/85 hover:text-white transition-all cursor-pointer shadow-sm"
+                className="inline-flex items-center gap-2 rounded-full border border-white/12 bg-[#141416] hover:bg-[#1e1e24] hover:border-white/25 px-4 py-2 text-[13px] font-medium text-white/85 hover:text-white transition-all cursor-pointer"
               >
                 <Search className="w-3.5 h-3.5 text-white/60" aria-hidden="true" />
                 <span>{term}</span>
@@ -255,14 +256,9 @@ export const SearchExperience: React.FC<SearchExperienceProps> = ({
                     Search results for &ldquo;{searchQuery}&rdquo;
                   </>
                 ) : (
-                  'Filtered titles'
+                  'Filtered results'
                 )}
               </h2>
-              <p className="text-xs text-white/55 mt-1">
-                {filteredResults.length.toLocaleString()}{' '}
-                {filteredResults.length === 1 ? 'title' : 'titles'} found
-                {totalRawCount > 0 && ` out of ${totalRawCount.toLocaleString()} indexed`}
-              </p>
             </div>
             {(hasActiveQuery || hasCustomFilter) && (
               <button
@@ -286,6 +282,7 @@ export const SearchExperience: React.FC<SearchExperienceProps> = ({
                   <MediaCard
                     media={item}
                     layout="grid"
+                    eager={index < 12}
                     onPlay={onPlay}
                     onMoreInfo={onMoreInfo}
                     isWatchlisted={isInWatchlist(item.id)}
@@ -302,7 +299,7 @@ export const SearchExperience: React.FC<SearchExperienceProps> = ({
               <div className="w-14 h-14 rounded-full bg-[#151518] border border-white/15 flex items-center justify-center mx-auto text-white/75">
                 <Search className="w-6 h-6" />
               </div>
-              <h3 className="text-lg font-bold text-white">No titles match your search</h3>
+              <h3 className="text-lg font-bold text-white">No matching results</h3>
               <p className="text-xs text-white/55 leading-relaxed">
                 Try checking the spelling, using broader keywords, or switching your genre or format filters.
               </p>
@@ -310,18 +307,19 @@ export const SearchExperience: React.FC<SearchExperienceProps> = ({
           )}
         </section>
       ) : (
-        <section className="max-w-7xl mx-auto">
-          <div className="mb-6">
-            <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
+        <section>
+          <div className="mb-5">
+            <h2 className="text-[20px] sm:text-[22px] font-bold text-white tracking-tight">
               Trending today
             </h2>
           </div>
           <div className="flix-grid grid gap-x-[18px] gap-y-7">
-            {trendingItems.slice(0, visibleGridCount).map((item) => (
+            {trendingItems.slice(0, visibleGridCount).map((item, idx) => (
               <div key={`${item.media_type}:${item.id}`} className="w-full min-w-0">
                 <MediaCard
                   media={item}
                   layout="grid"
+                  eager={idx < 12}
                   onPlay={onPlay}
                   onMoreInfo={onMoreInfo}
                   isWatchlisted={isInWatchlist(item.id)}

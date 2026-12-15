@@ -252,3 +252,17 @@ export function removeWatchProgress(
   delete map[key];
   writeWatchProgressMap(map, storage);
 }
+
+export function clearAllWatchProgress(storage?: Storage): void {
+  const store = getSafeStorage(storage);
+  if (!store) return;
+  try {
+    store.removeItem(WATCH_PROGRESS_STORAGE_KEY);
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+      window.dispatchEvent(new CustomEvent(WATCH_PROGRESS_EVENT));
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+

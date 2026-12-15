@@ -30,8 +30,8 @@ export function getDynamicSeoMetadata(
 ): DynamicSeoMeta {
   if (selectedTitle) {
     return {
-      title: `${selectedTitle} | Watch Free on Stardusty (Star Dusty)`,
-      description: `Watch and download ${selectedTitle} in 4K Ultra HD, 1080p Full HD, Hindi, Korean & English dubs on Stardusty — Star Dusty Streaming.`,
+      title: `${selectedTitle} | Watch Free on Stardusty`,
+      description: `Watch and download ${selectedTitle} in 4K Ultra HD, 1080p Full HD, Hindi, Korean & English dubs on Stardusty.`,
       canonicalPath: '/'
     };
   }
@@ -39,7 +39,7 @@ export function getDynamicSeoMetadata(
   if (cleanSearch) {
     return {
       title: `${cleanSearch} - Search Results | Stardusty`,
-      description: `Search results for "${cleanSearch}" on Stardusty (Star Dusty). Stream Movies, TV Series, K-Drama, Anime & Bollywood in 4K HD.`,
+      description: `Search results for "${cleanSearch}" on Stardusty. Stream Movies, TV Series, K-Drama, Anime & Bollywood in 4K HD.`,
       canonicalPath: `/?q=${encodeURIComponent(cleanSearch)}`
     };
   }
@@ -47,14 +47,14 @@ export function getDynamicSeoMetadata(
   switch (tab) {
     case 'movies':
       return {
-        title: 'Watch 4K Movies Online Free | Stardusty (Star Dusty)',
+        title: 'Watch 4K Movies Online Free | Stardusty',
         description: 'Stream Hollywood, Bollywood & International 4K Ultra HD movies with offline downloads on Stardusty.',
         canonicalPath: '/?tab=movies'
       };
     case 'tv':
       return {
         title: 'TV Series & Web Shows in 4K HD | Stardusty',
-        description: 'Binge full seasons and latest episodes of trending TV series and originals on Stardusty (Star Dusty).',
+        description: 'Binge full seasons and latest episodes of trending TV series and originals on Stardusty.',
         canonicalPath: '/?tab=tv'
       };
     case '4k':
@@ -89,8 +89,8 @@ export function getDynamicSeoMetadata(
       };
     default:
       return {
-        title: 'Stardusty — Watch 4K Movies, Series, K-Drama, Anime & Bollywood Free',
-        description: 'Stardusty (Star Dusty) — Your free ad-free 4K streaming app for Movies, TV Series, K-Dramas, Bollywood, Anime & Offline Downloads.',
+        title: 'Stardusty — Watch 4K Movies, Series & Live Free',
+        description: 'Stardusty — Your free ad-free 4K streaming app for Movies, TV Series, K-Dramas, Bollywood, Anime & Offline Downloads.',
         canonicalPath: '/'
       };
   }
@@ -175,7 +175,7 @@ export function buildSchemaOrgJsonLd(origin: string, topItems: SitemapCatalogEnt
       '@type': 'WebSite',
       '@id': `${cleanOrigin}/#website`,
       name: 'Stardusty',
-      alternateName: ['Star Dusty', 'Stardusty Movies & K-Drama'],
+      alternateName: ['Stardusty Movies & Series'],
       url: cleanOrigin,
       publisher: { '@id': `${cleanOrigin}/#organization` },
       potentialAction: {
@@ -187,7 +187,7 @@ export function buildSchemaOrgJsonLd(origin: string, topItems: SitemapCatalogEnt
     {
       '@type': 'WebApplication',
       '@id': `${cleanOrigin}/#app`,
-      name: 'Stardusty — Star Dusty Streaming',
+      name: 'Stardusty — 4K Streaming',
       url: cleanOrigin,
       applicationCategory: 'EntertainmentApplication',
       operatingSystem: 'All',
@@ -197,7 +197,7 @@ export function buildSchemaOrgJsonLd(origin: string, topItems: SitemapCatalogEnt
         priceCurrency: 'USD'
       },
       description:
-        'Stardusty (Star Dusty) free ad-free 4K streaming web app for Movies, TV Series, K-Drama, Anime, Bollywood & Offline Downloads.'
+        'Stardusty free ad-free 4K streaming web app for Movies, TV Series, K-Drama, Anime, Bollywood & Offline Downloads.'
     }
   ];
 

@@ -67,4 +67,11 @@ test('getResponsiveSrcSet omits blurry sub-780px candidates on cards and emits 4
   assert.equal(/\b500w\b/.test(heroSrcSet), false);
   assert.equal(/\b1280w\b/.test(heroSrcSet), true);
   assert.equal(/\b3840w\b/.test(heroSrcSet), true);
+
+  const cardSrcSet = getResponsiveSrcSet('https://image.tmdb.org/t/p/w780/card.jpg', 'card');
+  assert.ok(cardSrcSet);
+  assert.equal(/\b300w\b/.test(cardSrcSet), true);
+  assert.equal(/\b500w\b/.test(cardSrcSet), true);
+  assert.equal(/\b780w\b/.test(cardSrcSet), true);
+  assert.equal(/\b3840w\b/.test(cardSrcSet), false);
 });

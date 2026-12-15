@@ -35,8 +35,8 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
     }
   };
 
-  // If not installable and not iOS, render a manual fallback prompt only if forced or return null
-  if (!isInstallable && !isIOS && variant !== 'menu-item') {
+  // Only render when installable or on iOS (Navbar already provides an always-visible Get the app row)
+  if (!isInstallable && !isIOS) {
     return null;
   }
 

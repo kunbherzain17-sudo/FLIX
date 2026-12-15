@@ -18,9 +18,7 @@ import {
   Flame,
   Trophy,
   Film,
-  Sparkles,
   ChevronDown,
-  ArrowUpRight,
   Download,
   X
 } from 'lucide-react';
@@ -30,36 +28,42 @@ import { API_PATHS, endpointRegistry } from './ha/endpointRegistry';
 import { haFetch } from './ha/failoverNetwork';
 import { RECOMMENDATION_MARKETS } from './utils/regionalRecommendations';
 import {
-  StudioMetadata,
-  buildBrowseStudioShelf,
-  getStudioItems
-} from './utils/browseByStudio';
-import {
   addRecentSearchTerm,
   filterAndSortSearchItems,
   normalizeRecentSearches,
   SearchSortMode
 } from './utils/searchDiscovery';
 
-import VideoPlayerModal from './components/VideoPlayerModal';
-import { DetailModal } from './components/DetailModal';
-import { TrailerModal } from './components/TrailerModal';
-import { OttModal } from './components/OttModal';
-import { ShareModal } from './components/ShareModal';
 import { ShareMediaOptions } from './utils/mediaSharing';
-import { BrowseByStudioRow } from './components/BrowseByStudioRow';
 import { FilterDropdownPill } from './components/FilterDropdownPill';
-import { SearchExperience } from './components/SearchExperience';
 import { Footer } from './components/Footer';
-import { DownloadsView } from './components/DownloadsView';
 import { ServiceBrandLogo } from './components/ServiceBrandLogo';
-import {
-  SettingsModal,
-  loadStardustySettings,
-  StardustySettings
-} from './components/SettingsModal';
+import { loadStardustySettings, StardustySettings } from './utils/stardustySettings';
 import { getOptimizedImageUrl } from './utils/mediaEnricher';
 import { cacheImageUrlForInstantLoad } from './utils/hyperSmooth';
+
+const VideoPlayerModal = React.lazy(() => import('./components/VideoPlayerModal'));
+const DetailModal = React.lazy(() =>
+  import('./components/DetailModal').then((m) => ({ default: m.DetailModal }))
+);
+const TrailerModal = React.lazy(() =>
+  import('./components/TrailerModal').then((m) => ({ default: m.TrailerModal }))
+);
+const OttModal = React.lazy(() =>
+  import('./components/OttModal').then((m) => ({ default: m.OttModal }))
+);
+const ShareModal = React.lazy(() =>
+  import('./components/ShareModal').then((m) => ({ default: m.ShareModal }))
+);
+const SearchExperience = React.lazy(() =>
+  import('./components/SearchExperience').then((m) => ({ default: m.SearchExperience }))
+);
+const DownloadsView = React.lazy(() =>
+  import('./components/DownloadsView').then((m) => ({ default: m.DownloadsView }))
+);
+const SettingsModal = React.lazy(() =>
+  import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal }))
+);
 import { SmartGrowthPrompts } from './components/SmartGrowthPrompts';
 import { getDynamicSeoMetadata } from './utils/seoHelpers';
 import { notifyNewReleases } from './utils/pushNotifications';
@@ -69,22 +73,35 @@ import {
   cancelBackgroundDownload
 } from './utils/offlineLibrary';
 import {
+  clearAllWatchProgress,
+  formatPlaybackClock,
   getContinueWatchingEntries,
+  getWatchProgressKey,
   readWatchProgressMap,
   WATCH_PROGRESS_EVENT,
   WatchProgressRecord
 } from './utils/watchProgress';
 import {
+  build4KCatalogItems,
   buildDailyTop10,
-  buildLegitPakistanTrending,
-  buildModernPopularMovies,
+  buildNewAndPopularItems,
   buildNewIn4KItems,
-  buildNewReleasesItems,
-  buildTopRatedModernSeries,
+  buildSearchTrendingItems,
+  FourKFilterType,
+  isAnimeMediaItem,
   isComingSoonMedia,
   matchesOttPlatform,
   sortOttShowcaseItems
 } from './utils/catalogRules';
+import {
+  buildHomeCategoryRows,
+  buildMovieCategoryRows,
+  buildSeriesCategoryRows
+} from './utils/catalogCategories';
+import {
+  buildTabHeroCandidates,
+  selectHollywoodHeroCandidates
+} from './utils/heroFilter';
 
 const CLEAN_CATALOG_GENRES = [
   'Action',
@@ -94,13 +111,16 @@ const CLEAN_CATALOG_GENRES = [
   'Crime',
   'Documentary',
   'Drama',
+  'Family',
   'Fantasy',
+  'History',
   'Horror',
   'Mystery',
   'Romance',
   'Sci-Fi',
   'Thriller',
-  'Family'
+  'War',
+  'Western'
 ] as const;
 
 const ModalLoadingFallback = () => (
@@ -186,7 +206,6 @@ export default function App() {
     setHeroIndex,
     nextHero,
     prevHero,
-    categories,
     allItems,
     isFetching,
     loadMore,
@@ -227,6 +246,8 @@ export default function App() {
   const [selectedYearFilter, setSelectedYearFilter] = useState<string>('all');
   const [browseSort, setBrowseSort] = useState<'popular' | 'newest' | 'recent'>('popular');
   const [discoverTypeFilter, setDiscoverTypeFilter] = useState<'all' | 'movie' | 'tv'>('all');
+  const [uhdTypeFilter, setUhdTypeFilter] = useState<FourKFilterType>('all');
+  const [tabHeroIndex, setTabHeroIndex] = useState<number>(0);
   const [isSearchOpen, setIsSearchOpen] = useState<boolean>(false);
   const [isSearchInputVisible, setIsSearchInputVisible] = useState<boolean>(false);
   const [searchSort, setSearchSort] = useState<SearchSortMode>('relevance');
@@ -240,7 +261,6 @@ export default function App() {
     }
   });
   const [searchTypeFilter, setSearchTypeFilter] = useState<'all' | 'movie' | 'tv' | 'sports' | 'anime' | 'kdrama' | 'bollywood' | 'pakistani'>('all');
-  const [selectedStudio, setSelectedStudio] = useState<StudioMetadata | null>(null);
   const [isOttModalOpen, setIsOttModalOpen] = useState<boolean>(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
   const [ambienceGlow, setAmbienceGlow] = useState<boolean>(
@@ -255,6 +275,8 @@ export default function App() {
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [visibleGridCount, setVisibleGridCount] = useState<number>(60);
   const [isTop10Collapsed, setIsTop10Collapsed] = useState<boolean>(false);
+  const [showAllContinueWatching, setShowAllContinueWatching] = useState<boolean>(false);
+  const [isConfirmingClearContinue, setIsConfirmingClearContinue] = useState<boolean>(false);
   const [isHeroAutoAdvancePaused, setIsHeroAutoAdvancePaused] = useState(
     () =>
       (typeof window !== 'undefined' &&
@@ -469,7 +491,6 @@ export default function App() {
     () => dailyShuffle(allItems.filter((item) => !isLiveChannel(item)), refreshSeed, 'catalog-refresh'),
     [allItems, refreshSeed]
   );
-  const visibleCategories = categories;
   const historyItems = useMemo(() => {
     const itemsByKey = new Map(viewItems.map((item) => [getMediaKey(item), item]));
     return watchHistory
@@ -536,24 +557,17 @@ export default function App() {
     let result = viewItems.filter((item) => activeTab === 'mylist' || item.catalogStatus !== 'coming-soon');
 
     if (activeTab === 'tv') {
-      result = result.filter((item) => item.media_type === 'tv' && item.category !== 'anime' && !item.isLive);
+      result = result.filter((item) => item.media_type === 'tv' && !isAnimeMediaItem(item) && !item.isLive);
     } else if (activeTab === 'movies') {
-      result = result.filter((item) => item.media_type === 'movie' && item.category !== 'anime' && !item.isLive);
+      result = result.filter((item) => item.media_type === 'movie' && !isAnimeMediaItem(item) && !item.isLive);
     } else if (activeTab === '4k') {
-      const preferred4K = buildNewIn4KItems(result);
-      const preferredKeys = new Set(preferred4K.map(getMediaKey));
-      const extra4K = result.filter(
-        (item) =>
-          !preferredKeys.has(getMediaKey(item)) &&
-          !item.isLive &&
-          (item.badge === '4K UHD' || item.match_score >= 94 || item.vote_average >= 7.6)
-      );
-      result = [...preferred4K, ...extra4K];
+      result = build4KCatalogItems(result, uhdTypeFilter);
     } else if (activeTab === 'bollywood') {
       result = result.filter(
         (item) =>
           item.category === 'bollywood' ||
-          item.genres.some((g) => ['Bollywood', 'Indian Drama', 'South Indian', 'Punjabi'].includes(g))
+          item.genres.some((g) => ['Bollywood', 'Indian Drama', 'South Indian', 'Punjabi'].includes(g)) ||
+          ['hi', 'pa', 'ta', 'te', 'ml', 'bn', 'mr'].includes((item.original_language || '').toLowerCase())
       );
       if (subHubFilter === 'Indian Dramas & Serials') {
         result = result.filter((item) => item.media_type === 'tv' && !item.isLive);
@@ -577,7 +591,7 @@ export default function App() {
       result = result.filter(
         (item) =>
           item.category === 'sports' ||
-          item.genres.some((g) => ['Sports', 'Cricket', 'Kabaddi', 'Football', 'Hockey', 'MMA'].includes(g))
+          item.genres.some((g) => ['Sports', 'Sport', 'Cricket', 'Kabaddi', 'Football', 'Hockey', 'MMA'].includes(g))
       );
       if (subHubFilter === 'Cricket Movies & Series') {
         result = result.filter((item) => item.genres.includes('Cricket') && !item.isLive);
@@ -589,14 +603,20 @@ export default function App() {
         result = result.filter((item) => !item.isLive);
       }
     } else if (activeTab === 'anime') {
-      result = result.filter((item) => item.category === 'anime' || item.genres.includes('Anime') || item.genres.includes('Animation'));
+      result = result.filter((item) => isAnimeMediaItem(item));
     } else if (activeTab === 'kdrama') {
-      result = result.filter((item) => item.category === 'kdrama' || item.genres.includes('K-Drama'));
+      result = result.filter(
+        (item) =>
+          item.category === 'kdrama' ||
+          item.genres.includes('K-Drama') ||
+          item.original_language === 'ko'
+      );
     } else if (activeTab === 'pakistani') {
       result = result.filter(
         (item) =>
           item.category === 'pakistani' ||
           item.genres.some((g) => g.toLowerCase().includes('pakistani')) ||
+          item.original_language === 'ur' ||
           item.channelCountry === 'PK'
       );
       if (subHubFilter === 'Dramas & Serials') {
@@ -605,7 +625,7 @@ export default function App() {
         result = result.filter((item) => item.media_type === 'movie');
       }
     } else if (activeTab === 'popular') {
-      result = result.filter((item) => item.match_score >= 96);
+      result = buildNewAndPopularItems(result, refreshSeed, dailyShuffle);
     } else if (activeTab === 'mylist') {
       result = result.filter((item) => isInWatchlist(item.id) || isInWatchlist(item.tmdbId));
     } else if (activeTab === 'atoz') {
@@ -642,7 +662,7 @@ export default function App() {
       result = result.filter((item) => item.media_type === discoverTypeFilter);
     }
 
-    if (activeTab === 'movies' || activeTab === 'tv' || activeTab === '4k' || activeTab === 'nextpage') {
+    if (activeTab === 'movies' || activeTab === 'tv' || activeTab === 'nextpage') {
       const releaseDate = (item: MediaItem) =>
         Date.parse(item.release_date || item.first_air_date || '') || 0;
       if (browseSort === 'newest') {
@@ -666,8 +686,10 @@ export default function App() {
     selectedYearFilter,
     browseSort,
     discoverTypeFilter,
+    uhdTypeFilter,
     isInWatchlist,
-    selectedOttPlatformId
+    selectedOttPlatformId,
+    refreshSeed
   ]);
 
   const selectedOttPlatform = useMemo(() => {
@@ -685,42 +707,33 @@ export default function App() {
     return sortOttShowcaseItems(filtered, selectedOttPlatformId);
   }, [viewItems, selectedOttPlatformId, ottTypeFilter]);
 
-  // Tab specific hero item
-  const currentTabHero = useMemo(() => {
-    if (activeTab === 'bollywood') {
-      return viewItems.find((i) => i.category === 'bollywood' && !i.isLive && i.backdrop_path) || heroItem;
-    }
-    if (activeTab === 'sports') {
-      return viewItems.find((i) => i.category === 'sports' && i.backdrop_path) || heroItem;
-    }
-    if (activeTab === 'anime') {
-      return viewItems.find((i) => i.category === 'anime' && i.backdrop_path) || heroItem;
-    }
-    if (activeTab === 'kdrama') {
-      return (
-        viewItems.find(
-          (i) =>
-            i.category === 'kdrama' &&
-            i.backdrop_path &&
-            !i.genres.includes('Reality') &&
-            (i.match_score >= 95 || i.vote_average >= 8.1)
-        ) ||
-        viewItems.find((i) => i.category === 'kdrama' && i.backdrop_path && !i.genres.includes('Reality')) ||
-        viewItems.find((i) => i.category === 'kdrama' && i.backdrop_path) ||
-        heroItem
-      );
-    }
-    if (activeTab === 'pakistani') {
-      return viewItems.find((i) => i.category === 'pakistani' && !i.isLive && i.backdrop_path) || heroItem;
-    }
-    if (activeTab === 'tv') {
-      return viewItems.find((i) => i.media_type === 'tv' && !i.isLive && i.backdrop_path) || heroItem;
-    }
-    if (activeTab === 'movies') {
-      return viewItems.find((i) => i.media_type === 'movie' && i.backdrop_path) || heroItem;
-    }
-    return heroItem;
-  }, [activeTab, viewItems, heroItem]);
+  const homeHeroFallbackPool = useMemo(
+    () => selectHollywoodHeroCandidates(viewItems, refreshSeed, dailyShuffle, 5),
+    [viewItems, refreshSeed]
+  );
+
+  // Category-accurate shuffled Hero Carousel per tab
+  const activeTabHeroCandidates = useMemo(
+    () =>
+      buildTabHeroCandidates(
+        activeTab,
+        viewItems,
+        homeHeroFallbackPool.length > 0 ? homeHeroFallbackPool : heroItem ? [heroItem] : [],
+        refreshSeed,
+        dailyShuffle,
+        5
+      ),
+    [activeTab, viewItems, homeHeroFallbackPool, heroItem, refreshSeed]
+  );
+
+  const safeTabHeroIndex =
+    activeTabHeroCandidates.length > 0
+      ? tabHeroIndex % activeTabHeroCandidates.length
+      : 0;
+  const currentTabHero =
+    activeTab === 'home'
+      ? heroItem
+      : activeTabHeroCandidates[safeTabHeroIndex] || heroItem;
 
   // Recommendations for modal & watch sidebar
   const modalSimilarItems = useMemo(() => {
@@ -770,133 +783,15 @@ export default function App() {
     });
   }, [searchResults, viewItems, searchQuery, searchTypeFilter, searchGenreFilter, searchSort]);
 
-  const browseStudioShelf = useMemo(
-    () => buildBrowseStudioShelf(viewItems),
-    [viewItems]
-  );
-
   const searchTrendingItems = useMemo(
-    () =>
-      viewItems
-        .filter((item) => !item.isLive && item.catalogStatus !== 'coming-soon' && item.backdrop_path)
-        .sort((a, b) => getPopularityRank(b) - getPopularityRank(a))
-        .slice(0, 16),
-    [viewItems]
+    () => buildSearchTrendingItems(viewItems, refreshSeed, dailyShuffle),
+    [viewItems, refreshSeed]
   );
 
-  const studioFilteredItems = useMemo(() => {
-    if (!selectedStudio) return [];
-    return getStudioItems(viewItems, selectedStudio);
-  }, [viewItems, selectedStudio]);
-
-  const homeCategories = useMemo(() => {
-    const top10Meta = visibleCategories.find((category) => category.id === 'top_10');
-    const top10Items = buildDailyTop10(viewItems, recommendationMarket.code);
-    const regionalItems =
-      recommendationMarket.code === 'PK'
-        ? buildLegitPakistanTrending(viewItems)
-        : viewItems
-            .filter(
-              (item) =>
-                item.recommendationMarkets?.includes(recommendationMarket.code) &&
-                !item.isLive &&
-                !isComingSoonMedia(item)
-            )
-            .sort((left, right) => getPopularityRank(right) - getPopularityRank(left))
-            .slice(0, 48);
-    const popularMovies = buildModernPopularMovies(viewItems);
-    const topRatedSeries = buildTopRatedModernSeries(viewItems);
-    const newReleases = buildNewReleasesItems(viewItems);
-    const newIn4K = buildNewIn4KItems(viewItems);
-    const newEpisodes = viewItems.filter((item) => item.catalogStatus === 'new-episode' && !item.isLive);
-    const christmasClassics = viewItems.filter((item) => item.genres.some((g) => g === 'Family' || g === 'Fantasy')).slice(0, 32);
-    const hiddenGems = viewItems.filter((item) => item.vote_average >= 7.0 && item.vote_count < 600 && !item.isLive).slice(0, 32);
-    const criticallyAcclaimed = viewItems.filter((item) => item.vote_average >= 8.0 && !item.isLive).slice(0, 32);
-    const actionSeries = viewItems.filter((item) => item.media_type === 'tv' && item.genres.includes('Action') && !item.isLive).slice(0, 32);
-    const sciFiSeries = viewItems.filter((item) => item.media_type === 'tv' && item.genres.includes('Sci-Fi') && !item.isLive).slice(0, 32);
-    const romanticMovies = viewItems.filter((item) => item.media_type === 'movie' && item.genres.includes('Romance') && !item.isLive).slice(0, 32);
-    const horrorMovies = viewItems.filter((item) => item.media_type === 'movie' && item.genres.includes('Horror') && !item.isLive).slice(0, 32);
-    const comedyMovies = viewItems.filter((item) => item.media_type === 'movie' && item.genres.includes('Comedy') && !item.isLive).slice(0, 32);
-    const animeMovies = viewItems.filter((item) => item.category === 'anime' || item.genres.includes('Anime')).slice(0, 32);
-    const koreanDramas = viewItems.filter((item) => item.category === 'kdrama' || item.genres.includes('K-Drama')).slice(0, 32);
-
-    return [
-      ...(top10Items.length > 0
-        ? [{
-            id: 'top_10',
-            isTop10: true,
-            subtitle: top10Meta?.subtitle || 'Ranked by live daily charts',
-            title:
-              recommendationMarket.code === 'GLOBAL'
-                ? 'Top 10 Today'
-                : `Top 10 in ${recommendationMarket.name} today`,
-            items: top10Items
-          }]
-        : []),
-      ...(regionalItems.length > 0
-        ? [{
-            id: 'regional_recommendations',
-            title: `Popular in ${recommendationMarket.name}`,
-            subtitle:
-              recommendationMarket.code === 'PK'
-                ? 'Trending Pakistani dramas, blockbusters & regional favorites'
-                : 'Stories from your region, ranked by popularity',
-            items: regionalItems
-          }]
-        : []),
-      ...(christmasClassics.length > 0
-        ? [{ id: 'christmas_classics', title: 'Christmas classics', items: christmasClassics }]
-        : []),
-      {
-        id: 'new_releases',
-        title: 'New this week',
-        items: newReleases
-      },
-      ...(newIn4K.length > 0
-        ? [{ id: 'new_in_4k', title: 'New in 4K', items: newIn4K }]
-        : []),
-      ...(newEpisodes.length > 0
-        ? [{ id: 'new_episodes', title: 'New episodes', items: newEpisodes }]
-        : []),
-      {
-        id: 'popular_movies',
-        title: 'Popular movies',
-        items: popularMovies
-      },
-      {
-        id: 'top_rated_series',
-        title: 'Top rated series',
-        items: topRatedSeries
-      },
-      ...(hiddenGems.length > 0
-        ? [{ id: 'hidden_gems', title: 'Hidden gems', items: hiddenGems }]
-        : []),
-      ...(criticallyAcclaimed.length > 0
-        ? [{ id: 'critically_acclaimed', title: 'Critically acclaimed', items: criticallyAcclaimed }]
-        : []),
-      ...(actionSeries.length > 0
-        ? [{ id: 'action_series', title: 'Action Series', items: actionSeries }]
-        : []),
-      ...(sciFiSeries.length > 0
-        ? [{ id: 'scifi_series', title: 'Sci-Fi Series', items: sciFiSeries }]
-        : []),
-      ...(romanticMovies.length > 0
-        ? [{ id: 'romantic_movies', title: 'Romantic Movies', items: romanticMovies }]
-        : []),
-      ...(horrorMovies.length > 0
-        ? [{ id: 'horror_movies', title: 'Horror Movies', items: horrorMovies }]
-        : []),
-      ...(comedyMovies.length > 0
-        ? [{ id: 'comedy_movies', title: 'Comedy Movies', items: comedyMovies }]
-        : []),
-      ...(animeMovies.length > 0
-        ? [{ id: 'anime_movies', title: 'Anime Movies', items: animeMovies }]
-        : []),
-      ...(koreanDramas.length > 0
-        ? [{ id: 'korean_dramas', title: 'Korean Dramas', items: koreanDramas }]
-        : [])
-    ];
-  }, [visibleCategories, viewItems, recommendationMarket]);
+  const homeCategories = useMemo(
+    () => buildHomeCategoryRows(viewItems, recommendationMarket.code, refreshSeed, dailyShuffle),
+    [viewItems, recommendationMarket.code, refreshSeed]
+  );
 
   const recommendationSeed = useMemo(() => {
     if (watchHistory[0]) return watchHistory[0];
@@ -1013,10 +908,15 @@ export default function App() {
   }, [selectedMediaForPlay, selectedMediaForDetail, selectedTrailer]);
 
   useEffect(() => {
+    const currentHeroCount = activeTab === 'home' ? heroCount : activeTabHeroCandidates.length;
     if (
-      activeTab !== 'home' ||
+      activeTab === 'nextpage' ||
+      activeTab === 'atoz' ||
+      activeTab === 'mylist' ||
+      activeTab === 'myflix' ||
+      activeTab === 'downloads' ||
       searchQuery.trim() ||
-      heroCount < 2 ||
+      currentHeroCount < 2 ||
       isHeroAutoAdvancePaused ||
       selectedMediaForPlay ||
       selectedMediaForDetail ||
@@ -1026,11 +926,17 @@ export default function App() {
     }
 
     const intervalId = window.setInterval(() => {
-      if (!document.hidden) nextHero();
+      if (document.hidden) return;
+      if (activeTab === 'home') {
+        nextHero();
+      } else {
+        setTabHeroIndex((prev) => (prev + 1) % activeTabHeroCandidates.length);
+      }
     }, 7500);
     return () => window.clearInterval(intervalId);
   }, [
     activeTab,
+    activeTabHeroCandidates.length,
     heroCount,
     heroIndex,
     isHeroAutoAdvancePaused,
@@ -1103,16 +1009,31 @@ export default function App() {
     setSelectedYearFilter('all');
     setBrowseSort('popular');
     setDiscoverTypeFilter('all');
-    setSelectedStudio(null);
+    setUhdTypeFilter('all');
+    setTabHeroIndex(0);
     setSelectedOttPlatformId(null);
     setOttTypeFilter('all');
+    setShowAllContinueWatching(false);
     setIsSearchOpen(false);
     window.scrollTo(0, 0);
   }, [setSearchQuery]);
 
+  const handleClearContinueWatching = useCallback(() => {
+    clearAllWatchProgress();
+    setWatchProgressMap({});
+    setIsConfirmingClearContinue(false);
+    setShowAllContinueWatching(false);
+    addToast({
+      title: 'Continue Watching cleared',
+      description: 'Resume history removed from this device.',
+      type: 'info'
+    });
+  }, [addToast]);
+
   const handleOpenSearch = useCallback(() => {
     setSelectedMediaForPlay(null);
     setSelectedMediaForDetail(null);
+    setShowAllContinueWatching(false);
     setIsSearchOpen(true);
     setIsSearchInputVisible(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1129,17 +1050,6 @@ export default function App() {
     setSearchTypeFilter('all');
     setSearchGenreFilter('Any genre');
     setSearchSort('relevance');
-    setIsSearchOpen(false);
-  }, [setSearchQuery]);
-
-  const handleSelectStudio = useCallback((studio: StudioMetadata) => {
-    setSelectedOttPlatformId(null);
-    setOttTypeFilter('all');
-    setSelectedStudio(studio);
-    setActiveTab('home');
-    setIsSearchOpen(false);
-    setSearchQuery('');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [setSearchQuery]);
 
   const hasHomeTop10 = useMemo(
@@ -1165,97 +1075,24 @@ export default function App() {
     [viewItems, recommendationMarket.code]
   );
 
-  const moviesCategories = useMemo(() => {
-    const movieItems = viewItems.filter(
-      (item) => item.media_type === 'movie' && !item.isLive && !isComingSoonMedia(item)
+  const moviesCategories = useMemo(
+    () => buildMovieCategoryRows(viewItems, moviesTop10Items, refreshSeed, dailyShuffle),
+    [viewItems, moviesTop10Items, refreshSeed]
+  );
+
+  const seriesCategories = useMemo(
+    () => buildSeriesCategoryRows(viewItems, seriesTop10Items, refreshSeed, dailyShuffle),
+    [viewItems, seriesTop10Items, refreshSeed]
+  );
+
+  const featuredHomeOttPlatform = OTT_PLATFORMS[0] || null;
+  const featuredHomeOttItems = useMemo(() => {
+    if (!featuredHomeOttPlatform) return [];
+    const matched = viewItems.filter(
+      (item) => !item.isLive && !isComingSoonMedia(item) && matchesOttPlatform(item, featuredHomeOttPlatform.id)
     );
-    const top10 = moviesTop10Items;
-    const trending = movieItems
-      .slice()
-      .sort((a, b) => getPopularityRank(b) - getPopularityRank(a))
-      .slice(0, 32);
-    const inCinemas = movieItems
-      .filter((item) => {
-        const year = item.release_date ? parseInt(item.release_date.slice(0, 4), 10) : 0;
-        return year >= 2024;
-      })
-      .sort((a, b) => (b.release_date || '').localeCompare(a.release_date || ''))
-      .slice(0, 32);
-    const topRated = movieItems
-      .filter((item) => item.vote_average >= 7.0 && item.vote_count >= 10)
-      .sort((a, b) => b.vote_average - a.vote_average)
-      .slice(0, 32);
-    const action = movieItems
-      .filter((item) => item.genres.some((g) => g === 'Action' || g === 'Adventure'))
-      .slice(0, 32);
-    const comedy = movieItems
-      .filter((item) => item.genres.some((g) => g === 'Comedy' || g === 'Family' || g === 'Animation'))
-      .slice(0, 32);
-    const sciFi = movieItems
-      .filter((item) => item.genres.some((g) => g === 'Sci-Fi' || g === 'Thriller' || g === 'Mystery'))
-      .slice(0, 32);
-
-    return [
-      ...(top10.length > 0
-        ? [{
-            id: 'top_10_movies',
-            isTop10: true,
-            title: 'Top 10 movies today',
-            items: top10
-          }]
-        : []),
-      { id: 'movies_trending', title: 'Trending this week', items: trending },
-      { id: 'movies_cinemas', title: 'In cinemas', items: inCinemas },
-      { id: 'movies_top_rated', title: 'Top rated', items: topRated },
-      { id: 'movies_action', title: 'Action & Adventure', items: action },
-      { id: 'movies_comedy', title: 'Comedy & Family', items: comedy },
-      { id: 'movies_scifi', title: 'Sci-Fi & Thriller', items: sciFi }
-    ];
-  }, [viewItems, moviesTop10Items]);
-
-  const seriesCategories = useMemo(() => {
-    const tvItems = viewItems.filter(
-      (item) => item.media_type === 'tv' && !item.isLive && !isComingSoonMedia(item)
-    );
-    const top10 = seriesTop10Items;
-    const trending = tvItems
-      .slice()
-      .sort((a, b) => getPopularityRank(b) - getPopularityRank(a))
-      .slice(0, 32);
-    const topRated = tvItems
-      .filter((item) => item.vote_average >= 7.2)
-      .sort((a, b) => b.vote_average - a.vote_average)
-      .slice(0, 32);
-    const drama = tvItems
-      .filter((item) => item.genres.some((g) => g === 'Drama' || g === 'Mystery'))
-      .slice(0, 32);
-    const comedy = tvItems
-      .filter((item) => item.genres.some((g) => g === 'Comedy' || g === 'Animation'))
-      .slice(0, 32);
-    const sciFi = tvItems
-      .filter((item) => item.genres.some((g) => g === 'Sci-Fi' || g === 'Fantasy'))
-      .slice(0, 32);
-    const action = tvItems
-      .filter((item) => item.genres.some((g) => g === 'Action' || g === 'Adventure'))
-      .slice(0, 32);
-
-    return [
-      ...(top10.length > 0
-        ? [{
-            id: 'top_10_series',
-            isTop10: true,
-            title: 'Top 10 series today',
-            items: top10
-          }]
-        : []),
-      { id: 'series_trending', title: 'Trending this week', items: trending },
-      { id: 'series_top_rated', title: 'Top rated series', items: topRated },
-      { id: 'series_drama', title: 'Drama & Mystery', items: drama },
-      { id: 'series_comedy', title: 'Comedy & Animation', items: comedy },
-      { id: 'series_scifi', title: 'Sci-Fi & Fantasy', items: sciFi },
-      { id: 'series_action', title: 'Action & Adventure', items: action }
-    ];
-  }, [viewItems, seriesTop10Items]);
+    return sortOttShowcaseItems(matched, featuredHomeOttPlatform.id).slice(0, 24);
+  }, [viewItems, featuredHomeOttPlatform]);
 
   return (
     <div
@@ -1307,100 +1144,135 @@ export default function App() {
       <main className="flix-content flex-1 pb-16">
         {/* SweetFox 1:1 Search Experience */}
         {isSearchOpen || searchQuery.trim() ? (
-          <SearchExperience
-            searchQuery={searchQuery}
-            onSearchChange={(q) => {
-              setSearchQuery(q);
-              setIsSearchOpen(true);
-            }}
-            isSearchInputVisible={isSearchInputVisible}
-            onRequestShowInput={() => setIsSearchInputVisible(true)}
-            onSubmitSearch={() => {
-              if (searchQuery.trim()) {
-                setRecentSearches((prev) => addRecentSearchTerm(prev, searchQuery));
-              }
-              setIsSearchInputVisible(false);
-            }}
-            onClearSearch={handleClearSearch}
-            typeFilter={searchTypeFilter}
-            onTypeFilterChange={(t) => setSearchTypeFilter(t)}
-            sortMode={searchSort}
-            onSortModeChange={setSearchSort}
-            genreFilter={searchGenreFilter}
-            onGenreFilterChange={setSearchGenreFilter}
-            recentSearches={recentSearches}
-            onSelectRecentSearch={(term) => {
-              setSearchQuery(term);
-              setIsSearchOpen(true);
-              setIsSearchInputVisible(true);
-            }}
-            onClearRecentSearches={() => setRecentSearches([])}
-            filteredResults={filteredSearchResults}
-            totalRawCount={searchResults.length}
-            trendingItems={searchTrendingItems}
-            visibleGridCount={visibleGridCount}
-            onPlay={(item) => {
-              if (searchQuery.trim()) {
-                setRecentSearches((prev) => addRecentSearchTerm(prev, searchQuery));
-              }
-              handlePlayMedia(item);
-            }}
-            onMoreInfo={(item) => {
-              if (searchQuery.trim()) {
-                setRecentSearches((prev) => addRecentSearchTerm(prev, searchQuery));
-              }
-              setSelectedMediaForDetail(item);
-            }}
-            isInWatchlist={isInWatchlist}
-            onToggleWatchlist={handleWatchlistToggle}
-            isLiked={isLiked}
-            onToggleLike={handleLikeToggle}
-            onShare={handleOpenShare}
-          />
-        ) : selectedStudio && activeTab === 'home' ? (
-          <section className="flix-page-gutter pt-28 sm:pt-32 pb-16">
-            <div className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-6">
-              <div className="flex items-center gap-3.5 min-w-0">
-                <span
-                  className="inline-flex h-12 min-w-[3.5rem] shrink-0 items-center justify-center rounded-2xl border border-white/15 bg-[#141418] px-3.5 text-sm font-black tracking-tight text-white shadow-lg"
-                >
-                  {selectedStudio.badge}
-                </span>
-                <div className="min-w-0">
-                  <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white">
-                    {selectedStudio.name}
-                  </h1>
-                  <p className="text-xs sm:text-sm text-white/55 mt-0.5">
-                    {studioFilteredItems.length.toLocaleString()} {studioFilteredItems.length === 1 ? 'title' : 'titles'} available
-                  </p>
-                </div>
+          <React.Suspense fallback={<ModalLoadingFallback />}>
+            <SearchExperience
+              searchQuery={searchQuery}
+              onSearchChange={(q) => {
+                setSearchQuery(q);
+                setIsSearchOpen(true);
+              }}
+              isSearchInputVisible={isSearchInputVisible}
+              onRequestShowInput={() => setIsSearchInputVisible(true)}
+              onSubmitSearch={() => {
+                if (searchQuery.trim()) {
+                  setRecentSearches((prev) => addRecentSearchTerm(prev, searchQuery));
+                }
+              }}
+              onClearSearch={handleClearSearch}
+              typeFilter={searchTypeFilter}
+              onTypeFilterChange={(t) => setSearchTypeFilter(t)}
+              sortMode={searchSort}
+              onSortModeChange={setSearchSort}
+              genreFilter={searchGenreFilter}
+              onGenreFilterChange={setSearchGenreFilter}
+              recentSearches={recentSearches}
+              onSelectRecentSearch={(term) => {
+                setSearchQuery(term);
+                setIsSearchOpen(true);
+                setIsSearchInputVisible(true);
+              }}
+              onClearRecentSearches={() => setRecentSearches([])}
+              filteredResults={filteredSearchResults}
+              totalRawCount={searchResults.length}
+              trendingItems={searchTrendingItems}
+              visibleGridCount={visibleGridCount}
+              onPlay={(item) => {
+                if (searchQuery.trim()) {
+                  setRecentSearches((prev) => addRecentSearchTerm(prev, searchQuery));
+                }
+                handlePlayMedia(item);
+              }}
+              onMoreInfo={(item) => {
+                if (searchQuery.trim()) {
+                  setRecentSearches((prev) => addRecentSearchTerm(prev, searchQuery));
+                }
+                setSelectedMediaForDetail(item);
+              }}
+              isInWatchlist={isInWatchlist}
+              onToggleWatchlist={handleWatchlistToggle}
+              isLiked={isLiked}
+              onToggleLike={handleLikeToggle}
+              onShare={handleOpenShare}
+            />
+          </React.Suspense>
+        ) : showAllContinueWatching ? (
+          <section
+            data-testid="continue-watching-all-view"
+            className="flix-page-gutter pt-28 sm:pt-32 lg:pt-24 pb-16 min-h-[70vh]"
+          >
+            <div className="mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-6">
+              <div>
+                <h1 className="flix-display text-2xl sm:text-4xl font-extrabold text-white">
+                  Continue Watching
+                </h1>
+                <p className="mt-1 text-xs sm:text-sm text-white/55">
+                  Resume right where you left off across movies and series.
+                </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setSelectedStudio(null)}
-                className="rounded-full border border-white/15 bg-[#151518] px-4 py-2 text-xs font-semibold text-white hover:bg-white/15 transition-colors cursor-pointer"
-              >
-                Clear Studio Filter
-              </button>
+              <div className="flex items-center gap-2.5 shrink-0">
+                {continueWatchingItems.length > 0 && (
+                  <button
+                    type="button"
+                    data-testid="continue-watching-grid-clear"
+                    onClick={() => setIsConfirmingClearContinue(true)}
+                    className="rounded-full border border-white/15 bg-[#151518] px-4 py-2 text-xs font-semibold text-white/85 hover:bg-red-900/40 hover:border-red-400/35 hover:text-white transition-colors cursor-pointer"
+                  >
+                    Clear all
+                  </button>
+                )}
+                <button
+                  type="button"
+                  data-testid="continue-watching-grid-back"
+                  onClick={() => setShowAllContinueWatching(false)}
+                  className="rounded-full bg-white hover:bg-[#e8e8ea] px-5 py-2 text-xs font-bold text-[#0b0b0d] transition-colors cursor-pointer"
+                >
+                  Back to Home
+                </button>
+              </div>
             </div>
-            <div className="flix-grid grid gap-x-[18px] gap-y-7">
-              {studioFilteredItems.slice(0, visibleGridCount).map((item, idx) => (
-                <div key={`${item.media_type}:${item.id}`} className="w-full min-w-0">
-                  <MediaCard
-                    media={item}
-                    layout="grid"
-                    eager={idx < 12}
-                    onPlay={handlePlayMedia}
-                    onMoreInfo={setSelectedMediaForDetail}
-                    isWatchlisted={isInWatchlist(item.id)}
-                    onToggleWatchlist={handleWatchlistToggle}
-                    isLiked={isLiked(item.id)}
-                    onToggleLike={handleLikeToggle}
-                    onShare={handleOpenShare}
-                  />
-                </div>
-              ))}
-            </div>
+
+            {continueWatchingItems.length > 0 ? (
+              <div className="flix-grid grid gap-x-[18px] gap-y-7">
+                {continueWatchingItems.map((item, idx) => {
+                  const progress = watchProgressMap[getWatchProgressKey(item.media_type, item.id)];
+                  const showProgress = Boolean(progress && !progress.completed && progress.percent > 0);
+                  const resumeLabel = showProgress && progress
+                    ? item.media_type === 'tv' && progress.season && progress.episode
+                      ? `S${progress.season}:E${progress.episode} · ${formatPlaybackClock(progress.currentTime)}`
+                      : formatPlaybackClock(progress.currentTime)
+                    : undefined;
+                  return (
+                    <div key={`${item.media_type}:${item.id}`} className="w-full min-w-0">
+                      <MediaCard
+                        media={item}
+                        layout="grid"
+                        eager={idx < 12}
+                        progressPercent={showProgress && progress ? progress.percent : undefined}
+                        resumeLabel={resumeLabel}
+                        onPlay={handlePlayMedia}
+                        onMoreInfo={setSelectedMediaForDetail}
+                        isWatchlisted={isInWatchlist(item.id)}
+                        onToggleWatchlist={handleWatchlistToggle}
+                        isLiked={isLiked(item.id)}
+                        onToggleLike={handleLikeToggle}
+                        onShare={handleOpenShare}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="rounded-2xl border border-white/10 bg-[#141418] px-6 py-14 text-center space-y-4 max-w-lg mx-auto">
+                <p className="text-sm text-white/70">Nothing in Continue Watching right now.</p>
+                <button
+                  type="button"
+                  onClick={() => setShowAllContinueWatching(false)}
+                  className="rounded-full bg-white hover:bg-[#e8e8ea] px-6 py-2.5 text-xs font-bold text-[#0b0b0d] cursor-pointer"
+                >
+                  Browse Home
+                </button>
+              </div>
+            )}
           </section>
         ) : selectedOttPlatform && activeTab === 'home' ? (
           <section
@@ -1415,10 +1287,6 @@ export default function App() {
                     <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white">
                       {selectedOttPlatform.name}
                     </h1>
-                    <span className="text-[11px] bg-white/10 border border-white/15 text-white/90 font-semibold px-2.5 py-0.5 rounded-full">
-                      {ottShowcaseItems.length.toLocaleString()}{' '}
-                      {ottShowcaseItems.length === 1 ? 'title' : 'titles'}
-                    </span>
                   </div>
                   <p className="text-xs sm:text-sm text-white/55 mt-1">
                     {selectedOttPlatform.tagline}
@@ -1429,7 +1297,7 @@ export default function App() {
               <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <div
                   role="tablist"
-                  aria-label="Filter service titles"
+                  aria-label="Filter service catalog"
                   className="inline-flex h-9 items-center rounded-full border border-white/12 bg-[#151518] p-0.5"
                 >
                   {[
@@ -1494,16 +1362,18 @@ export default function App() {
               </div>
             ) : (
               <p className="rounded-2xl border border-white/10 bg-[#141418] px-5 py-10 text-center text-sm text-white/55">
-                No titles found for {selectedOttPlatform.name} with this filter.
+                Nothing found for {selectedOttPlatform.name} with this filter.
               </p>
             )}
           </section>
         ) : activeTab === 'downloads' ? (
-          <DownloadsView
-            onPlayMedia={handlePlayMedia}
-            onSelectTab={handleSelectTab}
-            onNotify={addToast}
-          />
+          <React.Suspense fallback={<ModalLoadingFallback />}>
+            <DownloadsView
+              onPlayMedia={handlePlayMedia}
+              onSelectTab={handleSelectTab}
+              onNotify={addToast}
+            />
+          </React.Suspense>
         ) : activeTab === 'myflix' ? (
           <div className="max-w-[1600px] mx-auto flix-myflix-page pt-28 sm:pt-32 xl:pt-24 pb-16">
             <div className="flix-page-gutter flix-page-heading pb-6 flex flex-wrap items-end justify-between gap-4">
@@ -1512,9 +1382,9 @@ export default function App() {
                   <span className="inline-grid h-5 w-5 place-items-center rounded bg-white text-[11px] font-black text-[#0b0b0d]">S</span>
                   <span>Your activity</span>
                 </div>
-                <h1 className="flix-display text-3xl sm:text-5xl font-extrabold text-white mt-2">My Stardusty</h1>
+                <h1 className="flix-display text-3xl sm:text-5xl font-extrabold text-white mt-2">My Activity</h1>
                 <p className="text-sm text-white/55 mt-1">
-                  Your viewing activity, saved titles, and offline downloads stay on this device.
+                  Your viewing activity, saved items, and offline downloads stay on this device.
                 </p>
               </div>
               <button
@@ -1539,12 +1409,12 @@ export default function App() {
               },
               {
                 title: 'Trailers You’ve Watched',
-                subtitle: 'Official trailers opened from Stardusty',
+                subtitle: 'Official trailers opened on Stardusty',
                 items: trailerItems
               },
               {
                 title: 'Watch It Again',
-                subtitle: 'Recently played titles',
+                subtitle: 'Recently played',
                 items: historyItems
               }
             ].map((section, idx) => (
@@ -1556,6 +1426,19 @@ export default function App() {
                     items={section.items}
                     progressMap={watchProgressMap}
                     eager={idx < 2}
+                    onSeeAll={
+                      section.title === 'Continue Watching' && continueWatchingItems.length > 0
+                        ? () => {
+                            setShowAllContinueWatching(true);
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                          }
+                        : undefined
+                    }
+                    onClear={
+                      section.title === 'Continue Watching' && continueWatchingItems.length > 0
+                        ? () => setIsConfirmingClearContinue(true)
+                        : undefined
+                    }
                     onPlay={handlePlayMedia}
                     onMoreInfo={setSelectedMediaForDetail}
                     isInWatchlist={isInWatchlist}
@@ -1570,10 +1453,10 @@ export default function App() {
                     <p className="text-xs text-white/50 mt-0.5">{section.subtitle}</p>
                     <p className="text-sm text-white/65 mt-3 rounded-xl border border-white/10 bg-[#141418] px-4 py-5">
                       {section.title === 'My List'
-                        ? 'Add a title to My List and it will appear here.'
+                        ? 'Add something to My List and it will appear here.'
                         : section.title === 'Trailers You’ve Watched'
-                          ? 'Watch an official trailer from a title’s details to see it here.'
-                          : 'Play a title and it will appear here.'}
+                          ? 'Watch an official trailer from details to see it here.'
+                          : 'Play something and it will appear here.'}
                     </p>
                   </div>
                 )}
@@ -1589,7 +1472,7 @@ export default function App() {
                 <span>My List</span>
               </h1>
               <p className="text-xs sm:text-sm text-white/55 mt-1">
-                Your saved movies and series ({tabFilteredItems.length} titles)
+                Your saved movies and series
               </p>
             </div>
 
@@ -1623,7 +1506,7 @@ export default function App() {
                   onClick={() => setActiveTab('home')}
                   className="px-6 py-2.5 bg-white hover:bg-[#e8e8ea] text-[#0b0b0d] font-bold text-xs rounded-full transition-all cursor-pointer"
                 >
-                  Browse Popular Titles
+                  Browse Popular
                 </button>
               </div>
             )}
@@ -1637,7 +1520,7 @@ export default function App() {
                 <span>A to Z Complete Catalog Explorer</span>
               </h1>
               <p className="text-xs sm:text-sm text-white/55">
-                Browse titles alphabetically ({tabFilteredItems.length} shown)
+                Browse catalog alphabetically
               </p>
 
               {/* Alphabet Letter Filter */}
@@ -1660,7 +1543,7 @@ export default function App() {
               </div>
             </div>
 
-            {/* Grid of titles */}
+            {/* Grid */}
             <div className="flix-grid grid gap-3 sm:gap-4 lg:gap-5 pt-6">
               {tabFilteredItems.slice(0, visibleGridCount).map((item) => (
                 <div key={`${item.media_type}:${item.id}`} className="w-full min-w-0">
@@ -1688,14 +1571,9 @@ export default function App() {
                       loadMore();
                     }
                   }}
-                  className="px-6 py-2.5 rounded-full bg-[#151518] hover:bg-[#202026] border border-white/14 hover:border-white/30 text-xs font-semibold text-white transition-all flex items-center gap-2 cursor-pointer"
+                  className="px-6 py-2.5 rounded-full bg-[#151518] hover:bg-[#202026] border border-white/14 hover:border-white/30 text-xs font-semibold text-white transition-all cursor-pointer"
                 >
-                  <Sparkles className="w-3.5 h-3.5 text-white/80" />
-                  <span>
-                    {isFetching
-                      ? `Updating catalog · ${allItems.length.toLocaleString()} titles ready...`
-                      : `Next Page (${Math.min(visibleGridCount, tabFilteredItems.length)} of ${tabFilteredItems.length.toLocaleString()})`}
-                  </span>
+                  {isFetching ? 'Loading more…' : 'Browse all'}
                 </button>
               )}
             </div>
@@ -1703,24 +1581,52 @@ export default function App() {
         ) : (
           /* Standard Streaming View (Home, TV Shows, Movies, Bollywood, Sports, Anime, Asian & K-Drama, Popular) */
           <div>
-            {/* Cinematic Hero Banner (shown on Home, Movies, Series, and Category Hubs — hidden on 4K & Discover) */}
-            {activeTab !== 'nextpage' && activeTab !== '4k' && (
+            {/* Cinematic Hero Banner (shown on Home, Movies, Series, 4K, and Category Hubs — hidden on Discover) */}
+            {activeTab !== 'nextpage' && (
               <HeroBanner
                 media={currentTabHero}
                 onPlay={handlePlayMedia}
                 onMoreInfo={setSelectedMediaForDetail}
-                onNext={nextHero}
-                onPrev={prevHero}
-                heroIndex={heroIndex}
-                heroCount={heroCount}
-                onSelectHeroIndex={setHeroIndex}
-                showCarouselIndicators={activeTab === 'home'}
-                isAutoAdvancePaused={isHeroAutoAdvancePaused}
+                onNext={() => {
+                  if (activeTab === 'home') {
+                    nextHero();
+                  } else if (activeTabHeroCandidates.length > 0) {
+                    setTabHeroIndex((prev) => (prev + 1) % activeTabHeroCandidates.length);
+                  }
+                }}
+                onPrev={() => {
+                  if (activeTab === 'home') {
+                    prevHero();
+                  } else if (activeTabHeroCandidates.length > 0) {
+                    setTabHeroIndex(
+                      (prev) => (prev - 1 + activeTabHeroCandidates.length) % activeTabHeroCandidates.length
+                    );
+                  }
+                }}
+                heroIndex={activeTab === 'home' ? heroIndex : safeTabHeroIndex}
+                heroCount={activeTab === 'home' ? heroCount : activeTabHeroCandidates.length}
+                onSelectHeroIndex={(idx) => {
+                  if (activeTab === 'home') {
+                    setHeroIndex(idx);
+                  } else {
+                    setTabHeroIndex(idx);
+                  }
+                }}
+                showCarouselIndicators={(activeTab === 'home' ? heroCount : activeTabHeroCandidates.length) > 1}
+                isAutoAdvancePaused={
+                  isHeroAutoAdvancePaused ||
+                  Boolean(selectedMediaForPlay) ||
+                  Boolean(selectedMediaForDetail) ||
+                  Boolean(selectedTrailer) ||
+                  isSettingsOpen ||
+                  isOttModalOpen
+                }
                 onToggleAutoAdvance={() =>
                   setIsHeroAutoAdvancePaused((paused) => !paused)
                 }
                 isWatchlisted={currentTabHero ? isInWatchlist(currentTabHero.id) : false}
                 onToggleWatchlist={handleWatchlistToggle}
+                is4KMode={activeTab === '4k'}
               />
             )}
 
@@ -1888,15 +1794,28 @@ export default function App() {
                           isTop10={false}
                           eager={idx === 0}
                           onSeeAll={
-                            category.id === 'popular_movies'
-                              ? () => setActiveTab('movies')
-                              : category.id === 'top_rated_series'
-                                ? () => setActiveTab('tv')
-                                : category.id === 'asian_drama'
-                                  ? () => setActiveTab('kdrama')
-                                  : category.id === 'new_releases'
-                                    ? () => setActiveTab('popular')
-                                    : undefined
+                            category.id === 'popular_apple_tv'
+                              ? () => {
+                                  setActiveTab('home');
+                                  setOttTypeFilter('all');
+                                  setSelectedOttPlatformId('apple_tv');
+                                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                                }
+                              : category.id === 'new_episodes'
+                                ? () => {
+                                    handleSelectTab('nextpage');
+                                    setDiscoverTypeFilter('tv');
+                                  }
+                                : category.id === 'new_in_4k'
+                                  ? () => handleSelectTab('4k')
+                                  : category.id === 'family_night'
+                                    ? () => {
+                                        handleSelectTab('nextpage');
+                                        setSelectedGenreFilter('Family');
+                                      }
+                                    : category.id === 'new_releases'
+                                      ? () => handleSelectTab('popular')
+                                      : undefined
                           }
                           onPlay={handlePlayMedia}
                           onMoreInfo={setSelectedMediaForDetail}
@@ -1918,6 +1837,11 @@ export default function App() {
                               items={continueWatchingItems}
                               progressMap={watchProgressMap}
                               eager
+                              onSeeAll={() => {
+                                setShowAllContinueWatching(true);
+                                window.scrollTo({ top: 0, behavior: 'smooth' });
+                              }}
+                              onClear={() => setIsConfirmingClearContinue(true)}
                               onPlay={handlePlayMedia}
                               onMoreInfo={setSelectedMediaForDetail}
                               isInWatchlist={isInWatchlist}
@@ -1943,84 +1867,33 @@ export default function App() {
                           )}
                         </div>
                       )}
-                      {idx === 1 && (
-                        <section className="flix-service-row mt-11" data-testid="browse-by-service-section">
-                          <div className="flix-page-gutter mb-3 flex items-baseline justify-between gap-4">
-                            <h2 className="flix-row-title truncate text-white">Browse by OTT Platforms</h2>
-                            <button
-                              type="button"
-                              onClick={() => setIsOttModalOpen(true)}
-                              className="flix-see-all cursor-pointer"
-                            >
-                              View all
-                            </button>
-                          </div>
-                          <div className="flix-row-track flex items-stretch overflow-x-auto overscroll-x-contain no-scrollbar py-1">
-                            {OTT_PLATFORMS.slice(0, 10).map((platform) => {
-                              const isSelected = selectedOttPlatformId === platform.id;
-                              return (
-                                <button
-                                  key={platform.id}
-                                  type="button"
-                                  data-testid={`service-tile-${platform.id}`}
-                                  onClick={() => {
-                                    setSelectedStudio(null);
-                                    setActiveTab('home');
-                                    setOttTypeFilter('all');
-                                    setSelectedOttPlatformId(platform.id);
-                                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                                  }}
-                                  className={`group relative flex-none w-[220px] sm:w-[252px] aspect-[16/10] rounded-2xl border p-4 flex flex-col justify-between text-left transition-all cursor-pointer overflow-hidden ${
-                                    isSelected
-                                      ? 'border-white/75 bg-[#1c1c22]'
-                                      : 'border-white/10 bg-[#141418] hover:border-white/30 hover:bg-[#1a1a20]'
-                                  }`}
-                                >
-                                  <div className="flex flex-1 items-center justify-center">
-                                    <ServiceBrandLogo
-                                      platform={platform}
-                                      size="md"
-                                      className="transition-transform duration-200 group-hover:scale-105"
-                                    />
-                                  </div>
-                                  <div className="flex items-center justify-between text-xs font-semibold text-white/80 group-hover:text-white">
-                                    <span className="truncate">{platform.name}</span>
-                                    <ArrowUpRight className="h-3.5 w-3.5 text-white/60 group-hover:text-white shrink-0" />
-                                  </div>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </section>
-                      )}
-                      {idx === 2 && (
-                        <>
-                          {newIn4KItems.length > 0 && (
-                            <MediaRow
-                              title="New in 4K"
-                              items={newIn4KItems}
-                              show4KBadges
-                              sectionClassName="flix-extra-row"
-                              onSeeAll={() => handleSelectTab('4k')}
-                              onPlay={handlePlayMedia}
-                              onMoreInfo={setSelectedMediaForDetail}
-                              isInWatchlist={isInWatchlist}
-                              onToggleWatchlist={handleWatchlistToggle}
-                              isLiked={isLiked}
-                              onToggleLike={handleLikeToggle}
-                            />
-                          )}
-                        </>
+                      {idx === 1 && featuredHomeOttPlatform && featuredHomeOttItems.length > 0 && (
+                        <MediaRow
+                          title={`Popular on ${featuredHomeOttPlatform.name}`}
+                          items={featuredHomeOttItems}
+                          onSeeAll={() => {
+                            setActiveTab('home');
+                            setOttTypeFilter('all');
+                            setSelectedOttPlatformId(featuredHomeOttPlatform.id);
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                          }}
+                          onPlay={handlePlayMedia}
+                          onMoreInfo={setSelectedMediaForDetail}
+                          isInWatchlist={isInWatchlist}
+                          onToggleWatchlist={handleWatchlistToggle}
+                          isLiked={isLiked}
+                          onToggleLike={handleLikeToggle}
+                          onShare={handleOpenShare}
+                        />
                       )}
                     </React.Fragment>
                   ))}
-                  <div className="flix-home-next-page flex items-center justify-center px-4 mt-10">
+                  <div className="flix-home-next-page flex items-center justify-center px-4 mt-12">
                     <button
                       type="button"
                       onClick={() => handleSelectTab('nextpage')}
-                      className="inline-flex items-center gap-2 rounded-full border border-white/14 bg-[#151518] px-7 py-3 text-sm font-semibold text-white transition-all hover:bg-[#1f1f25] hover:border-white/30 shadow-[0_8px_24px_rgba(0,0,0,0.65)] cursor-pointer"
+                      className="inline-flex items-center justify-center rounded-full border border-white/14 bg-[#141418] px-7 py-2.5 text-sm font-medium text-white transition-all hover:bg-[#1f1f25] hover:border-white/30 shadow-[0_8px_24px_rgba(0,0,0,0.55)] cursor-pointer"
                     >
-                      <Sparkles className="h-4 w-4 text-white/80" />
                       Discover
                     </button>
                   </div>
@@ -2085,14 +1958,16 @@ export default function App() {
                       )}
                     </React.Fragment>
                   ))}
-                  <div className="flix-home-next-page flex items-center justify-center px-4 mt-10">
+                  <div className="flix-home-next-page flex items-center justify-center px-4 mt-12">
                     <button
                       type="button"
-                      onClick={() => handleSelectTab('4k')}
-                      className="inline-flex items-center gap-2 rounded-full border border-white/14 bg-[#151518] px-7 py-3 text-sm font-semibold text-white transition-all hover:bg-[#1f1f25] hover:border-white/30 shadow-[0_8px_24px_rgba(0,0,0,0.65)] cursor-pointer"
+                      onClick={() => {
+                        handleSelectTab('nextpage');
+                        setDiscoverTypeFilter('movie');
+                      }}
+                      className="inline-flex items-center justify-center rounded-full border border-white/14 bg-[#141418] px-7 py-2.5 text-sm font-medium text-white transition-all hover:bg-[#1f1f25] hover:border-white/30 shadow-[0_8px_24px_rgba(0,0,0,0.55)] cursor-pointer"
                     >
-                      <Sparkles className="h-4 w-4 text-white/80" />
-                      Explore 4K
+                      Browse all movies
                     </button>
                   </div>
                 </>
@@ -2156,152 +2031,73 @@ export default function App() {
                       )}
                     </React.Fragment>
                   ))}
-                  <div className="flix-home-next-page flex items-center justify-center px-4 mt-10">
+                  <div className="flix-home-next-page flex items-center justify-center px-4 mt-12">
                     <button
                       type="button"
-                      onClick={() => handleSelectTab('4k')}
-                      className="inline-flex items-center gap-2 rounded-full border border-white/14 bg-[#151518] px-7 py-3 text-sm font-semibold text-white transition-all hover:bg-[#1f1f25] hover:border-white/30 shadow-[0_8px_24px_rgba(0,0,0,0.65)] cursor-pointer"
+                      onClick={() => {
+                        handleSelectTab('nextpage');
+                        setDiscoverTypeFilter('tv');
+                      }}
+                      className="inline-flex items-center justify-center rounded-full border border-white/14 bg-[#141418] px-7 py-2.5 text-sm font-medium text-white transition-all hover:bg-[#1f1f25] hover:border-white/30 shadow-[0_8px_24px_rgba(0,0,0,0.55)] cursor-pointer"
                     >
-                      <Sparkles className="h-4 w-4 text-white/80" />
-                      Explore 4K
+                      Browse all series
                     </button>
                   </div>
                 </>
-              ) : activeTab === '4k' || activeTab === 'nextpage' ? (
-                <section className="flix-page-gutter pb-12 pt-28 sm:pt-32">
-                  <div className="flix-catalog-header mb-8">
-                    <div className="flix-catalog-heading">
-                      <h1 className="flix-display text-white">
-                        {activeTab === 'nextpage' ? 'Discover' : '4K'}
-                      </h1>
-                      {activeTab !== 'nextpage' && (
-                        <p className="flix-catalog-count">
-                          {tabFilteredItems.length.toLocaleString()} titles to explore
-                        </p>
-                      )}
-                    </div>
-                    {activeTab === 'nextpage' ? (
-                      <div className="flex flex-wrap items-center gap-3">
-                        <FilterDropdownPill
-                          label="Sort"
-                          value={browseSort}
-                          options={[
-                            { value: 'popular', label: 'Popular' },
-                            { value: 'newest', label: 'Newest' },
-                            { value: 'recent', label: 'Recently Added' }
-                          ]}
-                          onChange={(v) => setBrowseSort(v as typeof browseSort)}
-                        />
-                        <FilterDropdownPill
-                          label="Type"
-                          value={discoverTypeFilter}
-                          options={[
-                            { value: 'all', label: 'All types' },
-                            { value: 'movie', label: 'Movies' },
-                            { value: 'tv', label: 'Series' }
-                          ]}
-                          onChange={(v) => setDiscoverTypeFilter(v as typeof discoverTypeFilter)}
-                        />
-                        <FilterDropdownPill
-                          label="Genre"
-                          value={selectedGenreFilter}
-                          options={allGenres.map((g) => ({
-                            value: g,
-                            label: g === 'All' ? 'All genres' : g
-                          }))}
-                          onChange={setSelectedGenreFilter}
-                        />
-                        <FilterDropdownPill
-                          label="Year"
-                          value={selectedYearFilter}
-                          options={[
-                            { value: 'all', label: 'All years' },
-                            ...availableYears.map((y) => ({ value: y, label: y }))
-                          ]}
-                          onChange={setSelectedYearFilter}
-                        />
-                      </div>
-                    ) : (
-                      <>
-                        <div
-                          role="tablist"
-                          aria-label="Sort titles"
-                          className="flix-sort-controls inline-flex h-10 items-center rounded-full border border-white/12 bg-[#151518] p-1"
-                        >
-                          {[
-                            { id: 'popular', label: 'Popular' },
-                            { id: 'newest', label: 'Newest' },
-                            { id: 'recent', label: 'Recently Added' }
-                          ].map((sort) => (
-                            <button
-                              key={sort.id}
-                              type="button"
-                              role="tab"
-                              aria-selected={browseSort === sort.id}
-                              onClick={() => setBrowseSort(sort.id as typeof browseSort)}
-                              className={`h-full rounded-full px-3 text-xs font-semibold transition-colors sm:px-5 cursor-pointer ${
-                                browseSort === sort.id
-                                  ? 'bg-white text-[#0b0b0d] font-bold shadow-sm'
-                                  : 'text-white/75 hover:text-white'
-                              }`}
-                            >
-                              {sort.label}
-                            </button>
-                          ))}
-                        </div>
+              ) : activeTab === '4k' ? (
+                <section className="browse-page kino-uhd flix-page-gutter pb-12 pt-2">
+                  <div className="browse-heading mb-4">
+                    <h1 className="flix-display text-white text-[clamp(2rem,3.2vw,2.75rem)] leading-[1.08] font-extrabold">
+                      In 4K
+                    </h1>
+                    <p className="mt-1.5 text-[14px] text-white/56">
+                      Newest first. Anything you start from this page plays in 4K.
+                    </p>
+                  </div>
 
-                        <div
-                          id={activeTab === '4k' ? 'uhd-chips' : undefined}
-                          className="flix-genre-filters"
-                          aria-label="Filter by genre"
+                  <div
+                    id="uhd-chips"
+                    className="discover-controls flex items-center gap-2 mb-6"
+                    role="tablist"
+                    aria-label="Filter 4K catalog"
+                  >
+                    {[
+                      { id: 'all', label: 'All' },
+                      { id: 'movie', label: 'Films' },
+                      { id: 'tv', label: 'Series' },
+                      { id: 'anime', label: 'Anime' }
+                    ].map((chip) => {
+                      const isActive = uhdTypeFilter === chip.id;
+                      return (
+                        <button
+                          key={chip.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={isActive}
+                          onClick={() => setUhdTypeFilter(chip.id as FourKFilterType)}
+                          className={`chip rounded-full px-4 py-1.5 text-[13px] font-semibold border transition-colors cursor-pointer ${
+                            isActive
+                              ? 'chipOn bg-white text-[#0b0b0d] border-white font-bold'
+                              : 'bg-[#141416] text-white/80 border-white/12 hover:border-white/30 hover:text-white'
+                          }`}
                         >
-                          {allGenres.map((genre) => (
-                            <button
-                              key={genre}
-                              type="button"
-                              aria-pressed={selectedGenreFilter === genre}
-                              onClick={() => setSelectedGenreFilter(genre)}
-                              className={`shrink-0 rounded-full border px-3.5 py-2 text-xs font-semibold transition-all cursor-pointer ${
-                                selectedGenreFilter === genre
-                                  ? 'border-white bg-white text-[#0b0b0d] font-bold'
-                                  : 'border-white/12 bg-[#151518] text-white/80 hover:border-white/30 hover:text-white'
-                              }`}
-                            >
-                              {genre === 'All' ? 'All genres' : genre}
-                            </button>
-                          ))}
-                        </div>
-
-                        <label className="flix-year-filter flex h-10 items-center gap-2 rounded-full border border-white/12 bg-[#151518] px-4 text-sm text-white/65">
-                          <span>Year</span>
-                          <select
-                            aria-label="Year"
-                            value={selectedYearFilter}
-                            onChange={(event) => setSelectedYearFilter(event.target.value)}
-                            className="bg-transparent text-sm font-semibold text-white outline-none cursor-pointer"
-                          >
-                            <option value="all">All years</option>
-                            {availableYears.map((year) => (
-                              <option key={year} value={year}>
-                                {year}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                      </>
-                    )}
+                          {chip.label}
+                        </button>
+                      );
+                    })}
                   </div>
 
                   {tabFilteredItems.length > 0 ? (
                     <div
-                      id={activeTab === '4k' ? 'uhd-grid' : undefined}
-                      className="flix-grid grid gap-x-5 gap-y-8"
+                      id="uhd-grid"
+                      className="flix-grid grid gap-x-4 gap-y-7"
                     >
-                      {tabFilteredItems.slice(0, visibleGridCount).map((item) => (
+                      {tabFilteredItems.slice(0, visibleGridCount).map((item, idx) => (
                         <MediaCard
                           key={`${item.media_type}:${item.id}`}
                           media={item}
                           layout="grid"
+                          eager={idx < 16}
                           show4KBadge={false}
                           onPlay={handlePlayMedia}
                           onMoreInfo={setSelectedMediaForDetail}
@@ -2309,12 +2105,87 @@ export default function App() {
                           onToggleWatchlist={handleWatchlistToggle}
                           isLiked={isLiked(item.id)}
                           onToggleLike={handleLikeToggle}
+                          onShare={handleOpenShare}
                         />
                       ))}
                     </div>
                   ) : (
                     <p className="rounded-2xl border border-white/10 bg-[#141418] px-5 py-10 text-center text-sm text-white/55">
-                      No titles match these filters.
+                      Nothing matches this 4K filter.
+                    </p>
+                  )}
+                </section>
+              ) : activeTab === 'nextpage' ? (
+                <section className="browse-page flix-page-gutter pb-12 pt-24 sm:pt-28">
+                  <div className="browse-heading">
+                    <h1 className="flix-display text-white text-[clamp(2rem,3.2vw,2.75rem)] leading-[1.08] font-extrabold">
+                      Discover
+                    </h1>
+                  </div>
+
+                  <div className="catalog-toolbar flex flex-wrap items-center gap-2.5 mt-4 mb-6">
+                    <FilterDropdownPill
+                      label="Sort"
+                      value={browseSort}
+                      options={[
+                        { value: 'popular', label: 'Popular' },
+                        { value: 'newest', label: 'Newest' },
+                        { value: 'recent', label: 'Recently Added' }
+                      ]}
+                      onChange={(v) => setBrowseSort(v as typeof browseSort)}
+                    />
+                    <FilterDropdownPill
+                      label="Type"
+                      value={discoverTypeFilter}
+                      options={[
+                        { value: 'all', label: 'All types' },
+                        { value: 'movie', label: 'Movies' },
+                        { value: 'tv', label: 'Series' }
+                      ]}
+                      onChange={(v) => setDiscoverTypeFilter(v as typeof discoverTypeFilter)}
+                    />
+                    <FilterDropdownPill
+                      label="Genre"
+                      value={selectedGenreFilter}
+                      options={allGenres.map((g) => ({
+                        value: g,
+                        label: g === 'All' ? 'All genres' : g
+                      }))}
+                      onChange={setSelectedGenreFilter}
+                    />
+                    <FilterDropdownPill
+                      label="Year"
+                      value={selectedYearFilter}
+                      options={[
+                        { value: 'all', label: 'All years' },
+                        ...availableYears.map((y) => ({ value: y, label: y }))
+                      ]}
+                      onChange={setSelectedYearFilter}
+                    />
+                  </div>
+
+                  {tabFilteredItems.length > 0 ? (
+                    <div className="flix-grid grid gap-x-4 gap-y-7">
+                      {tabFilteredItems.slice(0, visibleGridCount).map((item, idx) => (
+                        <MediaCard
+                          key={`${item.media_type}:${item.id}`}
+                          media={item}
+                          layout="grid"
+                          eager={idx < 16}
+                          show4KBadge={item.vote_average >= 8.2 || item.badge === '4K'}
+                          onPlay={handlePlayMedia}
+                          onMoreInfo={setSelectedMediaForDetail}
+                          isWatchlisted={isInWatchlist(item.id)}
+                          onToggleWatchlist={handleWatchlistToggle}
+                          isLiked={isLiked(item.id)}
+                          onToggleLike={handleLikeToggle}
+                          onShare={handleOpenShare}
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="rounded-2xl border border-white/10 bg-[#141418] px-5 py-10 text-center text-sm text-white/55">
+                      Nothing matches these filters.
                     </p>
                   )}
                 </section>
@@ -2339,13 +2210,14 @@ export default function App() {
                 </div>
               )}
 
-              {/* Infinite Multi-Feed Ingestion / Load More Trigger */}
-              {activeTab !== 'home' && (
+              {/* Infinite Multi-Feed Ingestion / Browse All */}
+              {activeTab !== 'home' && activeTab !== 'movies' && activeTab !== 'tv' && (
                 <div
                   ref={bottomSentinelRef}
                   className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-12 pt-8 flex flex-col items-center justify-center gap-2"
                 >
                   <button
+                    type="button"
                     onClick={() => {
                       if (visibleGridCount < tabFilteredItems.length) {
                         setVisibleGridCount((prev) => Math.min(tabFilteredItems.length, prev + 40));
@@ -2355,14 +2227,11 @@ export default function App() {
                       }
                     }}
                     disabled={isFetching && visibleGridCount >= tabFilteredItems.length}
-                    className="px-6 py-2.5 rounded-full bg-[#151518] hover:bg-[#202026] border border-white/14 hover:border-white/30 text-xs font-semibold text-white transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50 shadow-md"
+                    className="inline-flex items-center justify-center rounded-full border border-white/14 bg-[#141418] px-7 py-2.5 text-sm font-medium text-white transition-all hover:bg-[#1f1f25] hover:border-white/30 shadow-[0_8px_24px_rgba(0,0,0,0.55)] cursor-pointer disabled:opacity-50"
                   >
-                    <Sparkles className="w-3.5 h-3.5 text-white/80" />
-                    <span>
-                      {isFetching
-                        ? `Updating catalog · ${allItems.length.toLocaleString()} titles ready...`
-                        : `Next Page (${Math.min(visibleGridCount, tabFilteredItems.length)} of ${tabFilteredItems.length.toLocaleString()})`}
-                    </span>
+                    {isFetching && visibleGridCount >= tabFilteredItems.length
+                      ? 'Loading more…'
+                      : 'Browse all'}
                   </button>
                 </div>
               )}
@@ -2426,7 +2295,6 @@ export default function App() {
             onClose={() => setIsOttModalOpen(false)}
             selectedPlatformId={selectedOttPlatformId}
             onSelectPlatform={(platformId) => {
-              setSelectedStudio(null);
               setActiveTab('home');
               setOttTypeFilter('all');
               setSelectedOttPlatformId(platformId);
@@ -2439,21 +2307,63 @@ export default function App() {
       )}
 
       {isSettingsOpen && (
-        <SettingsModal
-          isOpen={isSettingsOpen}
-          onClose={() => setIsSettingsOpen(false)}
-          onSyncHeroPaused={setIsHeroAutoAdvancePaused}
-        />
+        <React.Suspense fallback={<ModalLoadingFallback />}>
+          <SettingsModal
+            isOpen={isSettingsOpen}
+            onClose={() => setIsSettingsOpen(false)}
+            onSyncHeroPaused={setIsHeroAutoAdvancePaused}
+          />
+        </React.Suspense>
       )}
 
       {/* Direct App Sharing Modal */}
       {shareTarget && (
-        <ShareModal
-          media={shareTarget.media}
-          isOpen={Boolean(shareTarget)}
-          onClose={() => setShareTarget(null)}
-          options={shareTarget.options}
-        />
+        <React.Suspense fallback={<ModalLoadingFallback />}>
+          <ShareModal
+            media={shareTarget.media}
+            isOpen={Boolean(shareTarget)}
+            onClose={() => setShareTarget(null)}
+            options={shareTarget.options}
+          />
+        </React.Suspense>
+      )}
+
+      {/* Confirm Clear Continue Watching Dialog */}
+      {isConfirmingClearContinue && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="confirm-clear-continue-title"
+          data-testid="confirm-clear-continue-dialog"
+          className="fixed inset-0 z-[210] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm animate-fade-in"
+        >
+          <div className="w-full max-w-sm rounded-3xl border border-white/15 bg-[#12141d] p-6 shadow-2xl text-white">
+            <h3 id="confirm-clear-continue-title" className="text-lg font-extrabold text-white">
+              Clear Continue Watching?
+            </h3>
+            <p className="mt-2 text-xs text-white/65 leading-relaxed">
+              This will remove your saved resume progress across all titles on this device.
+            </p>
+            <div className="mt-6 flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                data-testid="cancel-clear-continue"
+                onClick={() => setIsConfirmingClearContinue(false)}
+                className="rounded-full border border-white/15 bg-white/[0.06] px-4 py-2 text-xs font-semibold text-white/85 hover:bg-white/12 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                data-testid="confirm-clear-continue"
+                onClick={handleClearContinueWatching}
+                className="rounded-full bg-white hover:bg-[#eaeaea] px-5 py-2 text-xs font-bold text-[#0b0b0d] cursor-pointer"
+              >
+                Clear
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Toast Notification Container */}

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { deduplicateDubTracks, canonicalizeDubLanguage, DubTrackCandidate } from './dubDeduplicator';
+import { deduplicateDubTracks, canonicalizeDubLanguage, DubTrackCandidate, SUPPORTED_DUB_LANGUAGES } from './dubDeduplicator';
 
 test('canonicalizeDubLanguage maps language aliases to a single canonical code', () => {
   assert.equal(canonicalizeDubLanguage('eng', 'English').code, 'en');
@@ -105,3 +105,16 @@ test('deduplicateDubTracks merges multiple English, Hindi, Kurdish, and Chinese 
   assert.equal(deduped[3].lang, 'ku');
   assert.equal(deduped[3].nativeName, 'Kurdî');
 });
+
+test('SUPPORTED_DUB_LANGUAGES supports 45+ global & regional languages cleanly', () => {
+  assert.ok(SUPPORTED_DUB_LANGUAGES.length >= 45);
+  assert.equal(canonicalizeDubLanguage('fas', 'Persian').code, 'fa');
+  assert.equal(canonicalizeDubLanguage('pol', 'Polish').code, 'pl');
+  assert.equal(canonicalizeDubLanguage('nld', 'Dutch').code, 'nl');
+  assert.equal(canonicalizeDubLanguage('tgl', 'Filipino').code, 'tl');
+  assert.equal(canonicalizeDubLanguage('pus', 'Pashto').code, 'ps');
+  assert.equal(canonicalizeDubLanguage('guj', 'Gujarati').code, 'gu');
+  assert.equal(canonicalizeDubLanguage('ukr', 'Ukrainian').code, 'uk');
+  assert.equal(canonicalizeDubLanguage('swa', 'Swahili').code, 'sw');
+});
+

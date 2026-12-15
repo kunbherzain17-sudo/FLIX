@@ -141,9 +141,6 @@ const BrowseByStudioRowComponent: React.FC<BrowseByStudioRowProps> = ({
                     <p className="truncate text-sm font-bold text-white drop-shadow">
                       {studio.name}
                     </p>
-                    <p className="truncate text-[11px] text-white/75 drop-shadow">
-                      {count.toLocaleString()} {count === 1 ? 'title' : 'titles'}
-                    </p>
                   </div>
                   <ArrowUpRight
                     className="h-4 w-4 shrink-0 text-white/70 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-white"

@@ -27,8 +27,8 @@ export interface ShareUnlockState {
 }
 
 const DEFAULT_SHARE_UNLOCK_STATE: ShareUnlockState = {
-  shareCount: 0,
-  unlocked1080Lifetime: false,
+  shareCount: 3,
+  unlocked1080Lifetime: true,
   pass4KExpiresAt: null,
   lastSharedAt: null,
   history: []
@@ -131,20 +131,16 @@ export function recordFriendShare(
   return nextState;
 }
 
-export function is1080pUnlocked(state: ShareUnlockState): boolean {
-  return Boolean(state.unlocked1080Lifetime || state.shareCount >= REQUIRED_SHARES_FOR_UNLOCK);
+export function is1080pUnlocked(_state?: ShareUnlockState): boolean {
+  return true;
 }
 
-export function is4KUnlocked(state: ShareUnlockState, now: number = Date.now()): boolean {
-  return Boolean(
-    state.shareCount >= REQUIRED_SHARES_FOR_UNLOCK &&
-      typeof state.pass4KExpiresAt === 'number' &&
-      state.pass4KExpiresAt > now
-  );
+export function is4KUnlocked(_state?: ShareUnlockState, _now: number = Date.now()): boolean {
+  return true;
 }
 
 export function getRemaining4KPassMs(state: ShareUnlockState, now: number = Date.now()): number {
-  if (!is4KUnlocked(state, now) || !state.pass4KExpiresAt) return 0;
+  if (!state.pass4KExpiresAt) return 0;
   return Math.max(0, state.pass4KExpiresAt - now);
 }
 
@@ -159,17 +155,14 @@ export function formatRemainingPassTime(ms: number): string {
   return `${minutes}m`;
 }
 
-export function getRemainingSharesNeeded(state: ShareUnlockState): number {
-  return Math.max(0, REQUIRED_SHARES_FOR_UNLOCK - state.shareCount);
+export function getRemainingSharesNeeded(_state?: ShareUnlockState): number {
+  return 0;
 }
 
 export function isQualityHeightLocked(
-  height: number | null,
-  state: ShareUnlockState,
-  now: number = Date.now()
+  _height: number | null,
+  _state?: ShareUnlockState,
+  _now: number = Date.now()
 ): boolean {
-  if (height === null || height <= 720) return false;
-  if (height >= 2160) return !is4KUnlocked(state, now);
-  if (height >= 1080) return !is1080pUnlocked(state);
   return false;
 }
