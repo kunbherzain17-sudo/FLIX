@@ -2687,7 +2687,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     <div
       ref={playerModalRef}
       data-testid="video-player-modal"
-      className="flix-player-modal fixed inset-0 z-50 h-dvh max-h-dvh min-h-0 flex flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain animate-fade-in"
+      className="flix-player-modal fixed inset-0 z-[115] h-dvh max-h-dvh min-h-0 flex flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain animate-fade-in"
       role="dialog"
       aria-modal="true"
     >
@@ -2695,7 +2695,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       <button
         type="button"
         onClick={handleClosePlayer}
-        className="fixed top-[68px] left-3.5 md:top-[24px] md:left-8 z-[65] w-10 h-10 rounded-full border border-white/15 bg-[#121216]/85 hover:bg-white/20 text-white backdrop-blur-xl flex items-center justify-center transition-colors cursor-pointer shadow-lg"
+        className="fixed top-3.5 left-3.5 md:top-6 md:left-8 z-[65] w-10 h-10 rounded-full border border-white/15 bg-[#121216]/85 hover:bg-white/20 text-white backdrop-blur-xl flex items-center justify-center transition-colors cursor-pointer shadow-lg"
         aria-label="Close player"
         title="Back to browse (Esc)"
       >
@@ -3151,7 +3151,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                   data-testid="player-share-button"
                   className="kw-act"
                   aria-label="Share video"
-                  title="Share video link & unlock 1080p/4K"
+                  title="Share video link"
                 >
                   <Share2 className="w-4 h-4" />
                   <span>Share</span>
@@ -3515,7 +3515,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       {/* Keyboard Shortcuts Modal */}
       {showHotkeysModal && (
         <div
-          className="flix-player-dialog-backdrop fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in"
+          className="flix-player-dialog-backdrop fixed inset-0 z-[90] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in"
           onClick={() => setShowHotkeysModal(false)}
         >
           <div
@@ -3598,7 +3598,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       {/* Title information */}
       {showTitleInfoModal && (
         <div
-          className="flix-player-dialog-backdrop fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fade-in"
+          className="flix-player-dialog-backdrop fixed inset-0 z-[90] bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fade-in"
           onClick={() => setShowTitleInfoModal(false)}
         >
           <div
@@ -3654,7 +3654,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       {showAudioSubsModal && (
         <div
           data-testid="audio-subs-modal"
-          className="flix-player-dialog-backdrop fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fade-in"
+          className="flix-player-dialog-backdrop fixed inset-0 z-[90] bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 animate-fade-in"
           onClick={() => setShowAudioSubsModal(false)}
         >
           <div

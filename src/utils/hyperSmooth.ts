@@ -7,36 +7,33 @@
 export function initHyperSmoothEngine(): void {
   if (typeof window === 'undefined') return;
 
-  // Force GPU composite layers on root document
-  const styleEl = document.createElement('style');
-  styleEl.innerHTML = `
-    *, *::before, *::after {
-      -webkit-font-smoothing: antialiased;
-      -moz-osx-font-smoothing: grayscale;
-      text-rendering: optimizeLegibility;
-      backface-visibility: hidden;
-    }
-    
-    body {
-      overflow-anchor: none;
-    }
-  `;
-  document.head.appendChild(styleEl);
-
-  // Pre-warm background image cache pool
-  window.addEventListener('load', () => {
-    if ('requestIdleCallback' in window) {
-      window.requestIdleCallback(() => {
-        try {
-          const cachedUrls = JSON.parse(localStorage.getItem('stardusty_img_cache') || '[]');
-          cachedUrls.slice(0, 40).forEach((url: string) => {
+  // Pre-warm background image cache pool cleanly without blocking first paint
+  const warmCachedImages = () => {
+    const run = () => {
+      try {
+        const cachedUrls = JSON.parse(localStorage.getItem('stardusty_img_cache') || '[]');
+        if (!Array.isArray(cachedUrls)) return;
+        cachedUrls.slice(0, 32).forEach((url: string) => {
+          if (typeof url === 'string' && url) {
             const img = new Image();
+            img.decoding = 'async';
             img.src = url;
-          });
-        } catch (e) {}
-      }, { timeout: 2000 });
+          }
+        });
+      } catch {}
+    };
+    if ('requestIdleCallback' in window) {
+      window.requestIdleCallback(run, { timeout: 1500 });
+    } else {
+      globalThis.setTimeout(run, 400);
     }
-  });
+  };
+
+  if (document.readyState === 'complete') {
+    warmCachedImages();
+  } else {
+    window.addEventListener('load', warmCachedImages, { once: true });
+  }
 }
 
 export function cacheImageUrlForInstantLoad(url: string): void {

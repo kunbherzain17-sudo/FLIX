@@ -1,6 +1,6 @@
-const CACHE_NAME = 'stardusty-shell-v9';
-const MEDIA_CACHE_NAME = 'stardusty-media-v1';
-const MAX_MEDIA_CACHE_ENTRIES = 160;
+const CACHE_NAME = 'stardusty-shell-v12';
+const MEDIA_CACHE_NAME = 'stardusty-media-v3';
+const MAX_MEDIA_CACHE_ENTRIES = 2400;
 
 const PRECACHE_URLS = [
   '/',
@@ -117,7 +117,42 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Cache-first persistent disk cache for proxied movie/series/anime thumbnails (/api/img?url=...)
+  if (url.pathname === '/api/img') {
+    event.respondWith(
+      caches.open(MEDIA_CACHE_NAME).then((cache) =>
+        cache.match(req).then((cached) => {
+          if (cached) return cached;
+          return fetch(req).then((res) => {
+            if (res && res.ok) {
+              const copy = res.clone();
+              cache
+                .put(req, copy)
+                .then(() => trimCache(MEDIA_CACHE_NAME, MAX_MEDIA_CACHE_ENTRIES))
+                .catch(() => {});
+            }
+            return res;
+          });
+        })
+      )
+    );
+    return;
+  }
+
   if (url.pathname.startsWith('/api/') || url.pathname === '/sitemap.xml' || url.pathname === '/robots.txt') {
+    return;
+  }
+
+  if (
+    url.pathname === '/sw.js' ||
+    url.pathname.startsWith('/node_modules/') ||
+    url.pathname.startsWith('/src/') ||
+    url.pathname.startsWith('/@') ||
+    url.searchParams.has('v') ||
+    url.searchParams.has('t') ||
+    url.searchParams.has('import') ||
+    url.searchParams.has('html-proxy')
+  ) {
     return;
   }
 
@@ -137,7 +172,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Stale-while-revalidate for local static assets
+  // Stale-while-revalidate for built local static assets only (never dev modules)
   if (/\.(js|css|svg|png|jpg|jpeg|webp|woff2?)$/i.test(url.pathname)) {
     event.respondWith(
       caches.match(req).then((cached) => {

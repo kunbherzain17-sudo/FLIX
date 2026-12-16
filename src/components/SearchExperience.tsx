@@ -86,7 +86,7 @@ export const SearchExperience: React.FC<SearchExperienceProps> = ({
   const showResults = hasActiveQuery || hasCustomFilter;
 
   return (
-    <div className="flix-search-experience min-h-[85vh] pt-28 sm:pt-32 pb-20 max-w-[1600px] mx-auto flix-page-gutter animate-fade-in">
+    <div className="flix-search-experience min-h-[85vh] pt-20 sm:pt-32 pb-28 sm:pb-20 max-w-[1600px] mx-auto flix-page-gutter animate-fade-in">
       {/* Heading */}
       <div className="text-center mb-7">
         <h1 className="text-[clamp(2rem,4vw,2.85rem)] font-extrabold tracking-[-0.025em] text-white">
@@ -165,7 +165,7 @@ export const SearchExperience: React.FC<SearchExperienceProps> = ({
         <div
           role="group"
           aria-label="Sort options"
-          className="inline-flex h-9 items-center rounded-full border border-white/12 bg-[#151518] p-1 shadow-md"
+          className="inline-flex max-w-full overflow-x-auto no-scrollbar h-9 items-center rounded-full border border-white/12 bg-[#151518] p-1 shadow-md"
         >
           {[
             { id: 'relevance', label: 'Relevance' },
@@ -179,7 +179,7 @@ export const SearchExperience: React.FC<SearchExperienceProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => onSortModeChange(tab.id as SearchSortMode)}
-                className={`h-full rounded-full px-3.5 sm:px-4 text-xs font-semibold transition-all cursor-pointer ${
+                className={`h-full shrink-0 whitespace-nowrap rounded-full px-3 sm:px-4 text-xs font-semibold transition-all cursor-pointer ${
                   isActive
                     ? 'bg-white text-[#0b0b0d] font-bold'
                     : 'text-white/75 hover:text-white'

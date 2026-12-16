@@ -86,7 +86,7 @@ export const DownloadsView: React.FC<DownloadsViewProps> = ({
   return (
     <section
       data-testid="downloads-library-view"
-      className="flix-page-gutter pt-28 sm:pt-32 pb-16 min-h-[75vh]"
+      className="flix-page-gutter pt-20 sm:pt-32 pb-28 sm:pb-16 min-h-[75vh]"
     >
       {/* Header & Storage Summary */}
       <div className="mb-8 flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-white/10 pb-6">

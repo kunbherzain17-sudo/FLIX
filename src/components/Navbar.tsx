@@ -454,7 +454,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
   const renderProfileMenu = () => (
     <div
       data-testid="profile-menu-dropdown"
-      className="flix-profile-menu absolute right-0 mt-3 max-h-[calc(100vh-var(--flix-header-height)-1.5rem)] w-[328px] max-w-[calc(100vw-1.5rem)] overflow-y-auto z-50 text-xs animate-fade-in"
+      className="flix-profile-menu absolute right-0 mt-3 max-h-[calc(100dvh-145px)] md:max-h-[calc(100vh-var(--flix-header-height)-1.5rem)] w-[328px] max-w-[calc(100vw-1.5rem)] overflow-y-auto z-50 text-xs animate-fade-in"
     >
       {/* Header Identity */}
       <div className="px-4 py-3.5 border-b border-white/[0.08] flex items-center gap-3.5">
@@ -662,7 +662,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
       className={
         position === 'desktop'
           ? 'absolute top-full mt-3 w-[328px] rounded-[22px] border border-white/[0.14] bg-[#11131c]/96 backdrop-blur-2xl p-3.5 shadow-[0_24px_64px_rgba(0,0,0,0.82),inset_0_1px_0_rgba(255,255,255,0.12)] z-50 text-xs animate-fade-in'
-          : 'fixed inset-x-4 bottom-[82px] mx-auto max-w-[364px] rounded-[24px] border border-white/[0.14] bg-[#11131c]/97 backdrop-blur-2xl p-4 shadow-[0_28px_72px_rgba(0,0,0,0.88),inset_0_1px_0_rgba(255,255,255,0.14)] z-50 text-xs animate-fade-in'
+          : 'fixed inset-x-4 bottom-[82px] mx-auto max-w-[364px] max-h-[calc(100dvh-165px)] overflow-y-auto rounded-[24px] border border-white/[0.14] bg-[#11131c]/97 backdrop-blur-2xl p-4 shadow-[0_28px_72px_rgba(0,0,0,0.88),inset_0_1px_0_rgba(255,255,255,0.14)] z-50 text-xs animate-fade-in'
       }
     >
       <div className="px-1 pb-2.5 mb-3 flex items-center justify-between border-b border-white/[0.08]">
@@ -846,7 +846,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
       </header>
 
       {/* Mobile Top Bar (Brand Left + Notifications/Profile Glass Circles Right) */}
-      <div className="kn-mbar">
+      <div className={`kn-mbar ${isScrolled ? 'is-scrolled' : ''}`}>
         <div className="kn-mbar-left">
           <button
             type="button"

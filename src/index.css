@@ -56,7 +56,6 @@ html.dark {
     background: var(--bg);
     -webkit-tap-highlight-color: transparent;
     text-size-adjust: 100%;
-    scroll-behavior: smooth;
   }
 
   body {
@@ -83,19 +82,9 @@ html.dark {
     -webkit-tap-highlight-color: transparent;
   }
 
-  img,
-  video {
-    content-visibility: auto;
-    contain-intrinsic-size: 160px 240px;
-  }
-
-  .media-card-frame,
-  .flix-row-track,
   .flix-hero,
-  .flix-grid > *,
   .glass-panel {
     will-change: transform;
-    transform: translateZ(0);
     backface-visibility: hidden;
   }
 }
@@ -171,8 +160,6 @@ html.dark {
 .hd-thumbnail {
   image-rendering: -webkit-optimize-contrast;
   image-rendering: high-quality;
-  backface-visibility: hidden;
-  transform: translateZ(0);
 }
 
 .nova-theme {
@@ -262,7 +249,7 @@ html.dark {
   top: 18px;
   left: 0;
   right: 0;
-  z-index: 100;
+  z-index: 60;
   display: flex;
   justify-content: center;
   padding: 0 16px;
@@ -465,7 +452,14 @@ html.dark {
     z-index: 60;
     padding: 12px 14px;
     pointer-events: none;
-    background: linear-gradient(180deg, rgba(7, 7, 7, 0.65) 0%, rgba(7, 7, 7, 0) 100%);
+    background: linear-gradient(180deg, rgba(7, 7, 7, 0.72) 0%, rgba(7, 7, 7, 0) 100%);
+    transition: background 180ms ease;
+  }
+
+  .kn-mbar.is-scrolled {
+    background: linear-gradient(180deg, rgba(7, 7, 7, 0.94) 0%, rgba(7, 7, 7, 0.72) 64%, rgba(7, 7, 7, 0) 100%);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
   }
 
   .kn-mbar-left,
@@ -800,14 +794,11 @@ html.dark {
 .flix-service-row {
   margin-top: 44px;
   contain: layout style;
-  content-visibility: auto;
-  contain-intrinsic-size: auto 290px;
   scroll-margin-top: 96px;
 }
 
 .flix-grid > div {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 240px;
+  contain: layout style;
 }
 
 .flix-home-feed > .flix-media-row:first-child {
@@ -821,7 +812,7 @@ html.dark {
   padding-inline: var(--page-pad);
   scroll-padding-inline: var(--page-pad);
   overflow-x: auto;
-  overscroll-x-contain: contain;
+  overscroll-behavior-x: contain;
 }
 
 .flix-row-title {
@@ -2344,7 +2335,29 @@ html.dark {
 
 @media (max-width: 768px) {
   .Watch-module__4kHh8W__watch {
-    padding: 112px 14px 88px;
+    padding: 64px 14px 88px;
+  }
+
+  .yt-settings-menu {
+    max-height: 142px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    width: min(268px, 82vw);
+  }
+
+  .yt-settings-row {
+    padding: 7px 12px;
+    font-size: 12px;
+  }
+
+  .yt-settings-header {
+    padding: 8px 12px;
+    font-size: 12px;
+  }
+
+  .yt-settings-scroll {
+    max-height: 82px;
   }
 
   .Watch-module__4kHh8W__recArt {
@@ -2478,7 +2491,11 @@ html.dark {
 
   .flix-detail-hero {
     min-height: 0;
-    padding-top: 180px;
+    padding-top: 76px;
+  }
+
+  .flix-detail-body {
+    padding-bottom: 96px;
   }
 
   .flix-footer {
@@ -2495,11 +2512,9 @@ html.dark {
 }
 
 .flix-butter-smooth {
-  transform: translate3d(0, 0, 0);
   backface-visibility: hidden;
 }
 
 .flix-butter-card {
-  transform: translate3d(0, 0, 0);
-  backface-visibility: hidden;
+  contain: layout style;
 }

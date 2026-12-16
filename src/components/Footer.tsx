@@ -13,7 +13,7 @@ interface FooterProps {
 export const Footer: React.FC<FooterProps> = ({ onSelectTab, onOpenOttModal, onOpenSettings }) => {
   const scrollAndSelect = (tab: NavTab) => {
     onSelectTab(tab);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo(0, 0);
   };
 
   return (
@@ -27,6 +27,13 @@ export const Footer: React.FC<FooterProps> = ({ onSelectTab, onOpenOttModal, onO
         >
           <StardustyLogo size="lg" />
         </button>
+
+        <p
+          data-testid="footer-tagline"
+          className="text-[12.5px] sm:text-[13px] font-medium text-white/60 -mt-3 max-w-md"
+        >
+          Watch Free Movies, TV Shows &amp; Anime Online in 4K
+        </p>
 
         <nav aria-label="Site" className="flex flex-wrap items-center justify-center gap-x-7 gap-y-2.5 text-[14px] sm:text-[15px] font-medium text-white/80">
           <button
@@ -75,23 +82,35 @@ export const Footer: React.FC<FooterProps> = ({ onSelectTab, onOpenOttModal, onO
           </button>
         </nav>
 
-        <div className="flex flex-col items-center gap-2 mt-1 max-w-2xl">
+        <div className="flex flex-col items-center gap-2.5 mt-1 max-w-2xl">
           <p
             data-testid="legal-safe-harbor-disclaimer"
             className="Layout-module__jbLzUW__footerNote text-[13px] text-white/56 leading-normal font-normal m-0"
           >
             This site does not host any streams; it links to content on third-party sites.
           </p>
-          <a
-            href={TELEGRAM_CHANNEL_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            data-testid="footer-telegram-link"
-            className="inline-flex items-center justify-center gap-1.5 text-[11.5px] font-medium text-white/45 hover:text-white/85 transition-colors"
-          >
-            <Send className="h-3 w-3 shrink-0 opacity-75" aria-hidden="true" />
-            <span>Telegram Channel · {TELEGRAM_HANDLE}</span>
-          </a>
+          <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1">
+            <a
+              href={TELEGRAM_CHANNEL_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="footer-telegram-link"
+              className="inline-flex items-center justify-center gap-1.5 text-[11.5px] font-semibold text-white/75 hover:text-white transition-colors"
+            >
+              <Send className="h-3 w-3 shrink-0 text-[#38bdf8]" aria-hidden="true" />
+              <span>Telegram · {TELEGRAM_HANDLE}</span>
+            </a>
+            <span className="hidden sm:inline text-white/30 text-[11px]" aria-hidden="true">·</span>
+            <a
+              href={TELEGRAM_CHANNEL_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="footer-telegram-offer-note"
+              className="text-[11.5px] font-medium text-white/62 hover:text-white/90 transition-colors"
+            >
+              Join Telegram for exclusive offers for free
+            </a>
+          </div>
         </div>
       </div>
     </footer>

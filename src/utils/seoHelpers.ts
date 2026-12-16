@@ -89,8 +89,8 @@ export function getDynamicSeoMetadata(
       };
     default:
       return {
-        title: 'Stardusty — Watch 4K Movies, Series & Live Free',
-        description: 'Stardusty — Your free ad-free 4K streaming app for Movies, TV Series, K-Dramas, Bollywood, Anime & Offline Downloads.',
+        title: 'Stardusty — Watch Free Movies, TV Shows & Anime Online in 4K',
+        description: 'Stardusty — Watch free movies, TV shows, anime & K-dramas online in crisp 4K & 1080p HD with offline downloads.',
         canonicalPath: '/'
       };
   }

@@ -8,7 +8,20 @@ export default {
     alias: {
       '@': path.resolve(import.meta.dirname, '.'),
     },
-    dedupe: ['react', 'react-dom'],
+    dedupe: ['react', 'react-dom', 'react/jsx-runtime', 'react/jsx-dev-runtime'],
+  },
+  optimizeDeps: {
+    include: [
+      'react',
+      'react-dom',
+      'react-dom/client',
+      'react/jsx-runtime',
+      'react/jsx-dev-runtime',
+      'lucide-react',
+      'hls.js',
+      'motion',
+      'motion/react',
+    ],
   },
   server: {
     host: '0.0.0.0',

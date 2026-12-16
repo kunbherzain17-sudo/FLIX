@@ -54,6 +54,10 @@ test('buildSchemaOrgJsonLd produces valid Organization, WebSite, and WebApplicat
 });
 
 test('getDynamicSeoMetadata generates Stardusty-focused metadata per tab and title', () => {
+  const home = getDynamicSeoMetadata('home');
+  assert.equal(home.title, 'Stardusty — Watch Free Movies, TV Shows & Anime Online in 4K');
+  assert.match(home.description, /Watch free movies, TV shows, anime/i);
+
   const kdrama = getDynamicSeoMetadata('kdrama');
   assert.match(kdrama.title, /K-Drama/i);
   assert.match(kdrama.title, /Stardusty/);

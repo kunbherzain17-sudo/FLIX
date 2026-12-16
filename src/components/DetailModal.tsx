@@ -282,7 +282,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
 
   return (
     <div
-      className="flix-detail-overlay fixed inset-0 z-50 bg-[#070707] overflow-y-auto animate-fade-in"
+      className="flix-detail-overlay fixed inset-0 z-[105] bg-[#070707] overflow-y-auto animate-fade-in"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -294,7 +294,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
         {/* Top-left floating frosted circular Back button (SweetFox kt-back 1:1) */}
         <button
           onClick={onClose}
-          className="flix-detail-back fixed top-[68px] left-4 md:top-[24px] md:left-8 z-[65] h-10 w-10 rounded-full border border-white/15 bg-[#121216]/85 hover:bg-white/20 text-white backdrop-blur-xl flex items-center justify-center transition-colors focus:outline-none cursor-pointer shadow-lg"
+          className="flix-detail-back fixed top-4 left-4 md:top-6 md:left-8 z-[65] h-10 w-10 rounded-full border border-white/15 bg-[#121216]/85 hover:bg-white/20 text-white backdrop-blur-xl flex items-center justify-center transition-colors focus:outline-none cursor-pointer shadow-lg"
           aria-label="Close dialog"
         >
           <ChevronLeft className="w-5 h-5" />
@@ -345,7 +345,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
           </div>
 
           {/* 2-column hero bottom overlay: left title/actions/credits + right frosted glass spec card */}
-          <div className="flix-detail-copy relative z-20 flex min-h-full flex-col justify-end pt-28 pb-10">
+          <div className="flix-detail-copy relative z-20 flex min-h-full flex-col justify-end pt-14 sm:pt-28 pb-8 sm:pb-10">
             <div className="grid grid-cols-1 lg:grid-cols-12 items-end gap-8">
               <div className="lg:col-span-7 space-y-4">
                 <h2 className="flix-detail-title text-white drop-shadow line-clamp-2 pr-4">
@@ -616,10 +616,10 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                           initialEpisode: ep.episode_number
                         });
                       }}
-                      className="p-3 rounded-xl border border-white/10 bg-[#121216] hover:bg-[#1a1a20] hover:border-white/25 flex items-center justify-between gap-3.5 cursor-pointer transition-all group"
+                      className="p-2.5 sm:p-3 rounded-xl border border-white/10 bg-[#121216] hover:bg-[#1a1a20] hover:border-white/25 flex items-center justify-between gap-2.5 sm:gap-3.5 cursor-pointer transition-all group"
                     >
-                      <div className="flex items-center gap-3.5 min-w-0">
-                        <div className="relative w-32 sm:w-36 aspect-video rounded-lg overflow-hidden bg-[#1a1a20] shrink-0 flex items-center justify-center">
+                      <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0 flex-1">
+                        <div className="relative w-28 sm:w-36 aspect-video rounded-lg overflow-hidden bg-[#1a1a20] shrink-0 flex items-center justify-center">
                           <Film className="w-5 h-5 text-white/45" aria-hidden="true" />
                           {epThumb && (
                             <img
@@ -660,11 +660,11 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                             </div>
                           </div>
                         </div>
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1">
                           <p className="text-xs sm:text-sm font-bold text-white truncate">
                             {ep.episode_number}. {ep.title}
                           </p>
-                          <p className="text-[11px] sm:text-xs text-white/55 line-clamp-2 mt-1">
+                          <p className="text-[11px] sm:text-xs text-white/55 line-clamp-2 mt-0.5 sm:mt-1">
                             {ensureCleanSynopsis(ep.overview, {
                               title: `${media.title} — ${ep.title}`,
                               media_type: 'tv',
@@ -679,7 +679,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                           </p>
                         </div>
                       </div>
-                      <span className="text-xs text-white/55 shrink-0 tabular-nums">{ep.duration}</span>
+                      <span className="text-[11px] sm:text-xs text-white/55 shrink-0 tabular-nums">{ep.duration}</span>
                     </div>
                   );
                 })}

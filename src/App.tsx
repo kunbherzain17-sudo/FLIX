@@ -41,29 +41,36 @@ import { ServiceBrandLogo } from './components/ServiceBrandLogo';
 import { loadStardustySettings, StardustySettings } from './utils/stardustySettings';
 import { getOptimizedImageUrl } from './utils/mediaEnricher';
 import { cacheImageUrlForInstantLoad } from './utils/hyperSmooth';
+import {
+  collectRowPosterUrls,
+  getPreferredCardImageSize,
+  precachePosterUrls
+} from './utils/posterPrecache';
 
-const VideoPlayerModal = React.lazy(() => import('./components/VideoPlayerModal'));
-const DetailModal = React.lazy(() =>
-  import('./components/DetailModal').then((m) => ({ default: m.DetailModal }))
-);
-const TrailerModal = React.lazy(() =>
-  import('./components/TrailerModal').then((m) => ({ default: m.TrailerModal }))
-);
-const OttModal = React.lazy(() =>
-  import('./components/OttModal').then((m) => ({ default: m.OttModal }))
-);
-const ShareModal = React.lazy(() =>
-  import('./components/ShareModal').then((m) => ({ default: m.ShareModal }))
-);
-const SearchExperience = React.lazy(() =>
-  import('./components/SearchExperience').then((m) => ({ default: m.SearchExperience }))
-);
-const DownloadsView = React.lazy(() =>
-  import('./components/DownloadsView').then((m) => ({ default: m.DownloadsView }))
-);
-const SettingsModal = React.lazy(() =>
-  import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal }))
-);
+const loadVideoPlayerModal = () => import('./components/VideoPlayerModal');
+const loadDetailModal = () =>
+  import('./components/DetailModal').then((m) => ({ default: m.DetailModal }));
+const loadTrailerModal = () =>
+  import('./components/TrailerModal').then((m) => ({ default: m.TrailerModal }));
+const loadOttModal = () =>
+  import('./components/OttModal').then((m) => ({ default: m.OttModal }));
+const loadShareModal = () =>
+  import('./components/ShareModal').then((m) => ({ default: m.ShareModal }));
+const loadSearchExperience = () =>
+  import('./components/SearchExperience').then((m) => ({ default: m.SearchExperience }));
+const loadDownloadsView = () =>
+  import('./components/DownloadsView').then((m) => ({ default: m.DownloadsView }));
+const loadSettingsModal = () =>
+  import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal }));
+
+const VideoPlayerModal = React.lazy(loadVideoPlayerModal);
+const DetailModal = React.lazy(loadDetailModal);
+const TrailerModal = React.lazy(loadTrailerModal);
+const OttModal = React.lazy(loadOttModal);
+const ShareModal = React.lazy(loadShareModal);
+const SearchExperience = React.lazy(loadSearchExperience);
+const DownloadsView = React.lazy(loadDownloadsView);
+const SettingsModal = React.lazy(loadSettingsModal);
 import { SmartGrowthPrompts } from './components/SmartGrowthPrompts';
 import { getDynamicSeoMetadata } from './utils/seoHelpers';
 import { notifyNewReleases } from './utils/pushNotifications';
@@ -123,15 +130,7 @@ const CLEAN_CATALOG_GENRES = [
   'Western'
 ] as const;
 
-const ModalLoadingFallback = () => (
-  <div
-    className="fixed inset-0 z-[200] flex items-center justify-center bg-[#070707]/90"
-    role="status"
-    aria-label="Loading"
-  >
-    <span className="h-9 w-9 animate-spin rounded-full border-2 border-white/20 border-t-white" />
-  </div>
-);
+const ViewLoadingShell = () => <div className="min-h-[85vh] bg-[#070707]" aria-hidden="true" />;
 
 const ALPHABET = ['ALL', '#', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z'];
 
@@ -869,18 +868,40 @@ export default function App() {
     [viewItems]
   );
 
+  // Idle-prefetch all lazy modals & views so opening Detail, Share, Search, or Player feels instant
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const warmChunks = () => {
+      void loadDetailModal();
+      void loadShareModal();
+      void loadSearchExperience();
+      void loadVideoPlayerModal();
+      void loadDownloadsView();
+      void loadSettingsModal();
+      void loadOttModal();
+      void loadTrailerModal();
+    };
+    if ('requestIdleCallback' in window) {
+      const id = window.requestIdleCallback(warmChunks, { timeout: 600 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const timer = globalThis.setTimeout(warmChunks, 200);
+    return () => globalThis.clearTimeout(timer);
+  }, []);
+
   // Idle-prewarm first-fold hero & primary shelf artwork for instant visual pop
   useEffect(() => {
     if (viewItems.length === 0) return;
     const warmQueue: string[] = [];
+    const cardSize = getPreferredCardImageSize();
     if (heroItem) {
       const heroUrl = getOptimizedImageUrl(heroItem.backdrop_path || heroItem.poster_path, 'original');
       if (heroUrl) warmQueue.push(heroUrl);
     }
-    for (const item of [...newIn4KItems.slice(0, 6), ...viewItems.slice(0, 8)]) {
-      const url = getOptimizedImageUrl(item.backdrop_path || item.poster_path, 'w1280');
+    for (const item of [...newIn4KItems.slice(0, 6), ...viewItems.slice(0, 10)]) {
+      const url = getOptimizedImageUrl(item.backdrop_path || item.poster_path, cardSize);
       if (url && !warmQueue.includes(url)) warmQueue.push(url);
-      if (warmQueue.length >= 14) break;
+      if (warmQueue.length >= 16) break;
     }
     const runWarm = () => {
       for (const u of warmQueue) cacheImageUrlForInstantLoad(u);
@@ -1001,6 +1022,11 @@ export default function App() {
     loadMore
   ]);
 
+  useEffect(() => {
+    if (activeTab === 'home' || tabFilteredItems.length === 0) return;
+    precachePosterUrls(collectRowPosterUrls(tabFilteredItems, Math.min(visibleGridCount + 36, 120)));
+  }, [activeTab, tabFilteredItems, visibleGridCount]);
+
   const handleSelectTab = useCallback((tab: NavTab) => {
     setSelectedMediaForPlay(null);
     setSelectedMediaForDetail(null);
@@ -1040,7 +1066,7 @@ export default function App() {
     setShowAllContinueWatching(false);
     setIsSearchOpen(true);
     setIsSearchInputVisible(true);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo(0, 0);
   }, []);
 
   const handleCloseSearch = useCallback(() => {
@@ -1098,6 +1124,23 @@ export default function App() {
     return sortOttShowcaseItems(matched, featuredHomeOttPlatform.id).slice(0, 24);
   }, [viewItems, featuredHomeOttPlatform]);
 
+  useEffect(() => {
+    const rowItems =
+      activeTab === 'home'
+        ? [
+            ...continueWatchingItems.slice(0, 24),
+            ...featuredHomeOttItems.slice(0, 24),
+            ...homeCategories.flatMap((category) => category.items.slice(0, 24))
+          ]
+        : activeTab === 'movies'
+          ? moviesCategories.flatMap((category) => category.items.slice(0, 24))
+          : activeTab === 'tv'
+            ? seriesCategories.flatMap((category) => category.items.slice(0, 24))
+            : [];
+    if (rowItems.length === 0) return;
+    precachePosterUrls(collectRowPosterUrls(rowItems, rowItems.length));
+  }, [activeTab, homeCategories, moviesCategories, seriesCategories, continueWatchingItems, featuredHomeOttItems]);
+
   return (
     <div
       className={`nova-theme min-h-screen w-full overflow-x-hidden bg-[#070707] text-white font-sans selection:bg-white selection:text-[#080808] flex flex-col ${
@@ -1148,7 +1191,7 @@ export default function App() {
       <main className="flix-content flex-1 pb-16">
         {/* SweetFox 1:1 Search Experience */}
         {isSearchOpen || searchQuery.trim() ? (
-          <React.Suspense fallback={<ModalLoadingFallback />}>
+          <React.Suspense fallback={<ViewLoadingShell />}>
             <SearchExperience
               searchQuery={searchQuery}
               onSearchChange={(q) => {
@@ -1202,7 +1245,7 @@ export default function App() {
         ) : showAllContinueWatching ? (
           <section
             data-testid="continue-watching-all-view"
-            className="flix-page-gutter pt-28 sm:pt-32 lg:pt-24 pb-16 min-h-[70vh]"
+            className="flix-page-gutter pt-20 sm:pt-32 lg:pt-24 pb-24 sm:pb-16 min-h-[70vh]"
           >
             <div className="mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-6">
               <div>
@@ -1281,7 +1324,7 @@ export default function App() {
         ) : selectedOttPlatform && activeTab === 'home' ? (
           <section
             data-testid="ott-showcase-view"
-            className="flix-page-gutter pt-32 sm:pt-36 lg:pt-28 pb-16"
+            className="flix-page-gutter pt-20 sm:pt-36 lg:pt-28 pb-24 sm:pb-16"
           >
             <div className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-6">
               <div className="flex items-center gap-4 min-w-0">
@@ -1371,7 +1414,7 @@ export default function App() {
             )}
           </section>
         ) : activeTab === 'downloads' ? (
-          <React.Suspense fallback={<ModalLoadingFallback />}>
+          <React.Suspense fallback={<ViewLoadingShell />}>
             <DownloadsView
               onPlayMedia={handlePlayMedia}
               onSelectTab={handleSelectTab}
@@ -1379,7 +1422,7 @@ export default function App() {
             />
           </React.Suspense>
         ) : activeTab === 'myflix' ? (
-          <div className="max-w-[1600px] mx-auto flix-myflix-page pt-28 sm:pt-32 xl:pt-24 pb-16">
+          <div className="max-w-[1600px] mx-auto flix-myflix-page pt-20 sm:pt-32 xl:pt-24 pb-24 sm:pb-16">
             <div className="flix-page-gutter flix-page-heading pb-6 flex flex-wrap items-end justify-between gap-4">
               <div>
                 <div className="flex items-center gap-2 text-sm font-semibold text-white/75">
@@ -1434,7 +1477,7 @@ export default function App() {
                       section.title === 'Continue Watching' && continueWatchingItems.length > 0
                         ? () => {
                             setShowAllContinueWatching(true);
-                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                            window.scrollTo(0, 0);
                           }
                         : undefined
                     }
@@ -1469,7 +1512,7 @@ export default function App() {
           </div>
         ) : activeTab === 'mylist' ? (
           /* My Watchlist Tab View */
-          <div className="flix-page-gutter flix-mylist-page pt-28 sm:pt-32 xl:pt-24">
+          <div className="flix-page-gutter flix-mylist-page pt-20 sm:pt-32 xl:pt-24 pb-24 sm:pb-12">
             <div className="flix-page-heading pb-6 border-b border-white/10">
               <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight flex items-center gap-3">
                 <Heart className="w-6 h-6 text-white fill-current" />
@@ -1517,7 +1560,7 @@ export default function App() {
           </div>
         ) : activeTab === 'atoz' ? (
           /* A to Z Complete Catalog Explorer */
-          <div className="flix-page-gutter flix-atoz-page pt-28 sm:pt-32 xl:pt-24">
+          <div className="flix-page-gutter flix-atoz-page pt-20 sm:pt-32 xl:pt-24 pb-24 sm:pb-12">
             <div className="flix-page-heading pb-4 border-b border-white/10 space-y-3">
               <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight flex items-center gap-2">
                 <Film className="w-6 h-6 text-white/80" />
@@ -1803,7 +1846,7 @@ export default function App() {
                                   setActiveTab('home');
                                   setOttTypeFilter('all');
                                   setSelectedOttPlatformId('apple_tv');
-                                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                                  window.scrollTo(0, 0);
                                 }
                               : category.id === 'new_episodes'
                                 ? () => {
@@ -1843,7 +1886,7 @@ export default function App() {
                               eager
                               onSeeAll={() => {
                                 setShowAllContinueWatching(true);
-                                window.scrollTo({ top: 0, behavior: 'smooth' });
+                                window.scrollTo(0, 0);
                               }}
                               onClear={() => setIsConfirmingClearContinue(true)}
                               onPlay={handlePlayMedia}
@@ -1879,7 +1922,7 @@ export default function App() {
                             setActiveTab('home');
                             setOttTypeFilter('all');
                             setSelectedOttPlatformId(featuredHomeOttPlatform.id);
-                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                            window.scrollTo(0, 0);
                           }}
                           onPlay={handlePlayMedia}
                           onMoreInfo={setSelectedMediaForDetail}
@@ -2061,7 +2104,7 @@ export default function App() {
 
                   <div
                     id="uhd-chips"
-                    className="discover-controls flex items-center gap-2 mb-6"
+                    className="discover-controls flex items-center gap-2 mb-6 overflow-x-auto no-scrollbar max-w-full"
                     role="tablist"
                     aria-label="Filter 4K catalog"
                   >
@@ -2120,7 +2163,7 @@ export default function App() {
                   )}
                 </section>
               ) : activeTab === 'nextpage' ? (
-                <section className="browse-page flix-page-gutter pb-12 pt-24 sm:pt-28">
+                <section className="browse-page flix-page-gutter pb-16 pt-20 sm:pt-28">
                   <div className="browse-heading">
                     <h1 className="flix-display text-white text-[clamp(2rem,3.2vw,2.75rem)] leading-[1.08] font-extrabold">
                       Discover
@@ -2246,7 +2289,7 @@ export default function App() {
 
       {/* Global Video Streaming Modal Overlay */}
       {selectedMediaForPlay && (
-        <React.Suspense fallback={<ModalLoadingFallback />}>
+        <React.Suspense fallback={null}>
           <VideoPlayerModal
             media={selectedMediaForPlay}
             onClose={() => setSelectedMediaForPlay(null)}
@@ -2262,7 +2305,7 @@ export default function App() {
 
       {/* Media Detail & More Info Modal */}
       {selectedMediaForDetail && (
-        <React.Suspense fallback={<ModalLoadingFallback />}>
+        <React.Suspense fallback={null}>
           <DetailModal
             media={selectedMediaForDetail}
             onClose={() => setSelectedMediaForDetail(null)}
@@ -2281,7 +2324,7 @@ export default function App() {
       )}
 
       {selectedTrailer && (
-        <React.Suspense fallback={<ModalLoadingFallback />}>
+        <React.Suspense fallback={null}>
           <TrailerModal
             media={selectedTrailer.media}
             trailerKey={selectedTrailer.key}
@@ -2293,7 +2336,7 @@ export default function App() {
 
       {/* 45+ OTT Platforms Browser Modal matching User Screenshots 1-4 */}
       {isOttModalOpen && (
-        <React.Suspense fallback={<ModalLoadingFallback />}>
+        <React.Suspense fallback={null}>
           <OttModal
             isOpen={isOttModalOpen}
             onClose={() => setIsOttModalOpen(false)}
@@ -2303,7 +2346,7 @@ export default function App() {
               setOttTypeFilter('all');
               setSelectedOttPlatformId(platformId);
               if (platformId) {
-                window.scrollTo({ top: 0, behavior: 'smooth' });
+                window.scrollTo(0, 0);
               }
             }}
           />
@@ -2311,7 +2354,7 @@ export default function App() {
       )}
 
       {isSettingsOpen && (
-        <React.Suspense fallback={<ModalLoadingFallback />}>
+        <React.Suspense fallback={null}>
           <SettingsModal
             isOpen={isSettingsOpen}
             onClose={() => setIsSettingsOpen(false)}
@@ -2322,7 +2365,7 @@ export default function App() {
 
       {/* Direct App Sharing Modal */}
       {shareTarget && (
-        <React.Suspense fallback={<ModalLoadingFallback />}>
+        <React.Suspense fallback={null}>
           <ShareModal
             media={shareTarget.media}
             isOpen={Boolean(shareTarget)}

@@ -9,8 +9,7 @@ import {
 import { shareMedia } from '../utils/mediaSharing';
 import { prewarmMediaStream } from '../utils/streamPrewarmer';
 import { isComingSoonMedia } from '../utils/catalogRules';
-
-const decodedPosterUrls = new Set<string>();
+import { isPosterReady, markPosterReady, pinLoadedPoster } from '../utils/posterPrecache';
 
 interface MediaCardProps {
   media: MediaItem;
@@ -55,7 +54,7 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
   const [attemptedLiveResolve, setAttemptedLiveResolve] = useState<boolean>(false);
   const [isImageFailed, setIsImageFailed] = useState<boolean>(!nextPosterSrc);
   const [isImageLoaded, setIsImageLoaded] = useState<boolean>(
-    Boolean(nextPosterSrc && decodedPosterUrls.has(nextPosterSrc))
+    Boolean(nextPosterSrc && isPosterReady(nextPosterSrc))
   );
   const imageIdentity = `${media.media_type}:${media.id}:${media.tmdbId}:${artworkPath || ''}`;
   const imageIdentityRef = useRef(imageIdentity);
@@ -86,18 +85,23 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
     setPosterSrc((prev) => (prev === nextPosterSrc ? prev : nextPosterSrc));
     setAttemptedLiveResolve(false);
     setIsImageFailed(!nextPosterSrc);
+    const activeCurrentSrc = imgRef.current?.currentSrc;
     const alreadyComplete = Boolean(
-      (nextPosterSrc && decodedPosterUrls.has(nextPosterSrc)) ||
+      (nextPosterSrc && isPosterReady(nextPosterSrc)) ||
+        (activeCurrentSrc && isPosterReady(activeCurrentSrc)) ||
         (imgRef.current &&
           imgRef.current.complete &&
           imgRef.current.naturalWidth > 0 &&
           nextPosterSrc)
     );
-    if (alreadyComplete && nextPosterSrc) {
-      decodedPosterUrls.add(nextPosterSrc);
+    if (alreadyComplete) {
+      const responsiveSet = getResponsiveSrcSet(nextPosterSrc, 'card');
+      markPosterReady(nextPosterSrc);
+      markPosterReady(activeCurrentSrc);
+      pinLoadedPoster(activeCurrentSrc || nextPosterSrc, responsiveSet, imageSizes);
     }
     setIsImageLoaded(alreadyComplete);
-  }, [imageIdentity, nextPosterSrc]);
+  }, [imageIdentity, nextPosterSrc, imageSizes]);
 
   useEffect(() => {
     if (nextPosterSrc || attemptedLiveResolve) return;
@@ -239,7 +243,10 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
                 sizes={imageSizes}
                 alt={media.title}
                 onLoad={() => {
-                  if (posterSrc) decodedPosterUrls.add(posterSrc);
+                  const loadedSrc = imgRef.current?.currentSrc || posterSrc;
+                  markPosterReady(posterSrc);
+                  markPosterReady(loadedSrc);
+                  pinLoadedPoster(loadedSrc, getResponsiveSrcSet(posterSrc, 'card'), imageSizes);
                   setIsImageFailed(false);
                   setIsImageLoaded(true);
                 }}
@@ -253,7 +260,7 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
                 }`}
                 loading={eager ? 'eager' : 'lazy'}
                 fetchPriority={eager ? 'high' : 'auto'}
-                decoding={eager ? 'sync' : 'async'}
+                decoding={eager || isImageLoaded ? 'sync' : 'async'}
               />
             )}
           </button>

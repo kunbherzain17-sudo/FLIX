@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { MediaItem } from '../types/media';
 import { MediaCard } from './MediaCard';
 import { formatPlaybackClock, getWatchProgressKey, WatchProgressRecord } from '../utils/watchProgress';
+import { collectRowPosterUrls, precachePosterUrls } from '../utils/posterPrecache';
 
 interface MediaRowProps {
   title: string;
@@ -52,7 +53,7 @@ const MediaRowComponent: React.FC<MediaRowProps> = ({
   const rafRef = useRef<number | null>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(true);
-  const [visibleCount, setVisibleCount] = useState(16);
+  const [visibleCount, setVisibleCount] = useState(14);
 
   const checkScroll = useCallback(() => {
     if (rowRef.current) {
@@ -69,6 +70,11 @@ const MediaRowComponent: React.FC<MediaRowProps> = ({
     window.addEventListener('resize', checkScroll, { passive: true });
     return () => window.removeEventListener('resize', checkScroll);
   }, [items.length, visibleCount, checkScroll]);
+
+  useEffect(() => {
+    if (!items.length) return;
+    precachePosterUrls(collectRowPosterUrls(items, Math.max(visibleCount + 16, 36)));
+  }, [items, visibleCount]);
 
   const handleScroll = (direction: 'left' | 'right') => {
     if (rowRef.current) {
@@ -150,7 +156,7 @@ const MediaRowComponent: React.FC<MediaRowProps> = ({
               const row = rowRef.current;
               if (
                 row &&
-                row.scrollLeft + row.clientWidth >= row.scrollWidth - 450 &&
+                row.scrollLeft + row.clientWidth >= row.scrollWidth - 900 &&
                 visibleCount < items.length
               ) {
                 setVisibleCount((count) => Math.min(items.length, count + 12));

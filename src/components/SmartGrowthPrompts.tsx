@@ -155,7 +155,7 @@ export const SmartGrowthPrompts: React.FC = () => {
           role="dialog"
           aria-modal="true"
           aria-label="Install Stardusty on iPhone or iPad"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-[130] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
           onClick={() => setShowIOSGuide(false)}
         >
           <div

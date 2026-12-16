@@ -86,14 +86,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[70] overflow-y-auto bg-[#070707]/90 backdrop-blur-2xl animate-fade-in"
+      className="fixed inset-0 z-[120] overflow-y-auto bg-[#070707]/95 backdrop-blur-2xl animate-fade-in"
       role="dialog"
       aria-modal="true"
       aria-label="Settings"
       onClick={onClose}
     >
       <div
-        className="mx-auto max-w-5xl px-5 sm:px-8 pt-24 pb-16"
+        className="mx-auto max-w-5xl px-5 sm:px-8 pt-6 sm:pt-14 pb-28 sm:pb-16"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-8 flex items-start justify-between gap-4">
@@ -107,7 +107,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close settings"
-            className="grid h-10 w-10 place-items-center rounded-full border border-white/15 bg-[#15151a] text-white/85 transition-colors hover:bg-white/15 hover:text-white cursor-pointer"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-white/15 bg-[#15151a] text-white/85 transition-colors hover:bg-white/15 hover:text-white cursor-pointer"
           >
             <X className="h-5 w-5" />
           </button>

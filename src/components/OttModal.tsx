@@ -42,7 +42,7 @@ export const OttModal: React.FC<OttModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="ott-modal-title"
-      className="flix-ott-backdrop fixed inset-0 z-[90] flex items-center justify-center bg-[#0f090e]/80 backdrop-blur-md p-3 sm:p-6 overflow-y-auto animate-fade-in"
+      className="flix-ott-backdrop fixed inset-0 z-[120] flex items-center justify-center bg-[#0f090e]/80 backdrop-blur-md p-3 sm:p-6 overflow-y-auto animate-fade-in"
       onClick={onClose}
     >
       <div

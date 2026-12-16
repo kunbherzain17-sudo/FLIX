@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { MediaItem } from '../types/media';
 import { MediaCard } from './MediaCard';
 import { ShareMediaOptions } from '../utils/mediaSharing';
+import { collectRowPosterUrls, precachePosterUrls } from '../utils/posterPrecache';
 
 interface PersonalizedMediaRowProps {
   seed: MediaItem;
@@ -45,6 +46,10 @@ export const PersonalizedMediaRow: React.FC<PersonalizedMediaRowProps> = ({
     window.addEventListener('resize', checkScroll, { passive: true });
     return () => window.removeEventListener('resize', checkScroll);
   }, [items.length, checkScroll]);
+
+  useEffect(() => {
+    precachePosterUrls(collectRowPosterUrls([seed, ...items], 24));
+  }, [seed, items]);
 
   const handleScroll = (direction: 'left' | 'right') => {
     if (!trackRef.current) return;
