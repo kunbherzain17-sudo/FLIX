@@ -1,6 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Volume2, VolumeX } from 'lucide-react';
 import {
+  buildIsolatedWidgetSrcDoc,
+  fetchVastXmlText,
   fireImpressionBeacons,
   isValidExternalAdUrl,
   parseVastXml,
@@ -32,13 +34,18 @@ export const NativeAdWidgetFrame: React.FC<NativeAdWidgetFrameProps> = ({
   onImpressionFired,
   children
 }) => {
-  const widgetHostRef = useRef<HTMLDivElement | null>(null);
+  const reactId = useId();
+  const frameId = useMemo(
+    () => `adframe-${reactId.replace(/[^a-zA-Z0-9_-]/g, '')}-${refreshKey}`,
+    [reactId, refreshKey]
+  );
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const onImpressionRef = useRef(onImpressionFired);
   onImpressionRef.current = onImpressionFired;
 
   const [resolvedVast, setResolvedVast] = useState<VastMediaResult | null>(null);
   const [videoFailed, setVideoFailed] = useState(false);
+  const [hasOutstreamFrame, setHasOutstreamFrame] = useState(false);
   const [widgetFailed, setWidgetFailed] = useState(false);
   const [widgetHasContent, setWidgetHasContent] = useState(false);
   const [isMuted, setIsMuted] = useState(true);
@@ -48,7 +55,7 @@ export const NativeAdWidgetFrame: React.FC<NativeAdWidgetFrameProps> = ({
   const hasVast = isValidExternalAdUrl(vastTagUrl);
   const hasFallbackMp4 = isValidExternalAdUrl(fallbackClipUrl);
 
-  // Resolve Outstream VAST XML tag when visible on screen (or refreshed)
+  // Resolve Outstream VAST XML tag via safe proxy/direct router when visible on screen
   useEffect(() => {
     if (!isViewable || !hasVast) {
       setResolvedVast(null);
@@ -57,11 +64,11 @@ export const NativeAdWidgetFrame: React.FC<NativeAdWidgetFrameProps> = ({
 
     let cancelled = false;
     setVideoFailed(false);
+    setHasOutstreamFrame(false);
     const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), 3200);
+    const timeout = window.setTimeout(() => controller.abort(), 5000);
 
-    fetch(vastTagUrl, { signal: controller.signal })
-      .then((res) => (res.ok ? res.text() : ''))
+    fetchVastXmlText(vastTagUrl, controller.signal)
       .then((xml) => {
         if (cancelled || !xml) return;
         const parsed = parseVastXml(xml);
@@ -100,75 +107,64 @@ export const NativeAdWidgetFrame: React.FC<NativeAdWidgetFrameProps> = ({
   // Keep muted Outstream clip playing smoothly whenever visible
   useEffect(() => {
     const el = videoRef.current;
-    if (!el || !activeVideoUrl) return;
+    if (!el || !activeVideoUrl) {
+      setHasOutstreamFrame(false);
+      return;
+    }
     if (isViewable) {
-      el.muted = isMuted;
-      el.play().catch(() => {
-        el.muted = true;
-        setIsMuted(true);
-        el.play().catch(() => {});
-      });
+      el.muted = true;
+      el.play().catch(() => setVideoFailed(true));
     } else {
       el.pause();
     }
-  }, [activeVideoUrl, isMuted, isViewable]);
+  }, [activeVideoUrl, isViewable]);
 
-  // Mount Ad-Network Native Banner Widget cleanly inside isolated container on each refreshKey
+  const widgetSrcDoc = useMemo(() => {
+    if (!isViewable || !hasWidget || activeVideoUrl) return '';
+    return buildIsolatedWidgetSrcDoc({
+      scriptUrl: widgetScriptUrl,
+      containerId: widgetContainerId,
+      frameId
+    });
+  }, [activeVideoUrl, frameId, hasWidget, isViewable, widgetContainerId, widgetScriptUrl]);
+
+  // Track isolated widget fill via postMessage without colliding across multiple homepage cards
   useEffect(() => {
-    const host = widgetHostRef.current;
-    if (!host || !isViewable || !hasWidget || activeVideoUrl) return;
-
-    host.innerHTML = '';
     setWidgetFailed(false);
     setWidgetHasContent(false);
+    if (!widgetSrcDoc) return;
 
-    const slot = document.createElement('div');
-    if (widgetContainerId.trim()) {
-      slot.id = widgetContainerId.trim();
-    }
-    slot.className = 'w-full h-full flex items-center justify-center overflow-hidden';
-
-    // Observe when the ad network injects rendered banner elements
-    const observer = new MutationObserver(() => {
-      if (slot.children.length > 0 || (slot.innerText && slot.innerText.trim().length > 0)) {
+    const handleMessage = (event: MessageEvent) => {
+      const payload = event.data as { type?: string; frameId?: string } | null;
+      if (
+        payload &&
+        payload.type === 'stardusty-widget-ready' &&
+        payload.frameId === frameId
+      ) {
         setWidgetHasContent(true);
+        const dedupeKey = `widget-${refreshKey}-${widgetScriptUrl}`;
+        if (firedKeyRef.current !== dedupeKey) {
+          firedKeyRef.current = dedupeKey;
+          onImpressionRef.current?.('widget');
+        }
       }
-    });
-    observer.observe(slot, { childList: true, subtree: true });
-
-    const script = document.createElement('script');
-    script.async = true;
-    script.src = widgetScriptUrl.trim();
-    script.setAttribute('data-cfasync', 'false');
-    script.setAttribute('fetchpriority', 'high');
-    script.onerror = () => {
-      setWidgetFailed(true);
     };
-    if (widgetContainerId.trim()) {
-      script.dataset.zone = widgetContainerId.trim();
-    }
 
-    host.appendChild(slot);
-    host.appendChild(script);
-
-    const dedupeKey = `widget-${refreshKey}-${widgetScriptUrl}`;
-    if (firedKeyRef.current !== dedupeKey) {
-      firedKeyRef.current = dedupeKey;
-      onImpressionRef.current?.('widget');
-    }
-
+    window.addEventListener('message', handleMessage);
     return () => {
-      observer.disconnect();
-      host.innerHTML = '';
+      window.removeEventListener('message', handleMessage);
     };
-  }, [activeVideoUrl, hasWidget, isViewable, refreshKey, widgetContainerId, widgetScriptUrl]);
+  }, [frameId, refreshKey, widgetScriptUrl, widgetSrcDoc]);
+
+  const showActiveOutstream = Boolean(activeVideoUrl && hasOutstreamFrame);
+  const showActiveWidget = Boolean(widgetSrcDoc && widgetHasContent && !widgetFailed);
 
   return (
     <div className={`relative overflow-hidden ${className}`}>
-      {/* 1. Underlying high-CTR fallback card content (ALWAYS rendered so card is NEVER empty or black) */}
+      {/* 1. Underlying fallback visual (ALWAYS crisp while loading/unfilled so slot is NEVER empty or black) */}
       <div
         className={`h-full w-full transition-opacity duration-300 ${
-          activeVideoUrl || (widgetHasContent && !widgetFailed)
+          showActiveOutstream || showActiveWidget
             ? 'opacity-0 pointer-events-none'
             : 'opacity-100'
         }`}
@@ -176,7 +172,7 @@ export const NativeAdWidgetFrame: React.FC<NativeAdWidgetFrameProps> = ({
         {children}
       </div>
 
-      {/* 2. Active Outstream Video (if VAST or fallback MP4 is running) */}
+      {/* 2. Active Outstream Video (if VAST or fallback MP4 has decoded frames) */}
       {activeVideoUrl && (
         <>
           <video
@@ -188,10 +184,14 @@ export const NativeAdWidgetFrame: React.FC<NativeAdWidgetFrameProps> = ({
             playsInline
             loop
             preload="metadata"
+            onLoadedData={() => setHasOutstreamFrame(true)}
+            onPlaying={() => setHasOutstreamFrame(true)}
             onError={() => setVideoFailed(true)}
-            className="absolute inset-0 z-10 h-full w-full object-cover bg-[#0b0b0f]"
+            className={`absolute inset-0 z-10 h-full w-full object-cover bg-[#0b0b0f] transition-opacity duration-300 ${
+              hasOutstreamFrame ? 'opacity-100' : 'opacity-0 pointer-events-none'
+            }`}
           />
-          {showAudioToggle && (
+          {showAudioToggle && hasOutstreamFrame && (
             <button
               type="button"
               onClick={(e) => {
@@ -210,14 +210,26 @@ export const NativeAdWidgetFrame: React.FC<NativeAdWidgetFrameProps> = ({
         </>
       )}
 
-      {/* 3. Ad-Network Native Banner Slot (Adsterra/Monetag mounts on top when loaded) */}
-      {hasWidget && !widgetFailed && !activeVideoUrl && (
+      {/* 3. Isolated Ad-Network Native Banner Slot (unique document per card eliminates ID collisions) */}
+      {widgetSrcDoc && !widgetFailed && !activeVideoUrl && (
         <div
-          ref={widgetHostRef}
           data-testid="native-widget-slot"
-          className="absolute inset-0 z-10 h-full w-full flex items-center justify-center overflow-hidden pointer-events-auto"
-        />
+          className={`absolute inset-0 z-10 h-full w-full overflow-hidden transition-opacity duration-300 ${
+            widgetHasContent ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+          }`}
+        >
+          <iframe
+            key={frameId}
+            title="Sponsored banner content"
+            srcDoc={widgetSrcDoc}
+            sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox allow-same-origin"
+            loading="lazy"
+            onError={() => setWidgetFailed(true)}
+            className="h-full w-full border-0 bg-transparent"
+          />
+        </div>
       )}
     </div>
   );
 };
+

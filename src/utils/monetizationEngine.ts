@@ -410,3 +410,142 @@ export function consumeCappedDirectLinkIfEligible(options: {
   return { triggered: true, url: options.url.trim() };
 }
 
+export function shouldPreferVastProxy(hostname?: string): boolean {
+  if (!hostname) return true;
+  const normalized = hostname.trim().toLowerCase();
+  if (normalized === 'stardusty.net' || normalized === 'www.stardusty.net') {
+    return false;
+  }
+  return true;
+}
+
+export async function fetchVastXmlText(
+  vastTagUrl: string,
+  signal?: AbortSignal
+): Promise<string> {
+  if (!isValidExternalAdUrl(vastTagUrl)) return '';
+  const hostname = typeof window !== 'undefined' ? window.location.hostname : '';
+  const preferProxy = shouldPreferVastProxy(hostname);
+
+  const tryDirect = async (): Promise<string> => {
+    try {
+      const direct = await fetch(vastTagUrl, { signal });
+      if (direct.ok) {
+        const text = await direct.text();
+        if (/<VAST\b/i.test(text)) return text;
+      }
+    } catch {
+      // Blocked by CORS or network filter
+    }
+    return '';
+  };
+
+  const tryProxy = async (): Promise<string> => {
+    try {
+      const proxied = await fetch(
+        `/api/vast-proxy?url=${encodeURIComponent(vastTagUrl)}`,
+        { signal }
+      );
+      if (proxied.ok) {
+        const text = await proxied.text();
+        if (/<VAST\b/i.test(text)) return text;
+      }
+    } catch {
+      // Proxy unavailable or upstream empty
+    }
+    return '';
+  };
+
+  if (preferProxy) {
+    const proxied = await tryProxy();
+    if (proxied) return proxied;
+    return tryDirect();
+  }
+
+  const direct = await tryDirect();
+  if (direct) return direct;
+  return tryProxy();
+}
+
+function escapeHtmlAttr(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+export function buildIsolatedWidgetSrcDoc(options: {
+  scriptUrl: string;
+  containerId: string;
+  frameId: string;
+}): string {
+  if (!isValidExternalAdUrl(options.scriptUrl)) return '';
+  const safeScriptUrl = escapeHtmlAttr(options.scriptUrl.trim());
+  const safeContainerId = escapeHtmlAttr(
+    (options.containerId || 'stardusty-widget-slot').replace(/[^a-zA-Z0-9_-]/g, '')
+  );
+  const safeFrameId = escapeHtmlAttr(options.frameId.replace(/[^a-zA-Z0-9_-]/g, ''));
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<base target="_blank" />
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: transparent;
+    color: #f4f4f6;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  #${safeContainerId} {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  img { max-width: 100%; height: auto; object-fit: cover; border-radius: 8px; }
+  a { color: #ffffff; text-decoration: none; }
+</style>
+</head>
+<body>
+  <div id="${safeContainerId}" data-zone="${safeContainerId}"></div>
+  <script>
+    (function () {
+      var slot = document.getElementById("${safeContainerId}");
+      var notified = false;
+      function notifyReady() {
+        if (notified || !slot) return;
+        var hasContent =
+          slot.children.length > 0 ||
+          (slot.innerText && slot.innerText.trim().length > 0) ||
+          document.querySelectorAll('iframe, img, ins, a, video').length > 0;
+        if (!hasContent) return;
+        notified = true;
+        try {
+          window.parent.postMessage({ type: 'stardusty-widget-ready', frameId: "${safeFrameId}" }, '*');
+        } catch (e) {}
+      }
+      if (slot && typeof MutationObserver !== 'undefined') {
+        var obs = new MutationObserver(notifyReady);
+        obs.observe(document.body, { childList: true, subtree: true });
+      }
+      window.setTimeout(notifyReady, 1800);
+    })();
+  </script>
+  <script async data-cfasync="false" src="${safeScriptUrl}"></script>
+</body>
+</html>`;
+}
+
+

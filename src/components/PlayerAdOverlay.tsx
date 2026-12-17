@@ -1,7 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Volume2, VolumeX, ExternalLink, FastForward, ShieldCheck, CheckCircle2 } from 'lucide-react';
 import { MONETIZATION_CONFIG, VastTagConfig } from '../config/monetization';
-import { fireImpressionBeacons, parseVastXml, VastMediaResult } from '../utils/monetizationEngine';
+import {
+  fetchVastXmlText,
+  fireImpressionBeacons,
+  parseVastXml,
+  VastMediaResult
+} from '../utils/monetizationEngine';
 
 export type PlayerAdMode = 'preroll' | 'midroll' | 'rewarded';
 
@@ -39,8 +44,10 @@ export const PlayerAdOverlay: React.FC<PlayerAdOverlayProps> = ({
   const [resolvedVast, setResolvedVast] = useState<VastMediaResult | null>(null);
   const [totalSec, setTotalSec] = useState<number>(cfg.durationSec);
   const [elapsedSec, setElapsedSec] = useState<number>(0);
-  const [isMuted, setIsMuted] = useState<boolean>(false);
+  // Default muted so browsers always allow immediate VAST autoplay without losing transient gesture activation
+  const [isMuted, setIsMuted] = useState<boolean>(true);
   const [videoFailed, setVideoFailed] = useState<boolean>(false);
+  const [hasVideoFrame, setHasVideoFrame] = useState<boolean>(false);
   const adVideoRef = useRef<HTMLVideoElement | null>(null);
   const firedImpressionRef = useRef<boolean>(false);
   const firedStartRef = useRef<boolean>(false);
@@ -57,43 +64,14 @@ export const PlayerAdOverlay: React.FC<PlayerAdOverlayProps> = ({
     firedCompleteRef.current = false;
     setElapsedSec(0);
     setVideoFailed(false);
+    setHasVideoFrame(false);
     setTotalSec(cfg.durationSec);
 
     if (cfg.vastTagUrl && /^https?:\/\//i.test(cfg.vastTagUrl)) {
       const controller = new AbortController();
       const timeout = window.setTimeout(() => controller.abort(), 8500);
 
-      const loadVastXml = async (): Promise<string> => {
-        const isLocalDev =
-          typeof window !== 'undefined' &&
-          (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
-
-        if (!isLocalDev) {
-          try {
-            const direct = await fetch(cfg.vastTagUrl, { signal: controller.signal });
-            if (direct.ok) {
-              const text = await direct.text();
-              if (/<VAST\b/i.test(text)) return text;
-            }
-          } catch {
-            // CORS or adblock shield on direct domain — try same-origin proxy fallback
-          }
-        }
-        try {
-          const proxied = await fetch(
-            `/api/vast-proxy?url=${encodeURIComponent(cfg.vastTagUrl)}`,
-            { signal: controller.signal }
-          );
-          if (proxied.ok) {
-            return await proxied.text();
-          }
-        } catch {
-          // Graceful fallback to sponsor stage
-        }
-        return '';
-      };
-
-      loadVastXml()
+      fetchVastXmlText(cfg.vastTagUrl, controller.signal)
         .then((xml) => {
           if (cancelled || !xml) return;
           const parsed = parseVastXml(xml);
@@ -148,15 +126,29 @@ export const PlayerAdOverlay: React.FC<PlayerAdOverlayProps> = ({
     ? resolvedVast?.mediaUrl || (cfg.fallbackClipUrl ? cfg.fallbackClipUrl : '')
     : '';
 
-  // Ensure VAST video starts immediately across browsers (muted fallback if autoplay policy blocks audio)
+  // Ensure VAST video starts muted cleanly across mobile & desktop browsers + fails over if stalled
   useEffect(() => {
     const el = adVideoRef.current;
-    if (!el || !activeVideoUrl) return;
+    if (!el || !activeVideoUrl) {
+      setHasVideoFrame(false);
+      return;
+    }
+
+    setHasVideoFrame(false);
+    el.muted = isMuted;
     el.play().catch(() => {
       el.muted = true;
       setIsMuted(true);
-      el.play().catch(() => {});
+      el.play().catch(() => setVideoFailed(true));
     });
+
+    const stallGuard = window.setTimeout(() => {
+      if (el.readyState < 2 && el.currentTime === 0) {
+        setVideoFailed(true);
+      }
+    }, 7500);
+
+    return () => window.clearTimeout(stallGuard);
   }, [activeVideoUrl]);
 
   const skipThreshold = isRewarded
@@ -195,18 +187,70 @@ export const PlayerAdOverlay: React.FC<PlayerAdOverlayProps> = ({
       data-testid={isRewarded ? 'rewarded-ad-overlay' : 'player-ad-overlay'}
       data-ad-mode={mode}
       data-vast-active={activeVideoUrl ? 'true' : 'false'}
+      data-vast-frame-ready={hasVideoFrame ? 'true' : 'false'}
       className="absolute inset-0 z-40 flex flex-col justify-between bg-[#0c0d13] text-white select-none"
       onClick={(e) => e.stopPropagation()}
     >
-      {/* Background: Real VAST / Sponsor MP4 if configured, otherwise monochrome dark ambient cinema surface */}
-      {activeVideoUrl ? (
+      {/* Underlying Sponsor Stage: always visible while resolving VAST XML or buffering frame 1 (zero black box) */}
+      <div
+        className={`absolute inset-0 flex flex-col items-center justify-center px-6 text-center bg-[radial-gradient(ellipse_at_top,rgba(255,255,255,0.08),rgba(12,13,19,0.98)_70%)] transition-opacity duration-300 ${
+          activeVideoUrl && hasVideoFrame ? 'opacity-0 pointer-events-none' : 'opacity-100'
+        }`}
+        aria-live="polite"
+      >
+        <div className="max-w-lg space-y-3 rounded-2xl border border-white/14 bg-[#141620]/85 px-6 py-6 sm:px-8 sm:py-7 backdrop-blur-2xl shadow-[0_24px_60px_rgba(0,0,0,0.75)]">
+          <div className="inline-flex items-center gap-2 text-xs font-medium text-white/65">
+            {isRewarded ? (
+              <CheckCircle2 className="h-4 w-4 text-white" />
+            ) : (
+              <ShieldCheck className="h-4 w-4 text-white/85" />
+            )}
+            <span>{cfg.sponsorName}</span>
+            <span aria-hidden="true">·</span>
+            <span className="tabular-nums">{remainingSec}s</span>
+          </div>
+
+          <h3 className="text-lg sm:text-2xl font-extrabold tracking-tight text-white">
+            {headline}
+          </h3>
+          <p className="text-xs sm:text-sm text-white/65 leading-relaxed">
+            {cfg.sponsorSubline}
+          </p>
+
+          <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+            <a
+              href={targetHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2 text-xs sm:text-sm font-bold text-[#0b0b0d] hover:bg-[#e8e8ea] transition-colors"
+            >
+              <span>{cfg.ctaLabel}</span>
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+          </div>
+        </div>
+      </div>
+
+      {/* Real VAST MP4 Video Layer: fades in smoothly over sponsor stage as soon as frames decode */}
+      {activeVideoUrl && (
         <video
           ref={adVideoRef}
           data-testid="vast-video-element"
           src={activeVideoUrl}
           autoPlay
           playsInline
+          preload="auto"
           muted={isMuted}
+          onLoadedData={() => setHasVideoFrame(true)}
+          onPlaying={() => {
+            setHasVideoFrame(true);
+            fireStartTrackingOnce();
+          }}
+          onTimeUpdate={(e) => {
+            if (!hasVideoFrame && e.currentTarget.currentTime > 0) {
+              setHasVideoFrame(true);
+            }
+          }}
           onPlay={fireStartTrackingOnce}
           onEnded={() => {
             fireCompleteTrackingOnce();
@@ -217,7 +261,6 @@ export const PlayerAdOverlay: React.FC<PlayerAdOverlayProps> = ({
           }}
           onError={() => {
             const el = adVideoRef.current;
-            // Fallback seamlessly to muted autoplay if browser blocks unmuted video
             if (el && !el.muted) {
               el.muted = true;
               setIsMuted(true);
@@ -226,45 +269,10 @@ export const PlayerAdOverlay: React.FC<PlayerAdOverlayProps> = ({
             }
             setVideoFailed(true);
           }}
-          className="absolute inset-0 h-full w-full object-contain bg-black"
+          className={`absolute inset-0 h-full w-full object-contain bg-black transition-opacity duration-300 ${
+            hasVideoFrame ? 'opacity-100' : 'opacity-0 pointer-events-none'
+          }`}
         />
-      ) : (
-        <div
-          className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center bg-[radial-gradient(ellipse_at_top,rgba(255,255,255,0.08),rgba(12,13,19,0.98)_70%)]"
-          aria-live="polite"
-        >
-          <div className="max-w-lg space-y-3 rounded-2xl border border-white/14 bg-[#141620]/85 px-6 py-6 sm:px-8 sm:py-7 backdrop-blur-2xl shadow-[0_24px_60px_rgba(0,0,0,0.75)]">
-            <div className="inline-flex items-center gap-2 text-xs font-medium text-white/65">
-              {isRewarded ? (
-                <CheckCircle2 className="h-4 w-4 text-white" />
-              ) : (
-                <ShieldCheck className="h-4 w-4 text-white/85" />
-              )}
-              <span>{cfg.sponsorName}</span>
-              <span aria-hidden="true">·</span>
-              <span className="tabular-nums">{remainingSec}s</span>
-            </div>
-
-            <h3 className="text-lg sm:text-2xl font-extrabold tracking-tight text-white">
-              {headline}
-            </h3>
-            <p className="text-xs sm:text-sm text-white/65 leading-relaxed">
-              {cfg.sponsorSubline}
-            </p>
-
-            <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
-              <a
-                href={targetHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2 text-xs sm:text-sm font-bold text-[#0b0b0d] hover:bg-[#e8e8ea] transition-colors"
-              >
-                <span>{cfg.ctaLabel}</span>
-                <ExternalLink className="h-3.5 w-3.5" />
-              </a>
-            </div>
-          </div>
-        </div>
       )}
 
       {/* Subtle top and bottom scrims for legibility over VAST video */}
@@ -281,18 +289,39 @@ export const PlayerAdOverlay: React.FC<PlayerAdOverlayProps> = ({
         {activeVideoUrl && (
           <button
             type="button"
+            data-testid="vast-audio-toggle"
             onClick={() => {
               const next = !isMuted;
               setIsMuted(next);
               if (adVideoRef.current) adVideoRef.current.muted = next;
             }}
             aria-label={isMuted ? 'Unmute ad' : 'Mute ad'}
-            className="pointer-events-auto grid h-9 w-9 place-items-center rounded-full border border-white/15 bg-[#141620]/85 text-white hover:bg-white/15 transition-colors cursor-pointer backdrop-blur-md"
+            className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#141620]/85 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/15 transition-colors cursor-pointer backdrop-blur-md"
           >
-            {isMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+            {isMuted ? (
+              <>
+                <VolumeX className="h-3.5 w-3.5" />
+                <span>Unmute</span>
+              </>
+            ) : (
+              <Volume2 className="h-3.5 w-3.5" />
+            )}
           </button>
         )}
       </div>
+
+      {/* Clickable VAST Center Surface (only active when real VAST video frame is playing) */}
+      {activeVideoUrl && hasVideoFrame ? (
+        <a
+          href={targetHref}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={cfg.ctaLabel || 'Open sponsored offer'}
+          className="relative z-10 flex-1 block cursor-pointer"
+        />
+      ) : (
+        <div className="flex-1" />
+      )}
 
       {/* Bottom Ad Progress + Skip Control */}
       <div className="relative z-10 px-4 sm:px-6 pb-4 pt-8 bg-gradient-to-t from-black/85 via-black/45 to-transparent space-y-3">

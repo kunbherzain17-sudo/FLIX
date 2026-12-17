@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X, CheckCircle2, Zap, Layers, Send, ArrowUpRight } from 'lucide-react';
 import { TELEGRAM_CHANNEL_URL, TELEGRAM_HANDLE } from '../config/community';
 import {
@@ -47,28 +48,30 @@ export const StardustyPlusModal: React.FC<StardustyPlusModalProps> = ({
     };
   }, [isOpen, isWatchingRewardAd, onClose]);
 
-  if (!isOpen) return null;
+  if (!isOpen || typeof document === 'undefined') return null;
 
   const isPassActive = isPriorityPassActive(passState);
   const remainingLabel = formatPriorityPassRemaining(getPriorityPassRemainingMs(passState));
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="stardusty-plus-title"
       data-testid="stardusty-plus-modal"
-      className="fixed inset-0 z-[130] flex items-center justify-center bg-black/80 backdrop-blur-xl p-4 animate-fade-in"
+      className="fixed inset-0 z-[200] flex items-center justify-center bg-black/85 backdrop-blur-xl p-4"
       onClick={() => {
         if (!isWatchingRewardAd) onClose();
       }}
     >
       <div
-        className="relative w-full max-w-lg overflow-hidden rounded-3xl border border-white/15 bg-[#121216] text-white shadow-[0_28px_70px_rgba(0,0,0,0.85)]"
+        className={`relative w-full ${
+          isWatchingRewardAd ? 'max-w-2xl' : 'max-w-lg'
+        } overflow-hidden rounded-3xl border border-white/15 bg-[#121216] text-white shadow-[0_28px_70px_rgba(0,0,0,0.92)]`}
         onClick={(e) => e.stopPropagation()}
       >
         {isWatchingRewardAd ? (
-          <div className="relative h-[360px] w-full bg-[#0c0d13]">
+          <div className="relative w-full aspect-video min-h-[300px] sm:min-h-[360px] bg-[#0c0d13]">
             <PlayerAdOverlay
               mode="rewarded"
               rewardLabel="Stardusty Plus · 24h 4K Ad-Free Pass"
@@ -184,6 +187,7 @@ export const StardustyPlusModal: React.FC<StardustyPlusModalProps> = ({
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

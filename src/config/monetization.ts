@@ -173,10 +173,10 @@ export const MONETIZATION_CONFIG: MonetizationConfig = {
     ]
   },
 
-  // 3. Native In-Feed Outstream Video + Native Banner Widget (1 slot per ~13 catalog items)
+  // 3. Native In-Feed Outstream Video + Native Banner Widget (1 slot per ~10 catalog items)
   nativeFeed: {
     enabled: true,
-    injectEveryItems: 13,
+    injectEveryItems: 10,
     outstream: {
       vastTagUrl: env.VITE_VAST_OUTSTREAM_FEED_URL || '',
       fallbackClipUrl: env.VITE_SPONSOR_FEED_MP4 || ''

@@ -79,7 +79,21 @@ export const PauseScreenAdCard: React.FC<PauseScreenAdCardProps> = ({
             refreshKey={refreshCycle}
             showAudioToggle={true}
             className="h-full w-full"
-          />
+          >
+            <a
+              href={activeOffer.targetUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex h-full w-full flex-col items-center justify-center gap-2 bg-[radial-gradient(ellipse_at_top_right,rgba(255,255,255,0.09),rgba(14,15,21,0.98)_75%)] px-4 text-center hover:bg-white/[0.04] transition-colors"
+            >
+              <span className="grid h-10 w-10 place-items-center rounded-xl border border-white/14 bg-white/[0.06] text-white/85">
+                <Shield className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <span className="text-[11px] font-semibold text-white/75 line-clamp-1">
+                {activeOffer.sponsorName} · {activeOffer.badgeText}
+              </span>
+            </a>
+          </NativeAdWidgetFrame>
         </div>
       )}
 

@@ -269,3 +269,33 @@ test('consumeCappedDirectLinkIfEligible enforces Priority Pass bypass, valid HTT
     { triggered: false, url: null }
   );
 });
+
+test('shouldPreferVastProxy routes staging/localhost via proxy and production domain direct first', async () => {
+  const mod = await import('./monetizationEngine');
+  assert.equal(mod.shouldPreferVastProxy('stardusty.net'), false);
+  assert.equal(mod.shouldPreferVastProxy('www.stardusty.net'), false);
+  assert.equal(mod.shouldPreferVastProxy('localhost'), true);
+  assert.equal(mod.shouldPreferVastProxy('preview-app.run.app'), true);
+  assert.equal(mod.shouldPreferVastProxy(''), true);
+});
+
+test('buildIsolatedWidgetSrcDoc isolates container ID inside valid escaped document', async () => {
+  const mod = await import('./monetizationEngine');
+  const html = mod.buildIsolatedWidgetSrcDoc({
+    scriptUrl: 'https://bancadeltempoidea.org/21/8d2700637e83c3b771645211fe23a8a8',
+    containerId: 'container-8d2700637e83c3b771645211fe23a8a8',
+    frameId: 'slot-123'
+  });
+  assert.ok(html.includes('id="container-8d2700637e83c3b771645211fe23a8a8"'));
+  assert.ok(html.includes('https://bancadeltempoidea.org/21/8d2700637e83c3b771645211fe23a8a8'));
+  assert.ok(html.includes('stardusty-widget-ready'));
+  assert.equal(
+    mod.buildIsolatedWidgetSrcDoc({
+      scriptUrl: 'javascript:alert(1)',
+      containerId: 'bad',
+      frameId: 'f1'
+    }),
+    ''
+  );
+});
+
