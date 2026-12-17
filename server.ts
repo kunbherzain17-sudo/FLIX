@@ -6749,7 +6749,6 @@ async function startServer() {
 
   app.use((req, res, next) => {
     res.setHeader('Referrer-Policy', 'no-referrer');
-    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Vary', 'Accept-Encoding');
 
