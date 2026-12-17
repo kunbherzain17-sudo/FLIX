@@ -127,6 +127,10 @@ export const NativeAdWidgetFrame: React.FC<NativeAdWidgetFrameProps> = ({
     script.async = true;
     script.src = widgetScriptUrl.trim();
     script.setAttribute('data-cfasync', 'false');
+    script.setAttribute('fetchpriority', 'high');
+    if (widgetContainerId.trim()) {
+      script.dataset.zone = widgetContainerId.trim();
+    }
 
     host.appendChild(slot);
     host.appendChild(script);

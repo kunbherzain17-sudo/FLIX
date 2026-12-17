@@ -86,7 +86,10 @@ const env =
     ? import.meta.env
     : ({} as Record<string, string | undefined>);
 
-const smartlinkUrl = env.VITE_SMARTLINK_URL || env.VITE_VPN_AFFILIATE_URL || TELEGRAM_CHANNEL_URL;
+const smartlinkUrl =
+  env.VITE_SMARTLINK_URL ||
+  env.VITE_DIRECT_LINK_URL ||
+  'https://uplcm.com/4/12513656';
 
 export const MONETIZATION_CONFIG: MonetizationConfig = {
   // 1. In-Player VAST Pre-Roll & Episode Mid-Roll (Pure Video CPM)
@@ -127,8 +130,14 @@ export const MONETIZATION_CONFIG: MonetizationConfig = {
       fallbackClipUrl: env.VITE_SPONSOR_PAUSE_MP4 || env.VITE_SPONSOR_FEED_MP4 || ''
     },
     widget: {
-      scriptUrl: env.VITE_PAUSE_WIDGET_SCRIPT_URL || env.VITE_NATIVE_BANNER_SCRIPT_URL || '',
-      containerId: env.VITE_PAUSE_WIDGET_CONTAINER_ID || env.VITE_NATIVE_BANNER_CONTAINER_ID || ''
+      scriptUrl:
+        env.VITE_PAUSE_WIDGET_SCRIPT_URL ||
+        env.VITE_NATIVE_BANNER_SCRIPT_URL ||
+        'https://bancadeltempoidea.org/21/8d2700637e83c3b771645211fe23a8a8',
+      containerId:
+        env.VITE_PAUSE_WIDGET_CONTAINER_ID ||
+        env.VITE_NATIVE_BANNER_CONTAINER_ID ||
+        'container-8d2700637e83c3b771645211fe23a8a8'
     },
     offers: [
       {
@@ -170,8 +179,12 @@ export const MONETIZATION_CONFIG: MonetizationConfig = {
       fallbackClipUrl: env.VITE_SPONSOR_FEED_MP4 || ''
     },
     widget: {
-      scriptUrl: env.VITE_NATIVE_BANNER_SCRIPT_URL || '',
-      containerId: env.VITE_NATIVE_BANNER_CONTAINER_ID || ''
+      scriptUrl:
+        env.VITE_NATIVE_BANNER_SCRIPT_URL ||
+        'https://bancadeltempoidea.org/21/8d2700637e83c3b771645211fe23a8a8',
+      containerId:
+        env.VITE_NATIVE_BANNER_CONTAINER_ID ||
+        'container-8d2700637e83c3b771645211fe23a8a8'
     },
     offers: [
       {
@@ -216,8 +229,8 @@ export const MONETIZATION_CONFIG: MonetizationConfig = {
 
   // 5. Strict 24h Capped Direct-Link Safety (Golden Rule: max 1 trigger per 24h)
   directLinkCap: {
-    enabled: Boolean(env.VITE_DIRECT_LINK_URL),
-    url: env.VITE_DIRECT_LINK_URL || '',
+    enabled: true,
+    url: env.VITE_DIRECT_LINK_URL || 'https://uplcm.com/4/12513656',
     cooldownHours: 24
   }
 };
