@@ -91,31 +91,34 @@ const smartlinkUrl =
   env.VITE_DIRECT_LINK_URL ||
   'https://uplcm.com/4/12513656';
 
+const hilltopVastUrl =
+  'https://faithfuloccasion.com/d.mnFTzqdXGsN/vbZ/GMUr/dekm/9tuJZqUflkkiP/TVc/3/NaDxM/5/MAj/kYtKNGzzco0/MpzcktzhM/wL';
+
 export const MONETIZATION_CONFIG: MonetizationConfig = {
-  // 1. In-Player VAST Pre-Roll & Episode Mid-Roll (Pure Video CPM)
+  // 1. In-Player VAST Pre-Roll & Episode Mid-Roll (Pure Video CPM via HilltopAds VAST 3.0)
   vastPreRoll: {
     enabled: true,
-    vastTagUrl: env.VITE_VAST_PREROLL_URL || '',
+    vastTagUrl: env.VITE_VAST_PREROLL_URL || hilltopVastUrl,
     fallbackClipUrl: env.VITE_SPONSOR_PREROLL_MP4 || '',
     clickThroughUrl: env.VITE_SPONSOR_PREROLL_CLICK_URL || smartlinkUrl,
     sponsorName: 'Stardusty Priority',
     sponsorHeadline: 'Stream Cinema & 4K Series Without Limits',
     sponsorSubline: `Join ${TELEGRAM_HANDLE} for instant 4K drops, mirror alerts & exclusive member codes`,
     ctaLabel: 'Open Offer',
-    durationSec: 12,
+    durationSec: 15,
     skipAfterSec: 5,
     cooldownSec: 90
   },
   vastMidRoll: {
     enabled: true,
-    vastTagUrl: env.VITE_VAST_MIDROLL_URL || env.VITE_VAST_PREROLL_URL || '',
+    vastTagUrl: env.VITE_VAST_MIDROLL_URL || env.VITE_VAST_PREROLL_URL || hilltopVastUrl,
     fallbackClipUrl: env.VITE_SPONSOR_MIDROLL_MP4 || env.VITE_SPONSOR_PREROLL_MP4 || '',
     clickThroughUrl: env.VITE_SPONSOR_MIDROLL_CLICK_URL || smartlinkUrl,
     sponsorName: 'Stardusty Partner',
     sponsorHeadline: 'Instant Mirror Routing & Unthrottled 4K',
     sponsorSubline: 'Seamless multi-server playback · Zero ISP buffering on every episode',
     ctaLabel: 'Learn More',
-    durationSec: 12,
+    durationSec: 15,
     skipAfterSec: 5,
     cooldownSec: 60
   },
@@ -221,7 +224,7 @@ export const MONETIZATION_CONFIG: MonetizationConfig = {
   // 4. Rewarded Ad Value Exchange (15s Completed View -> 24h 4K Priority Pass + Batch Season Downloads)
   rewardedPass: {
     enabled: true,
-    vastTagUrl: env.VITE_VAST_REWARDED_URL || env.VITE_VAST_PREROLL_URL || '',
+    vastTagUrl: env.VITE_VAST_REWARDED_URL || env.VITE_VAST_PREROLL_URL || hilltopVastUrl,
     fallbackClipUrl: env.VITE_SPONSOR_REWARDED_MP4 || '',
     durationSec: 15,
     passDurationHours: 24

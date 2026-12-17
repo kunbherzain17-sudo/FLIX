@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Volume2, VolumeX, ExternalLink, FastForward, ShieldCheck, CheckCircle2 } from 'lucide-react';
 import { MONETIZATION_CONFIG, VastTagConfig } from '../config/monetization';
-import { parseVastXml, VastMediaResult } from '../utils/monetizationEngine';
+import { fireImpressionBeacons, parseVastXml, VastMediaResult } from '../utils/monetizationEngine';
 
 export type PlayerAdMode = 'preroll' | 'midroll' | 'rewarded';
 
@@ -43,6 +43,8 @@ export const PlayerAdOverlay: React.FC<PlayerAdOverlayProps> = ({
   const [videoFailed, setVideoFailed] = useState<boolean>(false);
   const adVideoRef = useRef<HTMLVideoElement | null>(null);
   const firedImpressionRef = useRef<boolean>(false);
+  const firedStartRef = useRef<boolean>(false);
+  const firedCompleteRef = useRef<boolean>(false);
   const completedRef = useRef<boolean>(false);
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
@@ -51,21 +53,56 @@ export const PlayerAdOverlay: React.FC<PlayerAdOverlayProps> = ({
     let cancelled = false;
     completedRef.current = false;
     firedImpressionRef.current = false;
+    firedStartRef.current = false;
+    firedCompleteRef.current = false;
     setElapsedSec(0);
     setVideoFailed(false);
     setTotalSec(cfg.durationSec);
 
     if (cfg.vastTagUrl && /^https?:\/\//i.test(cfg.vastTagUrl)) {
       const controller = new AbortController();
-      const timeout = window.setTimeout(() => controller.abort(), 3200);
-      fetch(cfg.vastTagUrl, { signal: controller.signal })
-        .then((res) => (res.ok ? res.text() : ''))
+      const timeout = window.setTimeout(() => controller.abort(), 8500);
+
+      const loadVastXml = async (): Promise<string> => {
+        const isLocalDev =
+          typeof window !== 'undefined' &&
+          (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+
+        if (!isLocalDev) {
+          try {
+            const direct = await fetch(cfg.vastTagUrl, { signal: controller.signal });
+            if (direct.ok) {
+              const text = await direct.text();
+              if (/<VAST\b/i.test(text)) return text;
+            }
+          } catch {
+            // CORS or adblock shield on direct domain — try same-origin proxy fallback
+          }
+        }
+        try {
+          const proxied = await fetch(
+            `/api/vast-proxy?url=${encodeURIComponent(cfg.vastTagUrl)}`,
+            { signal: controller.signal }
+          );
+          if (proxied.ok) {
+            return await proxied.text();
+          }
+        } catch {
+          // Graceful fallback to sponsor stage
+        }
+        return '';
+      };
+
+      loadVastXml()
         .then((xml) => {
           if (cancelled || !xml) return;
           const parsed = parseVastXml(xml);
           if (parsed) {
             setResolvedVast(parsed);
-            setTotalSec(parsed.durationSec);
+            const boundedDuration = isRewarded
+              ? Math.min(20, Math.max(12, parsed.durationSec))
+              : Math.min(20, Math.max(10, parsed.durationSec));
+            setTotalSec(boundedDuration);
           }
         })
         .catch(() => {})
@@ -81,7 +118,7 @@ export const PlayerAdOverlay: React.FC<PlayerAdOverlayProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [cfg.vastTagUrl, cfg.durationSec, mode]);
+  }, [cfg.vastTagUrl, cfg.durationSec, isRewarded, mode]);
 
   // Fire VAST impression beacons once when ad displays
   useEffect(() => {
@@ -89,23 +126,42 @@ export const PlayerAdOverlay: React.FC<PlayerAdOverlayProps> = ({
     const impressions = resolvedVast?.impressionUrls || [];
     if (impressions.length === 0) return;
     firedImpressionRef.current = true;
-    impressions.forEach((url) => {
-      try {
-        const img = new Image();
-        img.referrerPolicy = 'no-referrer';
-        img.src = url;
-      } catch {
-        // ignore impression errors
-      }
-    });
+    fireImpressionBeacons(impressions);
   }, [resolvedVast]);
+
+  const fireStartTrackingOnce = () => {
+    if (firedStartRef.current || !resolvedVast?.startTrackingUrls?.length) return;
+    firedStartRef.current = true;
+    fireImpressionBeacons(resolvedVast.startTrackingUrls);
+  };
+
+  const fireCompleteTrackingOnce = () => {
+    if (firedCompleteRef.current || !resolvedVast?.completeTrackingUrls?.length) return;
+    firedCompleteRef.current = true;
+    fireImpressionBeacons(resolvedVast.completeTrackingUrls);
+  };
+
+  const fireCompleteRef = useRef<() => void>(() => {});
+  fireCompleteRef.current = fireCompleteTrackingOnce;
 
   const activeVideoUrl = !videoFailed
     ? resolvedVast?.mediaUrl || (cfg.fallbackClipUrl ? cfg.fallbackClipUrl : '')
     : '';
+
+  // Ensure VAST video starts immediately across browsers (muted fallback if autoplay policy blocks audio)
+  useEffect(() => {
+    const el = adVideoRef.current;
+    if (!el || !activeVideoUrl) return;
+    el.play().catch(() => {
+      el.muted = true;
+      setIsMuted(true);
+      el.play().catch(() => {});
+    });
+  }, [activeVideoUrl]);
+
   const skipThreshold = isRewarded
     ? totalSec
-    : Math.min(totalSec, resolvedVast?.skipAfterSec ?? cfg.skipAfterSec);
+    : Math.min(totalSec, cfg.skipAfterSec);
   const remainingSec = Math.max(0, totalSec - elapsedSec);
   const remainingToSkip = Math.max(0, skipThreshold - elapsedSec);
   const canSkip = !isRewarded && remainingToSkip <= 0;
@@ -118,6 +174,7 @@ export const PlayerAdOverlay: React.FC<PlayerAdOverlayProps> = ({
         const next = prev + 1;
         if (next >= totalSec && !completedRef.current) {
           completedRef.current = true;
+          fireCompleteRef.current();
           window.setTimeout(() => onCompleteRef.current(), 120);
         }
         return Math.min(totalSec, next);
@@ -127,12 +184,17 @@ export const PlayerAdOverlay: React.FC<PlayerAdOverlayProps> = ({
   }, [totalSec]);
 
   const targetHref = resolvedVast?.clickThroughUrl || cfg.clickThroughUrl;
-  const headline = resolvedVast?.adTitle || cfg.sponsorHeadline;
+  const cleanVastTitle =
+    resolvedVast?.adTitle && !/^\d+$/.test(resolvedVast.adTitle.trim())
+      ? resolvedVast.adTitle.trim()
+      : '';
+  const headline = cleanVastTitle || cfg.sponsorHeadline;
 
   return (
     <div
       data-testid={isRewarded ? 'rewarded-ad-overlay' : 'player-ad-overlay'}
       data-ad-mode={mode}
+      data-vast-active={activeVideoUrl ? 'true' : 'false'}
       className="absolute inset-0 z-40 flex flex-col justify-between bg-[#0c0d13] text-white select-none"
       onClick={(e) => e.stopPropagation()}
     >
@@ -140,17 +202,30 @@ export const PlayerAdOverlay: React.FC<PlayerAdOverlayProps> = ({
       {activeVideoUrl ? (
         <video
           ref={adVideoRef}
+          data-testid="vast-video-element"
           src={activeVideoUrl}
           autoPlay
           playsInline
           muted={isMuted}
+          onPlay={fireStartTrackingOnce}
           onEnded={() => {
+            fireCompleteTrackingOnce();
             if (!completedRef.current) {
               completedRef.current = true;
               onComplete();
             }
           }}
-          onError={() => setVideoFailed(true)}
+          onError={() => {
+            const el = adVideoRef.current;
+            // Fallback seamlessly to muted autoplay if browser blocks unmuted video
+            if (el && !el.muted) {
+              el.muted = true;
+              setIsMuted(true);
+              el.play().catch(() => setVideoFailed(true));
+              return;
+            }
+            setVideoFailed(true);
+          }}
           className="absolute inset-0 h-full w-full object-contain bg-black"
         />
       ) : (

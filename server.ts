@@ -6899,6 +6899,51 @@ async function startServer() {
     res.status(404).send('// hls.min.js not found');
   });
 
+  app.get('/api/vast-proxy', async (req, res) => {
+    const rawUrl = String(req.query.url || '').trim();
+    if (!rawUrl || !isPublicHttpUrl(rawUrl)) {
+      res.status(400).json({ error: 'Valid VAST URL required.' });
+      return;
+    }
+
+    try {
+      const clientUa = String(req.headers['user-agent'] || '');
+      const safeUa =
+        clientUa && !/HeadlessChrome|Playwright|curl|wget/i.test(clientUa)
+          ? clientUa
+          : UPSTREAM_USER_AGENT;
+      const upstreamRes = await fetchWithTimeout(
+        rawUrl,
+        {
+          headers: {
+            'User-Agent': safeUa,
+            Accept: 'application/xml, text/xml, */*;q=0.8',
+            Referer: 'https://stardusty.net/',
+            Origin: 'https://stardusty.net'
+          }
+        },
+        7500
+      );
+
+      if (!upstreamRes.ok) {
+        res.status(502).end();
+        return;
+      }
+
+      const xmlText = await upstreamRes.text();
+      if (!/<VAST\b/i.test(xmlText)) {
+        res.status(204).end();
+        return;
+      }
+
+      res.setHeader('Content-Type', 'text/xml; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store, no-cache');
+      res.send(xmlText);
+    } catch {
+      res.status(504).end();
+    }
+  });
+
   app.get('/api/trailer', async (req, res) => {
     const rawType = req.query.type === 'tv' ? 'tv' : req.query.type === 'movie' ? 'movie' : null;
     const rawId = Number(req.query.id);

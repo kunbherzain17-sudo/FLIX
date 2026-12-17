@@ -43,7 +43,7 @@ class MemoryStorage implements Storage {
   }
 }
 
-test('parseVastXml extracts MP4 media URL, skipoffset, clickthrough, and impressions cleanly', () => {
+test('parseVastXml extracts MP4 media URL, skipoffset, clickthrough, impressions, and scopes to first Ad pod', () => {
   const sampleVast = `<?xml version="1.0" encoding="UTF-8"?>
   <VAST version="3.0">
     <Ad id="ad-101">
@@ -53,6 +53,10 @@ test('parseVastXml extracts MP4 media URL, skipoffset, clickthrough, and impress
         <Creatives>
           <Creative>
             <Linear skipoffset="00:00:05">
+              <TrackingEvents>
+                <Tracking event="start"><![CDATA[https://track.example.com/start?id=1]]></Tracking>
+                <Tracking event="complete"><![CDATA[https://track.example.com/complete?id=1]]></Tracking>
+              </TrackingEvents>
               <Duration>00:00:15</Duration>
               <VideoClicks>
                 <ClickThrough><![CDATA[https://sponsor.example.com/offer]]></ClickThrough>
@@ -70,6 +74,23 @@ test('parseVastXml extracts MP4 media URL, skipoffset, clickthrough, and impress
         </Creatives>
       </InLine>
     </Ad>
+    <Ad id="ad-102">
+      <InLine>
+        <Impression><![CDATA[https://track.example.com/imp?id=2]]></Impression>
+        <Creatives>
+          <Creative>
+            <Linear skipoffset="00:00:15">
+              <Duration>00:00:30</Duration>
+              <MediaFiles>
+                <MediaFile delivery="progressive" type="video/mp4" bitrate="5000">
+                  https://cdn.example.com/second-ad.mp4
+                </MediaFile>
+              </MediaFiles>
+            </Linear>
+          </Creative>
+        </Creatives>
+      </InLine>
+    </Ad>
   </VAST>`;
 
   const parsed = parseVastXml(sampleVast);
@@ -80,6 +101,8 @@ test('parseVastXml extracts MP4 media URL, skipoffset, clickthrough, and impress
   assert.equal(parsed.clickThroughUrl, 'https://sponsor.example.com/offer');
   assert.equal(parsed.adTitle, 'Stardusty Sponsor Clip');
   assert.deepEqual(parsed.impressionUrls, ['https://track.example.com/imp?id=1']);
+  assert.deepEqual(parsed.startTrackingUrls, ['https://track.example.com/start?id=1']);
+  assert.deepEqual(parsed.completeTrackingUrls, ['https://track.example.com/complete?id=1']);
 });
 
 test('parseVastDurationToSeconds handles HH:MM:SS, MM:SS, and percentage strings', () => {

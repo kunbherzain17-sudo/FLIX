@@ -12,6 +12,8 @@ export interface VastMediaResult {
   durationSec: number;
   skipAfterSec: number;
   impressionUrls: string[];
+  startTrackingUrls: string[];
+  completeTrackingUrls: string[];
   adTitle?: string;
 }
 
@@ -88,13 +90,17 @@ export function parseVastXml(xmlText: string): VastMediaResult | null {
     return null;
   }
 
-  const durationMatch = xmlText.match(/<Duration>([\s\S]*?)<\/Duration>/i);
+  // Scope parsing to the first <Ad> pod so multi-ad responses never mix media, clickthrough, or beacons
+  const firstAdMatch = xmlText.match(/<Ad\b[^>]*>([\s\S]*?)<\/Ad>/i);
+  const scopeXml = firstAdMatch ? firstAdMatch[1] : xmlText;
+
+  const durationMatch = scopeXml.match(/<Duration>([\s\S]*?)<\/Duration>/i);
   const durationSec = parseVastDurationToSeconds(
     durationMatch ? decodeXmlEntities(durationMatch[1]) : null,
     15
   );
 
-  const linearSkipMatch = xmlText.match(/<Linear[^>]*skipoffset=["']([^"']+)["']/i);
+  const linearSkipMatch = scopeXml.match(/<Linear[^>]*skipoffset=["']([^"']+)["']/i);
   const skipAfterSec = linearSkipMatch
     ? Math.min(durationSec, Math.max(3, parseVastDurationToSeconds(linearSkipMatch[1], 5)))
     : 5;
@@ -102,7 +108,7 @@ export function parseVastXml(xmlText: string): VastMediaResult | null {
   const mediaCandidates: Array<{ url: string; bitrate: number; type: string }> = [];
   const mediaRegex = /<MediaFile([^>]*)>([\s\S]*?)<\/MediaFile>/gi;
   let m: RegExpExecArray | null;
-  while ((m = mediaRegex.exec(xmlText)) !== null) {
+  while ((m = mediaRegex.exec(scopeXml)) !== null) {
     const attrs = m[1] || '';
     const rawUrl = decodeXmlEntities(m[2] || '');
     if (!/^https?:\/\//i.test(rawUrl)) continue;
@@ -132,20 +138,35 @@ export function parseVastXml(xmlText: string): VastMediaResult | null {
     return b.bitrate - a.bitrate;
   });
 
-  const clickMatch = xmlText.match(/<ClickThrough[^>]*>([\s\S]*?)<\/ClickThrough>/i);
+  const clickMatch = scopeXml.match(/<ClickThrough[^>]*>([\s\S]*?)<\/ClickThrough>/i);
   const clickRaw = clickMatch ? decodeXmlEntities(clickMatch[1]) : undefined;
   const clickThroughUrl = clickRaw && /^https?:\/\//i.test(clickRaw) ? clickRaw : undefined;
 
-  const adTitleMatch = xmlText.match(/<AdTitle>([\s\S]*?)<\/AdTitle>/i);
+  const adTitleMatch = scopeXml.match(/<AdTitle>([\s\S]*?)<\/AdTitle>/i);
   const adTitle = adTitleMatch ? decodeXmlEntities(adTitleMatch[1]) : undefined;
 
   const impressionUrls: string[] = [];
   const impRegex = /<Impression[^>]*>([\s\S]*?)<\/Impression>/gi;
   let impMatch: RegExpExecArray | null;
-  while ((impMatch = impRegex.exec(xmlText)) !== null) {
+  while ((impMatch = impRegex.exec(scopeXml)) !== null) {
     const impUrl = decodeXmlEntities(impMatch[1] || '');
     if (/^https?:\/\//i.test(impUrl)) {
       impressionUrls.push(impUrl);
+    }
+  }
+
+  const startTrackingUrls: string[] = [];
+  const completeTrackingUrls: string[] = [];
+  const trackRegex = /<Tracking\b[^>]*event=["']([^"']+)["'][^>]*>([\s\S]*?)<\/Tracking>/gi;
+  let trackMatch: RegExpExecArray | null;
+  while ((trackMatch = trackRegex.exec(scopeXml)) !== null) {
+    const eventName = (trackMatch[1] || '').toLowerCase();
+    const trackUrl = decodeXmlEntities(trackMatch[2] || '');
+    if (!/^https?:\/\//i.test(trackUrl)) continue;
+    if (eventName === 'start') {
+      startTrackingUrls.push(trackUrl);
+    } else if (eventName === 'complete') {
+      completeTrackingUrls.push(trackUrl);
     }
   }
 
@@ -155,6 +176,8 @@ export function parseVastXml(xmlText: string): VastMediaResult | null {
     durationSec,
     skipAfterSec,
     impressionUrls,
+    startTrackingUrls,
+    completeTrackingUrls,
     adTitle
   };
 }
@@ -359,7 +382,7 @@ export function fireImpressionBeacons(urls: readonly string[]): number {
     if (!isValidExternalAdUrl(raw)) continue;
     try {
       const img = new Image();
-      img.referrerPolicy = 'no-referrer';
+      img.referrerPolicy = 'strict-origin-when-cross-origin';
       img.src = raw;
       fired += 1;
     } catch {
