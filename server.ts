@@ -34,6 +34,14 @@ import {
 
 process.env.DISABLE_HMR = 'true';
 
+process.on('uncaughtException', (err) => {
+  console.error('[Stardusty Server Uncaught Exception]:', err);
+});
+
+process.on('unhandledRejection', (reason) => {
+  console.error('[Stardusty Server Unhandled Rejection]:', reason);
+});
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
@@ -9126,7 +9134,7 @@ async function startServer() {
     res.send(buildSitemapXml(origin, dynamicEntries, undefined, DEFAULT_SEO_CATEGORY_PATHS));
   });
 
-  const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(path.join(__dirname, 'dist'));
+  const isProd = process.env.NODE_ENV === 'production' || fs.existsSync(path.join(__dirname, 'dist'));
   if (!isProd) {
     const viteModule = (await import('vite')) as any;
     const createViteServer =
