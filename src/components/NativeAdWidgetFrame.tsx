@@ -39,6 +39,8 @@ export const NativeAdWidgetFrame: React.FC<NativeAdWidgetFrameProps> = ({
 
   const [resolvedVast, setResolvedVast] = useState<VastMediaResult | null>(null);
   const [videoFailed, setVideoFailed] = useState(false);
+  const [widgetFailed, setWidgetFailed] = useState(false);
+  const [widgetHasContent, setWidgetHasContent] = useState(false);
   const [isMuted, setIsMuted] = useState(true);
   const firedKeyRef = useRef<string>('');
 
@@ -117,17 +119,31 @@ export const NativeAdWidgetFrame: React.FC<NativeAdWidgetFrameProps> = ({
     if (!host || !isViewable || !hasWidget || activeVideoUrl) return;
 
     host.innerHTML = '';
+    setWidgetFailed(false);
+    setWidgetHasContent(false);
+
     const slot = document.createElement('div');
     if (widgetContainerId.trim()) {
       slot.id = widgetContainerId.trim();
     }
     slot.className = 'w-full h-full flex items-center justify-center overflow-hidden';
 
+    // Observe when the ad network injects rendered banner elements
+    const observer = new MutationObserver(() => {
+      if (slot.children.length > 0 || (slot.innerText && slot.innerText.trim().length > 0)) {
+        setWidgetHasContent(true);
+      }
+    });
+    observer.observe(slot, { childList: true, subtree: true });
+
     const script = document.createElement('script');
     script.async = true;
     script.src = widgetScriptUrl.trim();
     script.setAttribute('data-cfasync', 'false');
     script.setAttribute('fetchpriority', 'high');
+    script.onerror = () => {
+      setWidgetFailed(true);
+    };
     if (widgetContainerId.trim()) {
       script.dataset.zone = widgetContainerId.trim();
     }
@@ -142,13 +158,26 @@ export const NativeAdWidgetFrame: React.FC<NativeAdWidgetFrameProps> = ({
     }
 
     return () => {
+      observer.disconnect();
       host.innerHTML = '';
     };
   }, [activeVideoUrl, hasWidget, isViewable, refreshKey, widgetContainerId, widgetScriptUrl]);
 
   return (
     <div className={`relative overflow-hidden ${className}`}>
-      {activeVideoUrl ? (
+      {/* 1. Underlying high-CTR fallback card content (ALWAYS rendered so card is NEVER empty or black) */}
+      <div
+        className={`h-full w-full transition-opacity duration-300 ${
+          activeVideoUrl || (widgetHasContent && !widgetFailed)
+            ? 'opacity-0 pointer-events-none'
+            : 'opacity-100'
+        }`}
+      >
+        {children}
+      </div>
+
+      {/* 2. Active Outstream Video (if VAST or fallback MP4 is running) */}
+      {activeVideoUrl && (
         <>
           <video
             ref={videoRef}
@@ -160,7 +189,7 @@ export const NativeAdWidgetFrame: React.FC<NativeAdWidgetFrameProps> = ({
             loop
             preload="metadata"
             onError={() => setVideoFailed(true)}
-            className="h-full w-full object-cover bg-[#0b0b0f]"
+            className="absolute inset-0 z-10 h-full w-full object-cover bg-[#0b0b0f]"
           />
           {showAudioToggle && (
             <button
@@ -179,14 +208,15 @@ export const NativeAdWidgetFrame: React.FC<NativeAdWidgetFrameProps> = ({
             </button>
           )}
         </>
-      ) : hasWidget ? (
+      )}
+
+      {/* 3. Ad-Network Native Banner Slot (Adsterra/Monetag mounts on top when loaded) */}
+      {hasWidget && !widgetFailed && !activeVideoUrl && (
         <div
           ref={widgetHostRef}
           data-testid="native-widget-slot"
-          className="h-full w-full flex items-center justify-center bg-[#0f1016]"
+          className="absolute inset-0 z-10 h-full w-full flex items-center justify-center overflow-hidden pointer-events-auto"
         />
-      ) : (
-        children
       )}
     </div>
   );
