@@ -12,7 +12,7 @@ test('health probe is lightweight and anonymous', async ({ request }) => {
   expect(health.headers()['access-control-allow-origin']).toBe('*');
   expect(health.headers()['x-powered-by']).toBeUndefined();
   expect(health.headers()['referrer-policy']).toBe('no-referrer');
-  expect(health.headers()['x-robots-tag']).toContain('noindex');
+  expect(health.headers()['x-robots-tag']).toBeUndefined();
 });
 
 test('remote config fallback route supports ETag and 304', async ({ request }) => {
