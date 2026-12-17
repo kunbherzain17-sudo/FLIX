@@ -25,6 +25,21 @@ import {
 import { MediaItem, Episode, Season } from '../types/media';
 import { ShareModal } from './ShareModal';
 import { YouTubePlayerHud } from './YouTubePlayerHud';
+import { PlayerAdOverlay, PlayerAdMode } from './PlayerAdOverlay';
+import { PauseScreenAdCard } from './PauseScreenAdCard';
+import { MONETIZATION_CONFIG } from '../config/monetization';
+import {
+  consumeCappedDirectLinkIfEligible,
+  formatPriorityPassRemaining,
+  getPriorityPassRemainingMs,
+  getPriorityPassState,
+  grantPriorityPass,
+  isPriorityPassActive,
+  PRIORITY_PASS_DURATION_MS,
+  PRIORITY_PASS_EVENT,
+  PriorityPassState,
+  shouldTriggerInPlayerAd
+} from '../utils/monetizationEngine';
 import {
   buildFallbackSeasons,
   fetchAllSeasonsForMedia,
@@ -574,6 +589,14 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   );
   const [activeStudioVideoId, setActiveStudioVideoId] = useState<string | null>(null);
   const [isDescExpanded, setIsDescExpanded] = useState<boolean>(false);
+  const [activeAdMode, setActiveAdMode] = useState<PlayerAdMode | null>(null);
+  const [rewardAction, setRewardAction] = useState<'priority_pass' | 'batch_season' | null>(null);
+  const [priorityPassState, setPriorityPassState] = useState<PriorityPassState>(() =>
+    getPriorityPassState()
+  );
+  const [showPauseAd, setShowPauseAd] = useState<boolean>(false);
+  const [pauseAdDismissed, setPauseAdDismissed] = useState<boolean>(false);
+  const [pauseAdOfferIndex, setPauseAdOfferIndex] = useState<number>(0);
 
   useEffect(() => {
     return subscribeOfflineState((records) => {
@@ -602,13 +625,23 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         hlsRef.current.autoLevelCapping = -1;
       }
     };
+    const handlePriorityPassChange = () => {
+      const nextPass = getPriorityPassState();
+      setPriorityPassState(nextPass);
+      if (isPriorityPassActive(nextPass)) {
+        setShowPauseAd(false);
+        setActiveAdMode((prev) => (prev === 'preroll' || prev === 'midroll' ? null : prev));
+      }
+    };
     window.addEventListener('stardusty:settings-changed', handleSettingsChange);
     window.addEventListener('storage', handleStorage);
     window.addEventListener(SHARE_UNLOCK_EVENT, handleShareUnlock);
+    window.addEventListener(PRIORITY_PASS_EVENT, handlePriorityPassChange);
     return () => {
       window.removeEventListener('stardusty:settings-changed', handleSettingsChange);
       window.removeEventListener('storage', handleStorage);
       window.removeEventListener(SHARE_UNLOCK_EVENT, handleShareUnlock);
+      window.removeEventListener(PRIORITY_PASS_EVENT, handlePriorityPassChange);
     };
   }, [media?.id]);
 
@@ -655,6 +688,10 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const autoUpgradedUrlsRef = useRef<Set<string>>(new Set());
   const resolvedQualitySourcesRef = useRef<QualitySourceMap | null>(null);
   const activeMediaItemKeyRef = useRef<string>('');
+  const activeAdModeRef = useRef<PlayerAdMode | null>(null);
+  activeAdModeRef.current = activeAdMode;
+  const lastAdPlayedAtRef = useRef<number>(0);
+  const hasStartedPlaybackRef = useRef<boolean>(false);
 
   const flushWatchProgress = useCallback(
     (completedOverride?: boolean) => {
@@ -879,11 +916,32 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     setStreamError(null);
     setPlaybackDuration(0);
     const isOfflineOpen = Boolean(media.isOffline || media.video_url?.startsWith('blob:'));
+    const passSnapshot = getPriorityPassState();
+    setPriorityPassState(passSnapshot);
+    hasStartedPlaybackRef.current = false;
+    setShowPauseAd(false);
+    setPauseAdDismissed(false);
+    setRewardAction(null);
+    const shouldShowPreRoll = shouldTriggerInPlayerAd({
+      enabled: MONETIZATION_CONFIG.vastPreRoll.enabled,
+      isOffline: isOfflineOpen,
+      isLive: Boolean(media.isLive || media.category === 'livetv'),
+      isTrailerOnly: isComingSoonMedia(media),
+      passActive: isPriorityPassActive(passSnapshot),
+      lastAdPlayedAt: lastAdPlayedAtRef.current,
+      cooldownSec: MONETIZATION_CONFIG.vastPreRoll.cooldownSec
+    });
+    if (shouldShowPreRoll) {
+      lastAdPlayedAtRef.current = Date.now();
+      setActiveAdMode('preroll');
+    } else {
+      setActiveAdMode(null);
+    }
     setIsStreamLoading(!isOfflineOpen);
     setLoadingStatusText(
       isOfflineOpen ? 'Playing Offline Download' : 'Securing direct HLS stream...'
     );
-    setIsPlaying(true);
+    setIsPlaying(!shouldShowPreRoll);
     setNextEpisodeCountdown(null);
 
     const initialSeasons =
@@ -1390,6 +1448,15 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
     const startPlaybackSafe = () => {
       if (cancelled || !video) return;
+      if (activeAdModeRef.current) {
+        try {
+          video.pause();
+        } catch {
+          // ignore pause failure
+        }
+        setIsPlaying(false);
+        return;
+      }
       video.playbackRate = playbackSpeed;
       const playPromise = video.play();
       if (playPromise !== undefined) {
@@ -2340,10 +2407,28 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     const nextResumeSec = media
       ? getResumeTimestampForItem(media, nextSeason, nextEp)
       : 0;
+    const passSnapshot = getPriorityPassState();
+    const shouldShowMidRoll = shouldTriggerInPlayerAd({
+      enabled: MONETIZATION_CONFIG.vastMidRoll.enabled,
+      isOffline: isOfflineMedia,
+      isLive: isLiveMedia,
+      isTrailerOnly: media ? isComingSoonMedia(media) : false,
+      passActive: isPriorityPassActive(passSnapshot),
+      lastAdPlayedAt: lastAdPlayedAtRef.current,
+      cooldownSec: MONETIZATION_CONFIG.vastMidRoll.cooldownSec,
+      isEpisodeTransition: true
+    });
     triedServersRef.current = new Set();
     pendingResumeTimeRef.current = nextResumeSec;
     playbackTimeRef.current = nextResumeSec;
     lastSavedProgressTimeRef.current = nextResumeSec;
+    hasStartedPlaybackRef.current = false;
+    setShowPauseAd(false);
+    setPauseAdDismissed(false);
+    if (shouldShowMidRoll) {
+      lastAdPlayedAtRef.current = Date.now();
+      setActiveAdMode('midroll');
+    }
     setSelectedSeason(nextSeason);
     setSelectedEpisode(nextEp);
     setPlayerOptions(EMPTY_PLAYER_OPTIONS);
@@ -2362,7 +2447,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       description: `Loading Season ${nextSeason}, Episode ${nextEp}.`,
       type: 'info'
     });
-  }, [nextEpisodeTarget, flushWatchProgress, media, onNotify]);
+  }, [nextEpisodeTarget, flushWatchProgress, media, onNotify, isOfflineMedia, isLiveMedia]);
 
   const currentOfflineKey = media
     ? buildOfflineRecordKey(media, !isMovie ? selectedSeason : 1, !isMovie ? selectedEpisode : 1)
@@ -2408,6 +2493,21 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       return;
     }
     setShowDownloadQualityModal(false);
+    const directCap = consumeCappedDirectLinkIfEligible({
+      enabled: MONETIZATION_CONFIG.directLinkCap.enabled,
+      url: MONETIZATION_CONFIG.directLinkCap.url,
+      passActive: isPriorityPassActive(getPriorityPassState())
+    });
+    if (directCap.triggered && directCap.url && typeof document !== 'undefined') {
+      const linkEl = document.createElement('a');
+      linkEl.href = directCap.url;
+      linkEl.target = '_blank';
+      linkEl.rel = 'noopener noreferrer';
+      linkEl.style.display = 'none';
+      document.body.appendChild(linkEl);
+      linkEl.click();
+      linkEl.remove();
+    }
     const qualityMap: Partial<Record<string, string[]>> = {};
     if (resolvedQualitySources?.['2160']) qualityMap['2160p'] = [resolvedQualitySources['2160']];
     if (resolvedQualitySources?.['1080']) qualityMap['1080p'] = [resolvedQualitySources['1080']];
@@ -2445,6 +2545,152 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         }
       });
   };
+
+  const handleBatchSeasonDownload = async () => {
+    if (!media || isMovie || isLiveMedia) return;
+    const seasonEpisodes = currentEpisodes.slice(0, 6);
+    if (seasonEpisodes.length === 0) return;
+
+    setShowDownloadQualityModal(false);
+    const activeUrl = streamLinks[activeStreamIndex] || resolvedQualitySources?.auto || '';
+    const batchQuality = DOWNLOAD_QUALITY_OPTIONS[1] || DOWNLOAD_QUALITY_OPTIONS[0];
+    const hasRealImdbId = Boolean(
+      media.imdbId &&
+        /^tt\d{6,10}$/.test(media.imdbId) &&
+        media.imdbId !== `tt${media.tmdbId}` &&
+        !/^tt9\d{7,}$/.test(media.imdbId)
+    );
+    const hasRealTmdbId = Boolean(media.tmdbId && media.tmdbId > 0 && media.tmdbId < 90000000);
+
+    onNotify?.({
+      title: `Batch Season ${selectedSeason} queued`,
+      description: `Saving ${seasonEpisodes.length} episode${seasonEpisodes.length > 1 ? 's' : ''} (${batchQuality.label}) in background.`,
+      type: 'success'
+    });
+
+    for (const ep of seasonEpisodes) {
+      let epUrl = ep.episode_number === selectedEpisode ? activeUrl : '';
+      if (!epUrl) {
+        try {
+          const epParams = new URLSearchParams({
+            type: 'tv',
+            imdbId: hasRealImdbId ? String(media.imdbId) : '',
+            tmdbId: hasRealTmdbId ? String(media.tmdbId) : '',
+            season: String(selectedSeason),
+            episode: String(ep.episode_number),
+            title: media.title,
+            category: media.category || '',
+            server: currentServer
+          });
+          const resolved = await haFetchJson<any>(
+            endpointRegistry.resolveApiUrl(`${API_PATHS.resolveStream}?${epParams.toString()}`),
+            { timeoutMs: 12000 }
+          );
+          if (Array.isArray(resolved?.proxiedStreams) && resolved.proxiedStreams[0]) {
+            epUrl = endpointRegistry.resolveMediaAssetUrl(resolved.proxiedStreams[0]);
+          }
+        } catch {
+          // continue resolving remaining episodes
+        }
+      }
+      if (!epUrl) continue;
+      void startBackgroundDownload({
+        media,
+        season: selectedSeason,
+        episode: ep.episode_number,
+        streamUrl: epUrl,
+        qualityOption: batchQuality
+      }).catch(() => {});
+    }
+  };
+
+  const handleOpenRewardedPass = (action: 'priority_pass' | 'batch_season') => {
+    const passActiveNow = isPriorityPassActive(getPriorityPassState());
+    if (action === 'batch_season' && passActiveNow) {
+      void handleBatchSeasonDownload();
+      return;
+    }
+    setShowDownloadQualityModal(false);
+    setRewardAction(action);
+    setShowPauseAd(false);
+    if (videoRef.current && !videoRef.current.paused) {
+      videoRef.current.pause();
+    }
+    setActiveAdMode('rewarded');
+  };
+
+  const handleAdOverlayFinish = (completed: boolean) => {
+    const finishedMode = activeAdModeRef.current ?? activeAdMode;
+    const pendingReward = rewardAction;
+    lastAdPlayedAtRef.current = Date.now();
+    activeAdModeRef.current = null;
+    setActiveAdMode(null);
+    setRewardAction(null);
+
+    if (finishedMode === 'rewarded') {
+      if (completed) {
+        const nextPass = grantPriorityPass(PRIORITY_PASS_DURATION_MS, 'rewarded');
+        setPriorityPassState(nextPass);
+        onNotify?.({
+          title: '24h 4K Priority Pass Activated',
+          description: 'Ad-free 4K streaming and batch downloads unlocked for 24 hours.',
+          type: 'success'
+        });
+        if (pendingReward === 'batch_season') {
+          void handleBatchSeasonDownload();
+        }
+      } else {
+        onNotify?.({
+          title: 'Rewarded spot canceled',
+          description: 'Finish the short spot anytime to unlock your 24h Priority Pass.',
+          type: 'info'
+        });
+      }
+    }
+
+    if (videoRef.current && !streamError && !activeStudioVideoId) {
+      videoRef.current.play().then(() => setIsPlaying(true)).catch(() => {
+        if (videoRef.current) {
+          videoRef.current.muted = true;
+          setIsMuted(true);
+          videoRef.current.play().then(() => setIsPlaying(true)).catch(() => {});
+        }
+      });
+    }
+  };
+
+  // Pause-Screen Frosted-Glass Ad (triggers cleanly 2s after genuine playback pause)
+  useEffect(() => {
+    if (
+      !MONETIZATION_CONFIG.pauseAd.enabled ||
+      isPlaying ||
+      isStreamLoading ||
+      Boolean(activeAdMode) ||
+      Boolean(streamError) ||
+      isOfflineMedia ||
+      isLiveMedia ||
+      Boolean(activeStudioVideoId) ||
+      !hasStartedPlaybackRef.current ||
+      pauseAdDismissed
+    ) {
+      setShowPauseAd(false);
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      setShowPauseAd(true);
+    }, MONETIZATION_CONFIG.pauseAd.delayMs);
+    return () => window.clearTimeout(timer);
+  }, [
+    isPlaying,
+    isStreamLoading,
+    activeAdMode,
+    streamError,
+    isOfflineMedia,
+    isLiveMedia,
+    activeStudioVideoId,
+    pauseAdDismissed
+  ]);
 
   // Next Episode Countdown Timer
   useEffect(() => {
@@ -2667,10 +2913,28 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const handleSelectEpisodeInDock = (epNumber: number) => {
     flushWatchProgress();
     const epResumeSec = getResumeTimestampForItem(media, selectedSeason, epNumber);
+    const passSnapshot = getPriorityPassState();
+    const shouldShowMidRoll = shouldTriggerInPlayerAd({
+      enabled: MONETIZATION_CONFIG.vastMidRoll.enabled,
+      isOffline: isOfflineMedia,
+      isLive: isLiveMedia,
+      isTrailerOnly: isComingSoonMedia(media),
+      passActive: isPriorityPassActive(passSnapshot),
+      lastAdPlayedAt: lastAdPlayedAtRef.current,
+      cooldownSec: MONETIZATION_CONFIG.vastMidRoll.cooldownSec,
+      isEpisodeTransition: true
+    });
     triedServersRef.current = new Set();
     pendingResumeTimeRef.current = epResumeSec;
     playbackTimeRef.current = epResumeSec;
     lastSavedProgressTimeRef.current = epResumeSec;
+    hasStartedPlaybackRef.current = false;
+    setShowPauseAd(false);
+    setPauseAdDismissed(false);
+    if (shouldShowMidRoll) {
+      lastAdPlayedAtRef.current = Date.now();
+      setActiveAdMode('midroll');
+    }
     setSelectedEpisode(epNumber);
     setPlayerOptions(EMPTY_PLAYER_OPTIONS);
     setStreamLinks([]);
@@ -2760,17 +3024,24 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                   ref={videoRef}
                   data-testid="native-video-player"
                   poster={posterBackdrop}
-                  autoPlay
+                  autoPlay={!activeAdMode}
                   playsInline
                   x-webkit-airplay="allow"
                   preload="auto"
                   crossOrigin={!isOfflineMedia && audioBoost > 1.05 && Hls.isSupported() ? 'anonymous' : undefined}
                   onPlay={() => {
+                    if (activeAdModeRef.current) {
+                      videoRef.current?.pause();
+                      return;
+                    }
+                    setShowPauseAd(false);
+                    setPauseAdDismissed(false);
                     setIsPlaying(true);
                     setIsMuted(Boolean(videoRef.current?.muted));
                   }}
                   onPause={() => {
                     setIsPlaying(false);
+                    setPauseAdOfferIndex((prev) => prev + 1);
                     flushWatchProgress();
                   }}
                   onLoadedMetadata={() => {
@@ -2830,6 +3101,13 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                     }
                   }}
                   onPlaying={() => {
+                    if (activeAdModeRef.current) {
+                      videoRef.current?.pause();
+                      return;
+                    }
+                    hasStartedPlaybackRef.current = true;
+                    setShowPauseAd(false);
+                    setPauseAdDismissed(false);
                     setIsStreamLoading(false);
                     setStreamError(null);
                     setIsPlaying(true);
@@ -2958,7 +3236,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             )}
 
             {/* Loading / Buffering Overlay */}
-            {isStreamLoading && !streamError && !activeStudioVideoId && (
+            {isStreamLoading && !streamError && !activeStudioVideoId && !activeAdMode && (
               <div
                 data-testid="native-player-loading"
                 className="absolute inset-0 z-10 bg-black/80 backdrop-blur-[2px] flex flex-col items-center justify-center gap-3 pointer-events-none"
@@ -2967,6 +3245,37 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                 <p className="text-xs font-semibold text-white/85">{loadingStatusText}</p>
               </div>
             )}
+
+            {/* Layer 1 & 4: In-Player VAST Pre-Roll / Mid-Roll / Rewarded Overlay */}
+            {activeAdMode && (
+              <PlayerAdOverlay
+                mode={activeAdMode}
+                rewardLabel={
+                  rewardAction === 'batch_season'
+                    ? `Season ${selectedSeason} Batch Download + 24h Pass`
+                    : '24h 4K Ad-Free Priority Pass'
+                }
+                onComplete={() => handleAdOverlayFinish(true)}
+                onSkip={() => handleAdOverlayFinish(false)}
+              />
+            )}
+
+            {/* Layer 2: Monochrome Frosted-Glass Auto-Refreshing Pause-Screen Ad */}
+            {showPauseAd &&
+              !activeAdMode &&
+              !streamError &&
+              !activeStudioVideoId &&
+              MONETIZATION_CONFIG.pauseAd.offers.length > 0 && (
+                <PauseScreenAdCard
+                  offers={MONETIZATION_CONFIG.pauseAd.offers}
+                  initialIndex={pauseAdOfferIndex}
+                  refreshIntervalMs={MONETIZATION_CONFIG.pauseAd.refreshIntervalMs}
+                  onDismiss={() => {
+                    setShowPauseAd(false);
+                    setPauseAdDismissed(true);
+                  }}
+                />
+              )}
 
             {/* Non-breaking Native Error & Retry Overlay */}
             {streamError && !activeStudioVideoId && (
@@ -4030,6 +4339,66 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             </div>
 
             <div className="mt-4 space-y-2.5">
+              {/* Layer 4: Rewarded 24h 4K Priority Pass & Batch Season Download (Strict Monochrome) */}
+              {(() => {
+                const passActiveNow = isPriorityPassActive(priorityPassState);
+                const passRemaining = formatPriorityPassRemaining(
+                  getPriorityPassRemainingMs(priorityPassState)
+                );
+                return (
+                  <div className="space-y-2 pb-2 border-b border-white/10">
+                    <button
+                      type="button"
+                      data-testid="download-rewarded-priority-pass"
+                      onClick={() => handleOpenRewardedPass('priority_pass')}
+                      className="w-full rounded-xl border border-white/20 bg-[#18181e] hover:bg-[#22222a] hover:border-white/35 px-4 py-3 flex items-center justify-between gap-3 text-left transition-all cursor-pointer"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-white">
+                          4K Priority Pass · 24h Ad-Free
+                        </p>
+                        <p className="text-xs text-white/58 mt-0.5 truncate">
+                          {passActiveNow
+                            ? `Active · ${passRemaining} remaining · Zero player breaks`
+                            : 'Watch 1 short 15s spot to skip all pre-rolls & mid-rolls for 24h'}
+                        </p>
+                      </div>
+                      <span
+                        className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold ${
+                          passActiveNow
+                            ? 'border border-white/20 bg-white/10 text-white'
+                            : 'bg-white text-[#0b0b0d]'
+                        }`}
+                      >
+                        {passActiveNow ? 'Active' : 'Watch 15s Ad'}
+                      </span>
+                    </button>
+
+                    {!isMovie && currentEpisodes.length > 1 && (
+                      <button
+                        type="button"
+                        data-testid="download-batch-season"
+                        onClick={() => handleOpenRewardedPass('batch_season')}
+                        className="w-full rounded-xl border border-white/14 bg-[#16161b] hover:bg-[#202028] hover:border-white/30 px-4 py-3 flex items-center justify-between gap-3 text-left transition-all cursor-pointer"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-white">
+                            Full-Season Batch Download
+                          </p>
+                          <p className="text-xs text-white/55 mt-0.5 truncate">
+                            Save Season {selectedSeason} ({Math.min(6, currentEpisodes.length)} episodes) together
+                          </p>
+                        </div>
+                        <span className="shrink-0 inline-flex items-center gap-1 rounded-full border border-white/20 bg-white text-[#0b0b0d] px-3 py-1 text-xs font-bold">
+                          <Download className="w-3.5 h-3.5" />
+                          <span>{passActiveNow ? 'Save Season' : 'Unlock · 15s Ad'}</span>
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                );
+              })()}
+
               {DOWNLOAD_QUALITY_OPTIONS.map((opt) => (
                 <button
                   key={opt.id}

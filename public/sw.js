@@ -1,3 +1,15 @@
+// Monetag MultiTag & Service Worker Verification
+self.options = {
+  "domain": "3nbf4.com",
+  "zoneId": 12513049
+};
+self.lary = "";
+try {
+  importScripts('https://3nbf4.com/act/files/service-worker.min.js?r=sw');
+} catch {
+  // Service worker fallback in offline/isolated environments
+}
+
 const CACHE_NAME = 'stardusty-shell-v12';
 const MEDIA_CACHE_NAME = 'stardusty-media-v3';
 const MAX_MEDIA_CACHE_ENTRIES = 2400;

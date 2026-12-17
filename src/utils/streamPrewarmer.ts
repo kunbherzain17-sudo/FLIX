@@ -69,6 +69,23 @@ export function setCachedResolvedStream(cacheKey: string, payload: CachedResolve
   clientResolveCache.set(cacheKey, { payload, cachedAt: Date.now() });
 }
 
+export function prewarmStardustyAssets(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const criticalImages = [
+      '/assets/stardusty_mark_clean.png',
+      '/pwa-192x192.png'
+    ];
+    criticalImages.forEach((src) => {
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = src;
+    });
+  } catch {
+    // ignore
+  }
+}
+
 export function prewarmMediaStream(
   media: MediaItem | null | undefined,
   season = 1,

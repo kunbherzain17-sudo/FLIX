@@ -1240,6 +1240,7 @@ export default function App() {
               isLiked={isLiked}
               onToggleLike={handleLikeToggle}
               onShare={handleOpenShare}
+              onSelectTab={handleSelectTab}
             />
           </React.Suspense>
         ) : showAllContinueWatching ? (
@@ -1871,6 +1872,7 @@ export default function App() {
                           isLiked={isLiked}
                           onToggleLike={handleLikeToggle}
                           onShare={handleOpenShare}
+                          onSelectTab={handleSelectTab}
                         />
                       )}
 
@@ -1931,6 +1933,7 @@ export default function App() {
                           isLiked={isLiked}
                           onToggleLike={handleLikeToggle}
                           onShare={handleOpenShare}
+                          onSelectTab={handleSelectTab}
                         />
                       )}
                     </React.Fragment>
@@ -2001,6 +2004,7 @@ export default function App() {
                           isLiked={isLiked}
                           onToggleLike={handleLikeToggle}
                           onShare={handleOpenShare}
+                          onSelectTab={handleSelectTab}
                         />
                       )}
                     </React.Fragment>
@@ -2074,6 +2078,7 @@ export default function App() {
                           isLiked={isLiked}
                           onToggleLike={handleLikeToggle}
                           onShare={handleOpenShare}
+                          onSelectTab={handleSelectTab}
                         />
                       )}
                     </React.Fragment>

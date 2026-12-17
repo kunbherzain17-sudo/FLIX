@@ -1,7 +1,11 @@
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useMemo } from 'react';
 import { Search, X } from 'lucide-react';
 import { MediaItem } from '../types/media';
 import { MediaCard } from './MediaCard';
+import { SponsoredCard } from './SponsoredCard';
+import { NavTab } from './Navbar';
+import { MONETIZATION_CONFIG } from '../config/monetization';
+import { buildFeedWithSponsoredSlots } from '../utils/monetizationEngine';
 import {
   SearchSortMode,
   SearchTypeFilter,
@@ -35,6 +39,7 @@ interface SearchExperienceProps {
   isLiked: (id: number | string) => boolean;
   onToggleLike: (id: number | string) => void;
   onShare?: (item: MediaItem) => void;
+  onSelectTab?: (tab: NavTab) => void;
 }
 
 export const SearchExperience: React.FC<SearchExperienceProps> = ({
@@ -63,7 +68,8 @@ export const SearchExperience: React.FC<SearchExperienceProps> = ({
   onToggleWatchlist,
   isLiked,
   onToggleLike,
-  onShare
+  onShare,
+  onSelectTab
 }) => {
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -84,6 +90,28 @@ export const SearchExperience: React.FC<SearchExperienceProps> = ({
   const hasActiveQuery = Boolean(searchQuery.trim());
   const hasCustomFilter = typeFilter !== 'all' || (genreFilter && genreFilter !== 'Any genre') || sortMode !== 'relevance';
   const showResults = hasActiveQuery || hasCustomFilter;
+
+  const mixedFilteredResults = useMemo(
+    () =>
+      buildFeedWithSponsoredSlots(
+        filteredResults.slice(0, visibleGridCount),
+        MONETIZATION_CONFIG.nativeFeed.offers,
+        MONETIZATION_CONFIG.nativeFeed.injectEveryItems,
+        MONETIZATION_CONFIG.nativeFeed.enabled
+      ),
+    [filteredResults, visibleGridCount]
+  );
+
+  const mixedTrendingResults = useMemo(
+    () =>
+      buildFeedWithSponsoredSlots(
+        trendingItems.slice(0, visibleGridCount),
+        MONETIZATION_CONFIG.nativeFeed.offers,
+        MONETIZATION_CONFIG.nativeFeed.injectEveryItems,
+        MONETIZATION_CONFIG.nativeFeed.enabled
+      ),
+    [trendingItems, visibleGridCount]
+  );
 
   return (
     <div className="flix-search-experience min-h-[85vh] pt-20 sm:pt-32 pb-28 sm:pb-20 max-w-[1600px] mx-auto flix-page-gutter animate-fade-in">
@@ -273,26 +301,43 @@ export const SearchExperience: React.FC<SearchExperienceProps> = ({
 
           {filteredResults.length > 0 ? (
             <div className="flix-grid grid gap-x-[18px] gap-y-7">
-              {filteredResults.slice(0, visibleGridCount).map((item, index) => (
-                <div
-                  key={`${item.media_type}:${item.id}`}
-                  data-testid={index === 0 ? 'search-best-match' : undefined}
-                  className="w-full min-w-0"
-                >
-                  <MediaCard
-                    media={item}
-                    layout="grid"
-                    eager={index < 12}
-                    onPlay={onPlay}
-                    onMoreInfo={onMoreInfo}
-                    isWatchlisted={isInWatchlist(item.id)}
-                    onToggleWatchlist={onToggleWatchlist}
-                    isLiked={isLiked(item.id)}
-                    onToggleLike={onToggleLike}
-                    onShare={onShare}
-                  />
-                </div>
-              ))}
+              {mixedFilteredResults.map((entry) => {
+                if (entry.kind === 'sponsor') {
+                  return (
+                    <div
+                      key={`search-sponsor-${entry.sponsor.id}-${entry.slotIndex}`}
+                      className="w-full min-w-0"
+                    >
+                      <SponsoredCard
+                        offer={entry.sponsor}
+                        layout="grid"
+                        onNavigateTab={onSelectTab}
+                      />
+                    </div>
+                  );
+                }
+                const { item, index } = entry;
+                return (
+                  <div
+                    key={`${item.media_type}:${item.id}`}
+                    data-testid={index === 0 ? 'search-best-match' : undefined}
+                    className="w-full min-w-0"
+                  >
+                    <MediaCard
+                      media={item}
+                      layout="grid"
+                      eager={index < 12}
+                      onPlay={onPlay}
+                      onMoreInfo={onMoreInfo}
+                      isWatchlisted={isInWatchlist(item.id)}
+                      onToggleWatchlist={onToggleWatchlist}
+                      isLiked={isLiked(item.id)}
+                      onToggleLike={onToggleLike}
+                      onShare={onShare}
+                    />
+                  </div>
+                );
+              })}
             </div>
           ) : (
             <div className="py-20 text-center max-w-md mx-auto space-y-3">
@@ -314,22 +359,39 @@ export const SearchExperience: React.FC<SearchExperienceProps> = ({
             </h2>
           </div>
           <div className="flix-grid grid gap-x-[18px] gap-y-7">
-            {trendingItems.slice(0, visibleGridCount).map((item, idx) => (
-              <div key={`${item.media_type}:${item.id}`} className="w-full min-w-0">
-                <MediaCard
-                  media={item}
-                  layout="grid"
-                  eager={idx < 12}
-                  onPlay={onPlay}
-                  onMoreInfo={onMoreInfo}
-                  isWatchlisted={isInWatchlist(item.id)}
-                  onToggleWatchlist={onToggleWatchlist}
-                  isLiked={isLiked(item.id)}
-                  onToggleLike={onToggleLike}
-                  onShare={onShare}
-                />
-              </div>
-            ))}
+            {mixedTrendingResults.map((entry) => {
+              if (entry.kind === 'sponsor') {
+                return (
+                  <div
+                    key={`trending-sponsor-${entry.sponsor.id}-${entry.slotIndex}`}
+                    className="w-full min-w-0"
+                  >
+                    <SponsoredCard
+                      offer={entry.sponsor}
+                      layout="grid"
+                      onNavigateTab={onSelectTab}
+                    />
+                  </div>
+                );
+              }
+              const { item, index } = entry;
+              return (
+                <div key={`${item.media_type}:${item.id}`} className="w-full min-w-0">
+                  <MediaCard
+                    media={item}
+                    layout="grid"
+                    eager={index < 12}
+                    onPlay={onPlay}
+                    onMoreInfo={onMoreInfo}
+                    isWatchlisted={isInWatchlist(item.id)}
+                    onToggleWatchlist={onToggleWatchlist}
+                    isLiked={isLiked(item.id)}
+                    onToggleLike={onToggleLike}
+                    onShare={onShare}
+                  />
+                </div>
+              );
+            })}
           </div>
         </section>
       )}

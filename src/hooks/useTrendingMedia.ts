@@ -102,8 +102,8 @@ const ENV_TMDB_KEY =
 
 const TMDB_API_KEYS: readonly string[] = [
   ...(ENV_TMDB_KEY ? [ENV_TMDB_KEY] : []),
-  'e9e9d8da18ae29fc430845952232787c',
-  '8265bd1679663a7ea12ac168da84d2e8'
+  '8265bd1679663a7ea12ac168da84d2e8',
+  'e9e9d8da18ae29fc430845952232787c'
 ];
 
 const CINEMETA_BASE = 'https://v3-cinemeta.strem.io';

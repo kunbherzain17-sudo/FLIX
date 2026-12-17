@@ -1,7 +1,11 @@
-import React, { useRef, useState, useEffect, useCallback } from 'react';
+import React, { useRef, useState, useEffect, useCallback, useMemo } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { MediaItem } from '../types/media';
 import { MediaCard } from './MediaCard';
+import { SponsoredCard } from './SponsoredCard';
+import { NavTab } from './Navbar';
+import { MONETIZATION_CONFIG } from '../config/monetization';
+import { buildFeedWithSponsoredSlots } from '../utils/monetizationEngine';
 import { formatPlaybackClock, getWatchProgressKey, WatchProgressRecord } from '../utils/watchProgress';
 import { collectRowPosterUrls, precachePosterUrls } from '../utils/posterPrecache';
 
@@ -25,6 +29,7 @@ interface MediaRowProps {
   isLiked: (id: number | string) => boolean;
   onToggleLike: (id: number | string) => void;
   onShare?: (item: MediaItem) => void;
+  onSelectTab?: (tab: NavTab) => void;
 }
 
 const MediaRowComponent: React.FC<MediaRowProps> = ({
@@ -46,7 +51,8 @@ const MediaRowComponent: React.FC<MediaRowProps> = ({
   onToggleWatchlist,
   isLiked,
   onToggleLike,
-  onShare
+  onShare,
+  onSelectTab
 }) => {
   const sectionRef = useRef<HTMLElement>(null);
   const rowRef = useRef<HTMLDivElement>(null);
@@ -88,8 +94,20 @@ const MediaRowComponent: React.FC<MediaRowProps> = ({
     }
   };
 
-  if (!items || items.length === 0) return null;
   const displayedItems = items.slice(0, isTop10 ? items.length : visibleCount);
+  const enableRowSponsors = MONETIZATION_CONFIG.nativeFeed.enabled && !isTop10 && !progressMap;
+  const feedEntries = useMemo(
+    () =>
+      buildFeedWithSponsoredSlots(
+        displayedItems,
+        MONETIZATION_CONFIG.nativeFeed.offers,
+        MONETIZATION_CONFIG.nativeFeed.injectEveryItems,
+        enableRowSponsors
+      ),
+    [displayedItems, enableRowSponsors]
+  );
+
+  if (!items || items.length === 0) return null;
 
   return (
     <section
@@ -165,7 +183,18 @@ const MediaRowComponent: React.FC<MediaRowProps> = ({
           }}
           className="flix-row-track flex items-start overflow-x-auto overscroll-x-contain no-scrollbar py-1"
         >
-          {displayedItems.map((item, index) => {
+          {feedEntries.map((entry) => {
+            if (entry.kind === 'sponsor') {
+              return (
+                <SponsoredCard
+                  key={`sponsor-${entry.sponsor.id}-${entry.slotIndex}`}
+                  offer={entry.sponsor}
+                  layout="row"
+                  onNavigateTab={onSelectTab}
+                />
+              );
+            }
+            const { item, index } = entry;
             const progress = progressMap?.[getWatchProgressKey(item.media_type, item.id)];
             const showProgress = Boolean(progress && !progress.completed && progress.percent > 0);
             const resumeLabel = showProgress && progress

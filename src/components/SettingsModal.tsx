@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, Monitor, PlayCircle, Subtitles, UserRound, BellRing, Send } from 'lucide-react';
+import { X, Monitor, PlayCircle, Subtitles, UserRound, BellRing, Send, Zap } from 'lucide-react';
 import { PWAInstallButton } from './PWAInstallButton';
 import {
   getPushAlertPreference,
@@ -8,6 +8,14 @@ import {
   triggerTestReleaseNotification
 } from '../utils/pushNotifications';
 import { TELEGRAM_CHANNEL_URL, TELEGRAM_HANDLE } from '../config/community';
+import { StardustyPlusModal } from './StardustyPlusModal';
+import {
+  formatPriorityPassRemaining,
+  getPriorityPassRemainingMs,
+  getPriorityPassState,
+  isPriorityPassActive,
+  PRIORITY_PASS_EVENT
+} from '../utils/monetizationEngine';
 
 import {
   StardustySettings,
@@ -42,18 +50,24 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     }
   });
   const [pushPref, setPushPref] = useState(() => getPushAlertPreference());
+  const [passState, setPassState] = useState(() => getPriorityPassState());
+  const [isPlusModalOpen, setIsPlusModalOpen] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
     setSettings(loadStardustySettings());
+    setPassState(getPriorityPassState());
+    const syncPass = () => setPassState(getPriorityPassState());
     const handleKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape' && !isPlusModalOpen) onClose();
     };
+    window.addEventListener(PRIORITY_PASS_EVENT, syncPass);
     window.addEventListener('keydown', handleKey);
     return () => {
+      window.removeEventListener(PRIORITY_PASS_EVENT, syncPass);
       window.removeEventListener('keydown', handleKey);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen, isPlusModalOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -405,6 +419,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                 <div className="pt-4 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
+                    <h3 className="text-sm font-bold text-white">Stardusty Plus · 4K Priority Pass</h3>
+                    <p className="text-xs text-white/60 mt-0.5">
+                      {isPriorityPassActive(passState)
+                        ? `Active (${formatPriorityPassRemaining(getPriorityPassRemainingMs(passState))} left) · Zero player breaks`
+                        : 'Watch a short 15s spot to skip all player breaks & unlock Batch Season Downloads for 24h.'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="settings-stardusty-plus-button"
+                    onClick={() => setIsPlusModalOpen(true)}
+                    className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-bold text-[#0b0b0d] hover:bg-[#e8e8ea] transition-colors shrink-0 cursor-pointer"
+                  >
+                    <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{isPriorityPassActive(passState) ? 'Manage Pass' : 'Unlock Free 24h'}</span>
+                  </button>
+                </div>
+
+                <div className="pt-4 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
                     <h3 className="text-sm font-bold text-white">Join Stardusty Telegram</h3>
                     <p className="text-xs text-white/60 mt-0.5">
                       Get latest movie drops, request titles &amp; official APK updates.
@@ -425,6 +459,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
         </div>
       </div>
+
+      <StardustyPlusModal
+        isOpen={isPlusModalOpen}
+        onClose={() => setIsPlusModalOpen(false)}
+      />
     </div>
   );
 };

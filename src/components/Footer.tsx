@@ -1,8 +1,9 @@
-import React from 'react';
-import { Send } from 'lucide-react';
+import React, { useState } from 'react';
+import { Send, Zap } from 'lucide-react';
 import { NavTab } from './Navbar';
 import { StardustyLogo } from './StardustyLogo';
 import { TELEGRAM_CHANNEL_URL, TELEGRAM_HANDLE } from '../config/community';
+import { StardustyPlusModal } from './StardustyPlusModal';
 
 interface FooterProps {
   onSelectTab: (tab: NavTab) => void;
@@ -11,6 +12,8 @@ interface FooterProps {
 }
 
 export const Footer: React.FC<FooterProps> = ({ onSelectTab, onOpenOttModal, onOpenSettings }) => {
+  const [isPlusModalOpen, setIsPlusModalOpen] = useState(false);
+
   const scrollAndSelect = (tab: NavTab) => {
     onSelectTab(tab);
     window.scrollTo(0, 0);
@@ -89,7 +92,7 @@ export const Footer: React.FC<FooterProps> = ({ onSelectTab, onOpenOttModal, onO
           >
             This site does not host any streams; it links to content on third-party sites.
           </p>
-          <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1">
+          <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-2">
             <a
               href={TELEGRAM_CHANNEL_URL}
               target="_blank"
@@ -110,9 +113,24 @@ export const Footer: React.FC<FooterProps> = ({ onSelectTab, onOpenOttModal, onO
             >
               Join Telegram for exclusive offers for free
             </a>
+            <span className="hidden sm:inline text-white/30 text-[11px]" aria-hidden="true">·</span>
+            <button
+              type="button"
+              data-testid="footer-stardusty-plus-button"
+              onClick={() => setIsPlusModalOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1 text-[11px] font-semibold text-white/85 hover:bg-white hover:text-[#0b0b0d] transition-colors cursor-pointer"
+            >
+              <Zap className="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span>Stardusty Plus · 24h Ad-Free Pass</span>
+            </button>
           </div>
         </div>
       </div>
+
+      <StardustyPlusModal
+        isOpen={isPlusModalOpen}
+        onClose={() => setIsPlusModalOpen(false)}
+      />
     </footer>
   );
 };

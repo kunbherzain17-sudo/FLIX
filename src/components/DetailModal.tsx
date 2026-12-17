@@ -9,9 +9,20 @@ import {
   Layers,
   Clapperboard,
   Tv,
-  Film
+  Film,
+  Download
 } from 'lucide-react';
 import { MediaItem, Season } from '../types/media';
+import { StardustyPlusModal } from './StardustyPlusModal';
+import {
+  getPriorityPassState,
+  isPriorityPassActive,
+  PRIORITY_PASS_EVENT
+} from '../utils/monetizationEngine';
+import {
+  DOWNLOAD_QUALITY_OPTIONS,
+  startBackgroundDownload
+} from '../utils/offlineLibrary';
 import { getOttPlatformById } from '../data/ottPlatforms';
 import {
   fetchAllSeasonsForMedia,
@@ -58,6 +69,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
   onToggleLike,
   similarItems,
   onSelectSimilar,
+  onNotify,
   onShare
 }) => {
   const [backdropSrc, setBackdropSrc] = useState<string>('');
@@ -70,6 +82,8 @@ export const DetailModal: React.FC<DetailModalProps> = ({
   const [episodeSortOrder, setEpisodeSortOrder] = useState<'oldest' | 'newest'>('oldest');
   const [isLoadingSeasons, setIsLoadingSeasons] = useState<boolean>(false);
   const [isOverviewExpanded, setIsOverviewExpanded] = useState<boolean>(false);
+  const [isPlusModalOpen, setIsPlusModalOpen] = useState<boolean>(false);
+  const [passState, setPassState] = useState(() => getPriorityPassState());
   const [hydratedDetails, setHydratedDetails] = useState<{
     overview?: string;
     runtime?: string;
@@ -78,6 +92,12 @@ export const DetailModal: React.FC<DetailModalProps> = ({
     director?: string;
     releaseDate?: string;
   } | null>(null);
+
+  useEffect(() => {
+    const syncPass = () => setPassState(getPriorityPassState());
+    window.addEventListener(PRIORITY_PASS_EVENT, syncPass);
+    return () => window.removeEventListener(PRIORITY_PASS_EVENT, syncPass);
+  }, []);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -279,6 +299,46 @@ export const DetailModal: React.FC<DetailModalProps> = ({
     episodeSortOrder === 'newest'
       ? [...(activeSeason?.episodes || [])].reverse()
       : activeSeason?.episodes || [];
+
+  const queueSeasonBatch = async () => {
+    const seasonEps = (activeSeason?.episodes || []).slice(0, 6);
+    if (seasonEps.length === 0) return;
+    const batchQuality = DOWNLOAD_QUALITY_OPTIONS[1] || DOWNLOAD_QUALITY_OPTIONS[0];
+    onNotify?.({
+      title: `Batch Season ${selectedSeasonNum} queued`,
+      description: `Saving ${seasonEps.length} episodes (${batchQuality.label}) in background.`,
+      type: 'success'
+    });
+    for (const ep of seasonEps) {
+      try {
+        const params = new URLSearchParams({
+          type: 'tv',
+          imdbId: media.imdbId || '',
+          tmdbId: media.tmdbId && media.tmdbId < 90000000 ? String(media.tmdbId) : '',
+          season: String(selectedSeasonNum),
+          episode: String(ep.episode_number),
+          title: media.title,
+          category: media.category || ''
+        });
+        const res = await haFetch(
+          endpointRegistry.resolveApiUrl(`${API_PATHS.resolveStream}?${params.toString()}`),
+          { timeoutMs: 12000 }
+        );
+        const payload = res.ok ? await res.json() : null;
+        const rawUrl = Array.isArray(payload?.proxiedStreams) ? payload.proxiedStreams[0] : '';
+        if (!rawUrl) continue;
+        void startBackgroundDownload({
+          media,
+          season: selectedSeasonNum,
+          episode: ep.episode_number,
+          streamUrl: endpointRegistry.resolveMediaAssetUrl(rawUrl),
+          qualityOption: batchQuality
+        }).catch(() => {});
+      } catch {
+        // skip unreachable episode
+      }
+    }
+  };
 
   return (
     <div
@@ -595,6 +655,25 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                   >
                     {episodeSortOrder === 'oldest' ? 'Oldest first' : 'Newest first'}
                   </button>
+                  {(activeSeason?.episodes.length || 0) > 1 && (
+                    <button
+                      type="button"
+                      data-testid="detail-batch-season-button"
+                      onClick={() => {
+                        if (isPriorityPassActive(passState)) {
+                          void queueSeasonBatch();
+                        } else {
+                          setIsPlusModalOpen(true);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-white/18 bg-[#191920] px-4 py-2 text-xs font-bold text-white hover:bg-white hover:text-[#0b0b0d] transition-colors cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>
+                        {isPriorityPassActive(passState) ? 'Batch Season' : 'Batch Season · 15s Ad'}
+                      </span>
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -857,6 +936,15 @@ export const DetailModal: React.FC<DetailModalProps> = ({
           }}
         />
       )}
+
+      <StardustyPlusModal
+        isOpen={isPlusModalOpen}
+        onClose={() => setIsPlusModalOpen(false)}
+        onUnlocked={() => {
+          setIsPlusModalOpen(false);
+          void queueSeasonBatch();
+        }}
+      />
     </div>
   );
 };

@@ -7,7 +7,8 @@ import {
   X,
   CheckCircle2,
   AlertCircle,
-  Film
+  Film,
+  Zap
 } from 'lucide-react';
 import { MediaItem } from '../types/media';
 import {
@@ -21,6 +22,14 @@ import {
 } from '../utils/offlineLibrary';
 import { getOptimizedImageUrl } from '../utils/mediaEnricher';
 import { NavTab } from './Navbar';
+import { StardustyPlusModal } from './StardustyPlusModal';
+import {
+  formatPriorityPassRemaining,
+  getPriorityPassRemainingMs,
+  getPriorityPassState,
+  isPriorityPassActive,
+  PRIORITY_PASS_EVENT
+} from '../utils/monetizationEngine';
 
 interface DownloadsViewProps {
   onPlayMedia: (item: MediaItem) => void;
@@ -36,9 +45,17 @@ export const DownloadsView: React.FC<DownloadsViewProps> = ({
   const [records, setRecords] = useState<OfflineDownloadRecord[]>([]);
   const [openingKey, setOpeningKey] = useState<string | null>(null);
   const [pendingDeleteRecord, setPendingDeleteRecord] = useState<OfflineDownloadRecord | null>(null);
+  const [isPlusModalOpen, setIsPlusModalOpen] = useState<boolean>(false);
+  const [passState, setPassState] = useState(() => getPriorityPassState());
 
   useEffect(() => {
-    return subscribeOfflineState(setRecords);
+    const syncPass = () => setPassState(getPriorityPassState());
+    window.addEventListener(PRIORITY_PASS_EVENT, syncPass);
+    const unsubOffline = subscribeOfflineState(setRecords);
+    return () => {
+      window.removeEventListener(PRIORITY_PASS_EVENT, syncPass);
+      unsubOffline();
+    };
   }, []);
 
   const activeDownloads = records.filter((r) => r.status === 'downloading');
@@ -101,6 +118,24 @@ export const DownloadsView: React.FC<DownloadsViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            data-testid="downloads-priority-pass-button"
+            onClick={() => setIsPlusModalOpen(true)}
+            className={`inline-flex items-center gap-2 rounded-2xl border px-4 py-2.5 text-xs font-bold transition-colors cursor-pointer ${
+              isPriorityPassActive(passState)
+                ? 'border-white/25 bg-[#19191f] text-white'
+                : 'border-white/15 bg-white text-[#0b0b0d] hover:bg-[#e8e8ea]'
+            }`}
+          >
+            <Zap className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>
+              {isPriorityPassActive(passState)
+                ? `4K Priority Pass · ${formatPriorityPassRemaining(getPriorityPassRemainingMs(passState))}`
+                : 'Unlock 24h 4K Priority Pass'}
+            </span>
+          </button>
+
           <div className="rounded-2xl border border-white/12 bg-[#141418] px-4 py-2.5 text-xs">
             <span className="text-white/55">Offline storage: </span>
             <strong className="text-white">
@@ -339,6 +374,18 @@ export const DownloadsView: React.FC<DownloadsViewProps> = ({
           </div>
         </div>
       )}
+
+      <StardustyPlusModal
+        isOpen={isPlusModalOpen}
+        onClose={() => setIsPlusModalOpen(false)}
+        onUnlocked={() => {
+          onNotify?.({
+            title: '24h 4K Priority Pass Activated',
+            description: 'Zero pre-rolls & mid-rolls unlocked for 24 hours.',
+            type: 'success'
+          });
+        }}
+      />
     </section>
   );
 };
