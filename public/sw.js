@@ -10,7 +10,7 @@ try {
   // Service worker fallback in offline/isolated environments
 }
 
-const CACHE_NAME = 'stardusty-shell-v12';
+const CACHE_NAME = 'stardusty-shell-v13';
 const MEDIA_CACHE_NAME = 'stardusty-media-v3';
 const MAX_MEDIA_CACHE_ENTRIES = 2400;
 
