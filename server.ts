@@ -3014,7 +3014,7 @@ async function extractVidRockStreams(params: {
       }
       verifiedMeta[v.url] = {
         rawUrl: v.url,
-        proxiedUrl: `/api/hls-proxy?url=${encodeURIComponent(v.url)}`,
+        proxiedUrl: v.url,
         rewritten: v.rewritten,
         rawM3u8: v.m3u8Text,
         maxHeight: v.maxHeight,
