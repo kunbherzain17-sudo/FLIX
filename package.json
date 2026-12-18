@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
-    "start": "NODE_ENV=production node server.js",
+    "start": "NODE_ENV=production node --max-old-space-size=2048 server.js",
     "build": "vite build && npx esbuild server.ts --platform=node --format=esm --bundle --outfile=server.js --external:express --external:compression --external:dotenv --external:vite",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",

@@ -646,6 +646,13 @@ interface ResolvedStreamPayload {
   timestamp: number;
 }
 const streamResolveCache = new Map<string, ResolvedStreamPayload>();
+function setStreamResolveCache(key: string, payload: ResolvedStreamPayload) {
+  if (streamResolveCache.size >= 400) {
+    const oldestKey = streamResolveCache.keys().next().value;
+    if (oldestKey) streamResolveCache.delete(oldestKey);
+  }
+  streamResolveCache.set(key, payload);
+}
 const inflightStreamResolves = new Map<string, Promise<ResolvedStreamPayload>>();
 const youtubeSearchCache = new Map<string, string>();
 const canonicalIdCache = new Map<
@@ -5956,7 +5963,7 @@ async function resolveStreamForRequest(params: {
       timestamp: Date.now()
     };
     if (proxiedStreams.length > 0) {
-      streamResolveCache.set(liveCacheKey, livePayload);
+      setStreamResolveCache(liveCacheKey, livePayload);
     }
     return livePayload;
   }
@@ -6721,7 +6728,7 @@ async function resolveStreamForRequest(params: {
       };
 
       if (proxiedStreams.length > 0 || resolvedYoutubeId) {
-        streamResolveCache.set(cacheKey, payload);
+        setStreamResolveCache(cacheKey, payload);
       }
 
       return payload;

@@ -4567,6 +4567,13 @@ function enqueueVsembedFetch(url, options, timeoutMs = 5500) {
   return next;
 }
 var streamResolveCache = /* @__PURE__ */ new Map();
+function setStreamResolveCache(key, payload) {
+  if (streamResolveCache.size >= 400) {
+    const oldestKey = streamResolveCache.keys().next().value;
+    if (oldestKey) streamResolveCache.delete(oldestKey);
+  }
+  streamResolveCache.set(key, payload);
+}
 var inflightStreamResolves = /* @__PURE__ */ new Map();
 var youtubeSearchCache = /* @__PURE__ */ new Map();
 var canonicalIdCache = /* @__PURE__ */ new Map();
@@ -8758,7 +8765,7 @@ async function resolveStreamForRequest(params) {
       timestamp: Date.now()
     };
     if (proxiedStreams.length > 0) {
-      streamResolveCache.set(liveCacheKey, livePayload);
+      setStreamResolveCache(liveCacheKey, livePayload);
     }
     return livePayload;
   }
@@ -9410,7 +9417,7 @@ async function resolveStreamForRequest(params) {
         timestamp: Date.now()
       };
       if (proxiedStreams.length > 0 || resolvedYoutubeId) {
-        streamResolveCache.set(cacheKey, payload);
+        setStreamResolveCache(cacheKey, payload);
       }
       return payload;
     })().finally(() => {
