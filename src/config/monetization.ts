@@ -94,15 +94,17 @@ const smartlinkUrl =
 const hilltopVastUrl =
   'https://faithfuloccasion.com/d.mnFTzqdXGsN/vbZ/GMUr/dekm/9tuJZqUflkkiP/TVc/3/NaDxM/5/MAj/kYtKNGzzco0/MpzcktzhM/wL';
 
+const DEFAULT_FALLBACK_AD_MP4 = '/ads/sponsor-spot.mp4';
+
 export const MONETIZATION_CONFIG: MonetizationConfig = {
   // 1. In-Player VAST Pre-Roll & Episode Mid-Roll (Pure Video CPM via HilltopAds VAST 3.0)
   vastPreRoll: {
     enabled: true,
     vastTagUrl: env.VITE_VAST_PREROLL_URL || hilltopVastUrl,
-    fallbackClipUrl: env.VITE_SPONSOR_PREROLL_MP4 || '',
+    fallbackClipUrl: env.VITE_SPONSOR_PREROLL_MP4 || DEFAULT_FALLBACK_AD_MP4,
     clickThroughUrl: env.VITE_SPONSOR_PREROLL_CLICK_URL || smartlinkUrl,
     sponsorName: 'Stardusty Priority',
-    sponsorHeadline: 'Stream Cinema & 4K Series Without Limits',
+    sponsorHeadline: 'Cinema Without Limits',
     sponsorSubline: `Join ${TELEGRAM_HANDLE} for instant 4K drops, mirror alerts & exclusive member codes`,
     ctaLabel: 'Open Offer',
     durationSec: 15,
@@ -112,7 +114,7 @@ export const MONETIZATION_CONFIG: MonetizationConfig = {
   vastMidRoll: {
     enabled: true,
     vastTagUrl: env.VITE_VAST_MIDROLL_URL || env.VITE_VAST_PREROLL_URL || hilltopVastUrl,
-    fallbackClipUrl: env.VITE_SPONSOR_MIDROLL_MP4 || env.VITE_SPONSOR_PREROLL_MP4 || '',
+    fallbackClipUrl: env.VITE_SPONSOR_MIDROLL_MP4 || env.VITE_SPONSOR_PREROLL_MP4 || DEFAULT_FALLBACK_AD_MP4,
     clickThroughUrl: env.VITE_SPONSOR_MIDROLL_CLICK_URL || smartlinkUrl,
     sponsorName: 'Stardusty Partner',
     sponsorHeadline: 'Instant Mirror Routing & Unthrottled 4K',
@@ -225,7 +227,7 @@ export const MONETIZATION_CONFIG: MonetizationConfig = {
   rewardedPass: {
     enabled: true,
     vastTagUrl: env.VITE_VAST_REWARDED_URL || env.VITE_VAST_PREROLL_URL || hilltopVastUrl,
-    fallbackClipUrl: env.VITE_SPONSOR_REWARDED_MP4 || '',
+    fallbackClipUrl: env.VITE_SPONSOR_REWARDED_MP4 || DEFAULT_FALLBACK_AD_MP4,
     durationSec: 15,
     passDurationHours: 24
   },

@@ -18,7 +18,7 @@ const SPONSOR_ICONS: Record<NativeSponsorOffer['visualKind'], React.ReactNode> =
   uhd: <Sparkles className="h-7 w-7 text-white/85" aria-hidden="true" />
 };
 
-export const SponsoredCard: React.FC<SponsoredCardProps> = ({
+const SponsoredCardComponent: React.FC<SponsoredCardProps> = ({
   offer,
   layout = 'row',
   onNavigateTab
@@ -27,12 +27,11 @@ export const SponsoredCard: React.FC<SponsoredCardProps> = ({
   const [isViewable, setIsViewable] = useState(false);
   const [vcpmCount, setVcpmCount] = useState(0);
 
-  // Zero-Click VCPM Viewability Detection: activates Outstream/Widget when >= 50% visible on screen
+  // Zero-Click VCPM Viewability Detection: activates Outstream/Widget when >= 45% visible on screen
   useEffect(() => {
     const el = cardRef.current;
     if (!el || typeof IntersectionObserver === 'undefined') {
       setIsViewable(true);
-      setVcpmCount(1);
       return;
     }
 
@@ -41,9 +40,9 @@ export const SponsoredCard: React.FC<SponsoredCardProps> = ({
         const entry = entries[entries.length - 1];
         if (!entry) return;
         const visible = entry.isIntersecting && entry.intersectionRatio >= 0.45;
-        setIsViewable(visible);
+        setIsViewable((prev) => (prev !== visible ? visible : prev));
       },
-      { threshold: [0, 0.45, 0.75] }
+      { threshold: [0, 0.45] }
     );
 
     observer.observe(el);
@@ -51,14 +50,6 @@ export const SponsoredCard: React.FC<SponsoredCardProps> = ({
       observer.disconnect();
     };
   }, []);
-
-  useEffect(() => {
-    if (!isViewable) return;
-    const timer = window.setTimeout(() => {
-      setVcpmCount((prev) => Math.max(1, prev));
-    }, 650);
-    return () => window.clearTimeout(timer);
-  }, [isViewable]);
 
   const containerWidthClass =
     layout === 'grid'
@@ -198,3 +189,5 @@ export const SponsoredCard: React.FC<SponsoredCardProps> = ({
     </article>
   );
 };
+
+export const SponsoredCard = React.memo(SponsoredCardComponent);

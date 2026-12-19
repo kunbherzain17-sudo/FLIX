@@ -84,7 +84,6 @@ html.dark {
 
   .flix-hero,
   .glass-panel {
-    will-change: transform;
     backface-visibility: hidden;
   }
 }
@@ -151,6 +150,73 @@ html.dark {
 
 .animate-fade-in {
   animation: fadeIn 0.16s ease-out forwards;
+}
+
+/* Optional Fancy Animations (OFF by default for peak performance) */
+@keyframes navSheen {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes navFloat {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-2.5px);
+  }
+}
+
+html[data-fancy-animations="true"] .kn-shell {
+  background: linear-gradient(120deg, rgba(24, 26, 36, 0.84), rgba(38, 42, 62, 0.78), rgba(20, 22, 32, 0.88));
+  background-size: 220% 220%;
+  animation: navSheen 9s ease infinite, navFloat 6s ease-in-out infinite;
+  box-shadow:
+    0 20px 48px rgba(0, 0, 0, 0.56),
+    0 0 28px rgba(255, 255, 255, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 280ms ease;
+}
+
+html[data-fancy-animations="true"] .kn-tab,
+html[data-fancy-animations="true"] .kn-dtab {
+  transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1), background-color 220ms ease, color 180ms ease, box-shadow 220ms ease;
+}
+
+html[data-fancy-animations="true"] .kn-tab:hover:not(.is-on) {
+  transform: translateY(-1.5px) scale(1.03);
+}
+
+html[data-fancy-animations="true"] .kn-tab.is-on,
+html[data-fancy-animations="true"] .kn-dtab.is-on {
+  box-shadow: 0 6px 20px rgba(255, 255, 255, 0.25);
+}
+
+html[data-fancy-animations="true"] .kn-dock {
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.72), 0 0 22px rgba(255, 255, 255, 0.08);
+}
+
+html[data-fancy-animations="true"] .media-card-frame {
+  transition: transform 340ms cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 340ms var(--ease-out);
+}
+
+html[data-fancy-animations="true"] .group:hover > div > .media-card-frame,
+html[data-fancy-animations="true"] .media-card-frame:hover {
+  transform: translateY(-6px) scale(1.035);
+  box-shadow: 0 26px 46px -14px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(255, 255, 255, 0.16);
+}
+
+html[data-fancy-animations="false"] .kn-shell,
+html[data-fancy-animations="false"] .kn-dock {
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
 
 .cinema-shimmer {
@@ -274,8 +340,8 @@ html.dark {
   background: rgba(28, 30, 40, 0.65);
   border: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.22);
-  -webkit-backdrop-filter: blur(28px) saturate(1.8);
-  backdrop-filter: blur(28px) saturate(1.8);
+  -webkit-backdrop-filter: blur(16px) saturate(1.3);
+  backdrop-filter: blur(16px) saturate(1.3);
   transition: background-color 240ms ease, border-color 240ms ease, box-shadow 240ms ease;
 }
 
@@ -423,8 +489,8 @@ html.dark {
   box-shadow:
     0 24px 64px rgba(0, 0, 0, 0.85),
     inset 0 1px 0 rgba(255, 255, 255, 0.06);
-  -webkit-backdrop-filter: blur(26px) saturate(1.4);
-  backdrop-filter: blur(26px) saturate(1.4);
+  -webkit-backdrop-filter: blur(16px) saturate(1.2);
+  backdrop-filter: blur(16px) saturate(1.2);
 }
 
 /* Mobile Header + Floating Bottom Dock (<= 768px matches SweetFox mobile) */
@@ -457,9 +523,9 @@ html.dark {
   }
 
   .kn-mbar.is-scrolled {
-    background: linear-gradient(180deg, rgba(7, 7, 7, 0.94) 0%, rgba(7, 7, 7, 0.72) 64%, rgba(7, 7, 7, 0) 100%);
-    -webkit-backdrop-filter: blur(8px);
-    backdrop-filter: blur(8px);
+    background: linear-gradient(180deg, #070707 0%, #070707 82%, rgba(7, 7, 7, 0) 100%);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 
   .kn-mbar-left,
@@ -476,11 +542,9 @@ html.dark {
     width: 40px;
     height: 40px;
     border-radius: 999px;
-    background: rgba(20, 21, 26, 0.68);
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(20, 21, 26, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.14);
     color: #ffffff;
-    -webkit-backdrop-filter: blur(16px);
-    backdrop-filter: blur(16px);
     cursor: pointer;
   }
 
@@ -794,7 +858,14 @@ html.dark {
 .flix-service-row {
   margin-top: 44px;
   contain: layout style;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 340px;
   scroll-margin-top: 96px;
+}
+
+.flix-top10-section {
+  content-visibility: visible;
+  contain-intrinsic-size: none;
 }
 
 .flix-grid > div {
@@ -1187,8 +1258,8 @@ html.dark {
 .flix-player-header {
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   background: rgba(12, 12, 16, 0.88);
-  -webkit-backdrop-filter: blur(20px) saturate(1.5);
-  backdrop-filter: blur(20px) saturate(1.5);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  backdrop-filter: blur(14px) saturate(1.2);
 }
 
 .Watch-module__4kHh8W__watch {
@@ -1241,18 +1312,18 @@ html.dark {
   width: 116%;
   height: 116%;
   object-fit: cover;
-  filter: blur(64px) saturate(1.85) brightness(0.95);
-  opacity: 0.65;
+  filter: blur(36px) saturate(1.5) brightness(0.92);
+  opacity: 0.6;
 }
 
 .kglow-rim {
   position: absolute;
   z-index: 0;
-  inset: -32px;
-  border-radius: 40px;
+  inset: -24px;
+  border-radius: 36px;
   pointer-events: none;
-  opacity: 0.52;
-  filter: blur(40px) saturate(2) brightness(1.3);
+  opacity: 0.45;
+  filter: blur(24px) saturate(1.6) brightness(1.2);
   overflow: hidden;
 }
 
@@ -2152,8 +2223,8 @@ html.dark {
   border-radius: 12px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: rgba(18, 18, 22, 0.94);
-  -webkit-backdrop-filter: blur(20px) saturate(1.4);
-  backdrop-filter: blur(20px) saturate(1.4);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  backdrop-filter: blur(14px) saturate(1.2);
   box-shadow: 0 20px 54px rgba(0, 0, 0, 0.78);
   color: #ffffff;
   overflow: hidden;
@@ -2518,3 +2589,83 @@ html.dark {
 .flix-butter-card {
   contain: layout style;
 }
+
+/* Cross-browser optimizations for Firefox, Safari, Edge, and non-Chromium engines */
+html,
+body,
+.flix-detail-overlay,
+.custom-scrollbar,
+.no-scrollbar {
+  -webkit-overflow-scrolling: touch;
+}
+
+.custom-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+}
+
+/* Firefox & WebKit consistent styling for player volume & seek range inputs */
+.yt-hud-volume-slider::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.32);
+}
+
+.yt-hud-volume-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 11px;
+  height: 11px;
+  margin-top: -4px;
+  border-radius: 999px;
+  background: #ffffff;
+  cursor: pointer;
+}
+
+.yt-hud-volume-slider::-moz-range-track {
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.32);
+  border: none;
+}
+
+.yt-hud-volume-slider::-moz-range-thumb {
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: none;
+  cursor: pointer;
+}
+
+.yt-hud-seek-input::-moz-range-track {
+  background: transparent;
+  border: none;
+}
+
+.yt-hud-seek-input::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+
+/* Smooth focus rings for keyboard navigation in Firefox/Safari */
+.yt-hud-btn:focus-visible,
+.yt-hud-btn-pill:focus-visible,
+.yt-settings-row:focus-visible,
+.yt-settings-option:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.85);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .yt-hud-root,
+  .yt-hud-volume-slider,
+  .flix-butter-smooth {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+

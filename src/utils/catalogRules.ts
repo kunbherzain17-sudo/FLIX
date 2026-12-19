@@ -1,4 +1,9 @@
 import { MediaItem } from '../types/media';
+import {
+  hasExplicit4KBadge,
+  isConfirmed4K,
+  isConfirmedNon4K
+} from './fourKRegistry';
 
 const SYNTHETIC_OVERVIEW_PATTERNS = [
   /^no synopsis available\.?$/i,
@@ -289,28 +294,29 @@ export function buildTopRatedModernSeries(
     .slice(0, 48);
 }
 
+function isEligibleReal4KItem(item: MediaItem): boolean {
+  const lookupId = item.tmdbId || item.id;
+  if (isConfirmedNon4K(item.media_type, lookupId)) return false;
+  if (typeof item.maxAvailableHeight === 'number' && item.maxAvailableHeight > 0 && item.maxAvailableHeight < 2000) {
+    return false;
+  }
+  if (isConfirmed4K(item.media_type, lookupId)) return true;
+  if (hasExplicit4KBadge(item)) return true;
+  return false;
+}
+
 export function buildNewIn4KItems(
   items: MediaItem[],
   todayIso = getTodayIsoDate()
 ): MediaItem[] {
-  const modern = items.filter(
+  const verifiedModern = items.filter(
     (item) =>
       !item.isLive &&
       !isComingSoonMedia(item, todayIso) &&
-      isModernReleaseItem(item, 2023) &&
-      item.vote_average >= 7.0
+      isModernReleaseItem(item, 2020) &&
+      isEligibleReal4KItem(item)
   );
-  const fallback =
-    modern.length >= 12
-      ? modern
-      : items.filter(
-          (item) =>
-            !item.isLive &&
-            !isComingSoonMedia(item, todayIso) &&
-            isModernReleaseItem(item, 2020) &&
-            item.vote_average >= 7.2
-        );
-  return [...fallback]
+  return [...verifiedModern]
     .sort(
       (a, b) =>
         getReleaseYear(b) - getReleaseYear(a) ||
@@ -448,6 +454,28 @@ export function matchesOttPlatform(item: MediaItem, platformId?: string | null):
       return ['zh', 'ko', 'th'].includes((item.original_language || '').toLowerCase()) || item.category === 'kdrama';
     case 'lionsgate_play':
       return hasGenre('action', 'thriller', 'crime') && item.media_type === 'movie';
+    case 'paramount_plus':
+      return (
+        hasGenre('action', 'adventure', 'sci-fi', 'drama', 'thriller') &&
+        item.vote_average >= 7.2
+      );
+    case 'peacock':
+      return (
+        hasGenre('comedy', 'drama', 'crime', 'sports') ||
+        item.category === 'sports'
+      );
+    case 'amc_plus':
+      return (
+        hasGenre('drama', 'thriller', 'horror', 'crime') &&
+        item.media_type === 'tv'
+      );
+    case 'shudder':
+      return hasGenre('horror', 'thriller', 'mystery');
+    case 'starz':
+      return (
+        hasGenre('drama', 'crime', 'action', 'history', 'romance') &&
+        item.vote_average >= 7.3
+      );
     case 'tubi_tv':
     case 'plex':
     case 'youtube':
@@ -514,16 +542,18 @@ export function build4KCatalogItems(
     if (seen.has(key)) return false;
     seen.add(key);
 
+    if (!isEligibleReal4KItem(item)) return false;
+
     if (filterType === 'anime') {
-      return isAnimeMediaItem(item) && (item.vote_average >= 7.0 || item.badge === '4K UHD' || item.match_score >= 90);
+      return isAnimeMediaItem(item);
     }
     if (filterType === 'movie') {
-      return item.media_type === 'movie' && !isAnimeMediaItem(item) && (item.vote_average >= 7.2 || item.badge === '4K UHD' || item.match_score >= 93);
+      return item.media_type === 'movie' && !isAnimeMediaItem(item);
     }
     if (filterType === 'tv') {
-      return item.media_type === 'tv' && !isAnimeMediaItem(item) && (item.vote_average >= 7.2 || item.badge === '4K UHD' || item.match_score >= 93);
+      return item.media_type === 'tv' && !isAnimeMediaItem(item);
     }
-    return item.badge === '4K UHD' || item.match_score >= 93 || item.vote_average >= 7.4;
+    return true;
   });
 
   const preferred = buildNewIn4KItems(eligible, todayIso);
@@ -531,6 +561,9 @@ export function build4KCatalogItems(
   const remaining = eligible.filter((item) => !preferredKeys.has(`${item.media_type}:${item.id}`));
 
   const sortNewestThenQuality = (a: MediaItem, b: MediaItem) => {
+    const aVerified = isConfirmed4K(a.media_type, a.tmdbId || a.id) ? 1 : 0;
+    const bVerified = isConfirmed4K(b.media_type, b.tmdbId || b.id) ? 1 : 0;
+    if (bVerified !== aVerified) return bVerified - aVerified;
     const yearDiff = getReleaseYear(b) - getReleaseYear(a);
     if (yearDiff !== 0) return yearDiff;
     const dateDiff = getReleaseDateString(b).localeCompare(getReleaseDateString(a));

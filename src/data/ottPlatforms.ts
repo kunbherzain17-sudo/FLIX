@@ -7,6 +7,8 @@ export interface OttPlatform {
   badgeColor: string;
   logoText: string;
   iconType: string;
+  logoUrl?: string;
+  logoSurface?: 'dark' | 'light' | 'screen' | 'invert';
   category: 'global' | 'indian' | 'anime' | 'documentary' | 'regional' | 'free';
 }
 
@@ -32,39 +34,112 @@ export const OTT_PLATFORMS: OttPlatform[] = [
     badgeColor: 'bg-[#00A8E1] text-white',
     logoText: 'prime video',
     iconType: 'prime',
+    logoUrl: '/assets/aistudio/Logo_4f843ef7.png',
+    logoSurface: 'dark',
     category: 'global'
   },
   {
     id: 'hbo_max',
     name: 'HBO Max',
     tagline: 'Flagship HBO Series, DC Cinema & Warner Hits',
-    bgColor: '#2E1065',
+    bgColor: '#161124',
     textColor: '#ffffff',
     badgeColor: 'bg-[#6D28D9] text-white',
     logoText: 'HBO max',
     iconType: 'hbomax',
+    logoUrl: '/assets/aistudio/_CITYPNG.COM_HBO_Max_White_Logo_PNG_-_3000x3000_fc2eece5.png',
+    logoSurface: 'screen',
     category: 'global'
   },
   {
     id: 'disney_plus',
     name: 'Disney+',
     tagline: 'Marvel, Star Wars, Pixar, Animation & K-Dramas',
-    bgColor: '#07224D',
+    bgColor: '#071B3D',
     textColor: '#ffffff',
     badgeColor: 'bg-[#0284C7] text-white',
     logoText: 'Disney+',
     iconType: 'disneyplus',
+    logoUrl: '/assets/aistudio/PngItem_6759751_7a8a7a9f.png',
+    logoSurface: 'dark',
     category: 'global'
   },
   {
     id: 'apple_tv',
     name: 'Apple TV+',
     tagline: 'Critically Acclaimed Originals in 4K HDR',
-    bgColor: '#1B1B22',
+    bgColor: '#141418',
     textColor: '#ffffff',
     badgeColor: 'bg-[#27272a] text-white',
     logoText: 'tv+',
     iconType: 'appletv',
+    logoUrl: '/assets/aistudio/Apple_TV__logo_05ec48ba.png',
+    logoSurface: 'invert',
+    category: 'global'
+  },
+  {
+    id: 'paramount_plus',
+    name: 'Paramount+',
+    tagline: 'Blockbuster Films, Star Trek & Showtime Originals',
+    bgColor: '#F8FAFC',
+    textColor: '#0b0b0d',
+    badgeColor: 'bg-[#0064FF] text-white',
+    logoText: 'Paramount+',
+    iconType: 'paramount',
+    logoUrl: '/assets/aistudio/Paramount_Pictures_Corporation_logo_0662dfe2.png',
+    logoSurface: 'light',
+    category: 'global'
+  },
+  {
+    id: 'peacock',
+    name: 'Peacock',
+    tagline: 'NBCUniversal Hits, Live Sports & Comedy Classics',
+    bgColor: '#FFFFFF',
+    textColor: '#0b0b0d',
+    badgeColor: 'bg-white text-black',
+    logoText: 'peacock',
+    iconType: 'peacock',
+    logoUrl: '/assets/aistudio/NBCUniversal_Peacock_Logo__2020_2026__371a1356.png',
+    logoSurface: 'light',
+    category: 'global'
+  },
+  {
+    id: 'amc_plus',
+    name: 'AMC+',
+    tagline: 'Prestige Dramas, Thrillers & Walking Dead Universe',
+    bgColor: '#0E191C',
+    textColor: '#ffffff',
+    badgeColor: 'bg-[#06B6D4] text-black',
+    logoText: 'AMC+',
+    iconType: 'amcplus',
+    logoUrl: '/assets/aistudio/AMC__logo_a7e7b7bb.png',
+    logoSurface: 'dark',
+    category: 'global'
+  },
+  {
+    id: 'shudder',
+    name: 'Shudder',
+    tagline: 'Best in Horror, Thriller & Supernatural Cinema',
+    bgColor: '#190A0B',
+    textColor: '#ffffff',
+    badgeColor: 'bg-[#DC2626] text-white',
+    logoText: 'SHUDDER',
+    iconType: 'shudder',
+    logoUrl: '/assets/aistudio/Shudder_2017_42b40ed5.png',
+    logoSurface: 'dark',
+    category: 'global'
+  },
+  {
+    id: 'starz',
+    name: 'STARZ',
+    tagline: 'Bold Series, Action Epics & Mature Originals',
+    bgColor: '#121216',
+    textColor: '#ffffff',
+    badgeColor: 'bg-[#18181b] text-white',
+    logoText: 'STARZ',
+    iconType: 'starz',
+    logoUrl: '/assets/aistudio/Starz-Logo-2016_845b9189.png',
+    logoSurface: 'invert',
     category: 'global'
   },
   {
@@ -82,11 +157,13 @@ export const OTT_PLATFORMS: OttPlatform[] = [
     id: 'crunchyroll',
     name: 'Crunchyroll',
     tagline: 'The World’s Largest Anime & Manga Library',
-    bgColor: '#F47521',
+    bgColor: '#1A110A',
     textColor: '#ffffff',
     badgeColor: 'bg-[#F47521] text-white',
     logoText: 'Crunchyroll',
     iconType: 'crunchyroll',
+    logoUrl: '/assets/aistudio/Crunchyroll-Logo_9ecb88ac.png',
+    logoSurface: 'dark',
     category: 'anime'
   },
   {

@@ -4,6 +4,7 @@ import {
   buildLocalVodM3u8ForBlob,
   buildOfflineMediaItem,
   detectOfflineVideoMime,
+  getAvailableDownloadQualityOptions,
   OfflineDownloadRecord
 } from './offlineLibrary';
 
@@ -74,3 +75,24 @@ test('buildLocalVodM3u8ForBlob emits multi-segment #EXT-X-BYTERANGE playlist for
   assert.match(m3u8, /#EXT-X-BYTERANGE:51000@99200/);
   assert.match(m3u8, /#EXT-X-ENDLIST/);
 });
+
+test('getAvailableDownloadQualityOptions never exposes fake 4K or 1080p for 720p-only streams', () => {
+  const dune720 = getAvailableDownloadQualityOptions({
+    levelHeights: [720, 480]
+  });
+  assert.deepEqual(dune720.map((o) => o.id), ['720p', '480p']);
+
+  const solo1080 = getAvailableDownloadQualityOptions({
+    levelHeights: [1080, 720, 480, 360]
+  });
+  assert.deepEqual(solo1080.map((o) => o.id), ['1080p', '720p', '480p']);
+
+  const real4k = getAvailableDownloadQualityOptions({
+    qualitySources: { '4K': ['/proxy/4k.m3u8'], '1080p': ['/proxy/1080.m3u8'] },
+    levelHeights: [2160, 1080, 720, 480]
+  });
+  assert.deepEqual(real4k.map((o) => o.id), ['2160p', '1080p', '720p', '480p']);
+
+  assert.deepEqual(getAvailableDownloadQualityOptions({}), []);
+});
+

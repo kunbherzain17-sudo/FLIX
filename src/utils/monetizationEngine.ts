@@ -3,6 +3,8 @@ import { NativeSponsorOffer } from '../config/monetization';
 export const PRIORITY_PASS_STORAGE_KEY = 'stardusty_priority_pass_v1';
 export const PRIORITY_PASS_EVENT = 'stardusty:priority-pass-changed';
 export const DIRECT_LINK_CAP_STORAGE_KEY = 'stardusty_direct_link_cap_v1';
+export const SERIES_AD_COUNTER_STORAGE_KEY = 'stardusty_series_ad_ep_counter_v1';
+export const SERIES_AD_EPISODE_INTERVAL = 3;
 export const PRIORITY_PASS_DURATION_MS = 24 * 60 * 60 * 1000;
 export const DIRECT_LINK_CAP_MS = 24 * 60 * 60 * 1000;
 
@@ -275,6 +277,35 @@ export function grantPriorityPass(
   return nextState;
 }
 
+export function isMobileDeviceOrViewport(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+    if (/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i.test(ua)) {
+      return true;
+    }
+    if (typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 767px)').matches) {
+      return true;
+    }
+    return window.innerWidth < 768;
+  } catch {
+    return false;
+  }
+}
+
+export function getNextSeriesEpisodeNumber(storage?: Storage): number {
+  const store = getSafeStorage(storage);
+  if (!store) return 1;
+  try {
+    const prev = Number(store.getItem(SERIES_AD_COUNTER_STORAGE_KEY) || '0');
+    const next = Number.isFinite(prev) && prev >= 0 ? Math.floor(prev) + 1 : 1;
+    store.setItem(SERIES_AD_COUNTER_STORAGE_KEY, String(next));
+    return next;
+  } catch {
+    return 1;
+  }
+}
+
 export function shouldTriggerInPlayerAd(options: {
   enabled: boolean;
   isOffline: boolean;
@@ -284,11 +315,28 @@ export function shouldTriggerInPlayerAd(options: {
   lastAdPlayedAt: number;
   cooldownSec: number;
   isEpisodeTransition?: boolean;
+  mediaType?: 'movie' | 'tv';
+  seriesEpisodeCount?: number;
+  seriesEpisodeInterval?: number;
   now?: number;
 }): boolean {
   if (!options.enabled) return false;
   if (options.isOffline || options.isLive || options.isTrailerOnly) return false;
   if (options.passActive) return false;
+
+  // Movies / single videos / movie parts: ALWAYS show pre-roll (no cooldown blocking movies)
+  if (options.mediaType === 'movie') {
+    return true;
+  }
+
+  // TV series: pace ads gently — once every 2 to 3 episodes (default 3: ep 1, 4, 7...)
+  if (options.mediaType === 'tv') {
+    const rawInterval = options.seriesEpisodeInterval ?? SERIES_AD_EPISODE_INTERVAL;
+    const interval = Math.max(2, Math.min(3, Math.floor(rawInterval)));
+    const epCount = Math.max(1, Math.floor(options.seriesEpisodeCount ?? 1));
+    return (epCount - 1) % interval === 0;
+  }
+
   if (options.isEpisodeTransition) return true;
   const now = options.now ?? Date.now();
   if (options.lastAdPlayedAt > 0 && now - options.lastAdPlayedAt < options.cooldownSec * 1000) {
@@ -397,9 +445,15 @@ export function consumeCappedDirectLinkIfEligible(options: {
   url: string;
   passActive: boolean;
   storage?: Storage;
+  isMobile?: boolean;
   now?: number;
 }): { triggered: boolean; url: string | null } {
   const now = options.now ?? Date.now();
+  const mobile = options.isMobile ?? isMobileDeviceOrViewport();
+  // Strictly ZERO popup/direct-link ads on phones / mobile viewports
+  if (mobile) {
+    return { triggered: false, url: null };
+  }
   if (!options.enabled || options.passActive || !isValidExternalAdUrl(options.url)) {
     return { triggered: false, url: null };
   }
@@ -524,6 +578,7 @@ export function buildIsolatedWidgetSrcDoc(options: {
     (function () {
       var slot = document.getElementById("${safeContainerId}");
       var notified = false;
+      var obs = null;
       function notifyReady() {
         if (notified || !slot) return;
         var hasContent =
@@ -532,15 +587,25 @@ export function buildIsolatedWidgetSrcDoc(options: {
           document.querySelectorAll('iframe, img, ins, a, video').length > 0;
         if (!hasContent) return;
         notified = true;
+        if (obs) {
+          obs.disconnect();
+          obs = null;
+        }
         try {
           window.parent.postMessage({ type: 'stardusty-widget-ready', frameId: "${safeFrameId}" }, '*');
         } catch (e) {}
       }
       if (slot && typeof MutationObserver !== 'undefined') {
-        var obs = new MutationObserver(notifyReady);
+        obs = new MutationObserver(notifyReady);
         obs.observe(document.body, { childList: true, subtree: true });
       }
-      window.setTimeout(notifyReady, 1800);
+      window.setTimeout(function () {
+        notifyReady();
+        if (obs) {
+          obs.disconnect();
+          obs = null;
+        }
+      }, 3000);
     })();
   </script>
   <script async data-cfasync="false" src="${safeScriptUrl}"></script>

@@ -59,7 +59,28 @@ const MediaRowComponent: React.FC<MediaRowProps> = ({
   const rafRef = useRef<number | null>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(true);
-  const [visibleCount, setVisibleCount] = useState(16);
+  const [visibleCount, setVisibleCount] = useState(12);
+  const [hasEnteredViewport, setHasEnteredViewport] = useState(eager || isTop10);
+
+  useEffect(() => {
+    if (hasEnteredViewport || eager || isTop10) return;
+    const node = sectionRef.current;
+    if (!node || typeof IntersectionObserver === 'undefined') {
+      setHasEnteredViewport(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setHasEnteredViewport(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '500px 0px' }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [eager, isTop10, hasEnteredViewport]);
 
   const checkScroll = useCallback(() => {
     if (rowRef.current) {
@@ -74,38 +95,58 @@ const MediaRowComponent: React.FC<MediaRowProps> = ({
   useEffect(() => {
     checkScroll();
     window.addEventListener('resize', checkScroll, { passive: true });
-    return () => window.removeEventListener('resize', checkScroll);
+    return () => {
+      window.removeEventListener('resize', checkScroll);
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    };
   }, [items.length, visibleCount, checkScroll]);
 
   useEffect(() => {
-    if (!items.length) return;
-    precachePosterUrls(collectRowPosterUrls(items, Math.max(visibleCount + 16, 36)));
-  }, [items, visibleCount]);
+    if (!eager || !items.length) return;
+    precachePosterUrls(collectRowPosterUrls(items, 8));
+  }, [eager, items]);
+
+  const handleTrackScroll = useCallback(() => {
+    if (rafRef.current !== null) return;
+    rafRef.current = window.requestAnimationFrame(() => {
+      rafRef.current = null;
+      checkScroll();
+      const row = rowRef.current;
+      if (
+        row &&
+        row.scrollLeft + row.clientWidth >= row.scrollWidth - 700 &&
+        visibleCount < items.length
+      ) {
+        setVisibleCount((count) => Math.min(items.length, count + 8));
+      }
+    });
+  }, [checkScroll, items.length, visibleCount]);
 
   const handleScroll = (direction: 'left' | 'right') => {
     if (rowRef.current) {
       if (!isTop10 && direction === 'right' && visibleCount < items.length) {
-        setVisibleCount((count) => Math.min(items.length, count + 12));
+        setVisibleCount((count) => Math.min(items.length, count + 8));
       }
       const { clientWidth } = rowRef.current;
       const scrollDistance = direction === 'left' ? -clientWidth * 0.82 : clientWidth * 0.82;
       rowRef.current.scrollBy({ left: scrollDistance, behavior: 'smooth' });
-      setTimeout(checkScroll, 320);
+      window.setTimeout(checkScroll, 320);
     }
   };
 
-  const displayedItems = items.slice(0, isTop10 ? items.length : visibleCount);
   const enableRowSponsors = MONETIZATION_CONFIG.nativeFeed.enabled && !isTop10 && !progressMap;
-  const feedEntries = useMemo(
-    () =>
-      buildFeedWithSponsoredSlots(
-        displayedItems,
-        MONETIZATION_CONFIG.nativeFeed.offers,
-        MONETIZATION_CONFIG.nativeFeed.injectEveryItems,
-        enableRowSponsors
-      ),
-    [displayedItems, enableRowSponsors]
-  );
+  const feedEntries = useMemo(() => {
+    const sliced = items.slice(0, isTop10 ? items.length : visibleCount);
+    return buildFeedWithSponsoredSlots(
+      sliced,
+      MONETIZATION_CONFIG.nativeFeed.offers,
+      MONETIZATION_CONFIG.nativeFeed.injectEveryItems,
+      enableRowSponsors
+    );
+  }, [items, isTop10, visibleCount, enableRowSponsors]);
 
   if (!items || items.length === 0) return null;
 
@@ -151,6 +192,7 @@ const MediaRowComponent: React.FC<MediaRowProps> = ({
       </div>
 
       {/* Row Carousel Container */}
+      {hasEnteredViewport ? (
       <div className="relative w-full">
         {/* Frosted Circular Left Scroll Paddle */}
         {canScrollLeft && (
@@ -166,21 +208,7 @@ const MediaRowComponent: React.FC<MediaRowProps> = ({
         {/* Horizontal Items Track */}
         <div
           ref={rowRef}
-          onScroll={() => {
-            if (rafRef.current !== null) return;
-            rafRef.current = window.requestAnimationFrame(() => {
-              rafRef.current = null;
-              checkScroll();
-              const row = rowRef.current;
-              if (
-                row &&
-                row.scrollLeft + row.clientWidth >= row.scrollWidth - 900 &&
-                visibleCount < items.length
-              ) {
-                setVisibleCount((count) => Math.min(items.length, count + 12));
-              }
-            });
-          }}
+          onScroll={handleTrackScroll}
           className="flix-row-track flex items-start overflow-x-auto overscroll-x-contain no-scrollbar py-1"
         >
           {feedEntries.map((entry) => {
@@ -235,6 +263,9 @@ const MediaRowComponent: React.FC<MediaRowProps> = ({
           </button>
         )}
       </div>
+      ) : (
+        <div className="flix-page-gutter h-[250px] sm:h-[268px]" aria-hidden="true" />
+      )}
     </section>
   );
 };

@@ -1,6 +1,7 @@
 export interface StardustySettings {
   ambienceGlow: boolean;
   playerAmbientGlow: boolean;
+  fancyAnimations: boolean;
   heroAutoAdvance: boolean;
   autoplayNextEpisode: boolean;
   preferredAudio: string;
@@ -12,11 +13,17 @@ const SETTINGS_STORAGE_KEY = 'stardusty_settings_v1';
 export const DEFAULT_STARDUSTY_SETTINGS: StardustySettings = {
   ambienceGlow: false,
   playerAmbientGlow: false,
+  fancyAnimations: false,
   heroAutoAdvance: true,
   autoplayNextEpisode: true,
   preferredAudio: 'Original',
   preferredSubtitle: 'Off'
 };
+
+export function applyFancyAnimationsAttribute(enabled: boolean): void {
+  if (typeof document === 'undefined' || !document.documentElement) return;
+  document.documentElement.dataset.fancyAnimations = enabled ? 'true' : 'false';
+}
 
 export function loadStardustySettings(): StardustySettings {
   try {
@@ -27,6 +34,8 @@ export function loadStardustySettings(): StardustySettings {
       ambienceGlow: typeof parsed.ambienceGlow === 'boolean' ? parsed.ambienceGlow : false,
       playerAmbientGlow:
         typeof parsed.playerAmbientGlow === 'boolean' ? parsed.playerAmbientGlow : false,
+      fancyAnimations:
+        typeof parsed.fancyAnimations === 'boolean' ? parsed.fancyAnimations : false,
       heroAutoAdvance: typeof parsed.heroAutoAdvance === 'boolean' ? parsed.heroAutoAdvance : true,
       autoplayNextEpisode:
         typeof parsed.autoplayNextEpisode === 'boolean' ? parsed.autoplayNextEpisode : true,
@@ -47,6 +56,7 @@ export function loadStardustySettings(): StardustySettings {
 export function saveStardustySettings(next: StardustySettings): void {
   try {
     localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(next));
+    applyFancyAnimationsAttribute(Boolean(next.fancyAnimations));
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('stardusty:settings-changed', { detail: next }));
     }

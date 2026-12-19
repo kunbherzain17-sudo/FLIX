@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Send, Zap } from 'lucide-react';
+import { Send, Zap, Flag, Gift } from 'lucide-react';
 import { NavTab } from './Navbar';
 import { StardustyLogo } from './StardustyLogo';
 import { TELEGRAM_CHANNEL_URL, TELEGRAM_HANDLE } from '../config/community';
@@ -9,9 +9,17 @@ interface FooterProps {
   onSelectTab: (tab: NavTab) => void;
   onOpenOttModal: () => void;
   onOpenSettings?: () => void;
+  onOpenReport?: () => void;
+  onOpenEarnPremium?: () => void;
 }
 
-export const Footer: React.FC<FooterProps> = ({ onSelectTab, onOpenOttModal, onOpenSettings }) => {
+export const Footer: React.FC<FooterProps> = ({
+  onSelectTab,
+  onOpenOttModal,
+  onOpenSettings,
+  onOpenReport,
+  onOpenEarnPremium
+}) => {
   const [isPlusModalOpen, setIsPlusModalOpen] = useState(false);
 
   const scrollAndSelect = (tab: NavTab) => {
@@ -76,6 +84,17 @@ export const Footer: React.FC<FooterProps> = ({ onSelectTab, onOpenOttModal, onO
               Settings
             </button>
           )}
+          {onOpenReport && (
+            <button
+              type="button"
+              data-testid="footer-report-button"
+              onClick={onOpenReport}
+              className="inline-flex items-center gap-1.5 transition-colors hover:text-white cursor-pointer"
+            >
+              <Flag className="h-3.5 w-3.5" />
+              Report a Problem
+            </button>
+          )}
           <button
             type="button"
             onClick={() => scrollAndSelect('downloads')}
@@ -117,11 +136,15 @@ export const Footer: React.FC<FooterProps> = ({ onSelectTab, onOpenOttModal, onO
             <button
               type="button"
               data-testid="footer-stardusty-plus-button"
-              onClick={() => setIsPlusModalOpen(true)}
+              onClick={() => (onOpenEarnPremium ? onOpenEarnPremium() : setIsPlusModalOpen(true))}
               className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1 text-[11px] font-semibold text-white/85 hover:bg-white hover:text-[#0b0b0d] transition-colors cursor-pointer"
             >
-              <Zap className="h-3 w-3 shrink-0" aria-hidden="true" />
-              <span>Stardusty Plus · 24h Ad-Free Pass</span>
+              {onOpenEarnPremium ? (
+                <Gift className="h-3 w-3 shrink-0 text-amber-200" aria-hidden="true" />
+              ) : (
+                <Zap className="h-3 w-3 shrink-0" aria-hidden="true" />
+              )}
+              <span>{onOpenEarnPremium ? 'Earn Free Premium · Invite Friends' : 'Stardusty Plus · 24h Ad-Free Pass'}</span>
             </button>
           </div>
         </div>

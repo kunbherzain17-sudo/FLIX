@@ -20,7 +20,9 @@ import {
   Film,
   ChevronDown,
   Download,
-  X
+  X,
+  Shuffle,
+  Sparkles
 } from 'lucide-react';
 import { dailyShuffle } from './utils/dailyRotation';
 import { isLiveChannel } from './utils/mediaFilters';
@@ -38,6 +40,8 @@ import { ShareMediaOptions } from './utils/mediaSharing';
 import { FilterDropdownPill } from './components/FilterDropdownPill';
 import { Footer } from './components/Footer';
 import { ServiceBrandLogo } from './components/ServiceBrandLogo';
+import { OttPlatformsRow } from './components/OttPlatformsRow';
+import { fetchWatchPartyRoom, parsePartyCodeFromSearch } from './utils/watchParty';
 import { loadStardustySettings, StardustySettings } from './utils/stardustySettings';
 import { getOptimizedImageUrl } from './utils/mediaEnricher';
 import { cacheImageUrlForInstantLoad } from './utils/hyperSmooth';
@@ -62,6 +66,16 @@ const loadDownloadsView = () =>
   import('./components/DownloadsView').then((m) => ({ default: m.DownloadsView }));
 const loadSettingsModal = () =>
   import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal }));
+const loadProfilesModal = () =>
+  import('./components/ProfilesModal').then((m) => ({ default: m.ProfilesModal }));
+const loadReportProblemModal = () =>
+  import('./components/ReportProblemModal').then((m) => ({ default: m.ReportProblemModal }));
+const loadEarnPremiumModal = () =>
+  import('./components/EarnPremiumModal').then((m) => ({ default: m.EarnPremiumModal }));
+const loadPickOneModal = () =>
+  import('./components/PickOneModal').then((m) => ({ default: m.PickOneModal }));
+const loadAiMoodCuratorModal = () =>
+  import('./components/AiMoodCuratorModal').then((m) => ({ default: m.AiMoodCuratorModal }));
 
 const VideoPlayerModal = React.lazy(loadVideoPlayerModal);
 const DetailModal = React.lazy(loadDetailModal);
@@ -71,7 +85,26 @@ const ShareModal = React.lazy(loadShareModal);
 const SearchExperience = React.lazy(loadSearchExperience);
 const DownloadsView = React.lazy(loadDownloadsView);
 const SettingsModal = React.lazy(loadSettingsModal);
+const ProfilesModal = React.lazy(loadProfilesModal);
+const ReportProblemModal = React.lazy(loadReportProblemModal);
+const EarnPremiumModal = React.lazy(loadEarnPremiumModal);
+const PickOneModal = React.lazy(loadPickOneModal);
+const AiMoodCuratorModal = React.lazy(loadAiMoodCuratorModal);
 import { SmartGrowthPrompts } from './components/SmartGrowthPrompts';
+import {
+  parseReferralCodeFromSearch,
+  redeemFriendReferralCode
+} from './utils/referrals';
+import {
+  grantPriorityPass,
+  PRIORITY_PASS_DURATION_MS
+} from './utils/monetizationEngine';
+import {
+  findReleasedReminders,
+  loadReminders,
+  markRemindersNotified
+} from './utils/reminders';
+import { getActiveProfile, PROFILES_EVENT } from './utils/userProfiles';
 import { getDynamicSeoMetadata } from './utils/seoHelpers';
 import { notifyNewReleases } from './utils/pushNotifications';
 import {
@@ -109,6 +142,11 @@ import {
   buildTabHeroCandidates,
   selectHollywoodHeroCandidates
 } from './utils/heroFilter';
+import {
+  getVerifiedResolution,
+  makeMediaResolutionKey,
+  recordBatchVerifiedResolutions
+} from './utils/fourKRegistry';
 
 const CLEAN_CATALOG_GENRES = [
   'Action',
@@ -247,6 +285,8 @@ export default function App() {
   const [browseSort, setBrowseSort] = useState<'popular' | 'newest' | 'recent'>('popular');
   const [discoverTypeFilter, setDiscoverTypeFilter] = useState<'all' | 'movie' | 'tv'>('all');
   const [uhdTypeFilter, setUhdTypeFilter] = useState<FourKFilterType>('all');
+  const [fourKRegistryVersion, setFourKRegistryVersion] = useState<number>(0);
+  const [isVerifying4K, setIsVerifying4K] = useState<boolean>(false);
   const [tabHeroIndex, setTabHeroIndex] = useState<number>(0);
   const [isSearchOpen, setIsSearchOpen] = useState<boolean>(false);
   const [isSearchInputVisible, setIsSearchInputVisible] = useState<boolean>(false);
@@ -263,6 +303,14 @@ export default function App() {
   const [searchTypeFilter, setSearchTypeFilter] = useState<'all' | 'movie' | 'tv' | 'sports' | 'anime' | 'kdrama' | 'bollywood' | 'pakistani'>('all');
   const [isOttModalOpen, setIsOttModalOpen] = useState<boolean>(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
+  const [isProfilesOpen, setIsProfilesOpen] = useState<boolean>(false);
+  const [isReportOpen, setIsReportOpen] = useState<boolean>(false);
+  const [isEarnPremiumOpen, setIsEarnPremiumOpen] = useState<boolean>(false);
+  const [isPickOneOpen, setIsPickOneOpen] = useState<boolean>(false);
+  const [isAiMoodOpen, setIsAiMoodOpen] = useState<boolean>(false);
+  const [activeProfileIsKids, setActiveProfileIsKids] = useState<boolean>(
+    () => Boolean(getActiveProfile().isKids)
+  );
   const [ambienceGlow, setAmbienceGlow] = useState<boolean>(
     () => loadStardustySettings().ambienceGlow
   );
@@ -277,6 +325,16 @@ export default function App() {
   const [isTop10Collapsed, setIsTop10Collapsed] = useState<boolean>(false);
   const [showAllContinueWatching, setShowAllContinueWatching] = useState<boolean>(false);
   const [isConfirmingClearContinue, setIsConfirmingClearContinue] = useState<boolean>(false);
+  const [initialWatchPartyCode, setInitialWatchPartyCode] = useState<string | null>(null);
+  const [eroticConfirmed, setEroticConfirmed] = useState<boolean>(() => {
+    try {
+      return sessionStorage.getItem('stardusty_erotic_18_ok') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [showEroticGate, setShowEroticGate] = useState<boolean>(false);
+  const [pendingEroticTab, setPendingEroticTab] = useState<boolean>(false);
   const [isHeroAutoAdvancePaused, setIsHeroAutoAdvancePaused] = useState(
     () =>
       (typeof window !== 'undefined' &&
@@ -284,11 +342,91 @@ export default function App() {
       !loadStardustySettings().heroAutoAdvance
   );
   const bottomSentinelRef = useRef<HTMLDivElement | null>(null);
+  const partyAutoJoinCheckedRef = useRef<boolean>(false);
+  const referralCheckedRef = useRef<boolean>(false);
   const allItemsRef = useRef<MediaItem[]>(allItems);
   allItemsRef.current = allItems;
 
+  const handleSelectGenreSafe = useCallback(
+    (genre: string, switchToDiscover = false) => {
+      if (genre === 'EROTIC' && !eroticConfirmed) {
+        setPendingEroticTab(switchToDiscover);
+        setShowEroticGate(true);
+        return;
+      }
+      if (switchToDiscover) {
+        setActiveTab('nextpage');
+      }
+      setSelectedGenreFilter(genre);
+    },
+    [eroticConfirmed]
+  );
+
+  // Auto-join Watch Party invite URL (?party=CODE)
+  useEffect(() => {
+    if (partyAutoJoinCheckedRef.current) return;
+    if (typeof window === 'undefined') return;
+    const code = parsePartyCodeFromSearch(window.location.search);
+    if (!code) return;
+    partyAutoJoinCheckedRef.current = true;
+
+    let cancelled = false;
+    void fetchWatchPartyRoom(code).then((room) => {
+      if (cancelled || !room) return;
+      setInitialWatchPartyCode(room.code);
+      const ref = room.media;
+      if (ref) {
+        const matched = allItemsRef.current.find(
+          (item) =>
+            String(item.id) === String(ref.id) ||
+            (ref.tmdbId && item.tmdbId === ref.tmdbId && item.media_type === ref.media_type)
+        );
+        if (matched) {
+          setSelectedMediaForPlay(
+            ref.media_type === 'tv' && ref.season && ref.episode
+              ? { ...matched, initialSeason: ref.season, initialEpisode: ref.episode }
+              : matched
+          );
+          return;
+        }
+        setSelectedMediaForPlay({
+          id: ref.id,
+          tmdbId: ref.tmdbId || Number(ref.id) || 0,
+          imdbId: ref.imdbId || '',
+          title: ref.title,
+          overview: 'Joined via Watch Party invite.',
+          backdrop_path: ref.backdrop_path || '',
+          poster_path: ref.poster_path || '',
+          media_type: ref.media_type,
+          vote_average: 0,
+          vote_count: 0,
+          genres: [],
+          age_rating: 'PG-13',
+          match_score: 0,
+          initialSeason: ref.season,
+          initialEpisode: ref.episode
+        });
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   useEffect(() => {
     return subscribeOfflineState(setOfflineRecords);
+  }, []);
+
+  useEffect(() => {
+    const syncProfile = () => {
+      setActiveProfileIsKids(Boolean(getActiveProfile().isKids));
+    };
+    window.addEventListener(PROFILES_EVENT, syncProfile);
+    window.addEventListener('storage', syncProfile);
+    return () => {
+      window.removeEventListener(PROFILES_EVENT, syncProfile);
+      window.removeEventListener('storage', syncProfile);
+    };
   }, []);
 
   useEffect(() => {
@@ -364,6 +502,37 @@ export default function App() {
       setToasts((prev) => prev.filter((t) => t.id !== newToast.id));
     }, isTransientServerNotice ? 2200 : 3800);
   }, []);
+
+  // Auto-redeem friend invite URL (?ref=CODE)
+  useEffect(() => {
+    if (referralCheckedRef.current || typeof window === 'undefined') return;
+    const refCode = parseReferralCodeFromSearch(window.location.search);
+    if (!refCode) return;
+    referralCheckedRef.current = true;
+    void redeemFriendReferralCode(refCode).then((result) => {
+      if (result.ok && result.grantedDay) {
+        grantPriorityPass(PRIORITY_PASS_DURATION_MS, 'share');
+        addToast({
+          title: '1 Day Free Premium unlocked',
+          description: result.message,
+          type: 'success'
+        });
+      } else if (!result.ok) {
+        addToast({
+          title: 'Invite code',
+          description: result.message,
+          type: 'info'
+        });
+      }
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('ref');
+        window.history.replaceState({}, document.title, url.pathname + url.search + url.hash);
+      } catch {
+        // ignore URL replace errors
+      }
+    });
+  }, [addToast]);
 
   useEffect(() => {
     try {
@@ -536,9 +705,9 @@ export default function App() {
     viewItems.forEach((item) => item.genres.forEach((g) => present.add(g)));
     const curated = CLEAN_CATALOG_GENRES.filter((genre) => present.has(genre));
     if (curated.length > 0) {
-      return ['All', ...curated];
+      return ['All', ...curated, 'EROTIC'];
     }
-    return ['All', ...Array.from(present).sort().slice(0, 14)];
+    return ['All', ...Array.from(present).filter((g) => g !== 'EROTIC').sort().slice(0, 14), 'EROTIC'];
   }, [viewItems]);
   const availableYears = useMemo(() => {
     const mediaType = activeTab === 'tv' ? 'tv' : activeTab === 'movies' ? 'movie' : null;
@@ -554,7 +723,12 @@ export default function App() {
 
   // Filtered items based on activeTab, letter filter, and genre filter
   const tabFilteredItems = useMemo(() => {
-    let result = viewItems.filter((item) => activeTab === 'mylist' || item.catalogStatus !== 'coming-soon');
+    let result = viewItems.filter((item) => {
+      if (activeTab !== 'mylist' && item.catalogStatus === 'coming-soon') return false;
+      const isErotic = item.genres.some((g) => g.toUpperCase() === 'EROTIC');
+      if (isErotic && (activeProfileIsKids || !(selectedGenreFilter === 'EROTIC' && eroticConfirmed))) return false;
+      return true;
+    });
 
     if (activeTab === 'tv') {
       result = result.filter((item) => item.media_type === 'tv' && !isAnimeMediaItem(item) && !item.isLive);
@@ -689,7 +863,10 @@ export default function App() {
     uhdTypeFilter,
     isInWatchlist,
     selectedOttPlatformId,
-    refreshSeed
+    refreshSeed,
+    fourKRegistryVersion,
+    eroticConfirmed,
+    activeProfileIsKids
   ]);
 
   const selectedOttPlatform = useMemo(() => {
@@ -854,6 +1031,31 @@ export default function App() {
     return () => globalThis.clearTimeout(timer);
   }, [status, catalogUpdateItems, viewItems]);
 
+  // Check user-set release reminders whenever the catalog becomes ready
+  useEffect(() => {
+    if (status !== 'ready' || viewItems.length === 0) return;
+    const reminders = loadReminders();
+    if (reminders.length === 0) return;
+    const due = findReleasedReminders(reminders, viewItems);
+    if (due.length === 0) return;
+    markRemindersNotified(due.map((r) => r.key));
+    const first = due[0];
+    const extraCount = due.length - 1;
+    const title = 'Reminder: Out now';
+    const description =
+      extraCount > 0
+        ? `${first.title} and ${extraCount} more are now available to watch.`
+        : `${first.title} is now available to watch on Stardusty.`;
+    addToast({ title, description, type: 'success' });
+    if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+      try {
+        new Notification(title, { body: description, tag: `stardusty-rem-${first.key}` });
+      } catch {
+        // ignore browser notification errors
+      }
+    }
+  }, [status, viewItems, addToast]);
+
   const activeBackgroundDownloads = useMemo(
     () => offlineRecords.filter((r) => r.status === 'downloading'),
     [offlineRecords]
@@ -865,28 +1067,110 @@ export default function App() {
 
   const newIn4KItems = useMemo(
     () => buildNewIn4KItems(viewItems),
-    [viewItems]
+    [viewItems, fourKRegistryVersion]
   );
+
+  // Verify real 4K stream availability in the background when browsing the 4K tab
+  useEffect(() => {
+    if (activeTab !== '4k') return;
+    let cancelled = false;
+
+    const runVerification = async () => {
+      setIsVerifying4K(true);
+      try {
+        // 1. Instant sync from server's live verified-4K cache
+        const warmResp = await haFetch(
+          endpointRegistry.resolveApiUrl('/api/verified-4k'),
+          { timeoutMs: 4000 }
+        );
+        if (!cancelled && warmResp.ok) {
+          const warmJson = (await warmResp.json()) as {
+            results?: Record<string, { maxHeight: number; has4K: boolean }>;
+          };
+          if (warmJson?.results && recordBatchVerifiedResolutions(warmJson.results) > 0 && !cancelled) {
+            setFourKRegistryVersion((v) => v + 1);
+          }
+        }
+      } catch {
+        // ignore warm sync failure
+      }
+
+      // 2. Probe real catalog candidates (prioritize explicit 4K badge + high-profile movies)
+      const candidates = viewItems
+        .filter((item) => {
+          if (item.isLive || isComingSoonMedia(item)) return false;
+          const id = item.tmdbId || item.id;
+          return /^\d{1,9}$/.test(String(id)) && !getVerifiedResolution(item.media_type, id);
+        })
+        .sort((a, b) => {
+          const aBadge = a.badge && /\b(4k|2160p|uhd)\b/i.test(a.badge) ? 1 : 0;
+          const bBadge = b.badge && /\b(4k|2160p|uhd)\b/i.test(b.badge) ? 1 : 0;
+          if (bBadge !== aBadge) return bBadge - aBadge;
+          const aMovie = a.media_type === 'movie' ? 1 : 0;
+          const bMovie = b.media_type === 'movie' ? 1 : 0;
+          if (bMovie !== aMovie) return bMovie - aMovie;
+          return (b.vote_count || 0) - (a.vote_count || 0);
+        })
+        .slice(0, 14);
+
+      for (let i = 0; i < candidates.length; i += 2) {
+        if (cancelled) break;
+        const batch = candidates.slice(i, i + 2);
+        const query = batch
+          .map((item) => makeMediaResolutionKey(item.media_type, item.tmdbId || item.id))
+          .join(',');
+        try {
+          const resp = await haFetch(
+            endpointRegistry.resolveApiUrl(`/api/verify-4k?items=${encodeURIComponent(query)}`),
+            { timeoutMs: 12000 }
+          );
+          if (cancelled || !resp.ok) continue;
+          const res = (await resp.json()) as {
+            results?: Record<string, { maxHeight: number; has4K: boolean }>;
+          };
+          if (cancelled || !res?.results) continue;
+          if (recordBatchVerifiedResolutions(res.results) > 0 && !cancelled) {
+            setFourKRegistryVersion((v) => v + 1);
+          }
+        } catch {
+          // ignore transient probe errors
+        }
+      }
+      if (!cancelled) setIsVerifying4K(false);
+    };
+
+    void runVerification();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, viewItems.length]);
 
   // Idle-prefetch all lazy modals & views so opening Detail, Share, Search, or Player feels instant
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const warmChunks = () => {
       void loadDetailModal();
-      void loadShareModal();
       void loadSearchExperience();
-      void loadVideoPlayerModal();
-      void loadDownloadsView();
-      void loadSettingsModal();
-      void loadOttModal();
-      void loadTrailerModal();
     };
-    if ('requestIdleCallback' in window) {
-      const id = window.requestIdleCallback(warmChunks, { timeout: 600 });
-      return () => window.cancelIdleCallback(id);
+    let idleId: number | null = null;
+    let timer: ReturnType<typeof globalThis.setTimeout> | null = null;
+    const schedule = () => {
+      if ('requestIdleCallback' in window) {
+        idleId = window.requestIdleCallback(warmChunks, { timeout: 3500 });
+      } else {
+        timer = globalThis.setTimeout(warmChunks, 1800);
+      }
+    };
+    if (document.readyState === 'complete') {
+      schedule();
+    } else {
+      window.addEventListener('load', schedule, { once: true });
     }
-    const timer = globalThis.setTimeout(warmChunks, 200);
-    return () => globalThis.clearTimeout(timer);
+    return () => {
+      window.removeEventListener('load', schedule);
+      if (idleId !== null && 'cancelIdleCallback' in window) window.cancelIdleCallback(idleId);
+      if (timer !== null) globalThis.clearTimeout(timer);
+    };
   }, []);
 
   // Idle-prewarm first-fold hero & primary shelf artwork for instant visual pop
@@ -1024,8 +1308,8 @@ export default function App() {
 
   useEffect(() => {
     if (activeTab === 'home' || tabFilteredItems.length === 0) return;
-    precachePosterUrls(collectRowPosterUrls(tabFilteredItems, Math.min(visibleGridCount + 36, 120)));
-  }, [activeTab, tabFilteredItems, visibleGridCount]);
+    precachePosterUrls(collectRowPosterUrls(tabFilteredItems, 12));
+  }, [activeTab, tabFilteredItems]);
 
   const handleSelectTab = useCallback((tab: NavTab) => {
     setSelectedMediaForPlay(null);
@@ -1125,21 +1409,20 @@ export default function App() {
   }, [viewItems, featuredHomeOttPlatform]);
 
   useEffect(() => {
-    const rowItems =
+    const firstFoldItems =
       activeTab === 'home'
         ? [
-            ...continueWatchingItems.slice(0, 24),
-            ...featuredHomeOttItems.slice(0, 24),
-            ...homeCategories.flatMap((category) => category.items.slice(0, 24))
+            ...continueWatchingItems.slice(0, 6),
+            ...(homeCategories[0]?.items.slice(0, 6) || [])
           ]
         : activeTab === 'movies'
-          ? moviesCategories.flatMap((category) => category.items.slice(0, 24))
+          ? moviesCategories[0]?.items.slice(0, 6) || []
           : activeTab === 'tv'
-            ? seriesCategories.flatMap((category) => category.items.slice(0, 24))
+            ? seriesCategories[0]?.items.slice(0, 6) || []
             : [];
-    if (rowItems.length === 0) return;
-    precachePosterUrls(collectRowPosterUrls(rowItems, rowItems.length));
-  }, [activeTab, homeCategories, moviesCategories, seriesCategories, continueWatchingItems, featuredHomeOttItems]);
+    if (firstFoldItems.length === 0) return;
+    precachePosterUrls(collectRowPosterUrls(firstFoldItems, 8));
+  }, [activeTab, homeCategories, moviesCategories, seriesCategories, continueWatchingItems]);
 
   return (
     <div
@@ -1184,6 +1467,10 @@ export default function App() {
           setSelectedMediaForDetail(null);
           setIsSettingsOpen(true);
         }}
+        onOpenProfiles={() => setIsProfilesOpen(true)}
+        onOpenReport={() => setIsReportOpen(true)}
+        onOpenEarnPremium={() => setIsEarnPremiumOpen(true)}
+        onOpenPickOne={() => setIsPickOneOpen(true)}
         selectedOttPlatform={selectedOttPlatform?.name || null}
       />
 
@@ -1709,19 +1996,24 @@ export default function App() {
 
                   {/* Genre Selector */}
                   <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
-                    {allGenres.slice(0, 8).map((genre) => (
-                      <button
-                        key={genre}
-                        onClick={() => setSelectedGenreFilter(genre)}
-                        className={`text-xs px-3.5 py-2 rounded-full whitespace-nowrap transition-all cursor-pointer shrink-0 border ${
-                          selectedGenreFilter === genre
-                            ? 'border-white bg-white text-[#0b0b0d] font-bold'
-                            : 'border-white/12 bg-[#151518] text-white/80 hover:border-white/30 hover:text-white'
-                        }`}
-                      >
-                        {genre === 'All' ? 'All genres' : genre}
-                      </button>
-                    ))}
+                    {allGenres
+                      .filter((g) => g !== 'EROTIC')
+                      .slice(0, 8)
+                      .concat(activeProfileIsKids ? [] : ['EROTIC'])
+                      .map((genre) => (
+                        <button
+                          key={genre}
+                          data-testid={genre === 'EROTIC' ? 'genre-chip-erotic' : undefined}
+                          onClick={() => handleSelectGenreSafe(genre)}
+                          className={`text-xs px-3.5 py-2 rounded-full whitespace-nowrap transition-all cursor-pointer shrink-0 border ${
+                            selectedGenreFilter === genre
+                              ? 'border-white bg-white text-[#0b0b0d] font-bold'
+                              : 'border-white/12 bg-[#151518] text-white/80 hover:border-white/30 hover:text-white'
+                          }`}
+                        >
+                          {genre === 'All' ? 'All genres' : genre}
+                        </button>
+                      ))}
                   </div>
                 </div>
 
@@ -1916,29 +2208,61 @@ export default function App() {
                           )}
                         </div>
                       )}
-                      {idx === 1 && featuredHomeOttPlatform && featuredHomeOttItems.length > 0 && (
-                        <MediaRow
-                          title={`Popular on ${featuredHomeOttPlatform.name}`}
-                          items={featuredHomeOttItems}
-                          onSeeAll={() => {
-                            setActiveTab('home');
-                            setOttTypeFilter('all');
-                            setSelectedOttPlatformId(featuredHomeOttPlatform.id);
-                            window.scrollTo(0, 0);
-                          }}
-                          onPlay={handlePlayMedia}
-                          onMoreInfo={setSelectedMediaForDetail}
-                          isInWatchlist={isInWatchlist}
-                          onToggleWatchlist={handleWatchlistToggle}
-                          isLiked={isLiked}
-                          onToggleLike={handleLikeToggle}
-                          onShare={handleOpenShare}
-                          onSelectTab={handleSelectTab}
-                        />
+                      {idx === 1 && (
+                        <>
+                          <OttPlatformsRow
+                            selectedPlatformId={selectedOttPlatformId}
+                            onSelectPlatform={(id) => {
+                              setActiveTab('home');
+                              setOttTypeFilter('all');
+                              setSelectedOttPlatformId(id);
+                              window.scrollTo(0, 0);
+                            }}
+                            onSeeAll={() => setIsOttModalOpen(true)}
+                          />
+                          {featuredHomeOttPlatform && featuredHomeOttItems.length > 0 && (
+                            <MediaRow
+                              title={`Popular on ${featuredHomeOttPlatform.name}`}
+                              items={featuredHomeOttItems}
+                              onSeeAll={() => {
+                                setActiveTab('home');
+                                setOttTypeFilter('all');
+                                setSelectedOttPlatformId(featuredHomeOttPlatform.id);
+                                window.scrollTo(0, 0);
+                              }}
+                              onPlay={handlePlayMedia}
+                              onMoreInfo={setSelectedMediaForDetail}
+                              isInWatchlist={isInWatchlist}
+                              onToggleWatchlist={handleWatchlistToggle}
+                              isLiked={isLiked}
+                              onToggleLike={handleLikeToggle}
+                              onShare={handleOpenShare}
+                              onSelectTab={handleSelectTab}
+                            />
+                          )}
+                        </>
                       )}
                     </React.Fragment>
                   ))}
-                  <div className="flix-home-next-page flex items-center justify-center px-4 mt-12">
+                  <div className="flix-home-next-page flex flex-wrap items-center justify-center gap-3 px-4 mt-12">
+                    <button
+                      type="button"
+                      data-testid="home-pick-one-button"
+                      onClick={() => setIsPickOneOpen(true)}
+                      className="inline-flex items-center justify-center gap-2 rounded-full border border-white/20 bg-white px-6 py-2.5 text-sm font-bold text-[#0b0b0d] transition-all hover:bg-[#e8e8ea] shadow-[0_8px_24px_rgba(0,0,0,0.55)] cursor-pointer"
+                    >
+                      <Shuffle className="h-4 w-4" />
+                      <span>Pick One For Me</span>
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="home-ai-mood-button"
+                      onClick={() => setIsAiMoodOpen(true)}
+                      className="inline-flex items-center justify-center gap-2 rounded-full border border-purple-400/40 bg-purple-600/20 px-6 py-2.5 text-sm font-bold text-white transition-all hover:bg-purple-600/30 shadow-[0_8px_24px_rgba(147,51,234,0.3)] cursor-pointer"
+                    >
+                      <Sparkles className="h-4 w-4 text-purple-300" />
+                      <span>AI Mood Curator</span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => handleSelectTab('nextpage')}
@@ -2103,7 +2427,8 @@ export default function App() {
                       In 4K
                     </h1>
                     <p className="mt-1.5 text-[14px] text-white/56">
-                      Newest first. Anything you start from this page plays in 4K.
+                      Verified 2160p Ultra HD titles only — non-4K streams are filtered out automatically.
+                      {isVerifying4K ? ' Checking live streams…' : ''}
                     </p>
                   </div>
 
@@ -2203,7 +2528,7 @@ export default function App() {
                         value: g,
                         label: g === 'All' ? 'All genres' : g
                       }))}
-                      onChange={setSelectedGenreFilter}
+                      onChange={(g) => handleSelectGenreSafe(g)}
                     />
                     <FilterDropdownPill
                       label="Year"
@@ -2297,7 +2622,11 @@ export default function App() {
         <React.Suspense fallback={null}>
           <VideoPlayerModal
             media={selectedMediaForPlay}
-            onClose={() => setSelectedMediaForPlay(null)}
+            initialWatchPartyCode={initialWatchPartyCode}
+            onClose={() => {
+              setSelectedMediaForPlay(null);
+              setInitialWatchPartyCode(null);
+            }}
             onWatchTrailer={handleWatchTrailer}
             onNotify={addToast}
             similarItems={playerSimilarItems}
@@ -2368,6 +2697,67 @@ export default function App() {
         </React.Suspense>
       )}
 
+      {isProfilesOpen && (
+        <React.Suspense fallback={null}>
+          <ProfilesModal
+            isOpen={isProfilesOpen}
+            onClose={() => setIsProfilesOpen(false)}
+            onProfileSwitched={(profile) => {
+              setActiveProfileIsKids(Boolean(profile.isKids));
+              addToast({
+                title: `Switched to ${profile.name}`,
+                description: profile.isKids ? 'Kids-safe catalog enabled.' : undefined,
+                type: 'info'
+              });
+            }}
+          />
+        </React.Suspense>
+      )}
+
+      {isReportOpen && (
+        <React.Suspense fallback={null}>
+          <ReportProblemModal
+            isOpen={isReportOpen}
+            onClose={() => setIsReportOpen(false)}
+            contextTitle={selectedMediaForPlay?.title || selectedMediaForDetail?.title}
+            contextMediaType={selectedMediaForPlay?.media_type || selectedMediaForDetail?.media_type}
+          />
+        </React.Suspense>
+      )}
+
+      {isEarnPremiumOpen && (
+        <React.Suspense fallback={null}>
+          <EarnPremiumModal
+            isOpen={isEarnPremiumOpen}
+            onClose={() => setIsEarnPremiumOpen(false)}
+            onNotify={addToast}
+          />
+        </React.Suspense>
+      )}
+
+      {isPickOneOpen && (
+        <React.Suspense fallback={null}>
+          <PickOneModal
+            isOpen={isPickOneOpen}
+            onClose={() => setIsPickOneOpen(false)}
+            items={viewItems}
+            onPlay={handlePlayMedia}
+            onMoreInfo={setSelectedMediaForDetail}
+          />
+        </React.Suspense>
+      )}
+
+      {isAiMoodOpen && (
+        <React.Suspense fallback={null}>
+          <AiMoodCuratorModal
+            isOpen={isAiMoodOpen}
+            onClose={() => setIsAiMoodOpen(false)}
+            catalog={viewItems}
+            onSelectMedia={handlePlayMedia}
+          />
+        </React.Suspense>
+      )}
+
       {/* Direct App Sharing Modal */}
       {shareTarget && (
         <React.Suspense fallback={null}>
@@ -2412,6 +2802,63 @@ export default function App() {
                 className="rounded-full bg-white hover:bg-[#eaeaea] px-5 py-2 text-xs font-bold text-[#0b0b0d] cursor-pointer"
               >
                 Clear
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showEroticGate && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="erotic-gate-title"
+          data-testid="erotic-18-gate-modal"
+          className="fixed inset-0 z-[150] flex items-center justify-center bg-black/82 backdrop-blur-md p-4"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-white/15 bg-[#121216] p-6 text-white shadow-[0_24px_64px_rgba(0,0,0,0.9)]">
+            <span className="inline-flex items-center rounded-md border border-white/20 bg-white/10 px-2.5 py-0.5 text-[11px] font-bold tracking-wider uppercase text-white">
+              18+ Adults Only
+            </span>
+            <h3 id="erotic-gate-title" className="mt-3 text-xl font-extrabold tracking-tight">
+              EROTIC Genre Verification
+            </h3>
+            <p className="mt-2 text-sm text-white/65 leading-relaxed">
+              This section contains mature, sexually explicit 18+ films and series intended strictly
+              for adult viewers. By continuing, you confirm you are at least 18 years old.
+            </p>
+            <div className="mt-6 flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                data-testid="erotic-gate-cancel"
+                onClick={() => {
+                  setShowEroticGate(false);
+                  setPendingEroticTab(false);
+                }}
+                className="rounded-full border border-white/15 bg-white/[0.06] px-4 py-2 text-xs font-semibold text-white/85 hover:bg-white/12 cursor-pointer"
+              >
+                Go Back
+              </button>
+              <button
+                type="button"
+                data-testid="erotic-gate-confirm"
+                onClick={() => {
+                  setEroticConfirmed(true);
+                  try {
+                    sessionStorage.setItem('stardusty_erotic_18_ok', '1');
+                  } catch {
+                    // ignore storage error
+                  }
+                  setShowEroticGate(false);
+                  if (pendingEroticTab) {
+                    setActiveTab('nextpage');
+                    setPendingEroticTab(false);
+                  }
+                  setSelectedGenreFilter('EROTIC');
+                }}
+                className="rounded-full bg-white hover:bg-[#eaeaea] px-5 py-2 text-xs font-bold text-[#0b0b0d] cursor-pointer"
+              >
+                I am 18+ · Enter
               </button>
             </div>
           </div>
@@ -2470,6 +2917,8 @@ export default function App() {
         onSelectTab={handleSelectTab}
         onOpenOttModal={() => setIsOttModalOpen(true)}
         onOpenSettings={() => setIsSettingsOpen(true)}
+        onOpenReport={() => setIsReportOpen(true)}
+        onOpenEarnPremium={() => setIsEarnPremiumOpen(true)}
       />
     </div>
   );

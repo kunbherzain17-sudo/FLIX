@@ -5,17 +5,20 @@ import { loadRemoteConfig } from './ha/remoteConfigManager';
 import { installGlobalFetchFailover, restoreSessionHandoffIfPresent } from './ha/failoverNetwork';
 import { startHealthMonitor } from './ha/healthMonitor';
 import { initHyperSmoothEngine } from './utils/hyperSmooth';
+import { applyFancyAnimationsAttribute, loadStardustySettings } from './utils/stardustySettings';
 
 restoreSessionHandoffIfPresent();
 installGlobalFetchFailover();
 void loadRemoteConfig();
 startHealthMonitor();
 initHyperSmoothEngine();
+applyFancyAnimationsAttribute(loadStardustySettings().fancyAnimations);
 
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+  const hadController = Boolean(navigator.serviceWorker.controller);
   let refreshing = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (!refreshing) {
+    if (hadController && !refreshing) {
       refreshing = true;
       window.location.reload();
     }

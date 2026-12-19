@@ -186,6 +186,38 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </button>
                 </div>
 
+                <div className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div>
+                    <h2 className="text-base font-bold text-white">Fancy Navigation &amp; Animations</h2>
+                    <p className="mt-1 text-xs text-white/55">
+                      Off by default for maximum speed. Turn on for animated navigation shimmer, floating pill sheen, and spring card motion.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={settings.fancyAnimations}
+                    aria-label="Fancy Navigation and Animations"
+                    data-testid="settings-fancy-animations-toggle"
+                    onClick={() =>
+                      updateSettings({ fancyAnimations: !settings.fancyAnimations })
+                    }
+                    className={`relative h-7 w-12 shrink-0 rounded-full border transition-colors cursor-pointer ${
+                      settings.fancyAnimations
+                        ? 'border-white bg-white'
+                        : 'border-white/20 bg-[#1c1c22]'
+                    }`}
+                  >
+                    <span
+                      className={`block h-5 w-5 rounded-full shadow transition-transform ${
+                        settings.fancyAnimations
+                          ? 'translate-x-6 bg-[#0b0b0d]'
+                          : 'translate-x-1 bg-white/80'
+                      }`}
+                    />
+                  </button>
+                </div>
+
                 <div className="p-6 space-y-3">
                   <div>
                     <h2 className="text-base font-bold text-white">Featured Hero Carousel</h2>

@@ -1,4 +1,9 @@
 import type { MediaItem } from '../types/media';
+import {
+  hasExplicit4KBadge,
+  isConfirmed4K,
+  isConfirmedNon4K,
+} from './fourKRegistry';
 
 const NON_HOLLYWOOD_CATEGORIES = new Set([
   'bollywood',
@@ -181,10 +186,15 @@ export function buildTabHeroCandidates(
   }
 
   if (tab === '4k') {
-    const pool = eligible.filter(
-      (i) => i.badge === '4K UHD' || i.match_score >= 94 || i.vote_average >= 7.6
-    );
-    return pickShuffled(pool, 'hero-4k');
+    const pool = eligible.filter((i) => {
+      const lookupId = i.tmdbId || i.id;
+      if (isConfirmedNon4K(i.media_type, lookupId)) return false;
+      if (typeof i.maxAvailableHeight === 'number' && i.maxAvailableHeight > 0 && i.maxAvailableHeight < 2000) {
+        return false;
+      }
+      return isConfirmed4K(i.media_type, lookupId) || hasExplicit4KBadge(i);
+    });
+    return pickShuffled(pool.length > 0 ? pool : eligible, 'hero-4k');
   }
 
   if (tab === 'bollywood') {

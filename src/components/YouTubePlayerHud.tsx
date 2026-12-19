@@ -22,9 +22,11 @@ import {
   Sparkles,
   FastForward,
   RefreshCw,
-  Search
+  Search,
+  PictureInPicture2,
+  Loader2
 } from 'lucide-react';
-import { is1080pUnlocked, is4KUnlocked, isQualityHeightLocked, ShareUnlockState } from '../utils/growthAndMonetization';
+import { ShareUnlockState } from '../utils/growthAndMonetization';
 import { QualitySourceMap } from '../utils/vidqueenEngine';
 
 export interface HudQualityOption {
@@ -119,6 +121,9 @@ interface YouTubePlayerHudProps {
   onToggleAutoServerSwitch: () => void;
   onToggleTheater: () => void;
   onToggleFullscreen: () => void;
+  onTogglePip?: () => void;
+  isPipSupported?: boolean;
+  isPipActive?: boolean;
   onToggleAmbientGlow: () => void;
   onNextEpisode: () => void;
   onOpenAllAudioSubsModal: () => void;
@@ -188,6 +193,9 @@ export const YouTubePlayerHud: React.FC<YouTubePlayerHudProps> = ({
   onToggleAutoServerSwitch,
   onToggleTheater,
   onToggleFullscreen,
+  onTogglePip,
+  isPipSupported = false,
+  isPipActive = false,
   onToggleAmbientGlow,
   onNextEpisode,
   onOpenAllAudioSubsModal,
@@ -198,11 +206,24 @@ export const YouTubePlayerHud: React.FC<YouTubePlayerHudProps> = ({
   const [isHudVisible, setIsHudVisible] = useState<boolean>(true);
   const [hoverSeekRatio, setHoverSeekRatio] = useState<number | null>(null);
   const [skipFeedback, setSkipFeedback] = useState<{ side: 'left' | 'right'; seconds: number; key: number } | null>(null);
+  const [actionPulse, setActionPulse] = useState<{ kind: 'play' | 'pause'; key: number } | null>(null);
   const hideTimerRef = useRef<number | null>(null);
   const singleTapTimerRef = useRef<number | null>(null);
   const skipTimerRef = useRef<number | null>(null);
+  const pulseTimerRef = useRef<number | null>(null);
   const lastTapRef = useRef<{ time: number; side: 'left' | 'center' | 'right' } | null>(null);
+  const lastPointerTypeRef = useRef<string>('mouse');
   const settingsAnchorRef = useRef<HTMLDivElement>(null);
+
+  const triggerActionPulse = useCallback((kind: 'play' | 'pause') => {
+    if (pulseTimerRef.current !== null) {
+      window.clearTimeout(pulseTimerRef.current);
+    }
+    setActionPulse({ kind, key: Date.now() });
+    pulseTimerRef.current = window.setTimeout(() => {
+      setActionPulse(null);
+    }, 520);
+  }, []);
 
   const scheduleHide = useCallback(() => {
     if (hideTimerRef.current !== null) {
@@ -278,10 +299,38 @@ export const YouTubePlayerHud: React.FC<YouTubePlayerHudProps> = ({
         return;
       }
 
+      if (
+        lastPointerTypeRef.current === 'mouse' &&
+        side === 'center' &&
+        prev &&
+        prev.side === 'center' &&
+        now - prev.time < 320
+      ) {
+        if (singleTapTimerRef.current !== null) {
+          window.clearTimeout(singleTapTimerRef.current);
+          singleTapTimerRef.current = null;
+        }
+        lastTapRef.current = null;
+        onToggleFullscreen();
+        revealHud();
+        return;
+      }
+
       lastTapRef.current = { time: now, side };
       if (singleTapTimerRef.current !== null) {
         window.clearTimeout(singleTapTimerRef.current);
         singleTapTimerRef.current = null;
+      }
+
+      // YouTube-like desktop mouse behavior: single click toggles play/pause (delay slightly for double-click)
+      if (lastPointerTypeRef.current === 'mouse') {
+        singleTapTimerRef.current = window.setTimeout(() => {
+          singleTapTimerRef.current = null;
+          triggerActionPulse(isPlaying ? 'pause' : 'play');
+          onTogglePlayPause();
+          revealHud();
+        }, 210);
+        return;
       }
 
       if (!isHudVisible) {
@@ -299,7 +348,19 @@ export const YouTubePlayerHud: React.FC<YouTubePlayerHudProps> = ({
         hideHudImmediate();
       }, 260);
     },
-    [showSettingsMenu, onSetShowSettingsMenu, isLiveMedia, isHudVisible, revealHud, hideHudImmediate, triggerSkipWithFeedback]
+    [
+      showSettingsMenu,
+      onSetShowSettingsMenu,
+      isLiveMedia,
+      isHudVisible,
+      isPlaying,
+      onTogglePlayPause,
+      onToggleFullscreen,
+      triggerActionPulse,
+      revealHud,
+      hideHudImmediate,
+      triggerSkipWithFeedback
+    ]
   );
 
   useEffect(() => {
@@ -323,6 +384,9 @@ export const YouTubePlayerHud: React.FC<YouTubePlayerHudProps> = ({
       if (skipTimerRef.current !== null) {
         window.clearTimeout(skipTimerRef.current);
       }
+      if (pulseTimerRef.current !== null) {
+        window.clearTimeout(pulseTimerRef.current);
+      }
     };
   }, []);
 
@@ -340,19 +404,15 @@ export const YouTubePlayerHud: React.FC<YouTubePlayerHudProps> = ({
     return () => document.removeEventListener('mousedown', handleOutsideClick);
   }, [showSettingsMenu, onSetShowSettingsMenu]);
 
-  const unlocked1080 = is1080pUnlocked(shareUnlockState);
-  const unlocked4K = is4KUnlocked(shareUnlockState);
   const has4KAvailable =
-    !unlocked4K ||
-    qualities.some((q) => q.height >= 2160) ||
+    qualities.some((q) => q.height >= 2000) ||
     Boolean(resolvedQualitySources?.['2160']) ||
-    Boolean(decodedResolution && (decodedResolution.height >= 2160 || decodedResolution.width >= 3840));
+    Boolean(decodedResolution && (decodedResolution.height >= 2000 || decodedResolution.width >= 3600));
   const has1080Available =
-    !unlocked1080 ||
-    qualities.some((q) => q.height >= 1080 && q.height < 2160) ||
+    qualities.some((q) => q.height >= 900 && q.height < 2000) ||
     Boolean(resolvedQualitySources?.['1080']) ||
-    Boolean(decodedResolution && (decodedResolution.height >= 1080 || decodedResolution.width >= 1900)) ||
-    qualities.length === 0;
+    Boolean(decodedResolution && (decodedResolution.height >= 900 || decodedResolution.width >= 1800)) ||
+    (qualities.length === 0 && !decodedResolution);
 
   const progressFraction =
     playbackDuration > 0 ? Math.min(1, Math.max(0, playbackTime / playbackDuration)) : 0;
@@ -391,14 +451,43 @@ export const YouTubePlayerHud: React.FC<YouTubePlayerHudProps> = ({
       }}
       className={`yt-hud-root ${isHudVisible || showSettingsMenu || !isPlaying ? 'is-visible' : ''}`}
     >
-      {/* Interactive Surface Hit Area: single tap toggles HUD only; double-tap left/right skips -10s / +10s */}
+      {/* Interactive Surface Hit Area: desktop click plays/pauses, double-click center fullscreen; touch tap toggles HUD; double-tap sides skip ±10s */}
       <button
         type="button"
         data-testid="player-surface-hitarea"
-        aria-label="Toggle player controls overlay"
+        aria-label={isPlaying ? 'Pause or show controls' : 'Play or show controls'}
+        onPointerDown={(e) => {
+          lastPointerTypeRef.current = e.pointerType || 'mouse';
+        }}
         onClick={handleSurfaceTap}
         className="yt-hud-hitarea"
       />
+
+      {/* YouTube-style centered Play/Pause action pulse */}
+      {actionPulse && (
+        <div
+          key={actionPulse.key}
+          className="pointer-events-none absolute left-1/2 top-1/2 z-[15] -translate-x-1/2 -translate-y-1/2 grid h-16 w-16 place-items-center rounded-full bg-black/65 text-white shadow-xl animate-ping"
+          style={{ animationDuration: '480ms', animationIterationCount: 1 }}
+          aria-hidden="true"
+        >
+          {actionPulse.kind === 'pause' ? (
+            <Pause className="w-7 h-7 fill-current" />
+          ) : (
+            <Play className="w-7 h-7 fill-current ml-0.5" />
+          )}
+        </div>
+      )}
+
+      {/* Buffering Spinner */}
+      {isStreamLoading && (
+        <div
+          className="pointer-events-none absolute left-1/2 top-1/2 z-[14] -translate-x-1/2 -translate-y-1/2 grid h-14 w-14 place-items-center rounded-full bg-black/55 backdrop-blur-sm text-white"
+          aria-label="Buffering video"
+        >
+          <Loader2 className="w-7 h-7 animate-spin" />
+        </div>
+      )}
 
       {/* Double-tap Seek Visual Ripple Feedback */}
       {skipFeedback && (
@@ -704,6 +793,20 @@ export const YouTubePlayerHud: React.FC<YouTubePlayerHudProps> = ({
                 <span className="yt-hud-gear-tag">4K</span>
               )}
             </button>
+
+            {isPipSupported && onTogglePip && (
+              <button
+                type="button"
+                onClick={onTogglePip}
+                data-testid="player-pip-button"
+                aria-label={isPipActive ? 'Exit Picture in Picture' : 'Picture in Picture'}
+                aria-pressed={isPipActive}
+                title="Miniplayer / Picture in Picture (I)"
+                className={`yt-hud-btn hidden sm:inline-flex ${isPipActive ? 'has-cc-active' : ''}`}
+              >
+                <PictureInPicture2 className="w-[18px] h-[18px]" />
+              </button>
+            )}
 
             {!isFullscreen && (
               <button

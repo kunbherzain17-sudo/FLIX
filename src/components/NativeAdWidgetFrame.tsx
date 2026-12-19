@@ -22,6 +22,9 @@ interface NativeAdWidgetFrameProps {
   children?: React.ReactNode;
 }
 
+const MAX_ACTIVE_WIDGET_IFRAMES = 2;
+const activeWidgetFrameIds = new Set<string>();
+
 export const NativeAdWidgetFrame: React.FC<NativeAdWidgetFrameProps> = ({
   vastTagUrl = '',
   fallbackClipUrl = '',
@@ -49,11 +52,35 @@ export const NativeAdWidgetFrame: React.FC<NativeAdWidgetFrameProps> = ({
   const [widgetFailed, setWidgetFailed] = useState(false);
   const [widgetHasContent, setWidgetHasContent] = useState(false);
   const [isMuted, setIsMuted] = useState(true);
+  const [hasWidgetSlot, setHasWidgetSlot] = useState(false);
   const firedKeyRef = useRef<string>('');
 
   const hasWidget = isValidExternalAdUrl(widgetScriptUrl);
   const hasVast = isValidExternalAdUrl(vastTagUrl);
   const hasFallbackMp4 = isValidExternalAdUrl(fallbackClipUrl);
+
+  // Cap live third-party ad widget iframes so scrolling rows never spawns a flood of live iframes
+  useEffect(() => {
+    if (!isViewable || !hasWidget) {
+      if (activeWidgetFrameIds.delete(frameId)) {
+        setHasWidgetSlot(false);
+      }
+      return;
+    }
+    if (activeWidgetFrameIds.has(frameId)) {
+      setHasWidgetSlot(true);
+      return;
+    }
+    if (activeWidgetFrameIds.size < MAX_ACTIVE_WIDGET_IFRAMES) {
+      activeWidgetFrameIds.add(frameId);
+      setHasWidgetSlot(true);
+    } else {
+      setHasWidgetSlot(false);
+    }
+    return () => {
+      activeWidgetFrameIds.delete(frameId);
+    };
+  }, [frameId, hasWidget, isViewable]);
 
   // Resolve Outstream VAST XML tag via safe proxy/direct router when visible on screen
   useEffect(() => {
@@ -120,13 +147,13 @@ export const NativeAdWidgetFrame: React.FC<NativeAdWidgetFrameProps> = ({
   }, [activeVideoUrl, isViewable]);
 
   const widgetSrcDoc = useMemo(() => {
-    if (!isViewable || !hasWidget || activeVideoUrl) return '';
+    if (!isViewable || !hasWidget || !hasWidgetSlot || activeVideoUrl) return '';
     return buildIsolatedWidgetSrcDoc({
       scriptUrl: widgetScriptUrl,
       containerId: widgetContainerId,
       frameId
     });
-  }, [activeVideoUrl, frameId, hasWidget, isViewable, widgetContainerId, widgetScriptUrl]);
+  }, [activeVideoUrl, frameId, hasWidget, hasWidgetSlot, isViewable, widgetContainerId, widgetScriptUrl]);
 
   // Track isolated widget fill via postMessage without colliding across multiple homepage cards
   useEffect(() => {

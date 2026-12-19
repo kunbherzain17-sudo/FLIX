@@ -1,25 +1,23 @@
 import { getOptimizedImageUrl, getResponsiveSrcSet } from './mediaEnricher';
 
-const MAX_READY_CACHE = 4000;
-const MAX_CONCURRENT_PREWARMS = 8;
+const MAX_READY_CACHE = 2500;
+const MAX_CONCURRENT_PREWARMS = 4;
+const MAX_PREWARM_QUEUE = 24;
 const readyPosterUrls = new Set<string>();
 const inflightPrewarmUrls = new Set<string>();
+const queuedPosterKeys = new Set<string>();
 const prewarmQueue: Array<{
   url: string;
   srcSet?: string;
   sizes?: string;
+  canonical: string;
 }> = [];
 const pinnedImagePool = new Map<string, HTMLImageElement>();
 let activePrewarms = 0;
 let queueScheduled = false;
 
 function getMaxPinnedImages(): number {
-  if (typeof window === 'undefined') return 96;
-  const nav = navigator as Navigator & { deviceMemory?: number };
-  if (typeof nav.deviceMemory === 'number' && nav.deviceMemory <= 4) {
-    return 56;
-  }
-  return window.innerWidth < 768 ? 72 : 144;
+  return 0;
 }
 
 export function normalizePosterCacheKey(url: string | null | undefined): string {
@@ -52,18 +50,9 @@ function trimReadyCacheIfNeeded() {
   }
 }
 
-function retainPinnedImage(key: string, img: HTMLImageElement) {
-  if (!key) return;
-  if (pinnedImagePool.has(key)) {
-    pinnedImagePool.delete(key);
-  }
-  pinnedImagePool.set(key, img);
+function retainPinnedImage(_key: string, _img: HTMLImageElement) {
   const limit = getMaxPinnedImages();
-  while (pinnedImagePool.size > limit) {
-    const oldestKey = pinnedImagePool.keys().next().value;
-    if (!oldestKey) break;
-    pinnedImagePool.delete(oldestKey);
-  }
+  if (limit <= 0) return;
 }
 
 export function markPosterReady(url: string | null | undefined): void {
@@ -141,28 +130,12 @@ export function collectRowPosterUrls(
 
 export function pinLoadedPoster(
   url: string | null | undefined,
-  srcSet?: string,
-  sizes?: string
+  _srcSet?: string,
+  _sizes?: string
 ): void {
-  if (typeof window === 'undefined' || typeof Image === 'undefined' || !url) return;
-  const trimmed = url.trim();
-  const canonical = normalizePosterCacheKey(trimmed);
-  if (!canonical) return;
-
-  markPosterReady(trimmed);
-  const existing = pinnedImagePool.get(canonical);
-  if (existing) {
-    retainPinnedImage(canonical, existing);
-    return;
-  }
-
-  const img = new Image();
-  img.decoding = 'sync';
-  img.referrerPolicy = 'no-referrer';
-  if (sizes) img.sizes = sizes;
-  if (srcSet) img.srcset = srcSet;
-  img.src = trimmed;
-  retainPinnedImage(canonical, img);
+  if (!url) return;
+  // Record readiness without spawning duplicate synchronous Image decodes
+  markPosterReady(url);
 }
 
 function flushPrewarmQueue() {
@@ -175,7 +148,8 @@ function flushPrewarmQueue() {
   while (activePrewarms < MAX_CONCURRENT_PREWARMS && prewarmQueue.length > 0) {
     const entry = prewarmQueue.shift();
     if (!entry) continue;
-    const canonical = normalizePosterCacheKey(entry.url);
+    const { canonical } = entry;
+    queuedPosterKeys.delete(canonical);
     if (!entry.url || !canonical || isPosterReady(entry.url) || inflightPrewarmUrls.has(canonical)) {
       continue;
     }
@@ -236,13 +210,21 @@ export function precachePosterUrls(urls: readonly string[]): number {
   }
   let enqueued = 0;
   for (const raw of urls) {
+    if (prewarmQueue.length >= MAX_PREWARM_QUEUE) break;
     const url = typeof raw === 'string' ? raw.trim() : '';
     const canonical = normalizePosterCacheKey(url);
-    if (!url || !canonical || isPosterReady(url) || inflightPrewarmUrls.has(canonical)) continue;
-    if (!prewarmQueue.some((item) => normalizePosterCacheKey(item.url) === canonical)) {
-      prewarmQueue.push({ url });
-      enqueued++;
+    if (
+      !url ||
+      !canonical ||
+      isPosterReady(url) ||
+      inflightPrewarmUrls.has(canonical) ||
+      queuedPosterKeys.has(canonical)
+    ) {
+      continue;
     }
+    queuedPosterKeys.add(canonical);
+    prewarmQueue.push({ url, canonical });
+    enqueued++;
   }
   if (enqueued > 0) {
     scheduleQueueFlush();
@@ -257,6 +239,7 @@ export function getPinnedPosterCountForTest(): number {
 export function resetPosterPrecacheForTest(): void {
   readyPosterUrls.clear();
   inflightPrewarmUrls.clear();
+  queuedPosterKeys.clear();
   prewarmQueue.length = 0;
   pinnedImagePool.clear();
   activePrewarms = 0;

@@ -431,9 +431,21 @@ function parseTmdbResults(json: any, opts: TmdbParseOptions): MediaItem[] {
     } else if (lang === 'ko') {
       if (!opts.forcedCategory) category = 'kdrama';
       if (!extraGenres.includes('K-Drama')) extraGenres.push('K-Drama');
+    } else if (lang === 'id') {
+      if (!extraGenres.includes('Indonesian')) extraGenres.push('Indonesian');
+    } else if (lang === 'tr') {
+      if (!extraGenres.includes('Turkish Drama')) extraGenres.push('Turkish Drama');
+    } else if (lang === 'zh') {
+      if (!extraGenres.includes(isMovie ? 'Chinese Cinema' : 'C-Drama')) {
+        extraGenres.push(isMovie ? 'Chinese Cinema' : 'C-Drama');
+      }
     } else if (lang === 'ja' && mappedGenres.some((g: string) => g.includes('Animation') || g.includes('Anime'))) {
       if (!opts.forcedCategory) category = 'anime';
       if (!extraGenres.includes('Anime')) extraGenres.push('Anime');
+    }
+
+    if (raw.adult === true && !extraGenres.includes('EROTIC')) {
+      extraGenres.push('EROTIC');
     }
 
     const genres = Array.from(
@@ -1216,29 +1228,111 @@ function buildBatchSources(
     }
   });
 
-  // 5b. Regional Indian Blockbusters (Tamil, Telugu, Malayalam, Punjabi)
+  // 5b. Regional Indian Blockbusters (Tamil, Telugu, Malayalam, Kannada, Punjabi — always load top South Indian in batch 1)
   const regionalLangs: Array<{ code: string; label: string }> = [
     { code: 'ta', label: 'South Indian' },
     { code: 'te', label: 'South Indian' },
-    { code: 'pa', label: 'Punjabi' },
-    { code: 'ml', label: 'South Indian' }
+    { code: 'ml', label: 'South Indian' },
+    { code: 'kn', label: 'South Indian' },
+    { code: 'pa', label: 'Punjabi' }
   ];
-  const regPick = regionalLangs[(batchNumber - 1) % regionalLangs.length];
+  const regionalTargets = batchNumber === 1 ? regionalLangs : [regionalLangs[(batchNumber - 1) % regionalLangs.length]];
+  for (const regPick of regionalTargets) {
+    sources.push({
+      id: `tmdb:indian:regional:${regPick.code}:${batchNumber}`,
+      provider: 'tmdb',
+      tier: batchNumber === 1 ? 0 : 1,
+      execute: async () => {
+        const json = await fetchTmdbWithKeyFailover(
+          `/discover/movie?with_original_language=${regPick.code}&primary_release_date.lte=${todayStr}&vote_count.gte=10&sort_by=popularity.desc&page=${batchNumber === 1 ? 1 : Math.ceil(batchNumber / regionalLangs.length)}`
+        );
+        return parseTmdbResults(json, {
+          forcedMediaType: 'movie',
+          forcedCategory: 'bollywood',
+          extraGenres: ['Bollywood', regPick.label],
+          badge: `${regPick.label} Hit`,
+          userFavoriteGenres
+        });
+      }
+    });
+  }
+
+  // 5c. Dedicated Recent High-Demand Feeds (2023–2026) — Indonesian, Turkish Dramas, C-Drama, Documentaries & Recent Blockbusters
   sources.push({
-    id: `tmdb:indian:regional:${regPick.code}:${batchNumber}`,
+    id: `tmdb:hubs:recent-regional:${batchNumber}`,
     provider: 'tmdb',
-    tier: 1,
+    tier: batchNumber === 1 ? 0 : 1,
     execute: async () => {
-      const json = await fetchTmdbWithKeyFailover(
-        `/discover/movie?with_original_language=${regPick.code}&primary_release_date.lte=${todayStr}&vote_count.gte=15&sort_by=popularity.desc&page=${Math.ceil(batchNumber / regionalLangs.length)}`
-      );
-      return parseTmdbResults(json, {
-        forcedMediaType: 'movie',
-        forcedCategory: 'bollywood',
-        extraGenres: ['Bollywood', regPick.label],
-        badge: `${regPick.label} Hit`,
-        userFavoriteGenres
-      });
+      const [idMovies, idTv, trTv, trMovies, zhTv, zhMovies, docMovies, docTv, recentMovies, recentTv] = await Promise.all([
+        fetchTmdbWithKeyFailover(`/discover/movie?with_original_language=id&primary_release_date.lte=${todayStr}&sort_by=popularity.desc&page=${batchNumber}`),
+        fetchTmdbWithKeyFailover(`/discover/tv?with_original_language=id&first_air_date.lte=${todayStr}&sort_by=popularity.desc&page=${batchNumber}`),
+        fetchTmdbWithKeyFailover(`/discover/tv?with_original_language=tr&first_air_date.lte=${todayStr}&sort_by=popularity.desc&page=${batchNumber}`),
+        fetchTmdbWithKeyFailover(`/discover/movie?with_original_language=tr&primary_release_date.lte=${todayStr}&sort_by=popularity.desc&page=${batchNumber}`),
+        fetchTmdbWithKeyFailover(`/discover/tv?with_original_language=zh&first_air_date.lte=${todayStr}&sort_by=popularity.desc&page=${batchNumber}`),
+        fetchTmdbWithKeyFailover(`/discover/movie?with_original_language=zh&primary_release_date.lte=${todayStr}&sort_by=popularity.desc&page=${batchNumber}`),
+        fetchTmdbWithKeyFailover(`/discover/movie?with_genres=99&primary_release_date.lte=${todayStr}&vote_count.gte=15&sort_by=popularity.desc&page=${batchNumber}`),
+        fetchTmdbWithKeyFailover(`/discover/tv?with_genres=99&first_air_date.lte=${todayStr}&vote_count.gte=10&sort_by=popularity.desc&page=${batchNumber}`),
+        fetchTmdbWithKeyFailover(`/discover/movie?primary_release_date.gte=2023-01-01&primary_release_date.lte=${todayStr}&vote_count.gte=30&sort_by=popularity.desc&page=${batchNumber}`),
+        fetchTmdbWithKeyFailover(`/discover/tv?first_air_date.gte=2023-01-01&first_air_date.lte=${todayStr}&vote_count.gte=20&sort_by=popularity.desc&page=${batchNumber}`)
+      ]);
+      return [
+        ...parseTmdbResults(idMovies, { forcedMediaType: 'movie', extraGenres: ['Indonesian'], badge: 'Indonesian', userFavoriteGenres }),
+        ...parseTmdbResults(idTv, { forcedMediaType: 'tv', extraGenres: ['Indonesian'], badge: 'Indonesian Series', userFavoriteGenres }),
+        ...parseTmdbResults(trTv, { forcedMediaType: 'tv', extraGenres: ['Turkish Drama'], badge: 'Turkish Drama', userFavoriteGenres }),
+        ...parseTmdbResults(trMovies, { forcedMediaType: 'movie', extraGenres: ['Turkish Drama'], badge: 'Turkish Film', userFavoriteGenres }),
+        ...parseTmdbResults(zhTv, { forcedMediaType: 'tv', extraGenres: ['C-Drama'], badge: 'C-Drama', userFavoriteGenres }),
+        ...parseTmdbResults(zhMovies, { forcedMediaType: 'movie', extraGenres: ['C-Drama', 'Chinese Cinema'], badge: 'Chinese Cinema', userFavoriteGenres }),
+        ...parseTmdbResults(docMovies, { forcedMediaType: 'movie', extraGenres: ['Documentary'], badge: 'Documentary', userFavoriteGenres }),
+        ...parseTmdbResults(docTv, { forcedMediaType: 'tv', extraGenres: ['Documentary'], badge: 'Docuseries', userFavoriteGenres }),
+        ...parseTmdbResults(recentMovies, { forcedMediaType: 'movie', badge: 'Trending Now', userFavoriteGenres }),
+        ...parseTmdbResults(recentTv, { forcedMediaType: 'tv', badge: 'Hot Series', userFavoriteGenres })
+      ];
+    }
+  });
+
+  // 5c-2. Dedicated Football, Cricket, Fightzone, Kids & Hindi feeds
+  sources.push({
+    id: `tmdb:hubs:sports-kids-hindi:${batchNumber}`,
+    provider: 'tmdb',
+    tier: batchNumber === 1 ? 0 : 1,
+    execute: async () => {
+      const [footballRes, cricketRes, fightRes, kidsMovies, kidsTv, hindiMovies, hindiTv] = await Promise.all([
+        fetchTmdbWithKeyFailover(`/search/multi?query=football&page=${batchNumber}`),
+        fetchTmdbWithKeyFailover(`/search/multi?query=cricket&page=${batchNumber}`),
+        fetchTmdbWithKeyFailover(`/search/multi?query=boxing%20OR%20mma%20OR%20fighter&page=${batchNumber}`),
+        fetchTmdbWithKeyFailover(`/discover/movie?with_genres=10751,16&primary_release_date.lte=${todayStr}&vote_count.gte=25&sort_by=popularity.desc&page=${batchNumber}`),
+        fetchTmdbWithKeyFailover(`/discover/tv?with_genres=10762,10751&first_air_date.lte=${todayStr}&vote_count.gte=10&sort_by=popularity.desc&page=${batchNumber}`),
+        fetchTmdbWithKeyFailover(`/discover/movie?with_original_language=hi&primary_release_date.lte=${todayStr}&sort_by=popularity.desc&page=${batchNumber}`),
+        fetchTmdbWithKeyFailover(`/discover/tv?with_original_language=hi&first_air_date.lte=${todayStr}&sort_by=popularity.desc&page=${batchNumber}`)
+      ]);
+      return [
+        ...parseTmdbResults(footballRes, { forcedCategory: 'sports', extraGenres: ['Football', 'Sports'], badge: 'Football', userFavoriteGenres }),
+        ...parseTmdbResults(cricketRes, { forcedCategory: 'sports', extraGenres: ['Cricket', 'Sports'], badge: 'Cricket', userFavoriteGenres }),
+        ...parseTmdbResults(fightRes, { forcedCategory: 'sports', extraGenres: ['Fightzone', 'MMA'], badge: 'Fightzone', userFavoriteGenres }),
+        ...parseTmdbResults(kidsMovies, { forcedMediaType: 'movie', extraGenres: ['Kids', 'Family'], badge: 'Kids', userFavoriteGenres }),
+        ...parseTmdbResults(kidsTv, { forcedMediaType: 'tv', extraGenres: ['Kids', 'Family'], badge: 'Kids Series', userFavoriteGenres }),
+        ...parseTmdbResults(hindiMovies, { forcedMediaType: 'movie', forcedCategory: 'bollywood', extraGenres: ['Hindi', 'Indian'], badge: 'Hindi', userFavoriteGenres }),
+        ...parseTmdbResults(hindiTv, { forcedMediaType: 'tv', forcedCategory: 'bollywood', extraGenres: ['Hindi', 'Indian'], badge: 'Hindi Series', userFavoriteGenres })
+      ];
+    }
+  });
+
+  // 5d. Dedicated EROTIC (18+) Genre Feed — isolated behind explicit genre selection + 18+ confirmation gate
+  sources.push({
+    id: `tmdb:genre:erotic:${batchNumber}`,
+    provider: 'tmdb',
+    tier: 2,
+    execute: async () => {
+      const [adultMovies, eroticKeywords, steamySeries] = await Promise.all([
+        fetchTmdbWithKeyFailover(`/discover/movie?include_adult=true&certification_country=US&certification=NC-17&primary_release_date.lte=${todayStr}&sort_by=popularity.desc&page=${batchNumber}`),
+        fetchTmdbWithKeyFailover(`/discover/movie?include_adult=true&with_keywords=190370|158718|9826&with_genres=10749&primary_release_date.lte=${todayStr}&sort_by=popularity.desc&page=${batchNumber}`),
+        fetchTmdbWithKeyFailover(`/discover/tv?include_adult=true&with_keywords=190370|158718&with_genres=18&first_air_date.lte=${todayStr}&sort_by=popularity.desc&page=${batchNumber}`)
+      ]);
+      return [
+        ...parseTmdbResults(adultMovies, { forcedMediaType: 'movie', extraGenres: ['EROTIC', 'Romance'], badge: '18+ Erotic', userFavoriteGenres }),
+        ...parseTmdbResults(eroticKeywords, { forcedMediaType: 'movie', extraGenres: ['EROTIC', 'Romance'], badge: '18+ Erotic', userFavoriteGenres }),
+        ...parseTmdbResults(steamySeries, { forcedMediaType: 'tv', extraGenres: ['EROTIC', 'Drama'], badge: '18+ Erotic', userFavoriteGenres })
+      ].map((item) => ({ ...item, age_rating: '18+' }));
     }
   });
 
@@ -1597,30 +1691,31 @@ function readSessionCache(): MediaItem[] {
 
 function writeSessionCache(items: readonly MediaItem[]): void {
   if (typeof window === 'undefined') return;
-  try {
-    const slim = items.slice(0, STORAGE_MAX_ITEMS);
-    window.sessionStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ savedAt: Date.now(), items: slim })
-    );
-  } catch {
-    // Ignore storage quota errors
-  }
 
-  // Defer persistent cross-session pre-cache serialization so scrolling/first-paint stays silky smooth
+  // Defer both sessionStorage & localStorage serialization so scrolling/first-paint stays silky smooth
   if (pendingLocalPrecacheTimer !== null) {
     clearTimeout(pendingLocalPrecacheTimer);
   }
   pendingLocalPrecacheTimer = setTimeout(() => {
     pendingLocalPrecacheTimer = null;
     const persist = () => {
+      const now = Date.now();
+      try {
+        const slim = items.slice(0, STORAGE_MAX_ITEMS).map(slimMediaForPrecache);
+        window.sessionStorage.setItem(
+          STORAGE_KEY,
+          JSON.stringify({ savedAt: now, items: slim })
+        );
+      } catch {
+        // Ignore storage quota errors
+      }
       try {
         const localSlim = items
           .slice(0, LOCAL_PRECACHE_MAX_ITEMS)
           .map(slimMediaForPrecache);
         window.localStorage.setItem(
           LOCAL_PRECACHE_KEY,
-          JSON.stringify({ savedAt: Date.now(), items: localSlim })
+          JSON.stringify({ savedAt: now, items: localSlim })
         );
       } catch {
         // Ignore storage quota errors
@@ -1631,7 +1726,7 @@ function writeSessionCache(items: readonly MediaItem[]): void {
     } else {
       persist();
     }
-  }, 200);
+  }, 450);
 }
 
 /* -------------------------------------------------------------------------- */

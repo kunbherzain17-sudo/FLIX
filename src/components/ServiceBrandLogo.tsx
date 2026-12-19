@@ -2,7 +2,7 @@ import React from 'react';
 import { OttPlatform } from '../data/ottPlatforms';
 
 interface ServiceBrandLogoProps {
-  platform: Pick<OttPlatform, 'id' | 'name' | 'iconType' | 'logoText' | 'bgColor' | 'textColor'>;
+  platform: Pick<OttPlatform, 'id' | 'name' | 'iconType' | 'logoText' | 'bgColor' | 'textColor' | 'logoUrl' | 'logoSurface'>;
   size?: 'sm' | 'md' | 'lg';
   variant?: 'badge' | 'tile';
   className?: string;
@@ -24,6 +24,39 @@ export const ServiceBrandLogo: React.FC<ServiceBrandLogoProps> = ({
         : size === 'lg'
           ? 'h-14 w-full rounded-xl px-3'
           : 'h-12 w-[112px] sm:w-[126px] rounded-xl px-3';
+
+  if (platform.logoUrl) {
+    const surface = platform.logoSurface || 'dark';
+    const bgClass =
+      surface === 'light'
+        ? 'bg-white/95 border-white/25'
+        : surface === 'screen'
+          ? 'bg-[#09090d] border-white/15'
+          : 'bg-[#111218] border-white/14';
+    const isHboMax = platform.id === 'hbo_max';
+    const imgClass = isHboMax
+      ? 'mix-blend-screen max-h-[86%] max-w-[92%] scale-[2.15]'
+      : surface === 'screen'
+        ? 'mix-blend-screen max-h-[84%] max-w-[92%]'
+        : surface === 'invert'
+          ? 'invert brightness-110 max-h-[70%] max-w-[84%]'
+          : 'max-h-[78%] max-w-[88%]';
+    return (
+      <div
+        className={`${dimensions} ${bgClass} inline-flex items-center justify-center border shadow-[0_6px_18px_rgba(0,0,0,0.32)] shrink-0 select-none overflow-hidden ${className}`}
+        title={platform.name}
+      >
+        <img
+          src={platform.logoUrl}
+          alt={platform.name}
+          loading="eager"
+          decoding="async"
+          className={`${imgClass} w-auto h-auto object-contain`}
+          draggable={false}
+        />
+      </div>
+    );
+  }
 
   const renderSvg = () => {
     switch (iconType) {

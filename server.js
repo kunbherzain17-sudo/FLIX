@@ -8331,7 +8331,7 @@ async function extractFullHlsStreamsWithFailover(params) {
   const hasVidRock1080 = Object.values(vidRockRes.verifiedMeta || {}).some(
     (m) => (m?.maxHeight || 0) >= 1080
   );
-  const secondaryGraceMs = vidRockRes.streams.length > 0 && hasVidRock1080 ? 350 : 1650;
+  const secondaryGraceMs = vidRockRes.streams.length > 0 && hasVidRock1080 ? 450 : 2400;
   const [primary, secondaryApi, earlyVidSrc] = await Promise.all([
     Promise.race([
       primaryPromise,
@@ -10436,6 +10436,38 @@ async function startServer() {
     });
     res.status(202).json({ warmed: true, cached: false });
   });
+  const VERIFY_4K_TTL_MS = 6 * 60 * 60 * 1e3;
+  const verify4KCache = /* @__PURE__ */ new Map();
+  const extractMaxHeightFromResolved = (resolved) => {
+    let maxHeight = 0;
+    const qSources = resolved.qualitySources || {};
+    const hasEntry = (val) => typeof val === "string" && val.length > 0 || Array.isArray(val) && val.length > 0;
+    if (hasEntry(qSources["4K"]) || hasEntry(qSources["2160p"]) || hasEntry(qSources["2160"])) {
+      maxHeight = Math.max(maxHeight, 2160);
+    }
+    if (hasEntry(qSources["1080p"]) || hasEntry(qSources["1080"])) {
+      maxHeight = Math.max(maxHeight, 1080);
+    }
+    if (hasEntry(qSources["720p"]) || hasEntry(qSources["720"])) {
+      maxHeight = Math.max(maxHeight, 720);
+    }
+    if (hasEntry(qSources["480p"]) || hasEntry(qSources["480"])) {
+      maxHeight = Math.max(maxHeight, 480);
+    }
+    if (Array.isArray(qSources["availableHeights"])) {
+      for (const h of qSources["availableHeights"]) {
+        if (typeof h === "number" && h > maxHeight) maxHeight = h;
+      }
+    }
+    if (Array.isArray(resolved.verifiedCandidates)) {
+      for (const c of resolved.verifiedCandidates) {
+        if (c && typeof c.maxHeight === "number" && c.maxHeight > maxHeight) {
+          maxHeight = c.maxHeight;
+        }
+      }
+    }
+    return maxHeight;
+  };
   app.get("/api/resolve-stream", async (req, res) => {
     const type = req.query.type === "tv" ? "tv" : "movie";
     const imdbId = String(req.query.imdbId || "");
@@ -10491,6 +10523,16 @@ async function startServer() {
       }
       const { verifiedCandidates: _omitCandidates, ...publicResolved } = resolved;
       const deduplicatedDubTracks = deduplicateDubTracks(responseDubTracks);
+      if (!isLive && tmdbId && /^\d{1,9}$/.test(tmdbId)) {
+        const mh = extractMaxHeightFromResolved(resolved);
+        if (mh > 0) {
+          verify4KCache.set(`${type}:${tmdbId}`, {
+            maxHeight: mh,
+            has4K: mh >= 2e3,
+            expiresAt: Date.now() + VERIFY_4K_TTL_MS
+          });
+        }
+      }
       res.json({
         ...publicResolved,
         qualitySources: resolved.qualitySources,
@@ -10509,6 +10551,548 @@ async function startServer() {
         isLive,
         timestamp: Date.now()
       });
+    }
+  });
+  app.get("/api/verified-4k", (_req, res) => {
+    const now = Date.now();
+    const results = {};
+    for (const [key, entry] of verify4KCache.entries()) {
+      if (entry.expiresAt > now) {
+        results[key] = { maxHeight: entry.maxHeight, has4K: entry.has4K };
+      }
+    }
+    return res.json({ results });
+  });
+  app.get("/api/verify-4k", async (req, res) => {
+    const rawItems = String(req.query.items || "").split(",").map((s) => s.trim()).filter((s) => /^(movie|tv):\d{1,9}$/.test(s)).slice(0, 6);
+    if (rawItems.length === 0) {
+      return res.json({ results: {} });
+    }
+    const now = Date.now();
+    const results = {};
+    const toProbe = [];
+    for (const key of rawItems) {
+      const cached = verify4KCache.get(key);
+      if (cached && cached.expiresAt > now) {
+        results[key] = { maxHeight: cached.maxHeight, has4K: cached.has4K };
+      } else {
+        toProbe.push(key);
+      }
+    }
+    for (let i = 0; i < toProbe.length; i += 2) {
+      const chunk = toProbe.slice(i, i + 2);
+      await Promise.all(
+        chunk.map(async (key) => {
+          const [typeRaw, idStr] = key.split(":");
+          const type = typeRaw === "tv" ? "tv" : "movie";
+          try {
+            const resolved = await Promise.race([
+              resolveStreamForRequest({
+                type,
+                imdbId: "",
+                tmdbId: idStr,
+                season: 1,
+                episode: 1,
+                title: key,
+                category: "",
+                trailerKey: "",
+                requireYoutube: false,
+                isLive: false,
+                comingSoon: false,
+                liveStreamUrls: [],
+                server: "vidqueen_auto"
+              }),
+              new Promise((r) => setTimeout(() => r(null), 7500))
+            ]);
+            if (!resolved) return;
+            const maxHeight = extractMaxHeightFromResolved(resolved);
+            if (maxHeight > 0) {
+              const entry = {
+                maxHeight,
+                has4K: maxHeight >= 2e3,
+                expiresAt: now + VERIFY_4K_TTL_MS
+              };
+              verify4KCache.set(key, entry);
+              results[key] = { maxHeight: entry.maxHeight, has4K: entry.has4K };
+            }
+          } catch {
+          }
+        })
+      );
+    }
+    if (verify4KCache.size > 1200) {
+      const oldestKeys = Array.from(verify4KCache.keys()).slice(0, 300);
+      oldestKeys.forEach((k) => verify4KCache.delete(k));
+    }
+    return res.json({ results });
+  });
+  const WATCH_PARTY_TTL_MS = 6 * 60 * 60 * 1e3;
+  const WATCH_PARTY_MAX_ROOMS = 400;
+  const WATCH_PARTY_MAX_MESSAGES = 80;
+  const watchPartyRooms = /* @__PURE__ */ new Map();
+  const makePartyCode = () => {
+    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    let code = "";
+    for (let i = 0; i < 6; i++) {
+      code += alphabet[Math.floor(Math.random() * alphabet.length)];
+    }
+    return watchPartyRooms.has(code) ? makePartyCode() : code;
+  };
+  const normalizePartyCode = (raw) => String(raw || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
+  const sanitizePartyName = (raw) => {
+    const clean = String(raw || "").trim().replace(/\s+/g, " ").slice(0, 24);
+    return clean || "Guest";
+  };
+  const serializePartyRoom = (room) => {
+    const now = Date.now();
+    for (const [mid, member] of room.members.entries()) {
+      if (now - member.lastSeen > 9e4) {
+        room.members.delete(mid);
+      }
+    }
+    const elapsedSec = room.isPlaying ? Math.max(0, (now - room.playbackUpdatedAt) / 1e3) : 0;
+    return {
+      code: room.code,
+      hostId: room.hostId,
+      media: room.media,
+      isPlaying: room.isPlaying,
+      currentTime: Number((room.currentTime + elapsedSec).toFixed(2)),
+      playbackUpdatedAt: room.playbackUpdatedAt,
+      members: Array.from(room.members.values()).map((m) => ({
+        id: m.id,
+        name: m.name,
+        isHost: m.isHost
+      })),
+      messages: room.messages.slice(-WATCH_PARTY_MAX_MESSAGES),
+      updatedAt: room.updatedAt
+    };
+  };
+  const broadcastPartyEvent = (room, eventName, payload) => {
+    const serialized = `event: ${eventName}
+data: ${JSON.stringify(payload)}
+
+`;
+    for (const client of room.clients) {
+      try {
+        client.write(serialized);
+      } catch {
+        room.clients.delete(client);
+      }
+    }
+  };
+  const pruneWatchPartyRooms = () => {
+    const now = Date.now();
+    for (const [code, room] of watchPartyRooms.entries()) {
+      if (room.clients.size === 0 && now - room.updatedAt > WATCH_PARTY_TTL_MS) {
+        watchPartyRooms.delete(code);
+      }
+    }
+    if (watchPartyRooms.size > WATCH_PARTY_MAX_ROOMS) {
+      const oldest = Array.from(watchPartyRooms.entries()).sort((a, b) => a[1].updatedAt - b[1].updatedAt).slice(0, 60);
+      for (const [code] of oldest) {
+        watchPartyRooms.delete(code);
+      }
+    }
+  };
+  app.use("/api/watch-party", express.json({ limit: "750kb" }));
+  app.post("/api/watch-party/create", (req, res) => {
+    pruneWatchPartyRooms();
+    const hostId = String(req.body?.userId || `u-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`).slice(0, 48);
+    const hostName = sanitizePartyName(req.body?.userName);
+    const mediaRaw = req.body?.media;
+    const media = mediaRaw && typeof mediaRaw === "object" && mediaRaw.title ? {
+      id: String(mediaRaw.id || mediaRaw.tmdbId || "").slice(0, 64),
+      tmdbId: Number.isFinite(Number(mediaRaw.tmdbId)) ? Number(mediaRaw.tmdbId) : void 0,
+      imdbId: typeof mediaRaw.imdbId === "string" ? mediaRaw.imdbId.slice(0, 24) : void 0,
+      media_type: mediaRaw.media_type === "tv" ? "tv" : "movie",
+      title: String(mediaRaw.title).slice(0, 140),
+      poster_path: typeof mediaRaw.poster_path === "string" ? mediaRaw.poster_path.slice(0, 400) : void 0,
+      backdrop_path: typeof mediaRaw.backdrop_path === "string" ? mediaRaw.backdrop_path.slice(0, 400) : void 0,
+      season: Number.isFinite(Number(mediaRaw.season)) ? Math.max(1, Number(mediaRaw.season)) : 1,
+      episode: Number.isFinite(Number(mediaRaw.episode)) ? Math.max(1, Number(mediaRaw.episode)) : 1
+    } : null;
+    const code = makePartyCode();
+    const now = Date.now();
+    const room = {
+      code,
+      hostId,
+      createdAt: now,
+      updatedAt: now,
+      media,
+      isPlaying: false,
+      currentTime: Math.max(0, Number(req.body?.currentTime) || 0),
+      playbackUpdatedAt: now,
+      members: /* @__PURE__ */ new Map([[hostId, { id: hostId, name: hostName, isHost: true, lastSeen: now }]]),
+      messages: [
+        {
+          id: `sys-${now}`,
+          senderId: "system",
+          senderName: "Watch Party",
+          text: `${hostName} created room ${code}`,
+          createdAt: now,
+          system: true
+        }
+      ],
+      clients: /* @__PURE__ */ new Set()
+    };
+    watchPartyRooms.set(code, room);
+    return res.status(201).json(serializePartyRoom(room));
+  });
+  app.get("/api/watch-party/:code", (req, res) => {
+    const code = normalizePartyCode(req.params.code);
+    const room = watchPartyRooms.get(code);
+    if (!room) {
+      return res.status(404).json({ error: "Watch Party room not found or expired." });
+    }
+    return res.json(serializePartyRoom(room));
+  });
+  app.get("/api/watch-party/:code/events", (req, res) => {
+    const code = normalizePartyCode(req.params.code);
+    const room = watchPartyRooms.get(code);
+    if (!room) {
+      return res.status(404).json({ error: "Watch Party room not found or expired." });
+    }
+    const userId = String(req.query.userId || "").slice(0, 48);
+    const userName = sanitizePartyName(req.query.userName);
+    res.setHeader("Content-Type", "text/event-stream");
+    res.setHeader("Cache-Control", "no-cache, no-transform");
+    res.setHeader("Connection", "keep-alive");
+    res.setHeader("X-Accel-Buffering", "no");
+    res.flushHeaders?.();
+    const now = Date.now();
+    if (userId) {
+      const existed = room.members.has(userId);
+      room.members.set(userId, {
+        id: userId,
+        name: userName,
+        isHost: userId === room.hostId,
+        lastSeen: now
+      });
+      if (!existed) {
+        const joinMsg = {
+          id: `sys-join-${userId}-${now}`,
+          senderId: "system",
+          senderName: "Watch Party",
+          text: `${userName} joined the room`,
+          createdAt: now,
+          system: true
+        };
+        room.messages.push(joinMsg);
+        if (room.messages.length > WATCH_PARTY_MAX_MESSAGES) room.messages.shift();
+        broadcastPartyEvent(room, "chat", joinMsg);
+      }
+    }
+    room.clients.add(res);
+    room.updatedAt = now;
+    res.write(`event: state
+data: ${JSON.stringify(serializePartyRoom(room))}
+
+`);
+    broadcastPartyEvent(room, "presence", {
+      members: serializePartyRoom(room).members
+    });
+    const keepAlive = setInterval(() => {
+      try {
+        res.write(": ping\n\n");
+        if (userId && room.members.has(userId)) {
+          const m = room.members.get(userId);
+          m.lastSeen = Date.now();
+        }
+      } catch {
+        clearInterval(keepAlive);
+      }
+    }, 2e4);
+    req.on("close", () => {
+      clearInterval(keepAlive);
+      room.clients.delete(res);
+      room.updatedAt = Date.now();
+    });
+  });
+  app.post("/api/watch-party/:code/action", (req, res) => {
+    const code = normalizePartyCode(req.params.code);
+    const room = watchPartyRooms.get(code);
+    if (!room) {
+      return res.status(404).json({ error: "Watch Party room not found or expired." });
+    }
+    const type = String(req.body?.type || "");
+    const userId = String(req.body?.userId || "").slice(0, 48);
+    const userName = sanitizePartyName(req.body?.userName);
+    const now = Date.now();
+    room.updatedAt = now;
+    if (userId && type !== "leave") {
+      room.members.set(userId, {
+        id: userId,
+        name: userName,
+        isHost: userId === room.hostId,
+        lastSeen: now
+      });
+    }
+    if (type === "play" || type === "pause" || type === "seek") {
+      const nextTime = Number(req.body?.currentTime);
+      if (Number.isFinite(nextTime) && nextTime >= 0) {
+        room.currentTime = Number(nextTime.toFixed(2));
+      }
+      if (type === "play") room.isPlaying = true;
+      if (type === "pause") room.isPlaying = false;
+      room.playbackUpdatedAt = now;
+      broadcastPartyEvent(room, "playback", {
+        type,
+        senderId: userId,
+        senderName: userName,
+        isPlaying: room.isPlaying,
+        currentTime: room.currentTime,
+        playbackUpdatedAt: now
+      });
+    } else if (type === "media" && req.body?.media && typeof req.body.media === "object") {
+      const m = req.body.media;
+      if (m.title) {
+        room.media = {
+          id: String(m.id || m.tmdbId || "").slice(0, 64),
+          tmdbId: Number.isFinite(Number(m.tmdbId)) ? Number(m.tmdbId) : void 0,
+          imdbId: typeof m.imdbId === "string" ? m.imdbId.slice(0, 24) : void 0,
+          media_type: m.media_type === "tv" ? "tv" : "movie",
+          title: String(m.title).slice(0, 140),
+          poster_path: typeof m.poster_path === "string" ? m.poster_path.slice(0, 400) : void 0,
+          backdrop_path: typeof m.backdrop_path === "string" ? m.backdrop_path.slice(0, 400) : void 0,
+          season: Number.isFinite(Number(m.season)) ? Math.max(1, Number(m.season)) : 1,
+          episode: Number.isFinite(Number(m.episode)) ? Math.max(1, Number(m.episode)) : 1
+        };
+        room.currentTime = 0;
+        room.isPlaying = false;
+        room.playbackUpdatedAt = now;
+        broadcastPartyEvent(room, "media", {
+          senderId: userId,
+          senderName: userName,
+          media: room.media
+        });
+      }
+    } else if (type === "chat" || type === "voice") {
+      const msgId = String(req.body?.messageId || `msg-${now}-${Math.random().toString(36).slice(2, 6)}`).slice(0, 64);
+      if (type === "voice") {
+        const audioDataUrl = typeof req.body?.audioDataUrl === "string" ? req.body.audioDataUrl.trim() : "";
+        const isValidAudio = audioDataUrl.length >= 40 && audioDataUrl.length <= 55e4 && /^data:audio\/[a-z0-9.+-]+(?:;[a-z0-9=.+-]+)*;base64,[A-Za-z0-9+/=]+$/i.test(audioDataUrl);
+        if (isValidAudio && !room.messages.some((existing) => existing.id === msgId)) {
+          const rawDur = Number(req.body?.audioDurationSec);
+          const audioDurationSec = Number.isFinite(rawDur) ? Math.min(60, Math.max(0.5, Number(rawDur.toFixed(1)))) : 2;
+          const msg = {
+            id: msgId,
+            senderId: userId || "anon",
+            senderName: userName,
+            text: "Voice message",
+            kind: "voice",
+            audioDataUrl,
+            audioDurationSec,
+            createdAt: now
+          };
+          room.messages.push(msg);
+          if (room.messages.length > WATCH_PARTY_MAX_MESSAGES) {
+            room.messages.shift();
+          }
+          broadcastPartyEvent(room, "chat", msg);
+        }
+      } else {
+        const text = String(req.body?.text || "").trim().slice(0, 280);
+        if (text && !room.messages.some((existing) => existing.id === msgId)) {
+          const msg = {
+            id: msgId,
+            senderId: userId || "anon",
+            senderName: userName,
+            text,
+            kind: "text",
+            createdAt: now
+          };
+          room.messages.push(msg);
+          if (room.messages.length > WATCH_PARTY_MAX_MESSAGES) {
+            room.messages.shift();
+          }
+          broadcastPartyEvent(room, "chat", msg);
+        }
+      }
+    } else if (type === "leave" && userId) {
+      room.members.delete(userId);
+      broadcastPartyEvent(room, "presence", {
+        members: serializePartyRoom(room).members
+      });
+    } else if (type === "join") {
+      broadcastPartyEvent(room, "presence", {
+        members: serializePartyRoom(room).members
+      });
+    }
+    return res.json(serializePartyRoom(room));
+  });
+  const DATA_DIR = path.join(__dirname, "data");
+  const REPORTS_FILE = path.join(DATA_DIR, "reports.json");
+  const REFERRALS_FILE = path.join(DATA_DIR, "referrals.json");
+  const ensureDataDir = () => {
+    try {
+      if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+    } catch {
+    }
+  };
+  app.use("/api/reports", express.json({ limit: "32kb" }));
+  app.post("/api/reports", (req, res) => {
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const details = String(body.details || "").trim().slice(0, 800);
+    if (!details) {
+      return res.status(400).json({ error: "Please include issue details." });
+    }
+    const ticketId = `RPT-${randomBytes(3).toString("hex").toUpperCase()}`;
+    const entry = {
+      ticketId,
+      createdAt: (/* @__PURE__ */ new Date()).toISOString(),
+      category: String(body.category || "General").slice(0, 80),
+      details,
+      contact: String(body.contact || "").slice(0, 120),
+      title: String(body.title || "").slice(0, 160),
+      mediaType: String(body.mediaType || "").slice(0, 16),
+      season: Number(body.season) || void 0,
+      episode: Number(body.episode) || void 0,
+      pageUrl: String(body.pageUrl || "").slice(0, 300),
+      userAgent: String(body.userAgent || "").slice(0, 220)
+    };
+    console.log(`[Stardusty Problem Report] ${ticketId} | ${entry.category} | ${entry.title || "App"} | ${entry.details}`);
+    try {
+      ensureDataDir();
+      let list = [];
+      if (fs.existsSync(REPORTS_FILE)) {
+        const parsed = JSON.parse(fs.readFileSync(REPORTS_FILE, "utf8"));
+        if (Array.isArray(parsed)) list = parsed;
+      }
+      list.unshift(entry);
+      if (list.length > 500) list.length = 500;
+      fs.writeFileSync(REPORTS_FILE, JSON.stringify(list, null, 2));
+    } catch {
+    }
+    return res.status(201).json({ ok: true, ticketId });
+  });
+  app.get("/api/reports", (_req, res) => {
+    try {
+      if (fs.existsSync(REPORTS_FILE)) {
+        const parsed = JSON.parse(fs.readFileSync(REPORTS_FILE, "utf8"));
+        if (Array.isArray(parsed)) {
+          return res.json({ count: parsed.length, reports: parsed.slice(0, 50) });
+        }
+      }
+    } catch {
+    }
+    return res.json({ count: 0, reports: [] });
+  });
+  const MAX_REFERRAL_DAYS = 10;
+  const POINTS_PER_REFERRAL = 100;
+  const readReferralsMap = () => {
+    try {
+      if (fs.existsSync(REFERRALS_FILE)) {
+        const parsed = JSON.parse(fs.readFileSync(REFERRALS_FILE, "utf8"));
+        if (parsed && typeof parsed === "object") return parsed;
+      }
+    } catch {
+    }
+    return {};
+  };
+  const writeReferralsMap = (map) => {
+    try {
+      ensureDataDir();
+      fs.writeFileSync(REFERRALS_FILE, JSON.stringify(map, null, 2));
+    } catch {
+    }
+  };
+  const normRef = (raw) => String(raw || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10);
+  app.use("/api/referrals", express.json({ limit: "16kb" }));
+  app.get("/api/referrals/:code", (req, res) => {
+    const code = normRef(req.params.code);
+    if (code.length < 5) return res.status(400).json({ error: "Invalid code." });
+    const map = readReferralsMap();
+    const rec = map[code] || {
+      code,
+      points: 0,
+      invitesCount: 0,
+      rewardDaysEarned: 0,
+      redeemedFriendCode: null,
+      updatedAt: Date.now()
+    };
+    return res.json(rec);
+  });
+  app.post("/api/referrals/redeem", (req, res) => {
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const myCode = normRef(body.myCode);
+    const friendCode = normRef(body.friendCode);
+    if (myCode.length < 5 || friendCode.length < 5) {
+      return res.status(400).json({ error: "Please enter a valid invite code." });
+    }
+    if (myCode === friendCode) {
+      return res.status(400).json({ error: "You cannot redeem your own invite code." });
+    }
+    const map = readReferralsMap();
+    const now = Date.now();
+    const me = map[myCode] || {
+      code: myCode,
+      points: 0,
+      invitesCount: 0,
+      rewardDaysEarned: 0,
+      redeemedFriendCode: null,
+      updatedAt: now
+    };
+    if (me.redeemedFriendCode) {
+      return res.status(409).json({ error: "This account has already redeemed an invite code." });
+    }
+    const friend = map[friendCode] || {
+      code: friendCode,
+      points: 0,
+      invitesCount: 0,
+      rewardDaysEarned: 0,
+      redeemedFriendCode: null,
+      updatedAt: now
+    };
+    me.redeemedFriendCode = friendCode;
+    me.points += POINTS_PER_REFERRAL;
+    me.rewardDaysEarned = Math.min(MAX_REFERRAL_DAYS, me.rewardDaysEarned + 1);
+    me.updatedAt = now;
+    if (friend.rewardDaysEarned < MAX_REFERRAL_DAYS) {
+      friend.rewardDaysEarned += 1;
+    }
+    friend.invitesCount += 1;
+    friend.points += POINTS_PER_REFERRAL;
+    friend.updatedAt = now;
+    map[myCode] = me;
+    map[friendCode] = friend;
+    writeReferralsMap(map);
+    return res.json(me);
+  });
+  const skipTimesCache = /* @__PURE__ */ new Map();
+  app.get("/api/skip-times", async (req, res) => {
+    const title = String(req.query.title || "").trim();
+    const ep = Math.max(1, Number(req.query.episode) || 1);
+    if (!title) return res.json({ intro: null, outro: null });
+    const cacheKey = `${title.toLowerCase()}::${ep}`;
+    const cached = skipTimesCache.get(cacheKey);
+    if (cached && Date.now() - cached.at < 24 * 60 * 60 * 1e3) {
+      return res.json(cached.data);
+    }
+    try {
+      const malRes = await fetch(
+        `https://api.jikan.moe/v4/anime?q=${encodeURIComponent(title)}&limit=1`,
+        { signal: AbortSignal.timeout(4500) }
+      );
+      if (!malRes.ok) return res.json({ intro: null, outro: null });
+      const malJson = await malRes.json();
+      const malId = malJson?.data?.[0]?.mal_id;
+      if (!malId) return res.json({ intro: null, outro: null });
+      const skipRes = await fetch(
+        `https://api.aniskip.com/v2/skip-times/${malId}/${ep}?types[]=op&types[]=ed&episodeLength=0`,
+        { signal: AbortSignal.timeout(4500) }
+      );
+      if (!skipRes.ok) return res.json({ intro: null, outro: null });
+      const skipJson = await skipRes.json();
+      const op = skipJson?.results?.find((r) => r.skipType === "op")?.interval;
+      const ed = skipJson?.results?.find((r) => r.skipType === "ed")?.interval;
+      const data = {
+        intro: op && Number.isFinite(op.startTime) && Number.isFinite(op.endTime) ? { start: Math.floor(op.startTime), end: Math.ceil(op.endTime) } : null,
+        outro: ed && Number.isFinite(ed.startTime) && Number.isFinite(ed.endTime) ? { start: Math.floor(ed.startTime), end: Math.ceil(ed.endTime) } : null
+      };
+      skipTimesCache.set(cacheKey, { at: Date.now(), data });
+      return res.json(data);
+    } catch {
+      return res.json({ intro: null, outro: null });
     }
   });
   app.get("/api/embed", async (req, res) => {

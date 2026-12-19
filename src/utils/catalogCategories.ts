@@ -79,9 +79,14 @@ export function buildHomeCategoryRows(
   shuffleSeed?: number,
   shuffleFn?: ShuffleFn
 ): CatalogRow[] {
-  const cleanPool = viewItems.filter((item) => !item.isLive && !isComingSoonMedia(item));
+  const cleanPool = viewItems.filter(
+    (item) =>
+      !item.isLive &&
+      !isComingSoonMedia(item) &&
+      !item.genres.some((g) => g.toUpperCase() === 'EROTIC')
+  );
   const top10Items = buildDailyTop10(cleanPool, marketCode);
-  const newReleases = buildNewReleasesItems(viewItems);
+  const newReleases = buildNewReleasesItems(cleanPool);
   const newIn4K = buildNewIn4KItems(cleanPool);
   const makeShuffle = (salt: string) =>
     shuffleSeed !== undefined && shuffleFn
@@ -163,10 +168,6 @@ export function buildHomeCategoryRows(
     (item) => item.category === 'anime' || hasAnyGenre(item, 'Anime', 'Animation')
   );
 
-  const koreanDramas = pickHome(
-    'kdrama-home',
-    (item) => item.category === 'kdrama' || hasAnyGenre(item, 'K-Drama') || item.original_language === 'ko'
-  );
 
   const revengeStories = pickHome(
     'revenge-stories',
@@ -292,6 +293,88 @@ export function buildHomeCategoryRows(
     (item) => item.original_language === 'es'
   );
 
+  const koreanDramas = pickHome(
+    'kdrama-home',
+    (item) => item.category === 'kdrama' || hasAnyGenre(item, 'K-Drama') || item.original_language === 'ko'
+  );
+
+  const southIndian = pickHome(
+    'south-indian-home',
+    (item) =>
+      ['ta', 'te', 'ml', 'kn'].includes((item.original_language || '').toLowerCase()) ||
+      hasAnyGenre(item, 'South Indian', 'Tamil', 'Telugu', 'Malayalam', 'Kannada')
+  );
+
+  const indonesian = pickHome(
+    'indonesian-home',
+    (item) =>
+      (item.original_language || '').toLowerCase() === 'id' ||
+      hasAnyGenre(item, 'Indonesian')
+  );
+
+  const turkishDramas = pickHome(
+    'turkish-dramas-home',
+    (item) =>
+      (item.original_language || '').toLowerCase() === 'tr' ||
+      hasAnyGenre(item, 'Turkish Drama', 'Turkish')
+  );
+
+  const cDramas = pickHome(
+    'c-drama-home',
+    (item) =>
+      (item.original_language || '').toLowerCase() === 'zh' ||
+      hasAnyGenre(item, 'C-Drama', 'Chinese Drama', 'Chinese Cinema')
+  );
+
+  const documentaries = pickHome(
+    'documentaries-home',
+    (item) => hasAnyGenre(item, 'Documentary', 'Documentaries')
+  );
+
+  const football = pickHome(
+    'football-home',
+    (item) =>
+      hasAnyGenre(item, 'Football', 'Soccer') ||
+      matchesRegex(item, /\b(football|soccer|fifa|champions league|premier league|world cup|messi|ronaldo|ted lasso|sunderland|wrexham|uefa)\b/i),
+    (item) => hasAnyGenre(item, 'Sports', 'Sport')
+  );
+
+  const cricket = pickHome(
+    'cricket-home',
+    (item) =>
+      hasAnyGenre(item, 'Cricket') ||
+      matchesRegex(item, /\b(cricket|ipl|world cup|test match|dhoni|kohli|sachin|lagaan|jersey|83\b|ms dhoni|bcci|wicket|stadium)\b/i)
+  );
+
+  const kids = pickHome(
+    'kids-home',
+    (item) =>
+      hasAnyGenre(item, 'Kids', 'Kids & Family', 'Family') ||
+      (hasAnyGenre(item, 'Animation') && ['G', 'PG', 'TV-G', 'TV-Y', 'TV-Y7', '10+'].includes(item.age_rating))
+  );
+
+  const indian = pickHome(
+    'indian-home',
+    (item) =>
+      item.category === 'bollywood' ||
+      hasAnyGenre(item, 'Bollywood', 'Indian', 'Indian Drama', 'South Indian', 'Punjabi') ||
+      ['hi', 'ta', 'te', 'ml', 'kn', 'pa', 'bn', 'mr'].includes((item.original_language || '').toLowerCase())
+  );
+
+  const hindi = pickHome(
+    'hindi-home',
+    (item) =>
+      (item.original_language || '').toLowerCase() === 'hi' ||
+      hasAnyGenre(item, 'Hindi', 'Bollywood')
+  );
+
+  const fightzone = pickHome(
+    'fightzone-home',
+    (item) =>
+      hasAnyGenre(item, 'Fightzone', 'MMA', 'Boxing', 'Wrestling', 'Martial Arts') ||
+      matchesRegex(item, /\b(ufc|mma|boxing|boxer|wwe|wrestling|fighter|knockout|creed|rocky|john wick|raid|ip man|martial arts|muay thai|kickbox|karate|baki|kengan|fight club)\b/i)
+  );
+
   const rows: CatalogRow[] = [
     ...(top10Items.length > 0
       ? [{ id: 'top_10', isTop10: true, title: 'Top 10 Today', items: top10Items }]
@@ -305,6 +388,42 @@ export function buildHomeCategoryRows(
       : []),
     ...(newEpisodes.length > 0
       ? [{ id: 'new_episodes', title: 'New episodes', items: newEpisodes }]
+      : []),
+    ...(indian.length > 0
+      ? [{ id: 'indian', title: 'Indian', items: indian }]
+      : []),
+    ...(hindi.length > 0
+      ? [{ id: 'hindi', title: 'Hindi', items: hindi }]
+      : []),
+    ...(southIndian.length > 0
+      ? [{ id: 'south_indian', title: 'South Indian', items: southIndian }]
+      : []),
+    ...(football.length > 0
+      ? [{ id: 'football', title: 'Football', items: football }]
+      : []),
+    ...(cricket.length > 0
+      ? [{ id: 'cricket', title: 'Cricket', items: cricket }]
+      : []),
+    ...(fightzone.length > 0
+      ? [{ id: 'fightzone', title: 'Fightzone', items: fightzone }]
+      : []),
+    ...(kids.length > 0
+      ? [{ id: 'kids', title: 'Kids', items: kids }]
+      : []),
+    ...(indonesian.length > 0
+      ? [{ id: 'indonesian', title: 'Indonesian', items: indonesian }]
+      : []),
+    ...(turkishDramas.length > 0
+      ? [{ id: 'turkish_dramas', title: 'Turkish Dramas', items: turkishDramas }]
+      : []),
+    ...(cDramas.length > 0
+      ? [{ id: 'c_drama', title: 'C-Drama', items: cDramas }]
+      : []),
+    ...(koreanDramas.length > 0
+      ? [{ id: 'korean_dramas', title: 'Korean Dramas', items: koreanDramas }]
+      : []),
+    ...(documentaries.length > 0
+      ? [{ id: 'documentaries', title: 'Documentaries', items: documentaries }]
       : []),
     ...(revengeStories.length > 0
       ? [{ id: 'revenge_stories', title: 'Revenge stories', items: revengeStories }]
@@ -389,9 +508,6 @@ export function buildHomeCategoryRows(
       : []),
     ...(animeItems.length > 0
       ? [{ id: 'anime_movies', title: 'Anime', items: animeItems }]
-      : []),
-    ...(koreanDramas.length > 0
-      ? [{ id: 'korean_dramas', title: 'Korean Dramas', items: koreanDramas }]
       : [])
   ];
 

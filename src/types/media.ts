@@ -44,6 +44,8 @@ export interface MediaItem {
   age_rating: string;
   match_score: number;
   badge?: string;
+  verified4K?: boolean;
+  maxAvailableHeight?: number;
   category?: 'movie' | 'tv' | 'anime' | 'kdrama' | 'bollywood' | 'sports' | 'pakistani' | 'livetv';
   seasons?: Season[];
   initialSeason?: number;

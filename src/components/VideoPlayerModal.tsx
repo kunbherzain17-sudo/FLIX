@@ -20,17 +20,47 @@ import {
   Search,
   Share2,
   Download,
-  Film
+  Film,
+  Users,
+  Flag,
+  Gift,
+  Crown,
+  SkipForward
 } from 'lucide-react';
 import { MediaItem, Episode, Season } from '../types/media';
 import { ShareModal } from './ShareModal';
 import { YouTubePlayerHud } from './YouTubePlayerHud';
 import { PlayerAdOverlay, PlayerAdMode } from './PlayerAdOverlay';
 import { PauseScreenAdCard } from './PauseScreenAdCard';
+import { WatchPartyPanel } from './WatchPartyPanel';
+import { ReportProblemModal } from './ReportProblemModal';
+import { EarnPremiumModal } from './EarnPremiumModal';
+import {
+  buildDefaultEpisodeSkipSegments,
+  EpisodeSkipSegments,
+  fetchAnimeSkipSegments,
+  getActiveSkipPrompt
+} from '../utils/skipSegments';
+import {
+  appendPartyMessageIdempotent,
+  createWatchPartyRoom,
+  fetchWatchPartyRoom,
+  getOrCreateWatchPartyUserId,
+  getWatchPartyUserName,
+  normalizePartyRoomCode,
+  sendWatchPartyAction,
+  shouldApplyRemoteSeek,
+  subscribeWatchPartyEvents,
+  WatchPartyChatMessage,
+  WatchPartyMediaRef,
+  WatchPartyMember,
+  WatchPartyRoomSnapshot
+} from '../utils/watchParty';
 import { MONETIZATION_CONFIG } from '../config/monetization';
 import {
   consumeCappedDirectLinkIfEligible,
   formatPriorityPassRemaining,
+  getNextSeriesEpisodeNumber,
   getPriorityPassRemainingMs,
   getPriorityPassState,
   grantPriorityPass,
@@ -92,10 +122,27 @@ import {
   buildOfflineRecordKey,
   cancelBackgroundDownload,
   formatDownloadSize,
+  getAvailableDownloadQualityOptions,
   getOfflineBlobByUrl,
+  pickDownloadUrlForQuality,
   startBackgroundDownload,
   subscribeOfflineState
 } from '../utils/offlineLibrary';
+import {
+  exitDocumentFullscreen,
+  isFullscreenActive,
+  isPipActive as checkPipActive,
+  isPipSupported as checkPipSupported,
+  onFullscreenChange,
+  requestElementFullscreen,
+  togglePictureInPicture
+} from '../utils/browserCompat';
+import {
+  formatServerHealthBadge,
+  recordServerOutcome,
+  shouldSkipServerInAutoFailover
+} from '../utils/streamHealth';
+import { recordVerifiedStreamResolution } from '../utils/fourKRegistry';
 
 function lockScreenToLandscape(): void {
   try {
@@ -222,6 +269,7 @@ interface VideoPlayerModalProps {
   onSelectMedia?: (media: MediaItem) => void;
   isWatchlisted?: boolean;
   onToggleWatchlist?: (id: number | string) => void;
+  initialWatchPartyCode?: string | null;
 }
 
 export type PlayerServer =
@@ -542,7 +590,8 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   onWatchTrailer,
   onNotify,
   similarItems = [],
-  onSelectMedia
+  onSelectMedia,
+  initialWatchPartyCode = null
 }) => {
   const [currentServer, setCurrentServer] = useState<PlayerServer>('nitro');
   const [autoServerSwitch, setAutoServerSwitch] = useState<boolean>(true);
@@ -597,6 +646,27 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const [showPauseAd, setShowPauseAd] = useState<boolean>(false);
   const [pauseAdDismissed, setPauseAdDismissed] = useState<boolean>(false);
   const [pauseAdOfferIndex, setPauseAdOfferIndex] = useState<number>(0);
+  const [isPipActive, setIsPipActive] = useState<boolean>(false);
+  const [isWatchPartyOpen, setIsWatchPartyOpen] = useState<boolean>(Boolean(initialWatchPartyCode));
+  const [partyRoom, setPartyRoom] = useState<WatchPartyRoomSnapshot | null>(null);
+  const [partyMembers, setPartyMembers] = useState<WatchPartyMember[]>([]);
+  const [partyMessages, setPartyMessages] = useState<WatchPartyChatMessage[]>([]);
+  const [partyConnecting, setPartyConnecting] = useState<boolean>(false);
+  const [partyError, setPartyError] = useState<string | null>(null);
+  const [unreadPartyCount, setUnreadPartyCount] = useState<number>(0);
+  const isWatchPartyOpenRef = useRef<boolean>(isWatchPartyOpen);
+  isWatchPartyOpenRef.current = isWatchPartyOpen;
+  const partyUserIdRef = useRef<string>(getOrCreateWatchPartyUserId());
+  const isRemotePartyActionRef = useRef<boolean>(false);
+  const lastRemoteSeekAtRef = useRef<number>(0);
+  const autoJoinedPartyCodeRef = useRef<string | null>(null);
+  const [showReportModal, setShowReportModal] = useState<boolean>(false);
+  const [showEarnPremiumModal, setShowEarnPremiumModal] = useState<boolean>(false);
+  const [selectedDownloadLang, setSelectedDownloadLang] = useState<{ code: string; label: string; streamUrl?: string }>({
+    code: 'orig',
+    label: 'Original Audio'
+  });
+  const [customSkipSegments, setCustomSkipSegments] = useState<EpisodeSkipSegments | null>(null);
 
   useEffect(() => {
     return subscribeOfflineState((records) => {
@@ -651,7 +721,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
   useEffect(() => {
     const onFsChange = () => {
-      const fsActive = Boolean(document.fullscreenElement);
+      const fsActive = isFullscreenActive(document, videoRef.current);
       setIsFullscreen(fsActive);
       if (fsActive) {
         lockScreenToLandscape();
@@ -659,10 +729,17 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         unlockScreenOrientation();
       }
     };
-    document.addEventListener('fullscreenchange', onFsChange);
+    const cleanupFs = onFullscreenChange(onFsChange, document);
+    const vEl = videoRef.current;
+    const onEnterPip = () => setIsPipActive(true);
+    const onLeavePip = () => setIsPipActive(false);
+    vEl?.addEventListener('enterpictureinpicture', onEnterPip);
+    vEl?.addEventListener('leavepictureinpicture', onLeavePip);
     return () => {
-      document.removeEventListener('fullscreenchange', onFsChange);
-      if (document.fullscreenElement) {
+      cleanupFs();
+      vEl?.removeEventListener('enterpictureinpicture', onEnterPip);
+      vEl?.removeEventListener('leavepictureinpicture', onLeavePip);
+      if (isFullscreenActive(document, videoRef.current)) {
         unlockScreenOrientation();
       }
     };
@@ -929,7 +1006,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       isTrailerOnly: isComingSoonMedia(media),
       passActive: isPriorityPassActive(passSnapshot),
       lastAdPlayedAt: lastAdPlayedAtRef.current,
-      cooldownSec: MONETIZATION_CONFIG.vastPreRoll.cooldownSec
+      cooldownSec: MONETIZATION_CONFIG.vastPreRoll.cooldownSec,
+      mediaType: media.media_type,
+      seriesEpisodeCount: media.media_type === 'tv' ? getNextSeriesEpisodeNumber() : undefined
     });
     if (shouldShowPreRoll) {
       lastAdPlayedAtRef.current = Date.now();
@@ -1011,6 +1090,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       }
       const normalized = normalizeServerId(currentServer);
       triedServersRef.current.add(normalized);
+      recordServerOutcome(normalized, { ok: false });
 
       if (!autoServerSwitch || triedServersRef.current.size >= 12) {
         setIsStreamLoading(false);
@@ -1018,7 +1098,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         return;
       }
 
-      const nextServer = AUTO_FAILOVER_ORDER.find((srv) => !triedServersRef.current.has(srv));
+      const untouched = AUTO_FAILOVER_ORDER.filter((srv) => !triedServersRef.current.has(srv));
+      const nextServer =
+        untouched.find((srv) => !shouldSkipServerInAutoFailover(srv)) || untouched[0];
       if (!nextServer) {
         setIsStreamLoading(false);
         setStreamError(reason);
@@ -1105,6 +1187,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     const cachedClientPayload =
       clientCacheKey && resolveNonce === 0 ? getCachedResolvedStream(clientCacheKey) : null;
 
+    const resolveStartedAt = Date.now();
     const resolvePromise = cachedClientPayload
       ? Promise.resolve(cachedClientPayload)
       : haFetchJson<any>(
@@ -1123,6 +1206,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     resolvePromise
       .then((data) => {
         if (controller.signal.aborted) return;
+        const resolveLatencyMs = Date.now() - resolveStartedAt;
         const resolvedUrls: string[] = Array.isArray(data?.proxiedStreams)
           ? data.proxiedStreams
               .filter((u: unknown): u is string => typeof u === 'string' && u.length > 0)
@@ -1145,6 +1229,29 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         } else {
           resolvedQualitySourcesRef.current = null;
           setResolvedQualitySources(null);
+        }
+        const detectedMaxHeight = (() => {
+          let maxH = 0;
+          if (normalizedQualSources?.['2160']) maxH = Math.max(maxH, 2160);
+          if (normalizedQualSources?.['1080']) maxH = Math.max(maxH, 1080);
+          if (normalizedQualSources?.['720']) maxH = Math.max(maxH, 720);
+          if (normalizedQualSources?.['480']) maxH = Math.max(maxH, 480);
+          if (Array.isArray(normalizedQualSources?.availableHeights)) {
+            for (const h of normalizedQualSources.availableHeights) {
+              if (typeof h === 'number' && h > maxH) maxH = h;
+            }
+          }
+          return maxH;
+        })();
+        if (resolvedUrls.length > 0) {
+          recordServerOutcome(normalizeServerId(currentServer), {
+            ok: true,
+            latencyMs: cachedClientPayload ? 180 : resolveLatencyMs,
+            maxHeight: detectedMaxHeight || undefined
+          });
+          if (detectedMaxHeight > 0 && !media.isLive && !media.isOffline) {
+            recordVerifiedStreamResolution(media.media_type, media.tmdbId || media.id, detectedMaxHeight);
+          }
         }
         const subs: ExternalSubtitleTrack[] = Array.isArray(data?.subtitles)
           ? data.subtitles.map((s: ExternalSubtitleTrack) => ({
@@ -1915,39 +2022,23 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   }, []);
 
   const toggleFullscreen = async () => {
-    const container = playerContainerRef.current as (HTMLDivElement & {
-      webkitRequestFullscreen?: () => Promise<void> | void;
-    }) | null;
-    const videoEl = videoRef.current as (HTMLVideoElement & {
-      webkitEnterFullscreen?: () => void;
-    }) | null;
-
-    if (!document.fullscreenElement) {
-      try {
-        if (container?.requestFullscreen) {
-          await container.requestFullscreen();
-          lockScreenToLandscape();
-        } else if (container?.webkitRequestFullscreen) {
-          await container.webkitRequestFullscreen();
-          lockScreenToLandscape();
-        } else if (videoEl?.webkitEnterFullscreen) {
-          videoEl.webkitEnterFullscreen();
-          lockScreenToLandscape();
-        }
-      } catch {
-        if (videoEl?.webkitEnterFullscreen) {
-          try {
-            videoEl.webkitEnterFullscreen();
-          } catch {
-            // ignore unsupported fullscreen fallback
-          }
-        }
+    const container = playerContainerRef.current;
+    const videoEl = videoRef.current;
+    if (!isFullscreenActive(document, videoEl)) {
+      const entered = await requestElementFullscreen(container, videoEl);
+      if (entered) {
+        lockScreenToLandscape();
       }
     } else {
       unlockScreenOrientation();
-      document.exitFullscreen?.().catch(() => {});
+      await exitDocumentFullscreen(document, videoEl);
     }
   };
+
+  const togglePip = useCallback(async () => {
+    const active = await togglePictureInPicture(videoRef.current);
+    setIsPipActive(active || checkPipActive(videoRef.current));
+  }, []);
 
   const handleServerChange = (server: PlayerServer, isManual = true) => {
     if (isManual) {
@@ -2321,7 +2412,29 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         handleSeekRelative(10);
       } else if (e.key === 'f' || e.key === 'F') {
         e.preventDefault();
-        toggleFullscreen();
+        void toggleFullscreen();
+      } else if (e.key === 'i' || e.key === 'I') {
+        if (checkPipSupported(videoRef.current)) {
+          e.preventDefault();
+          void togglePip();
+        }
+      } else if (e.key === '0' && !isLiveMedia) {
+        e.preventDefault();
+        handleSeekTo(0);
+      } else if (e.key === '>') {
+        e.preventDefault();
+        const speeds = [0.5, 0.75, 1, 1.25, 1.5, 2];
+        const idx = speeds.findIndex((s) => s >= playbackSpeed);
+        const nextSpeed = speeds[Math.min(speeds.length - 1, idx < 0 ? 3 : idx + 1)];
+        handleSpeedSelect(nextSpeed);
+        onNotify?.({ title: `Speed ${nextSpeed}x`, type: 'info' });
+      } else if (e.key === '<') {
+        e.preventDefault();
+        const speeds = [0.5, 0.75, 1, 1.25, 1.5, 2];
+        const idx = speeds.findIndex((s) => s >= playbackSpeed);
+        const prevSpeed = speeds[Math.max(0, (idx < 0 ? 2 : idx) - 1)];
+        handleSpeedSelect(prevSpeed);
+        onNotify?.({ title: `Speed ${prevSpeed}x`, type: 'info' });
       } else if (e.key === 't' || e.key === 'T') {
         e.preventDefault();
         setIsTheaterMode((prev) => !prev);
@@ -2416,7 +2529,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       passActive: isPriorityPassActive(passSnapshot),
       lastAdPlayedAt: lastAdPlayedAtRef.current,
       cooldownSec: MONETIZATION_CONFIG.vastMidRoll.cooldownSec,
-      isEpisodeTransition: true
+      isEpisodeTransition: true,
+      mediaType: media?.media_type,
+      seriesEpisodeCount: media?.media_type === 'tv' ? getNextSeriesEpisodeNumber() : undefined
     });
     triedServersRef.current = new Set();
     pendingResumeTimeRef.current = nextResumeSec;
@@ -2514,8 +2629,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     if (resolvedQualitySources?.['720']) qualityMap['720p'] = [resolvedQualitySources['720']];
     if (resolvedQualitySources?.['480']) qualityMap['480p'] = [resolvedQualitySources['480']];
 
+    const chosenStreamUrl = selectedDownloadLang.streamUrl || activeUrl;
     onNotify?.({
-      title: `Downloading ${qualityOption.label} in background`,
+      title: `Downloading ${qualityOption.label} (${selectedDownloadLang.label})`,
       description: 'You can close this player or browse other movies while it downloads.',
       type: 'info'
     });
@@ -2524,9 +2640,11 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       media,
       season: !isMovie ? selectedSeason : undefined,
       episode: !isMovie ? selectedEpisode : undefined,
-      streamUrl: activeUrl,
-      qualitySources: qualityMap,
-      qualityOption
+      streamUrl: chosenStreamUrl,
+      qualitySources: selectedDownloadLang.streamUrl ? undefined : qualityMap,
+      qualityOption,
+      audioLanguage: selectedDownloadLang.code,
+      audioLanguageLabel: selectedDownloadLang.label
     })
       .then((saved) => {
         onNotify?.({
@@ -2553,7 +2671,6 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
     setShowDownloadQualityModal(false);
     const activeUrl = streamLinks[activeStreamIndex] || resolvedQualitySources?.auto || '';
-    const batchQuality = DOWNLOAD_QUALITY_OPTIONS[1] || DOWNLOAD_QUALITY_OPTIONS[0];
     const hasRealImdbId = Boolean(
       media.imdbId &&
         /^tt\d{6,10}$/.test(media.imdbId) &&
@@ -2564,12 +2681,23 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
     onNotify?.({
       title: `Batch Season ${selectedSeason} queued`,
-      description: `Saving ${seasonEpisodes.length} episode${seasonEpisodes.length > 1 ? 's' : ''} (${batchQuality.label}) in background.`,
+      description: `Detecting best real quality for ${seasonEpisodes.length} episode${seasonEpisodes.length > 1 ? 's' : ''} in background.`,
       type: 'success'
     });
 
     for (const ep of seasonEpisodes) {
       let epUrl = ep.episode_number === selectedEpisode ? activeUrl : '';
+      let epQualityMap: Partial<Record<string, string[]>> = {};
+      let epHeights: number[] = [];
+
+      if (ep.episode_number === selectedEpisode && resolvedQualitySources) {
+        if (resolvedQualitySources['2160']) epQualityMap['2160p'] = [resolvedQualitySources['2160']];
+        if (resolvedQualitySources['1080']) epQualityMap['1080p'] = [resolvedQualitySources['1080']];
+        if (resolvedQualitySources['720']) epQualityMap['720p'] = [resolvedQualitySources['720']];
+        if (resolvedQualitySources['480']) epQualityMap['480p'] = [resolvedQualitySources['480']];
+        epHeights = resolvedQualitySources.availableHeights || [];
+      }
+
       if (!epUrl) {
         try {
           const epParams = new URLSearchParams({
@@ -2589,16 +2717,36 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           if (Array.isArray(resolved?.proxiedStreams) && resolved.proxiedStreams[0]) {
             epUrl = endpointRegistry.resolveMediaAssetUrl(resolved.proxiedStreams[0]);
           }
+          const qs = resolved?.qualitySources as Record<string, unknown> | undefined;
+          if (qs) {
+            if (typeof qs['2160'] === 'string' && qs['2160']) epQualityMap['2160p'] = [endpointRegistry.resolveMediaAssetUrl(qs['2160'])];
+            if (typeof qs['1080'] === 'string' && qs['1080']) epQualityMap['1080p'] = [endpointRegistry.resolveMediaAssetUrl(qs['1080'])];
+            if (typeof qs['720'] === 'string' && qs['720']) epQualityMap['720p'] = [endpointRegistry.resolveMediaAssetUrl(qs['720'])];
+            if (typeof qs['480'] === 'string' && qs['480']) epQualityMap['480p'] = [endpointRegistry.resolveMediaAssetUrl(qs['480'])];
+            if (Array.isArray(qs.availableHeights)) epHeights = qs.availableHeights as number[];
+          }
         } catch {
           // continue resolving remaining episodes
         }
       }
       if (!epUrl) continue;
+      const realOptions = getAvailableDownloadQualityOptions({
+        qualitySources: epQualityMap,
+        levelHeights: epHeights,
+        decodedHeight: ep.episode_number === selectedEpisode ? playerOptions.decodedResolution?.height : undefined
+      });
+      const batchQuality =
+        realOptions.find((o) => o.targetHeight === 1080) ||
+        realOptions.find((o) => o.targetHeight === 720) ||
+        realOptions[0] ||
+        DOWNLOAD_QUALITY_OPTIONS[2];
+      const finalEpUrl = pickDownloadUrlForQuality(epQualityMap, epUrl, batchQuality.targetHeight);
       void startBackgroundDownload({
         media,
         season: selectedSeason,
         episode: ep.episode_number,
-        streamUrl: epUrl,
+        streamUrl: finalEpUrl,
+        qualitySources: epQualityMap,
         qualityOption: batchQuality
       }).catch(() => {});
     }
@@ -2922,7 +3070,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       passActive: isPriorityPassActive(passSnapshot),
       lastAdPlayedAt: lastAdPlayedAtRef.current,
       cooldownSec: MONETIZATION_CONFIG.vastMidRoll.cooldownSec,
-      isEpisodeTransition: true
+      isEpisodeTransition: true,
+      mediaType: media.media_type,
+      seriesEpisodeCount: media.media_type === 'tv' ? getNextSeriesEpisodeNumber() : undefined
     });
     triedServersRef.current = new Set();
     pendingResumeTimeRef.current = epResumeSec;
@@ -2946,6 +3096,256 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     setNextEpisodeCountdown(null);
     playerModalRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
   };
+
+  const buildCurrentPartyMediaRef = useCallback((): WatchPartyMediaRef => {
+    return {
+      id: String(media.id),
+      tmdbId: media.tmdbId,
+      imdbId: media.imdbId,
+      media_type: media.media_type,
+      title: media.title,
+      poster_path: media.poster_path,
+      backdrop_path: media.backdrop_path,
+      season: media.media_type === 'tv' ? selectedSeason : undefined,
+      episode: media.media_type === 'tv' ? selectedEpisode : undefined
+    };
+  }, [media, selectedSeason, selectedEpisode]);
+
+  // Fetch real AniSkip intro/outro timestamps for anime episodes
+  useEffect(() => {
+    setCustomSkipSegments(null);
+    if (!media || media.media_type !== 'tv' || isOfflineMedia || isLiveMedia) return;
+    const isAnime =
+      media.category === 'anime' ||
+      media.genres.some((g) => g.toLowerCase() === 'anime');
+    if (!isAnime) return;
+    let cancelled = false;
+    void fetchAnimeSkipSegments(media.title, selectedEpisode).then((res) => {
+      if (!cancelled && res) setCustomSkipSegments(res);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [media, selectedEpisode, isOfflineMedia, isLiveMedia]);
+
+  const effectiveSkipSegments =
+    customSkipSegments ||
+    buildDefaultEpisodeSkipSegments(playbackDuration, media.media_type);
+  const activeSkipPrompt =
+    !activeAdMode && !streamError && !isStreamLoading && !activeStudioVideoId
+      ? getActiveSkipPrompt(playbackTime, playbackDuration, effectiveSkipSegments)
+      : null;
+
+  const handleSkipSegmentClick = () => {
+    if (!activeSkipPrompt) return;
+    if (activeSkipPrompt.kind === 'outro' && hasNextEpisode) {
+      handleTriggerNextEpisode();
+      return;
+    }
+    handleSeekTo(activeSkipPrompt.targetSec);
+    onNotify?.({
+      title: activeSkipPrompt.kind === 'intro' ? 'Skipped Intro' : 'Skipped Outro',
+      type: 'info'
+    });
+  };
+
+  const applyRemotePartyPlayback = useCallback(
+    (payload: { isPlaying: boolean; currentTime: number; playbackUpdatedAt?: number }) => {
+      const video = videoRef.current;
+      if (!video) return;
+      isRemotePartyActionRef.current = true;
+      const elapsedSec =
+        payload.isPlaying && payload.playbackUpdatedAt
+          ? Math.max(0, (Date.now() - payload.playbackUpdatedAt) / 1000)
+          : 0;
+      const targetTime = Math.max(0, payload.currentTime + elapsedSec);
+      if (shouldApplyRemoteSeek(video.currentTime || 0, targetTime, 2.2)) {
+        try {
+          video.currentTime = targetTime;
+        } catch {
+          // ignore seek errors before metadata is ready
+        }
+      }
+      if (payload.isPlaying && video.paused) {
+        void video.play().catch(() => {});
+      } else if (!payload.isPlaying && !video.paused) {
+        video.pause();
+      }
+      window.setTimeout(() => {
+        isRemotePartyActionRef.current = false;
+      }, 650);
+    },
+    []
+  );
+
+  // Subscribe to SSE updates while joined to a Watch Party room
+  const partyCode = partyRoom?.code || null;
+  useEffect(() => {
+    if (!partyCode) return;
+    const userId = partyUserIdRef.current;
+    const userName = getWatchPartyUserName();
+    return subscribeWatchPartyEvents({
+      code: partyCode,
+      userId,
+      userName,
+      onState: (snapshot) => {
+        setPartyRoom(snapshot);
+        setPartyMembers(snapshot.members || []);
+        setPartyMessages(snapshot.messages || []);
+      },
+      onPlayback: (evt) => {
+        if (evt.senderId === userId) return;
+        applyRemotePartyPlayback(evt);
+      },
+      onChat: (msg) => {
+        setPartyMessages((prev) => appendPartyMessageIdempotent(prev, msg));
+        if (!msg.system && msg.senderId !== userId && !isWatchPartyOpenRef.current) {
+          setUnreadPartyCount((c) => c + 1);
+          const isVoice = msg.kind === 'voice' || Boolean(msg.audioDataUrl);
+          onNotify?.({
+            title: isVoice ? `${msg.senderName} sent a voice message` : `${msg.senderName}`,
+            description: isVoice ? 'Open Watch Party to listen.' : msg.text,
+            type: 'info'
+          });
+        }
+      },
+      onPresence: (members) => {
+        setPartyMembers(members);
+      },
+      onError: () => {
+        // SSE auto-reconnects; keep quiet UI
+      }
+    });
+  }, [partyCode, applyRemotePartyPlayback]);
+
+  const handleCreateWatchParty = useCallback(async () => {
+    setPartyConnecting(true);
+    setPartyError(null);
+    try {
+      const created = await createWatchPartyRoom({
+        userId: partyUserIdRef.current,
+        userName: getWatchPartyUserName(),
+        media: buildCurrentPartyMediaRef(),
+        currentTime: videoRef.current?.currentTime || playbackTimeRef.current || 0
+      });
+      setPartyRoom(created);
+      setPartyMembers(created.members || []);
+      setPartyMessages(created.messages || []);
+      onNotify?.({
+        title: `Watch Party Created · ${created.code}`,
+        description: 'Share the invite link so friends can watch in sync.',
+        type: 'success'
+      });
+    } catch {
+      setPartyError('Could not create room right now. Please try again.');
+    } finally {
+      setPartyConnecting(false);
+    }
+  }, [buildCurrentPartyMediaRef, onNotify]);
+
+  const handleJoinWatchParty = useCallback(
+    async (rawCode: string) => {
+      const clean = normalizePartyRoomCode(rawCode);
+      if (clean.length < 4) {
+        setPartyError('Enter a valid room code.');
+        return;
+      }
+      setPartyConnecting(true);
+      setPartyError(null);
+      try {
+        const snapshot = await sendWatchPartyAction(clean, {
+          type: 'join',
+          userId: partyUserIdRef.current,
+          userName: getWatchPartyUserName()
+        });
+        if (!snapshot) {
+          setPartyError('Room not found or expired.');
+          return;
+        }
+        setPartyRoom(snapshot);
+        setPartyMembers(snapshot.members || []);
+        setPartyMessages(snapshot.messages || []);
+        applyRemotePartyPlayback(snapshot);
+        onNotify?.({
+          title: `Joined Watch Party · ${snapshot.code}`,
+          description: 'Playback is now synced with the room.',
+          type: 'success'
+        });
+      } catch {
+        setPartyError('Unable to join room right now.');
+      } finally {
+        setPartyConnecting(false);
+      }
+    },
+    [applyRemotePartyPlayback, onNotify]
+  );
+
+  // Auto-join if opened from ?party=CODE invite link
+  useEffect(() => {
+    if (!initialWatchPartyCode) return;
+    if (autoJoinedPartyCodeRef.current === initialWatchPartyCode) return;
+    autoJoinedPartyCodeRef.current = initialWatchPartyCode;
+    setIsWatchPartyOpen(true);
+    void handleJoinWatchParty(initialWatchPartyCode);
+  }, [initialWatchPartyCode, handleJoinWatchParty]);
+
+  const handleLeaveWatchParty = useCallback(() => {
+    if (partyRoom?.code) {
+      void sendWatchPartyAction(partyRoom.code, {
+        type: 'leave',
+        userId: partyUserIdRef.current,
+        userName: getWatchPartyUserName()
+      });
+    }
+    setPartyRoom(null);
+    setPartyMembers([]);
+    setPartyMessages([]);
+    setPartyError(null);
+  }, [partyRoom?.code]);
+
+  const handleSendPartyChat = useCallback(
+    async (text: string) => {
+      if (!partyRoom?.code) return;
+      const messageId = `msg-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+      await sendWatchPartyAction(partyRoom.code, {
+        type: 'chat',
+        userId: partyUserIdRef.current,
+        userName: getWatchPartyUserName(),
+        text,
+        messageId
+      });
+    },
+    [partyRoom?.code]
+  );
+
+  const handleSendPartyVoice = useCallback(
+    async (audioDataUrl: string, audioDurationSec: number) => {
+      if (!partyRoom?.code) return;
+      const messageId = `voice-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+      await sendWatchPartyAction(partyRoom.code, {
+        type: 'voice',
+        userId: partyUserIdRef.current,
+        userName: getWatchPartyUserName(),
+        audioDataUrl,
+        audioDurationSec,
+        messageId
+      });
+    },
+    [partyRoom?.code]
+  );
+
+  const handleManualPartySync = useCallback(async () => {
+    if (!partyRoom?.code) return;
+    const latest = await fetchWatchPartyRoom(partyRoom.code);
+    if (!latest) {
+      setPartyError('Room expired.');
+      return;
+    }
+    setPartyRoom(latest);
+    setPartyMembers(latest.members || []);
+    setPartyMessages(latest.messages || []);
+    applyRemotePartyPlayback(latest);
+  }, [partyRoom?.code, applyRemotePartyPlayback]);
 
   return (
     <div
@@ -3038,11 +3438,41 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                     setPauseAdDismissed(false);
                     setIsPlaying(true);
                     setIsMuted(Boolean(videoRef.current?.muted));
+                    if (partyRoom?.code && !isRemotePartyActionRef.current) {
+                      void sendWatchPartyAction(partyRoom.code, {
+                        type: 'play',
+                        userId: partyUserIdRef.current,
+                        userName: getWatchPartyUserName(),
+                        currentTime: videoRef.current?.currentTime || 0
+                      });
+                    }
                   }}
                   onPause={() => {
                     setIsPlaying(false);
                     setPauseAdOfferIndex((prev) => prev + 1);
                     flushWatchProgress();
+                    if (partyRoom?.code && !isRemotePartyActionRef.current && !activeAdModeRef.current) {
+                      void sendWatchPartyAction(partyRoom.code, {
+                        type: 'pause',
+                        userId: partyUserIdRef.current,
+                        userName: getWatchPartyUserName(),
+                        currentTime: videoRef.current?.currentTime || 0
+                      });
+                    }
+                  }}
+                  onSeeked={() => {
+                    if (partyRoom?.code && !isRemotePartyActionRef.current && !activeAdModeRef.current) {
+                      const now = Date.now();
+                      if (now - lastRemoteSeekAtRef.current >= 450) {
+                        lastRemoteSeekAtRef.current = now;
+                        void sendWatchPartyAction(partyRoom.code, {
+                          type: 'seek',
+                          userId: partyUserIdRef.current,
+                          userName: getWatchPartyUserName(),
+                          currentTime: videoRef.current?.currentTime || 0
+                        });
+                      }
+                    }
                   }}
                   onLoadedMetadata={() => {
                     if (videoRef.current) {
@@ -3216,6 +3646,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                     onToggleAutoServerSwitch={() => setAutoServerSwitch((prev) => !prev)}
                     onToggleTheater={() => setIsTheaterMode((prev) => !prev)}
                     onToggleFullscreen={toggleFullscreen}
+                    onTogglePip={togglePip}
+                    isPipSupported={checkPipSupported(videoRef.current)}
+                    isPipActive={isPipActive}
                     onToggleAmbientGlow={() => setPlayerAmbientGlow((prev) => !prev)}
                     onNextEpisode={handleTriggerNextEpisode}
                     onOpenAllAudioSubsModal={() => {
@@ -3276,6 +3709,34 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                   }}
                 />
               )}
+
+            {/* Subtle Top Badge when Free Premium / Priority Pass is active */}
+            {isPriorityPassActive(priorityPassState) && !activeAdMode && !streamError && (
+              <div
+                data-testid="player-premium-active-chip"
+                className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 z-[28] inline-flex items-center gap-1.5 rounded-full border border-amber-300/30 bg-[#14120c]/88 px-3 py-1 text-[11px] font-semibold text-amber-200 shadow-lg"
+              >
+                <Crown className="h-3 w-3" />
+                <span>Ads skipped · Free Premium</span>
+              </div>
+            )}
+
+            {/* #20 Skip Intro / Skip Outro Floating Button */}
+            {activeSkipPrompt && (
+              <button
+                type="button"
+                data-testid="skip-intro-outro-button"
+                onClick={handleSkipSegmentClick}
+                className="absolute right-4 bottom-20 z-[32] inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-[#0e1017]/92 hover:bg-white hover:text-[#0b0b0d] px-4 py-2 text-xs font-bold text-white shadow-[0_12px_32px_rgba(0,0,0,0.72)] transition-colors cursor-pointer animate-fade-in"
+              >
+                <SkipForward className="h-3.5 w-3.5" />
+                <span>
+                  {activeSkipPrompt.kind === 'outro' && hasNextEpisode
+                    ? 'Next Episode'
+                    : activeSkipPrompt.label}
+                </span>
+              </button>
+            )}
 
             {/* Non-breaking Native Error & Retry Overlay */}
             {streamError && !activeStudioVideoId && (
@@ -3491,8 +3952,87 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                     </span>
                   </button>
                 )}
+
+                {!isLiveMedia && !isOfflineMedia && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsWatchPartyOpen((prev) => {
+                        const next = !prev;
+                        if (next) setUnreadPartyCount(0);
+                        return next;
+                      });
+                    }}
+                    data-testid="player-watch-party-button"
+                    className={`kw-act relative ${partyRoom ? 'is-hot' : ''}`}
+                    aria-label="Open Watch Party"
+                    title="Watch together remotely in a private synced room"
+                  >
+                    <Users className="w-4 h-4" />
+                    <span>{partyRoom ? `Party (${partyMembers.length})` : 'Watch Party'}</span>
+                    {unreadPartyCount > 0 && (
+                      <span className="ml-1 rounded-full bg-emerald-400 px-1.5 py-0.5 text-[9px] font-black text-[#0b0b0d] tabular-nums">
+                        {unreadPartyCount}
+                      </span>
+                    )}
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setShowEarnPremiumModal(true)}
+                  data-testid="player-earn-premium-button"
+                  className="kw-act relative"
+                  aria-label="Earn Free Premium"
+                  title="Invite friends to unlock free ad-free 4K Premium"
+                >
+                  <Gift className="w-4 h-4 text-amber-200" />
+                  <span>Earn Premium</span>
+                  <span className="ml-1 rounded-full bg-amber-300 px-1.5 py-0.5 text-[9px] font-black uppercase text-[#0e0c07]">
+                    Free
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowReportModal(true)}
+                  data-testid="player-report-button"
+                  className="kw-act"
+                  aria-label="Report a problem"
+                  title="Report broken stream, audio, subtitle or bug"
+                >
+                  <Flag className="w-4 h-4" />
+                  <span>Report</span>
+                </button>
               </div>
             </div>
+
+            {/* #26 Slim MovieBox-style Invite Friends Banner inside Player */}
+            {!isOfflineMedia && !isLiveMedia && (
+              <button
+                type="button"
+                data-testid="player-invite-banner"
+                onClick={() => setShowEarnPremiumModal(true)}
+                className="mt-3 w-full flex items-center justify-between gap-3 rounded-xl border border-emerald-400/20 bg-gradient-to-r from-[#131d2c] via-[#132629] to-[#11241f] px-3.5 py-2.5 text-left hover:border-emerald-300/35 transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-emerald-400/15 text-emerald-300 border border-emerald-400/25">
+                    <Crown className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-[11px] text-white/65 leading-tight truncate">
+                      Invite New Friends,
+                    </p>
+                    <p className="text-xs sm:text-sm font-extrabold text-white leading-tight truncate">
+                      Get Free Premium
+                    </p>
+                  </div>
+                </div>
+                <span className="shrink-0 rounded-full bg-emerald-400 hover:bg-emerald-300 px-4 py-1.5 text-xs font-extrabold text-[#071510]">
+                  Go
+                </span>
+              </button>
+            )}
 
             {/* All Dubbed Audio Languages Quick Bar */}
             {(allDubOptions.length > 0 || isScanningDubs) && (
@@ -4187,6 +4727,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               <div className="space-y-0.5" role="group" aria-label="VidQueen core servers">
                 {VIDQUEEN_CORE_SERVERS.map((server) => {
                   const isSelected = currentServer === server.id;
+                  const health = formatServerHealthBadge(server.id);
                   return (
                     <button
                       key={server.id}
@@ -4202,8 +4743,21 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                       }`}
                     >
                       <div className="min-w-0">
-                        <p className="text-[14px] font-semibold text-white leading-tight truncate">
-                          {server.name}
+                        <p className="text-[14px] font-semibold text-white leading-tight truncate flex items-center gap-1.5">
+                          <span className="truncate">{server.name}</span>
+                          {health && (
+                            <span
+                              className={`shrink-0 text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded ${
+                                health.status === 'fast' || health.status === 'verified'
+                                  ? 'bg-emerald-500/20 text-emerald-300'
+                                  : health.status === 'offline'
+                                    ? 'bg-red-500/20 text-red-300'
+                                    : 'bg-amber-500/20 text-amber-300'
+                              }`}
+                            >
+                              {health.label}
+                            </span>
+                          )}
                         </p>
                         <p className="flix-player-server-status text-[12px] text-zinc-400 mt-0.5 leading-snug">
                           {server.status}
@@ -4223,6 +4777,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               <div className="space-y-0.5" role="group" aria-label="Primary streaming servers">
                 {VIDQUEEN_PRIMARY_SERVERS.map((server) => {
                   const isSelected = currentServer === server.id;
+                  const health = formatServerHealthBadge(server.id);
                   return (
                     <button
                       key={server.id}
@@ -4238,8 +4793,21 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                       }`}
                     >
                       <div className="min-w-0">
-                        <p className="text-[14px] font-semibold text-white leading-tight truncate">
-                          {server.name}
+                        <p className="text-[14px] font-semibold text-white leading-tight truncate flex items-center gap-1.5">
+                          <span className="truncate">{server.name}</span>
+                          {health && (
+                            <span
+                              className={`shrink-0 text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded ${
+                                health.status === 'fast' || health.status === 'verified'
+                                  ? 'bg-emerald-500/20 text-emerald-300'
+                                  : health.status === 'offline'
+                                    ? 'bg-red-500/20 text-red-300'
+                                    : 'bg-amber-500/20 text-amber-300'
+                              }`}
+                            >
+                              {health.label}
+                            </span>
+                          )}
                         </p>
                         <p className="flix-player-server-status text-[12px] text-zinc-400 mt-0.5 leading-snug">
                           {server.status}
@@ -4399,24 +4967,99 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                 );
               })()}
 
-              {DOWNLOAD_QUALITY_OPTIONS.map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  data-testid={`download-quality-${opt.id}`}
-                  onClick={() => handleStartQualityDownload(opt)}
-                  className="w-full rounded-xl border border-white/12 bg-[#18181e] hover:bg-[#22222a] hover:border-white/30 px-4 py-3 flex items-center justify-between gap-3 text-left transition-all cursor-pointer"
-                >
-                  <div>
-                    <p className="text-sm font-bold text-white">{opt.label}</p>
-                    <p className="text-xs text-white/55 mt-0.5">{opt.sublabel}</p>
-                  </div>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-xs font-bold text-[#0b0b0d]">
-                    <Download className="w-3.5 h-3.5" />
-                    Save
-                  </span>
-                </button>
-              ))}
+              {/* #24 Ask Audio Language before Download */}
+              <div className="rounded-xl border border-white/12 bg-[#16161b] p-3.5 space-y-2">
+                <p className="text-xs font-bold text-white flex items-center gap-1.5">
+                  <Languages className="w-3.5 h-3.5 text-white/80" />
+                  <span>Choose Audio Language</span>
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { code: media.original_language || 'orig', label: 'Original Audio', streamUrl: undefined },
+                    ...allDubOptions
+                      .filter((d) => !d.isOriginal)
+                      .slice(0, 8)
+                      .map((d) => ({
+                        code: d.lang,
+                        label: d.languageName || d.label,
+                        streamUrl: d.streamUrl
+                      }))
+                  ].map((opt) => {
+                    const active = selectedDownloadLang.code === opt.code && selectedDownloadLang.label === opt.label;
+                    return (
+                      <button
+                        key={`${opt.code}-${opt.label}`}
+                        type="button"
+                        data-testid={`download-lang-${opt.code}`}
+                        onClick={() => setSelectedDownloadLang(opt)}
+                        className={`rounded-full px-3 py-1 text-[11px] font-semibold border transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-white text-[#0b0b0d] border-white font-bold'
+                            : 'bg-white/[0.05] text-white/75 border-white/12 hover:border-white/30 hover:text-white'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {(() => {
+                const qualityMapForCheck: Partial<Record<string, string[]>> = {};
+                if (resolvedQualitySources?.['2160']) qualityMapForCheck['2160p'] = [resolvedQualitySources['2160']];
+                if (resolvedQualitySources?.['1080']) qualityMapForCheck['1080p'] = [resolvedQualitySources['1080']];
+                if (resolvedQualitySources?.['720']) qualityMapForCheck['720p'] = [resolvedQualitySources['720']];
+                if (resolvedQualitySources?.['480']) qualityMapForCheck['480p'] = [resolvedQualitySources['480']];
+                const realOptions = getAvailableDownloadQualityOptions({
+                  qualitySources: qualityMapForCheck,
+                  levelHeights: [
+                    ...playerOptions.qualities.map((q) => q.height),
+                    ...(resolvedQualitySources?.availableHeights || [])
+                  ],
+                  decodedHeight: playerOptions.decodedResolution?.height
+                });
+
+                if (realOptions.length === 0) {
+                  return (
+                    <div className="rounded-xl border border-white/10 bg-[#18181e] px-4 py-5 text-center">
+                      <p className="text-sm font-semibold text-white">
+                        {isStreamLoading ? 'Detecting real available qualities…' : 'Quality list not detected yet'}
+                      </p>
+                      <p className="text-xs text-white/55 mt-1">
+                        Only genuinely available resolutions appear here — we never display fake 4K or 1080p.
+                      </p>
+                    </div>
+                  );
+                }
+
+                const maxOpt = realOptions[0];
+                return (
+                  <>
+                    <p className="text-[11px] text-white/55 px-1">
+                      Verified source max: <strong className="text-white">{maxOpt.label}</strong>
+                    </p>
+                    {realOptions.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        data-testid={`download-quality-${opt.id}`}
+                        onClick={() => handleStartQualityDownload(opt)}
+                        className="w-full rounded-xl border border-white/12 bg-[#18181e] hover:bg-[#22222a] hover:border-white/30 px-4 py-3 flex items-center justify-between gap-3 text-left transition-all cursor-pointer"
+                      >
+                        <div>
+                          <p className="text-sm font-bold text-white">{opt.label}</p>
+                          <p className="text-xs text-white/55 mt-0.5">{opt.sublabel}</p>
+                        </div>
+                        <span className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-xs font-bold text-[#0b0b0d]">
+                          <Download className="w-3.5 h-3.5" />
+                          Save
+                        </span>
+                      </button>
+                    ))}
+                  </>
+                );
+              })()}
             </div>
           </div>
         </div>
@@ -4437,6 +5080,38 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           }}
         />
       )}
+
+      <WatchPartyPanel
+        isOpen={isWatchPartyOpen}
+        onClose={() => setIsWatchPartyOpen(false)}
+        room={partyRoom}
+        members={partyMembers}
+        messages={partyMessages}
+        userId={partyUserIdRef.current}
+        isConnecting={partyConnecting}
+        errorText={partyError}
+        onCreateRoom={handleCreateWatchParty}
+        onJoinRoom={handleJoinWatchParty}
+        onLeaveRoom={handleLeaveWatchParty}
+        onSendChat={handleSendPartyChat}
+        onSendVoice={handleSendPartyVoice}
+        onManualSync={handleManualPartySync}
+      />
+
+      <ReportProblemModal
+        isOpen={showReportModal}
+        onClose={() => setShowReportModal(false)}
+        contextTitle={media.title}
+        contextMediaType={media.media_type}
+        contextSeason={!isMovie ? selectedSeason : undefined}
+        contextEpisode={!isMovie ? selectedEpisode : undefined}
+      />
+
+      <EarnPremiumModal
+        isOpen={showEarnPremiumModal}
+        onClose={() => setShowEarnPremiumModal(false)}
+        onNotify={onNotify}
+      />
     </div>
   );
 };

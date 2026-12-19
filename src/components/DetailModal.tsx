@@ -10,17 +10,28 @@ import {
   Clapperboard,
   Tv,
   Film,
-  Download
+  Download,
+  Bell,
+  BellRing,
+  Flag
 } from 'lucide-react';
 import { MediaItem, Season } from '../types/media';
 import { StardustyPlusModal } from './StardustyPlusModal';
+import { ReportProblemModal } from './ReportProblemModal';
+import {
+  hasReminder,
+  requestReminderNotificationPermission,
+  toggleReminder,
+  REMINDERS_EVENT
+} from '../utils/reminders';
 import {
   getPriorityPassState,
   isPriorityPassActive,
   PRIORITY_PASS_EVENT
 } from '../utils/monetizationEngine';
 import {
-  DOWNLOAD_QUALITY_OPTIONS,
+  getAvailableDownloadQualityOptions,
+  pickDownloadUrlForQuality,
   startBackgroundDownload
 } from '../utils/offlineLibrary';
 import { getOttPlatformById } from '../data/ottPlatforms';
@@ -83,6 +94,8 @@ export const DetailModal: React.FC<DetailModalProps> = ({
   const [isLoadingSeasons, setIsLoadingSeasons] = useState<boolean>(false);
   const [isOverviewExpanded, setIsOverviewExpanded] = useState<boolean>(false);
   const [isPlusModalOpen, setIsPlusModalOpen] = useState<boolean>(false);
+  const [showReportModal, setShowReportModal] = useState<boolean>(false);
+  const [isReminded, setIsReminded] = useState<boolean>(false);
   const [passState, setPassState] = useState(() => getPriorityPassState());
   const [hydratedDetails, setHydratedDetails] = useState<{
     overview?: string;
@@ -98,6 +111,14 @@ export const DetailModal: React.FC<DetailModalProps> = ({
     window.addEventListener(PRIORITY_PASS_EVENT, syncPass);
     return () => window.removeEventListener(PRIORITY_PASS_EVENT, syncPass);
   }, []);
+
+  useEffect(() => {
+    if (!media) return;
+    const syncRem = () => setIsReminded(hasReminder(media.media_type, media.id));
+    syncRem();
+    window.addEventListener(REMINDERS_EVENT, syncRem);
+    return () => window.removeEventListener(REMINDERS_EVENT, syncRem);
+  }, [media]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -303,10 +324,9 @@ export const DetailModal: React.FC<DetailModalProps> = ({
   const queueSeasonBatch = async () => {
     const seasonEps = (activeSeason?.episodes || []).slice(0, 6);
     if (seasonEps.length === 0) return;
-    const batchQuality = DOWNLOAD_QUALITY_OPTIONS[1] || DOWNLOAD_QUALITY_OPTIONS[0];
     onNotify?.({
       title: `Batch Season ${selectedSeasonNum} queued`,
-      description: `Saving ${seasonEps.length} episodes (${batchQuality.label}) in background.`,
+      description: `Detecting best real quality for ${seasonEps.length} episodes in background.`,
       type: 'success'
     });
     for (const ep of seasonEps) {
@@ -327,11 +347,35 @@ export const DetailModal: React.FC<DetailModalProps> = ({
         const payload = res.ok ? await res.json() : null;
         const rawUrl = Array.isArray(payload?.proxiedStreams) ? payload.proxiedStreams[0] : '';
         if (!rawUrl) continue;
+        const qs = payload?.qualitySources as Record<string, unknown> | undefined;
+        const qualityMap: Partial<Record<string, string[]>> = {};
+        if (qs) {
+          if (typeof qs['2160'] === 'string' && qs['2160']) qualityMap['2160p'] = [endpointRegistry.resolveMediaAssetUrl(qs['2160'])];
+          if (typeof qs['1080'] === 'string' && qs['1080']) qualityMap['1080p'] = [endpointRegistry.resolveMediaAssetUrl(qs['1080'])];
+          if (typeof qs['720'] === 'string' && qs['720']) qualityMap['720p'] = [endpointRegistry.resolveMediaAssetUrl(qs['720'])];
+          if (typeof qs['480'] === 'string' && qs['480']) qualityMap['480p'] = [endpointRegistry.resolveMediaAssetUrl(qs['480'])];
+        }
+        const availHeights = Array.isArray(qs?.availableHeights) ? (qs.availableHeights as number[]) : [];
+        const realOptions = getAvailableDownloadQualityOptions({
+          qualitySources: qualityMap,
+          levelHeights: availHeights
+        });
+        const batchQuality =
+          realOptions.find((o) => o.targetHeight === 1080) ||
+          realOptions.find((o) => o.targetHeight === 720) ||
+          realOptions[0];
+        if (!batchQuality) continue;
+        const resolvedUrl = pickDownloadUrlForQuality(
+          qualityMap,
+          endpointRegistry.resolveMediaAssetUrl(rawUrl),
+          batchQuality.targetHeight
+        );
         void startBackgroundDownload({
           media,
           season: selectedSeasonNum,
           episode: ep.episode_number,
-          streamUrl: endpointRegistry.resolveMediaAssetUrl(rawUrl),
+          streamUrl: resolvedUrl,
+          qualitySources: qualityMap,
           qualityOption: batchQuality
         }).catch(() => {});
       } catch {
@@ -495,6 +539,44 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                     aria-label={isLiked ? 'Liked' : 'Like'}
                   >
                     <ThumbsUp className={`h-4 w-4 ${isLiked ? 'fill-current' : ''}`} />
+                  </button>
+
+                  <button
+                    type="button"
+                    data-testid="detail-remind-button"
+                    onClick={async () => {
+                      const res = toggleReminder(media);
+                      setIsReminded(res.added);
+                      if (res.added) {
+                        await requestReminderNotificationPermission();
+                        onNotify?.({
+                          title: `Reminder set for ${media.title}`,
+                          description:
+                            media.catalogStatus === 'coming-soon'
+                              ? 'We will alert you when it releases.'
+                              : 'We will alert you when new episodes drop.',
+                          type: 'success'
+                        });
+                      } else {
+                        onNotify?.({ title: 'Reminder removed', type: 'info' });
+                      }
+                    }}
+                    className={`flix-detail-action-icon cursor-pointer ${isReminded ? 'bg-white text-[#0b0b0d]' : ''}`}
+                    aria-label={isReminded ? 'Remove release reminder' : 'Remind me when available'}
+                    title={isReminded ? 'Reminder active (click to remove)' : 'Remind me on release'}
+                  >
+                    {isReminded ? <BellRing className="h-4 w-4" /> : <Bell className="h-4 w-4" />}
+                  </button>
+
+                  <button
+                    type="button"
+                    data-testid="detail-report-button"
+                    onClick={() => setShowReportModal(true)}
+                    className="flix-detail-action-icon cursor-pointer"
+                    aria-label="Report a problem"
+                    title="Report a problem with this title"
+                  >
+                    <Flag className="h-4 w-4" />
                   </button>
                 </div>
 
@@ -944,6 +1026,14 @@ export const DetailModal: React.FC<DetailModalProps> = ({
           setIsPlusModalOpen(false);
           void queueSeasonBatch();
         }}
+      />
+
+      <ReportProblemModal
+        isOpen={showReportModal}
+        onClose={() => setShowReportModal(false)}
+        contextTitle={media.title}
+        contextMediaType={media.media_type}
+        contextSeason={media.media_type === 'tv' ? selectedSeasonNum : undefined}
       />
     </div>
   );

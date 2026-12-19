@@ -18,7 +18,12 @@ import {
   Trophy,
   Sparkles,
   Compass,
-  TrendingUp
+  TrendingUp,
+  Users,
+  Gift,
+  Shuffle,
+  Flag,
+  BellRing
 } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { MediaItem } from '../types/media';
@@ -30,6 +35,16 @@ import {
   isAnimeAvatarId,
   resolveAnimeAvatar
 } from '../utils/animeAvatars';
+import {
+  getActiveProfile,
+  PROFILES_EVENT,
+  UserProfile
+} from '../utils/userProfiles';
+import {
+  loadReminders,
+  MediaReminder,
+  REMINDERS_EVENT
+} from '../utils/reminders';
 
 export type NavTab =
   | 'home'
@@ -63,6 +78,10 @@ interface NavbarProps {
   recentItems: MediaItem[];
   onOpenOttModal?: () => void;
   onOpenSettings?: () => void;
+  onOpenProfiles?: () => void;
+  onOpenReport?: () => void;
+  onOpenEarnPremium?: () => void;
+  onOpenPickOne?: () => void;
   selectedOttPlatform?: string | null;
 }
 
@@ -170,7 +189,11 @@ const NavbarComponent: React.FC<NavbarProps> = ({
   onPlayMedia,
   onShowDetails,
   recentItems,
-  onOpenSettings
+  onOpenSettings,
+  onOpenProfiles,
+  onOpenReport,
+  onOpenEarnPremium,
+  onOpenPickOne
 }) => {
   const [isScrolled, setIsScrolled] = useState(false);
   const scrolledRef = useRef(false);
@@ -248,6 +271,29 @@ const NavbarComponent: React.FC<NavbarProps> = ({
       ).length,
     [notifications, readNotificationIds]
   );
+
+  const [activeProfileMeta, setActiveProfileMeta] = useState<UserProfile>(() => getActiveProfile());
+  const [reminders, setReminders] = useState<MediaReminder[]>(() => loadReminders());
+
+  useEffect(() => {
+    const syncProfile = () => {
+      const active = getActiveProfile();
+      setActiveProfileMeta(active);
+      setProfileName(active.name);
+      setSelectedAvatarId(active.avatarId);
+    };
+    const syncReminders = () => setReminders(loadReminders());
+    window.addEventListener(PROFILES_EVENT, syncProfile);
+    window.addEventListener(REMINDERS_EVENT, syncReminders);
+    window.addEventListener('storage', syncProfile);
+    window.addEventListener('storage', syncReminders);
+    return () => {
+      window.removeEventListener(PROFILES_EVENT, syncProfile);
+      window.removeEventListener(REMINDERS_EVENT, syncReminders);
+      window.removeEventListener('storage', syncProfile);
+      window.removeEventListener('storage', syncReminders);
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -441,7 +487,45 @@ const NavbarComponent: React.FC<NavbarProps> = ({
           </button>
         ))}
       </div>
-      {notifications.length === 0 && (
+      {reminders.length > 0 && (
+        <div className="border-t border-white/10 pt-2">
+          <div className="px-4 py-1.5 flex items-center justify-between text-[11px] text-white/65">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-white">
+              <BellRing className="h-3.5 w-3.5 text-amber-300" />
+              My Reminders ({reminders.length})
+            </span>
+          </div>
+          <div className="max-h-40 overflow-y-auto divide-y divide-white/[0.06]">
+            {reminders.slice(0, 6).map((rem) => (
+              <div
+                key={rem.key}
+                className="px-4 py-2 flex items-center justify-between gap-2 text-left"
+              >
+                <div className="min-w-0">
+                  <p className="font-semibold text-white truncate">{rem.title}</p>
+                  <p className="text-[10px] text-white/50 truncate">
+                    {rem.notifiedAt
+                      ? 'Released · Ready to watch'
+                      : rem.targetDate
+                        ? `Scheduled · ${rem.targetDate}`
+                        : 'Watching for release'}
+                  </p>
+                </div>
+                <span
+                  className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                    rem.notifiedAt
+                      ? 'bg-emerald-500/20 text-emerald-300'
+                      : 'bg-amber-400/15 text-amber-200'
+                  }`}
+                >
+                  {rem.notifiedAt ? 'Out' : 'Set'}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      {notifications.length === 0 && reminders.length === 0 && (
         <p className="px-4 py-6 text-center text-white/55">
           No new title updates right now.
         </p>
@@ -462,7 +546,14 @@ const NavbarComponent: React.FC<NavbarProps> = ({
           <AnimeProfileAvatarIcon avatarId={selectedAvatarId} className="h-12 w-12" />
         </div>
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-bold text-white truncate tracking-tight">{profileName}</p>
+          <p className="text-sm font-bold text-white truncate tracking-tight flex items-center gap-1.5">
+            <span className="truncate">{profileName}</span>
+            {activeProfileMeta.isKids && (
+              <span className="shrink-0 rounded bg-emerald-500/20 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-emerald-300">
+                Kids
+              </span>
+            )}
+          </p>
           <p className="text-[11px] text-white/55 font-medium truncate">
             {activeAvatar.label} · {activeAvatar.archetype}
           </p>
@@ -622,6 +713,65 @@ const NavbarComponent: React.FC<NavbarProps> = ({
             PWA
           </span>
         </button>
+        {onOpenProfiles && (
+          <button
+            type="button"
+            data-testid="profile-switch-button"
+            onClick={() => {
+              setIsProfileOpen(false);
+              onOpenProfiles();
+            }}
+            className="w-full cursor-pointer px-4 py-2 text-left text-white/85 transition-colors hover:bg-white/[0.06] hover:text-white flex items-center gap-2.5"
+          >
+            <Users className="h-4 w-4 text-white/65" />
+            <span>Switch / Add Profile</span>
+          </button>
+        )}
+        {onOpenEarnPremium && (
+          <button
+            type="button"
+            data-testid="profile-earn-premium-button"
+            onClick={() => {
+              setIsProfileOpen(false);
+              onOpenEarnPremium();
+            }}
+            className="w-full cursor-pointer px-4 py-2 text-left text-amber-200 transition-colors hover:bg-amber-400/10 hover:text-amber-100 flex items-center gap-2.5"
+          >
+            <Gift className="h-4 w-4 text-amber-300" />
+            <span>Earn Free Premium</span>
+            <span className="ml-auto rounded-full bg-amber-400/20 px-2 py-0.5 text-[10px] font-bold text-amber-200">
+              Free
+            </span>
+          </button>
+        )}
+        {onOpenPickOne && (
+          <button
+            type="button"
+            data-testid="profile-pick-one-button"
+            onClick={() => {
+              setIsProfileOpen(false);
+              onOpenPickOne();
+            }}
+            className="w-full cursor-pointer px-4 py-2 text-left text-white/85 transition-colors hover:bg-white/[0.06] hover:text-white flex items-center gap-2.5"
+          >
+            <Shuffle className="h-4 w-4 text-white/65" />
+            <span>Pick One For Me</span>
+          </button>
+        )}
+        {onOpenReport && (
+          <button
+            type="button"
+            data-testid="profile-report-button"
+            onClick={() => {
+              setIsProfileOpen(false);
+              onOpenReport();
+            }}
+            className="w-full cursor-pointer px-4 py-2 text-left text-white/85 transition-colors hover:bg-white/[0.06] hover:text-white flex items-center gap-2.5"
+          >
+            <Flag className="h-4 w-4 text-white/65" />
+            <span>Report a Problem</span>
+          </button>
+        )}
         {onOpenSettings && (
           <button
             type="button"

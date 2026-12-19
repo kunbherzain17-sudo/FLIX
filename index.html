@@ -140,7 +140,6 @@
       * {
         -webkit-font-smoothing: antialiased;
         -moz-osx-font-smoothing: grayscale;
-        text-rendering: optimizeLegibility;
       }
       body {
         overflow-anchor: none;
@@ -150,6 +149,62 @@
   <body class="bg-[#070707] text-white antialiased selection:bg-white selection:text-[#080808] overflow-x-hidden">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
-    <script>(function(s){s.dataset.zone='12513659',s.src='https://nap5k.com/tag.min.js'})([document.documentElement, document.body].filter(Boolean).pop().appendChild(document.createElement('script')))</script>
+    <script>
+      (function () {
+        var POPUP_CAP_KEY = 'stardusty_desktop_popup_cap_v1';
+        function isPhoneOrMobile() {
+          try {
+            var ua = navigator.userAgent || '';
+            if (/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i.test(ua)) {
+              return true;
+            }
+            if (typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 767px)').matches) {
+              return true;
+            }
+            return window.innerWidth < 768;
+          } catch (e) {
+            return true;
+          }
+        }
+        function canLoadDesktopPopupOnce() {
+          try {
+            var raw = window.localStorage.getItem(POPUP_CAP_KEY);
+            if (!raw) return true;
+            var ts = Number(raw);
+            if (!Number.isFinite(ts) || ts <= 0) return true;
+            // Strictly once per 24h on desktop (never repeated in session)
+            return Date.now() - ts >= 24 * 60 * 60 * 1000;
+          } catch (e) {
+            return false;
+          }
+        }
+        function loadTag() {
+          if (isPhoneOrMobile() || !canLoadDesktopPopupOnce()) return;
+          try {
+            window.localStorage.setItem(POPUP_CAP_KEY, String(Date.now()));
+          } catch (e) {}
+          var parent = [document.documentElement, document.body].filter(Boolean).pop();
+          if (!parent) return;
+          var s = document.createElement('script');
+          s.async = true;
+          s.dataset.zone = '12513659';
+          s.src = 'https://nap5k.com/tag.min.js';
+          parent.appendChild(s);
+        }
+        function scheduleTag() {
+          if (isPhoneOrMobile()) return;
+          if ('requestIdleCallback' in window) {
+            window.requestIdleCallback(loadTag, { timeout: 3500 });
+          } else {
+            window.setTimeout(loadTag, 1800);
+          }
+        }
+        if (document.readyState === 'complete') {
+          scheduleTag();
+        } else {
+          window.addEventListener('load', scheduleTag, { once: true });
+        }
+      })();
+    </script>
   </body>
 </html>

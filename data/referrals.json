@@ -1,0 +1,18 @@
+{
+  "SDTEST02": {
+    "code": "SDTEST02",
+    "points": 100,
+    "invitesCount": 0,
+    "rewardDaysEarned": 1,
+    "redeemedFriendCode": "SDTEST01",
+    "updatedAt": 1797708535102
+  },
+  "SDTEST01": {
+    "code": "SDTEST01",
+    "points": 100,
+    "invitesCount": 1,
+    "rewardDaysEarned": 1,
+    "redeemedFriendCode": null,
+    "updatedAt": 1797708535102
+  }
+}

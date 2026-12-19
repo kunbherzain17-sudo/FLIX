@@ -34,6 +34,8 @@ export interface OfflineDownloadRecord {
   episode?: number;
   qualityLabel: string;
   targetHeight: number;
+  audioLanguage?: string;
+  audioLanguageLabel?: string;
   filename: string;
   mime: string;
   sizeBytes: number;
@@ -106,6 +108,68 @@ export function pickDownloadUrlForQuality(
   }
 
   return fallbackStreamUrl;
+}
+
+/**
+ * Returns ONLY download quality options backed by genuinely available stream
+ * resolutions. Never advertises 4K when the source caps at 1080p or 720p, and
+ * never advertises 1080p when the source caps at 720p.
+ */
+export function getAvailableDownloadQualityOptions(params: {
+  qualitySources?: Partial<Record<string, string[]>>;
+  levelHeights?: readonly number[];
+  decodedHeight?: number;
+  maxKnownHeight?: number;
+}): DownloadQualityOption[] {
+  const detectedHeights = new Set<number>();
+
+  const registerHeight = (h: number) => {
+    if (!Number.isFinite(h) || h < 240) return;
+    if (h >= 2000) detectedHeights.add(2160);
+    else if (h >= 900) detectedHeights.add(1080);
+    else if (h >= 600) detectedHeights.add(720);
+    else detectedHeights.add(480);
+  };
+
+  if (params.qualitySources && typeof params.qualitySources === 'object') {
+    for (const [label, urls] of Object.entries(params.qualitySources)) {
+      if (!Array.isArray(urls) || urls.length === 0) continue;
+      const lower = label.toLowerCase();
+      if (lower.includes('4k') || lower.includes('2160')) registerHeight(2160);
+      else if (lower.includes('1080')) registerHeight(1080);
+      else if (lower.includes('720')) registerHeight(720);
+      else if (lower.includes('480') || lower.includes('360')) registerHeight(480);
+    }
+  }
+
+  if (Array.isArray(params.levelHeights)) {
+    for (const h of params.levelHeights) registerHeight(h);
+  }
+
+  if (typeof params.decodedHeight === 'number' && params.decodedHeight > 0) {
+    registerHeight(params.decodedHeight);
+  }
+
+  if (typeof params.maxKnownHeight === 'number' && params.maxKnownHeight > 0) {
+    registerHeight(params.maxKnownHeight);
+  }
+
+  if (detectedHeights.size === 0) {
+    return [];
+  }
+
+  const maxDetected = Math.max(...Array.from(detectedHeights));
+  return DOWNLOAD_QUALITY_OPTIONS.filter((opt) => {
+    // Never show a quality higher than what actually exists in the stream
+    if (opt.targetHeight > maxDetected) return false;
+    // Always allow 480p as a downscaled/mobile saver when >= 720p exists, or if explicitly present
+    if (detectedHeights.has(opt.targetHeight)) return true;
+    // Allow lower tiers below the verified max only if HLS/downscale makes sense,
+    // except never invent 2160p or 1080p unless explicitly detected.
+    if (opt.targetHeight === 480 && maxDetected >= 720) return true;
+    if (opt.targetHeight === 720 && maxDetected >= 1080) return true;
+    return false;
+  });
 }
 
 export function detectOfflineVideoMime(
@@ -597,6 +661,8 @@ export async function startBackgroundDownload(params: {
   streamUrl: string;
   qualitySources?: Partial<Record<string, string[]>>;
   qualityOption: DownloadQualityOption;
+  audioLanguage?: string;
+  audioLanguageLabel?: string;
 }): Promise<OfflineDownloadRecord> {
   const { downloadStreamOffline, sanitizeDownloadFilename } = await import('./offlineDownload');
   const season = params.season ?? 1;
@@ -644,6 +710,8 @@ export async function startBackgroundDownload(params: {
     episode: params.media.media_type === 'tv' ? episode : undefined,
     qualityLabel: params.qualityOption.label,
     targetHeight: params.qualityOption.targetHeight,
+    audioLanguage: params.audioLanguage,
+    audioLanguageLabel: params.audioLanguageLabel,
     filename: baseName,
     mime: 'video/mp4',
     sizeBytes: 0,

@@ -10,9 +10,12 @@ try {
   // Service worker fallback in offline/isolated environments
 }
 
-const CACHE_NAME = 'stardusty-shell-v13';
+const CACHE_NAME = 'stardusty-shell-v14';
 const MEDIA_CACHE_NAME = 'stardusty-media-v3';
-const MAX_MEDIA_CACHE_ENTRIES = 2400;
+const MAX_MEDIA_CACHE_ENTRIES = 450;
+let mediaCacheWriteCount = 0;
+let lastTrimAt = 0;
+let trimInFlight = false;
 
 const PRECACHE_URLS = [
   '/',
@@ -63,6 +66,8 @@ function isCacheableExternalRequest(url) {
 }
 
 async function trimCache(cacheName, maxEntries) {
+  if (trimInFlight) return;
+  trimInFlight = true;
   try {
     const cache = await caches.open(cacheName);
     const keys = await cache.keys();
@@ -71,6 +76,18 @@ async function trimCache(cacheName, maxEntries) {
     await Promise.all(keys.slice(0, deleteCount).map((key) => cache.delete(key)));
   } catch {
     // ignore cache trim errors
+  } finally {
+    trimInFlight = false;
+  }
+}
+
+function scheduleTrimCache() {
+  mediaCacheWriteCount++;
+  const now = Date.now();
+  if (mediaCacheWriteCount >= 40 && now - lastTrimAt >= 30_000) {
+    mediaCacheWriteCount = 0;
+    lastTrimAt = now;
+    void trimCache(MEDIA_CACHE_NAME, MAX_MEDIA_CACHE_ENTRIES);
   }
 }
 
@@ -116,7 +133,7 @@ self.addEventListener('fetch', (event) => {
                 const copy = res.clone();
                 cache
                   .put(req, copy)
-                  .then(() => trimCache(MEDIA_CACHE_NAME, MAX_MEDIA_CACHE_ENTRIES))
+                  .then(() => scheduleTrimCache())
                   .catch(() => {});
               }
               return res;
@@ -140,7 +157,7 @@ self.addEventListener('fetch', (event) => {
               const copy = res.clone();
               cache
                 .put(req, copy)
-                .then(() => trimCache(MEDIA_CACHE_NAME, MAX_MEDIA_CACHE_ENTRIES))
+                .then(() => scheduleTrimCache())
                 .catch(() => {});
             }
             return res;

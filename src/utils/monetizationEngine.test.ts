@@ -299,3 +299,112 @@ test('buildIsolatedWidgetSrcDoc isolates container ID inside valid escaped docum
   );
 });
 
+test('shouldTriggerInPlayerAd always fires for movies and paces TV series every 2 to 3 episodes', async () => {
+  const { getNextSeriesEpisodeNumber, shouldTriggerInPlayerAd } = await import('./monetizationEngine');
+  const now = 5_000_000_000;
+
+  // Movies ALWAYS trigger pre-roll even right after the previous ad
+  assert.equal(
+    shouldTriggerInPlayerAd({
+      enabled: true,
+      isOffline: false,
+      isLive: false,
+      isTrailerOnly: false,
+      passActive: false,
+      lastAdPlayedAt: now - 1_000,
+      cooldownSec: 240,
+      mediaType: 'movie',
+      now
+    }),
+    true
+  );
+
+  // TV series with default interval 3: ep 1 true, ep 2 false, ep 3 false, ep 4 true
+  const storage = new MemoryStorage();
+  const ep1 = getNextSeriesEpisodeNumber(storage);
+  const ep2 = getNextSeriesEpisodeNumber(storage);
+  const ep3 = getNextSeriesEpisodeNumber(storage);
+  const ep4 = getNextSeriesEpisodeNumber(storage);
+  assert.deepEqual([ep1, ep2, ep3, ep4], [1, 2, 3, 4]);
+
+  const tvResults = [ep1, ep2, ep3, ep4].map((ep) =>
+    shouldTriggerInPlayerAd({
+      enabled: true,
+      isOffline: false,
+      isLive: false,
+      isTrailerOnly: false,
+      passActive: false,
+      lastAdPlayedAt: 0,
+      cooldownSec: 240,
+      mediaType: 'tv',
+      seriesEpisodeCount: ep,
+      seriesEpisodeInterval: 3,
+      now
+    })
+  );
+  assert.deepEqual(tvResults, [true, false, false, true]);
+
+  // TV series with interval 2: ep 1 true, ep 2 false, ep 3 true
+  assert.equal(
+    shouldTriggerInPlayerAd({
+      enabled: true,
+      isOffline: false,
+      isLive: false,
+      isTrailerOnly: false,
+      passActive: false,
+      lastAdPlayedAt: 0,
+      cooldownSec: 240,
+      mediaType: 'tv',
+      seriesEpisodeCount: 3,
+      seriesEpisodeInterval: 2,
+      now
+    }),
+    true
+  );
+});
+
+test('consumeCappedDirectLinkIfEligible enforces zero popup ads on mobile and single-shot on desktop', () => {
+  const storage = new MemoryStorage();
+  const t0 = 6_000_000_000;
+
+  // Mobile: strictly ZERO popups even on first trigger
+  assert.deepEqual(
+    consumeCappedDirectLinkIfEligible({
+      enabled: true,
+      url: 'https://partner.test/desktop-only',
+      passActive: false,
+      storage,
+      isMobile: true,
+      now: t0
+    }),
+    { triggered: false, url: null }
+  );
+
+  // Desktop: allowed exactly once in 24h
+  assert.deepEqual(
+    consumeCappedDirectLinkIfEligible({
+      enabled: true,
+      url: 'https://partner.test/desktop-only',
+      passActive: false,
+      storage,
+      isMobile: false,
+      now: t0
+    }),
+    { triggered: true, url: 'https://partner.test/desktop-only' }
+  );
+
+  // Desktop second attempt within 24h: blocked
+  assert.deepEqual(
+    consumeCappedDirectLinkIfEligible({
+      enabled: true,
+      url: 'https://partner.test/desktop-only',
+      passActive: false,
+      storage,
+      isMobile: false,
+      now: t0 + 10_000
+    }),
+    { triggered: false, url: null }
+  );
+});
+
+

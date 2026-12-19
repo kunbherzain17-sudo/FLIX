@@ -18,6 +18,10 @@ import {
 } from './catalogRules';
 import { buildTabHeroCandidates } from './heroFilter';
 import { dailyShuffle } from './dailyRotation';
+import {
+  recordVerifiedStreamResolution,
+  resetFourKRegistry
+} from './fourKRegistry';
 
 function makeItem(overrides: Partial<MediaItem>): MediaItem {
   return {
@@ -136,16 +140,21 @@ test('buildLegitPakistanTrending prioritizes authentic Pakistani serials and fil
   assert.equal(pkList[0].title, 'Kabhi Main Kabhi Tum');
 });
 
-test('buildModernPopularMovies, buildNewIn4KItems, and buildNewReleasesItems exclude old 1990s titles', () => {
-  const movie1994 = makeItem({ id: 10, title: 'Old 1994', release_date: '1994-05-01', vote_average: 8.8 });
-  const movie2025 = makeItem({ id: 11, title: 'Modern 2025 Hit', release_date: '2025-07-10', vote_average: 8.1 });
-  const movie2024 = makeItem({ id: 12, title: 'Modern 2024 4K', release_date: '2024-04-12', vote_average: 8.3 });
+test('buildModernPopularMovies, buildNewIn4KItems, and buildNewReleasesItems exclude old 1990s titles and fake 4K titles', () => {
+  resetFourKRegistry();
+  const movie1994 = makeItem({ id: 10, tmdbId: 10, title: 'Old 1994', release_date: '1994-05-01', vote_average: 8.8 });
+  const movie2025 = makeItem({ id: 11, tmdbId: 11, title: 'Modern 2025 Hit', release_date: '2025-07-10', vote_average: 8.1, badge: '4K UHD' });
+  const movie2024Non4K = makeItem({ id: 12, tmdbId: 12, title: 'Modern 2024 720p Only', release_date: '2024-04-12', vote_average: 8.9, badge: '4K UHD' });
+  const movieNoBadge = makeItem({ id: 13, tmdbId: 13, title: 'Unverified High Rated', release_date: '2025-09-01', vote_average: 9.0, match_score: 99 });
+  recordVerifiedStreamResolution('movie', 12, 720);
+
   const pool = [
     movie1994,
     movie2025,
-    movie2024,
+    movie2024Non4K,
+    movieNoBadge,
     ...Array.from({ length: 18 }, (_, i) =>
-      makeItem({ id: 100 + i, title: `Modern ${i}`, release_date: '2024-06-01', vote_average: 7.8 })
+      makeItem({ id: 100 + i, tmdbId: 100 + i, title: `Modern ${i}`, release_date: '2024-06-01', vote_average: 7.8 })
     )
   ];
 
@@ -154,6 +163,8 @@ test('buildModernPopularMovies, buildNewIn4KItems, and buildNewReleasesItems exc
 
   const fourK = buildNewIn4KItems(pool, '2026-05-01');
   assert.ok(!fourK.some((m) => m.title === 'Old 1994'));
+  assert.ok(!fourK.some((m) => m.title === 'Modern 2024 720p Only'));
+  assert.ok(!fourK.some((m) => m.title === 'Unverified High Rated'));
   assert.equal(fourK[0].title, 'Modern 2025 Hit');
 
   const releases = buildNewReleasesItems(pool, '2026-05-01');

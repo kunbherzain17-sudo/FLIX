@@ -9,7 +9,7 @@ import {
 import { shareMedia } from '../utils/mediaSharing';
 import { prewarmMediaStream } from '../utils/streamPrewarmer';
 import { isComingSoonMedia } from '../utils/catalogRules';
-import { isPosterReady, markPosterReady, pinLoadedPoster } from '../utils/posterPrecache';
+import { isPosterReady, markPosterReady } from '../utils/posterPrecache';
 
 interface MediaCardProps {
   media: MediaItem;
@@ -95,13 +95,11 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
           nextPosterSrc)
     );
     if (alreadyComplete) {
-      const responsiveSet = getResponsiveSrcSet(nextPosterSrc, 'card');
       markPosterReady(nextPosterSrc);
       markPosterReady(activeCurrentSrc);
-      pinLoadedPoster(activeCurrentSrc || nextPosterSrc, responsiveSet, imageSizes);
     }
     setIsImageLoaded(alreadyComplete);
-  }, [imageIdentity, nextPosterSrc, imageSizes]);
+  }, [imageIdentity, nextPosterSrc]);
 
   useEffect(() => {
     if (nextPosterSrc || attemptedLiveResolve) return;
@@ -246,7 +244,6 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
                   const loadedSrc = imgRef.current?.currentSrc || posterSrc;
                   markPosterReady(posterSrc);
                   markPosterReady(loadedSrc);
-                  pinLoadedPoster(loadedSrc, getResponsiveSrcSet(posterSrc, 'card'), imageSizes);
                   setIsImageFailed(false);
                   setIsImageLoaded(true);
                 }}
@@ -255,12 +252,12 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
                   isLandscape && (!media.backdrop_path || media.backdrop_path === media.poster_path)
                     ? 'object-[center_20%]'
                     : ''
-                } hd-thumbnail brightness-[1.02] text-transparent transition-transform duration-300 group-hover:scale-[1.04] ${
+                } text-transparent transition-transform duration-300 group-hover:scale-[1.04] ${
                   isImageFailed ? 'opacity-0 pointer-events-none' : 'opacity-100'
                 }`}
                 loading={eager ? 'eager' : 'lazy'}
                 fetchPriority={eager ? 'high' : 'auto'}
-                decoding={eager || isImageLoaded ? 'sync' : 'async'}
+                decoding={eager ? 'sync' : 'async'}
               />
             )}
           </button>

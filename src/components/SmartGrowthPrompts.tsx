@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { BellRing, Download, X } from 'lucide-react';
+import { BellRing, Download, Send, X } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import {
   getPushAlertPreference,
@@ -7,8 +7,11 @@ import {
   requestReleaseAlertsPermission,
   setPushAlertPreference
 } from '../utils/pushNotifications';
+import { TELEGRAM_CHANNEL_URL, TELEGRAM_HANDLE } from '../config/community';
 
 const PWA_BANNER_DISMISSED_KEY = 'stardusty_pwa_banner_dismissed_v1';
+const TELEGRAM_BANNER_DISMISSED_KEY = 'stardusty_telegram_banner_dismissed_v1';
+const TELEGRAM_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
 
 export const SmartGrowthPrompts: React.FC = () => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
@@ -20,21 +23,39 @@ export const SmartGrowthPrompts: React.FC = () => {
       return false;
     }
   });
+  const [telegramDismissed, setTelegramDismissed] = useState<boolean>(() => {
+    try {
+      const ts = Number(localStorage.getItem(TELEGRAM_BANNER_DISMISSED_KEY) || 0);
+      return Number.isFinite(ts) && ts > 0 && Date.now() - ts < TELEGRAM_COOLDOWN_MS;
+    } catch {
+      return false;
+    }
+  });
   const [pushPref, setPushPref] = useState(() => getPushAlertPreference());
   const [showIOSGuide, setShowIOSGuide] = useState(false);
 
-  // Short welcoming dwell (2.5s) so first-time visitors see release alerts smoothly
+  // Wait for either user scroll past the hero or a calm 9s dwell so first-fold Top 10 stays unobstructed
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setDwellElapsed(true);
-    }, 2500);
-    return () => window.clearTimeout(timer);
+    const reveal = () => setDwellElapsed(true);
+    const onScroll = () => {
+      if (window.scrollY > 180) {
+        reveal();
+        window.removeEventListener('scroll', onScroll);
+      }
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    const timer = window.setTimeout(reveal, 9000);
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.clearTimeout(timer);
+    };
   }, []);
 
   const canShowInstall = !isInstalled && !pwaDismissed && (isInstallable || isIOS);
   const canShowPush = isPushNotificationSupported() && pushPref === 'default';
+  const canShowTelegram = !telegramDismissed;
 
-  if (!dwellElapsed || (!canShowInstall && !canShowPush)) {
+  if (!dwellElapsed || (!canShowInstall && !canShowPush && !canShowTelegram)) {
     return null;
   }
 
@@ -72,14 +93,24 @@ export const SmartGrowthPrompts: React.FC = () => {
     }
   };
 
-  // Prioritize All-Releases Notifications on first visit; then Install App banner
+  const handleDismissTelegram = () => {
+    setTelegramDismissed(true);
+    try {
+      localStorage.setItem(TELEGRAM_BANNER_DISMISSED_KEY, String(Date.now()));
+    } catch {
+      // ignore storage error
+    }
+  };
+
+  // Prioritize All-Releases Notifications -> Install App -> Telegram Exclusive Offers
   const showInstallCard = !canShowPush && canShowInstall;
+  const showTelegramCard = !canShowPush && !canShowInstall && canShowTelegram;
 
   return (
     <>
       <div
         data-testid="smart-growth-prompt"
-        className="fixed bottom-20 md:bottom-5 right-3 left-3 md:left-auto md:right-5 z-40 md:max-w-sm pointer-events-auto animate-fade-in"
+        className="fixed bottom-22 md:bottom-5 right-3 left-3 md:left-auto md:right-5 z-40 md:max-w-sm pointer-events-auto animate-fade-in"
       >
         {showInstallCard ? (
           <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/15 bg-[#141418]/95 px-3.5 py-2.5 shadow-[0_14px_38px_rgba(0,0,0,0.65)] backdrop-blur-xl">
@@ -108,6 +139,45 @@ export const SmartGrowthPrompts: React.FC = () => {
                 type="button"
                 onClick={handleDismissInstall}
                 aria-label="Dismiss install banner"
+                className="p-1.5 rounded-full text-white/60 hover:text-white hover:bg-white/10 cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        ) : showTelegramCard ? (
+          <div
+            data-testid="telegram-funnel-banner"
+            className="flex items-center justify-between gap-3 rounded-2xl border border-white/15 bg-[#141418]/95 px-3.5 py-2.5 shadow-[0_14px_38px_rgba(0,0,0,0.65)] backdrop-blur-xl"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#229ED9]/15 border border-[#229ED9]/35 text-[#38bdf8]">
+                <Send className="h-4 w-4" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-white truncate">
+                  Join {TELEGRAM_HANDLE} on Telegram
+                </p>
+                <p className="text-[11px] text-white/55 truncate">
+                  Daily 4K drops, promo codes &amp; mirror alerts
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <a
+                href={TELEGRAM_CHANNEL_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="telegram-funnel-join-btn"
+                onClick={handleDismissTelegram}
+                className="inline-flex items-center gap-1.5 rounded-full bg-white hover:bg-white/90 px-3 py-1.5 text-xs font-bold text-[#0b0b0d] shadow-sm whitespace-nowrap"
+              >
+                <span>Join Free</span>
+              </a>
+              <button
+                type="button"
+                onClick={handleDismissTelegram}
+                aria-label="Dismiss Telegram offers prompt"
                 className="p-1.5 rounded-full text-white/60 hover:text-white hover:bg-white/10 cursor-pointer"
               >
                 <X className="h-3.5 w-3.5" />
