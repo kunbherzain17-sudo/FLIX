@@ -203,7 +203,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
           <img
             src="/pwa-192x192.png"
             alt="Stardusty"
-            className="h-11 w-11 rounded-[12px] object-cover bg-[#0b0c12] shrink-0"
+            className="h-11 w-11 rounded-[12px] object-cover bg-[#070707] shrink-0"
           />
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 min-w-0">

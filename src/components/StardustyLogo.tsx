@@ -29,10 +29,10 @@ const StardustyVectorFallback: React.FC<{ className?: string }> = ({ className =
       d="M41 4C34 22 22 33 21 48C14 42 12 36 13 29C7 40 6 54 14 68C19 76 23 89 27 102C31 90 33 79 40 75C47 79 49 90 53 102C57 89 61 76 66 68C74 54 73 40 67 29C68 36 66 42 59 48C58 33 46 22 41 4Z"
       fill="url(#stardustyFlameGrad)"
     />
-    <circle cx="40" cy="40" r="7" fill="#0c0d13" stroke="#fbbf24" strokeWidth="2.5" />
+    <circle cx="40" cy="40" r="7" fill="#070707" stroke="#fbbf24" strokeWidth="2.5" />
     <path
       d="M23 72C24 58 31 50 40 50C49 50 56 58 57 72L51 98L40 83L29 98L23 72Z"
-      fill="#0c0d13"
+      fill="#070707"
     />
   </svg>
 );

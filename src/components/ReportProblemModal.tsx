@@ -179,7 +179,7 @@ export const ReportProblemModal: React.FC<ReportProblemModalProps> = ({
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
-                className="w-full rounded-xl border border-white/15 bg-[#0c0d13] px-3 py-2.5 text-xs text-white focus:border-white/40 focus:outline-none"
+                className="w-full rounded-xl border border-white/15 bg-[#070707] px-3 py-2.5 text-xs text-white focus:border-white/40 focus:outline-none"
               >
                 {ISSUE_CATEGORIES.map((item) => (
                   <option key={item} value={item}>

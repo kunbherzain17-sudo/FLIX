@@ -71,7 +71,7 @@ export const StardustyPlusModal: React.FC<StardustyPlusModalProps> = ({
         onClick={(e) => e.stopPropagation()}
       >
         {isWatchingRewardAd ? (
-          <div className="relative w-full aspect-video min-h-[300px] sm:min-h-[360px] bg-[#0c0d13]">
+          <div className="relative w-full aspect-video min-h-[300px] sm:min-h-[360px] bg-[#070707]">
             <PlayerAdOverlay
               mode="rewarded"
               rewardLabel="Stardusty Plus · 24h 4K Ad-Free Pass"

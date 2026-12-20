@@ -310,7 +310,7 @@ export const PlayerAdOverlay: React.FC<PlayerAdOverlayProps> = ({
       {/* Subtle top scrim for legibility over ad video */}
       <div className="pointer-events-none relative z-10 flex items-center justify-between px-4 sm:px-6 pt-4 pb-6 bg-gradient-to-b from-black/75 via-black/30 to-transparent">
         <div className="flex items-center gap-2 text-xs font-medium text-white/85">
-          <span className="rounded-md border border-white/15 bg-[#141620]/92 px-2 py-0.5 text-[11px] font-semibold text-white">
+          <span className="rounded-md border border-white/15 bg-[#111111]/92 px-2 py-0.5 text-[11px] font-semibold text-white">
             {isRewarded ? 'Rewarded Ad' : mode === 'midroll' ? 'Episode Break' : 'Sponsored'}
           </span>
           <span className="text-white/75 tabular-nums">
@@ -328,7 +328,7 @@ export const PlayerAdOverlay: React.FC<PlayerAdOverlayProps> = ({
               if (adVideoRef.current) adVideoRef.current.muted = next;
             }}
             aria-label={isMuted ? 'Unmute ad' : 'Mute ad'}
-            className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#141620]/92 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/15 transition-colors cursor-pointer"
+            className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#111111]/92 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/15 transition-colors cursor-pointer"
           >
             {isMuted ? (
               <>
@@ -362,7 +362,7 @@ export const PlayerAdOverlay: React.FC<PlayerAdOverlayProps> = ({
             href={targetHref}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#141620]/92 px-4 py-2 text-xs font-semibold text-white hover:bg-white/15 transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#111111]/92 px-4 py-2 text-xs font-semibold text-white hover:bg-white/15 transition-colors"
           >
             <span>{cfg.ctaLabel}</span>
             <ExternalLink className="h-3.5 w-3.5" />
@@ -374,13 +374,13 @@ export const PlayerAdOverlay: React.FC<PlayerAdOverlayProps> = ({
                 type="button"
                 data-testid="cancel-rewarded-ad-button"
                 onClick={onSkip}
-                className="rounded-full border border-white/15 bg-[#141620]/92 px-4 py-2 text-xs font-semibold text-white/80 hover:text-white hover:bg-white/15 transition-colors cursor-pointer"
+                className="rounded-full border border-white/15 bg-[#111111]/92 px-4 py-2 text-xs font-semibold text-white/80 hover:text-white hover:bg-white/15 transition-colors cursor-pointer"
               >
                 Cancel
               </button>
               <span
                 data-testid="rewarded-countdown-badge"
-                className="rounded-full border border-white/15 bg-[#141620]/90 px-4 py-2 text-xs font-semibold text-white tabular-nums"
+                className="rounded-full border border-white/15 bg-[#111111]/90 px-4 py-2 text-xs font-semibold text-white tabular-nums"
               >
                 {remainingSec > 0 ? `Unlock in ${remainingSec}s` : 'Unlocked'}
               </span>
@@ -398,7 +398,7 @@ export const PlayerAdOverlay: React.FC<PlayerAdOverlayProps> = ({
               className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs sm:text-sm font-bold transition-all tabular-nums ${
                 canSkip
                   ? 'bg-white text-[#0b0b0d] hover:bg-[#e8e8ea] cursor-pointer shadow-lg'
-                  : 'border border-white/15 bg-[#141620]/90 text-white/80 cursor-default'
+                  : 'border border-white/15 bg-[#111111]/90 text-white/80 cursor-default'
               }`}
             >
               <span>{canSkip ? 'Skip Ad' : `Skip Ad in ${remainingToSkip}s`}</span>

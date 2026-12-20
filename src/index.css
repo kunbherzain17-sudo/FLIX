@@ -5,11 +5,11 @@
 :root,
 html.dark {
   color-scheme: dark;
-  --bg: #0c0d13;
-  --bg-rgb: 12, 13, 19;
-  --surface-1: #141620;
-  --surface-2: #1c1f2e;
-  --surface-3: #24283b;
+  --bg: #070707;
+  --bg-rgb: 7, 7, 7;
+  --surface-1: #111111;
+  --surface-2: #181818;
+  --surface-3: #222222;
   --primary: #ffffff;
   --on-accent: #080808;
   --kino: #ff8a3d;
@@ -20,7 +20,7 @@ html.dark {
   --fill-2: rgba(255, 255, 255, 0.14);
   --fill-3: rgba(255, 255, 255, 0.22);
   --hairline: rgba(255, 255, 255, 0.13);
-  --scrim: rgba(8, 9, 14, 0.75);
+  --scrim: rgba(7, 7, 7, 0.75);
   --page-pad: clamp(16px, 5%, 80px);
   --page-max: 1680px;
   --bar-h: 64px;
@@ -32,11 +32,11 @@ html.dark {
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 
   /* Mapped compatibility tokens */
-  --flix-bg: #0c0d13;
-  --flix-panel: #141620;
-  --flix-surface: #1c1f2e;
-  --flix-surface-raised: #24283b;
-  --flix-surface-active: #2f344d;
+  --flix-bg: #070707;
+  --flix-panel: #111111;
+  --flix-surface: #181818;
+  --flix-surface-raised: #222222;
+  --flix-surface-active: #2c2c2c;
   --flix-border: rgba(255, 255, 255, 0.13);
   --flix-text: #ffffff;
   --flix-text-secondary: rgba(255, 255, 255, 0.90);
