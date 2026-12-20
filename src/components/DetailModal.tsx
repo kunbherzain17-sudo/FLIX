@@ -546,16 +546,16 @@ export const DetailModal: React.FC<DetailModalProps> = ({
           </div>
 
           {/* 2-column hero bottom overlay: left title/actions/credits + right frosted glass spec card */}
-          <div className="flix-detail-copy relative z-20 flex min-h-full flex-col justify-end pt-14 sm:pt-28 pb-8 sm:pb-10">
-            <div className="grid grid-cols-1 lg:grid-cols-12 items-end gap-8">
+          <div className="flix-detail-copy relative z-20 flex min-h-full flex-col justify-start pt-24 sm:pt-36 lg:pt-48 pb-8 sm:pb-10">
+            <div className="grid grid-cols-1 lg:grid-cols-12 items-start gap-8">
               <div className="lg:col-span-7 space-y-4">
-                <h2 className="flix-detail-title text-white drop-shadow line-clamp-2 pr-4">
+                <h2 className="flix-detail-title text-white drop-shadow line-clamp-2 pr-4 min-h-[84px] sm:min-h-[126px] flex items-end">
                   {detailLogoSrc ? (
                     <img
                       src={detailLogoSrc}
                       alt={media.title}
                       onError={() => setDetailLogoSrc('')}
-                      className="max-h-[104px] sm:max-h-[120px] max-w-[340px] object-contain object-left"
+                      className="max-h-[96px] sm:max-h-[116px] max-w-[340px] object-contain object-left"
                     />
                   ) : (
                     media.title
@@ -563,7 +563,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                 </h2>
 
                 {media.genres.length > 0 && (
-                  <p className="text-sm font-medium text-white/90">
+                  <p className="text-sm font-medium text-white/90 min-h-[20px]">
                     {media.genres.slice(0, 4).join(' · ')}
                   </p>
                 )}
@@ -581,8 +581,8 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                 )}
 
                 {!isUpcomingTrailerOnly && (
-                  <div className="space-y-2 pt-2 pb-1" data-testid="detail-dub-selector">
-                    <div className="flex flex-wrap items-center gap-2">
+                  <div className="space-y-2 pt-2 pb-1 min-h-[68px]" data-testid="detail-dub-selector">
+                    <div className="flex flex-wrap items-center gap-2 min-h-[20px]">
                       <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-white/75">
                         <Globe className="h-3.5 w-3.5 text-white/65" aria-hidden="true" />
                         <span>Audio</span>
@@ -593,7 +593,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                         </span>
                       )}
                     </div>
-                    <div className="flex flex-wrap gap-1.5">
+                    <div className="flex flex-wrap gap-1.5 min-h-[32px]">
                       {genuineAudioOptions.map((lang) => {
                         const isSelected = selectedAudioLang === lang.code;
                         return (
@@ -767,7 +767,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
               </div>
 
               {/* Right floating frosted glass spec card (SweetFox kt-spec 1:1) */}
-              <div className="lg:col-span-5 lg:justify-self-end w-full lg:max-w-md">
+              <div className="lg:col-span-5 lg:justify-self-end lg:self-end w-full lg:max-w-md">
                 <div className="flix-detail-metadata p-5 shadow-[0_18px_50px_rgba(0,0,0,0.65)]">
                   <dl>
                     {effectiveRuntime && (

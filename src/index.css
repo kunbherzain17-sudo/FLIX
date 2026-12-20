@@ -1124,7 +1124,7 @@ html[data-fancy-animations="false"] .kn-dock {
 .flix-detail-hero {
   min-height: min(90vh, 840px);
   display: flex;
-  align-items: flex-end;
+  align-items: flex-start;
   background: var(--bg);
 }
 

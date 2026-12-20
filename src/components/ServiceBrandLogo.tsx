@@ -54,7 +54,7 @@ export const ServiceBrandLogo: React.FC<ServiceBrandLogoProps> = ({
         <img
           src={platform.logoUrl}
           alt={platform.name}
-          loading="eager"
+          loading="lazy"
           decoding="async"
           className={`${imgClass} w-auto h-auto object-contain`}
           draggable={false}

@@ -8,6 +8,12 @@ import { Readable } from 'stream';
 import { fileURLToPath } from 'url';
 import { getDistinctHlsVariants } from './src/utils/mediaPlaybackIntegrity';
 import {
+  buildSegmentReadAheadMap,
+  resolveHlsUpstreamTimeoutMs,
+  resolveM3u8CacheTtlMs,
+  SegmentPrefetchLink
+} from './src/utils/hlsPrefetch';
+import {
   isPreviewOrShortClipUrl,
   sumM3u8DurationSeconds,
   isVodDurationValid,
@@ -689,7 +695,17 @@ const segmentBufferCache = new Map<string, { buffer: Buffer; contentType: string
 const upstreamHostHealth = new UpstreamHostHealthTracker(2, 90_000);
 const imageBufferCache = new Map<string, { buffer: Buffer; contentType: string; timestamp: number }>();
 const registeredIptvHosts = new Set<string>();
-const MAX_CACHED_SEGMENTS = 120;
+const MAX_CACHED_SEGMENTS = 360;
+const MAX_CACHED_SEGMENT_BYTES = 256 * 1024 * 1024;
+let cachedSegmentTotalBytes = 0;
+const MAX_READ_AHEAD_INDEX_ENTRIES = 1800;
+const segmentReadAheadIndex = new Map<string, SegmentPrefetchLink[]>();
+const MAX_CONCURRENT_PREFETCH = 6;
+let activePrefetchCount = 0;
+type HlsResolvedPayload =
+  | { kind: 'm3u8'; content: string; ttlMs: number; isLive: boolean }
+  | { kind: 'segment'; buffer: Buffer; contentType: string };
+const inflightHlsRequests = new Map<string, Promise<HlsResolvedPayload | { kind: 'error'; status: number; message: string }>>();
 const MAX_CACHED_IMAGES = 1200;
 const MAX_CACHED_IMAGE_BYTES = 192 * 1024 * 1024;
 let cachedImageTotalBytes = 0;
@@ -721,10 +737,31 @@ function registerIptvHost(rawUrl: string): void {
 }
 
 function cacheM3u8Playlist(cacheKey: string, content: string, ttlMs?: number): void {
-  const isLiveMediaPlaylist =
-    !content.includes('#EXT-X-ENDLIST') && !content.includes('#EXT-X-STREAM-INF');
-  const resolvedTtl = ttlMs ?? (isLiveMediaPlaylist ? 1500 : 90 * 1000);
+  const resolvedTtl = ttlMs ?? resolveM3u8CacheTtlMs(content);
+  if (m3u8PlaylistCache.has(cacheKey)) {
+    m3u8PlaylistCache.delete(cacheKey);
+  }
+  while (m3u8PlaylistCache.size >= 400) {
+    const oldest = m3u8PlaylistCache.keys().next().value;
+    if (!oldest) break;
+    m3u8PlaylistCache.delete(oldest);
+  }
   m3u8PlaylistCache.set(cacheKey, { content, timestamp: Date.now(), ttlMs: resolvedTtl });
+
+  if (content.includes('#EXT-X-ENDLIST') && !content.includes('#EXT-X-STREAM-INF')) {
+    const links = buildSegmentReadAheadMap(content, 2);
+    for (const [segKey, nextLinks] of links) {
+      if (segmentReadAheadIndex.has(segKey)) {
+        segmentReadAheadIndex.delete(segKey);
+      }
+      while (segmentReadAheadIndex.size >= MAX_READ_AHEAD_INDEX_ENTRIES) {
+        const oldestSeg = segmentReadAheadIndex.keys().next().value;
+        if (!oldestSeg) break;
+        segmentReadAheadIndex.delete(oldestSeg);
+      }
+      segmentReadAheadIndex.set(segKey, nextLinks);
+    }
+  }
 }
 
 const FALLBACK_CINEMA_IMAGE_URL = 'https://image.tmdb.org/t/p/w780/nb3xI8XI3w4pMVZ38VijbsyBqP4.jpg';
@@ -779,12 +816,41 @@ function detectHlsSegmentMimeType(buf: Buffer, url: string, upstreamContentType 
 }
 
 function cacheSegmentBuffer(url: string, buffer: Buffer, contentType = 'video/mp2t') {
-  if (buffer.byteLength > 4 * 1024 * 1024) return; // Only cache segments <= 4MB
-  if (segmentBufferCache.size >= MAX_CACHED_SEGMENTS) {
-    const oldestKey = segmentBufferCache.keys().next().value;
-    if (oldestKey) segmentBufferCache.delete(oldestKey);
+  if (buffer.byteLength <= 0 || buffer.byteLength > 8 * 1024 * 1024) return;
+  const existing = segmentBufferCache.get(url);
+  if (existing) {
+    cachedSegmentTotalBytes = Math.max(0, cachedSegmentTotalBytes - existing.buffer.byteLength);
+    segmentBufferCache.delete(url);
   }
+  while (
+    segmentBufferCache.size > 0 &&
+    (segmentBufferCache.size >= MAX_CACHED_SEGMENTS ||
+      cachedSegmentTotalBytes + buffer.byteLength > MAX_CACHED_SEGMENT_BYTES)
+  ) {
+    const oldestKey = segmentBufferCache.keys().next().value;
+    if (!oldestKey) break;
+    const evicted = segmentBufferCache.get(oldestKey);
+    if (evicted) {
+      cachedSegmentTotalBytes = Math.max(0, cachedSegmentTotalBytes - evicted.buffer.byteLength);
+    }
+    segmentBufferCache.delete(oldestKey);
+  }
+  cachedSegmentTotalBytes += buffer.byteLength;
   segmentBufferCache.set(url, { buffer, contentType, timestamp: Date.now() });
+}
+
+function getSegmentFromCacheLru(cacheKey: string) {
+  const entry = segmentBufferCache.get(cacheKey);
+  if (!entry) return null;
+  if (Date.now() - entry.timestamp >= 20 * 60 * 1000) {
+    cachedSegmentTotalBytes = Math.max(0, cachedSegmentTotalBytes - entry.buffer.byteLength);
+    segmentBufferCache.delete(cacheKey);
+    return null;
+  }
+  // True LRU bump so active movie chunks stay warm in RAM
+  segmentBufferCache.delete(cacheKey);
+  segmentBufferCache.set(cacheKey, entry);
+  return entry;
 }
 
 function cacheImageBuffer(url: string, buffer: Buffer, contentType: string) {
@@ -7525,6 +7591,103 @@ async function startServer() {
     res.status(204).end();
   });
 
+  const fetchUpstreamHlsBuffered = async (
+    targetUrl: string,
+    apid: number,
+    strictHd: boolean,
+    cacheKey: string
+  ): Promise<HlsResolvedPayload | { kind: 'error'; status: number; message: string }> => {
+    const reqHeaders = getUpstreamStreamHeaders(targetUrl);
+    const isVidSparkUrl = isVidSparkCdnUrl(targetUrl);
+    const looksLikeM3u8ByUrl =
+      targetUrl.includes('.m3u8') || /\/proxy(?:\/|\?|$)/i.test(targetUrl);
+    const timeoutMs = resolveHlsUpstreamTimeoutMs(looksLikeM3u8ByUrl);
+
+    let currentTargetUrl = targetUrl;
+    let upstream = await fetchWithTimeout(
+      currentTargetUrl,
+      { headers: reqHeaders },
+      timeoutMs
+    );
+
+    if ((upstream.status === 401 || upstream.status === 403) && !isVidSparkUrl) {
+      const freshToken = await getStreamHostToken(currentTargetUrl, true);
+      if (freshToken) {
+        currentTargetUrl = applyTokenToStreamUrl(currentTargetUrl, freshToken);
+        upstream = await fetchWithTimeout(
+          currentTargetUrl,
+          { headers: getUpstreamStreamHeaders(currentTargetUrl) },
+          timeoutMs
+        );
+      } else if (reqHeaders.Origin || reqHeaders.Referer) {
+        registerIptvHost(currentTargetUrl);
+        upstream = await fetchWithTimeout(
+          currentTargetUrl,
+          { headers: { 'User-Agent': UPSTREAM_USER_AGENT } },
+          timeoutMs
+        );
+      }
+    }
+
+    if (!upstream.ok && upstream.status !== 206) {
+      upstreamHostHealth.markFailure(currentTargetUrl);
+      return { kind: 'error', status: upstream.status, message: `Upstream error ${upstream.status}` };
+    }
+
+    upstreamHostHealth.markSuccess(currentTargetUrl);
+    const contentType = (upstream.headers.get('content-type') || '').toLowerCase();
+    const rawBuf = Buffer.from(await upstream.arrayBuffer());
+    const headText = rawBuf.subarray(0, 64).toString('utf8').trimStart();
+    if (headText.startsWith('#EXTM3U')) {
+      const rawStr = rawBuf.toString('utf8');
+      const rewritten = rewriteAndPrioritizeM3u8(rawStr, currentTargetUrl, apid, strictHd);
+      const ttlMs = resolveM3u8CacheTtlMs(rawStr);
+      const isLive = ttlMs <= 5000;
+      cacheM3u8Playlist(cacheKey, rewritten, ttlMs);
+      return { kind: 'm3u8', content: rewritten, ttlMs, isLive };
+    }
+
+    let cleanSegment = unwrapTsSegmentIfNeeded(rawBuf);
+    if (apid > 0) {
+      let folderPids: number[] | undefined;
+      try {
+        folderPids = knownAudioPidsByOriginPath.get(new URL('.', currentTargetUrl).href);
+      } catch {
+        folderPids = undefined;
+      }
+      cleanSegment = filterTsAudioPid(cleanSegment, apid, folderPids);
+    }
+    if (cleanSegment.byteLength === 0) {
+      return { kind: 'error', status: 502, message: 'Empty upstream segment' };
+    }
+    const detectedMime = detectHlsSegmentMimeType(cleanSegment, currentTargetUrl, contentType);
+    cacheSegmentBuffer(cacheKey, cleanSegment, detectedMime);
+    return { kind: 'segment', buffer: cleanSegment, contentType: detectedMime };
+  };
+
+  const scheduleSegmentReadAhead = (servedCacheKey: string) => {
+    const nextLinks = segmentReadAheadIndex.get(servedCacheKey);
+    if (!nextLinks || nextLinks.length === 0) return;
+    for (const next of nextLinks) {
+      if (activePrefetchCount >= MAX_CONCURRENT_PREFETCH) break;
+      if (segmentBufferCache.has(next.cacheKey) || inflightHlsRequests.has(next.cacheKey)) continue;
+      if (!isPublicHttpUrl(next.targetUrl) || upstreamHostHealth.isCoolingDown(next.targetUrl)) continue;
+      activePrefetchCount += 1;
+      const prefetchPromise = fetchUpstreamHlsBuffered(
+        next.targetUrl,
+        next.apid,
+        next.strictHd,
+        next.cacheKey
+      )
+        .catch(() => ({ kind: 'error' as const, status: 502, message: 'Prefetch miss' }))
+        .finally(() => {
+          activePrefetchCount = Math.max(0, activePrefetchCount - 1);
+          inflightHlsRequests.delete(next.cacheKey);
+        });
+      inflightHlsRequests.set(next.cacheKey, prefetchPromise);
+    }
+  };
+
   app.get('/api/hls-proxy', async (req, res) => {
     const targetUrl = String(req.query.url || '');
     if (!targetUrl || !isPublicHttpUrl(targetUrl)) {
@@ -7543,150 +7706,98 @@ async function startServer() {
       res.setHeader('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
       res.setHeader(
         'Cache-Control',
-        cachedM3u8.ttlMs <= 5000 ? 'no-cache, no-store, must-revalidate' : 'public, max-age=30'
+        cachedM3u8.ttlMs <= 5000 ? 'no-cache, no-store, must-revalidate' : 'public, max-age=60'
       );
       res.send(cachedM3u8.content);
       return;
     }
 
-    const cachedSeg = segmentBufferCache.get(cacheKey);
-    if (cachedSeg && Date.now() - cachedSeg.timestamp < 10 * 60 * 1000 && !req.headers.range) {
-      res.setHeader('Content-Type', cachedSeg.contentType || 'video/mp2t');
-      res.setHeader('Accept-Ranges', 'bytes');
-      res.setHeader('Content-Length', String(cachedSeg.buffer.byteLength));
-      res.setHeader('Cache-Control', 'public, max-age=7200, immutable');
-      res.send(cachedSeg.buffer);
-      return;
+    if (!req.headers.range) {
+      const cachedSeg = getSegmentFromCacheLru(cacheKey);
+      if (cachedSeg) {
+        res.setHeader('Content-Type', cachedSeg.contentType || 'video/mp2t');
+        res.setHeader('Accept-Ranges', 'bytes');
+        res.setHeader('Content-Length', String(cachedSeg.buffer.byteLength));
+        res.setHeader('Cache-Control', 'public, max-age=7200, immutable');
+        res.send(cachedSeg.buffer);
+        scheduleSegmentReadAhead(cacheKey);
+        return;
+      }
     }
 
     try {
-      const reqHeaders = getUpstreamStreamHeaders(targetUrl);
       const isVidSparkUrl = isVidSparkCdnUrl(targetUrl);
       const looksLikeM3u8ByUrl =
         targetUrl.includes('.m3u8') || /\/proxy(?:\/|\?|$)/i.test(targetUrl);
 
-      if (req.headers.range && !looksLikeM3u8ByUrl && apid === 0) {
+      // Direct streaming path for explicit byte-range requests (e.g. iOS fMP4 byte-range)
+      if (req.headers.range && !looksLikeM3u8ByUrl && apid === 0 && !isVidSparkUrl) {
+        const reqHeaders = getUpstreamStreamHeaders(targetUrl);
         reqHeaders['Range'] = String(req.headers.range);
-      }
-
-      let currentTargetUrl = targetUrl;
-      let upstream = await fetchWithTimeout(
-        currentTargetUrl,
-        { headers: reqHeaders },
-        14000
-      );
-
-      if ((upstream.status === 401 || upstream.status === 403) && !isVidSparkUrl) {
-        const freshToken = await getStreamHostToken(currentTargetUrl, true);
-        if (freshToken) {
-          currentTargetUrl = applyTokenToStreamUrl(currentTargetUrl, freshToken);
-          upstream = await fetchWithTimeout(
-            currentTargetUrl,
-            { headers: getUpstreamStreamHeaders(currentTargetUrl) },
-            14000
-          );
-        } else if (reqHeaders.Origin || reqHeaders.Referer) {
-          registerIptvHost(currentTargetUrl);
-          upstream = await fetchWithTimeout(
-            currentTargetUrl,
-            { headers: { 'User-Agent': UPSTREAM_USER_AGENT } },
-            14000
-          );
-        }
-      }
-
-      if (!upstream.ok && upstream.status !== 206) {
-        upstreamHostHealth.markFailure(currentTargetUrl);
-        res.status(upstream.status).send(`Upstream error ${upstream.status}`);
-        return;
-      }
-
-      upstreamHostHealth.markSuccess(currentTargetUrl);
-      const contentType = (upstream.headers.get('content-type') || '').toLowerCase();
-      const maybePlaylist =
-        looksLikeM3u8ByUrl ||
-        contentType.includes('mpegurl') ||
-        contentType.includes('x-mpegurl') ||
-        contentType.includes('text/');
-
-      const upstreamLenHeader = Number(upstream.headers.get('content-length') || 0);
-      const isPartial206 = upstream.status === 206 || Boolean(upstream.headers.get('content-range'));
-      const shouldBufferForInspection =
-        !isPartial206 &&
-        (maybePlaylist ||
-          isVidSparkUrl ||
-          apid > 0 ||
-          upstreamLenHeader === 0 ||
-          upstreamLenHeader <= 12 * 1024 * 1024);
-
-      if (shouldBufferForInspection) {
-        const rawBuf = Buffer.from(await upstream.arrayBuffer());
-        const headText = rawBuf.subarray(0, 64).toString('utf8').trimStart();
-        if (headText.startsWith('#EXTM3U')) {
-          const rawStr = rawBuf.toString('utf8');
-          const rewritten = rewriteAndPrioritizeM3u8(rawStr, currentTargetUrl, apid, strictHd);
-          const isLiveMediaPlaylist =
-            !rawStr.includes('#EXT-X-ENDLIST') && !rawStr.includes('#EXT-X-STREAM-INF');
-          cacheM3u8Playlist(cacheKey, rewritten, isLiveMediaPlaylist ? 1500 : 90 * 1000);
-          res.setHeader('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
-          res.setHeader(
-            'Cache-Control',
-            isLiveMediaPlaylist ? 'no-cache, no-store, must-revalidate' : 'public, max-age=30'
-          );
-          res.send(rewritten);
+        const upstream = await fetchWithTimeout(
+          targetUrl,
+          { headers: reqHeaders },
+          resolveHlsUpstreamTimeoutMs(false)
+        );
+        if (!upstream.ok && upstream.status !== 206) {
+          upstreamHostHealth.markFailure(targetUrl);
+          res.status(upstream.status).send(`Upstream error ${upstream.status}`);
           return;
         }
-
-        let cleanSegment = unwrapTsSegmentIfNeeded(rawBuf);
-        if (apid > 0) {
-          let folderPids: number[] | undefined;
-          try {
-            folderPids = knownAudioPidsByOriginPath.get(new URL('.', currentTargetUrl).href);
-          } catch {
-            folderPids = undefined;
-          }
-          cleanSegment = filterTsAudioPid(cleanSegment, apid, folderPids);
+        upstreamHostHealth.markSuccess(targetUrl);
+        const contentType = (upstream.headers.get('content-type') || '').toLowerCase();
+        const upstreamLenHeader = Number(upstream.headers.get('content-length') || 0);
+        if (upstream.status === 206 || Boolean(upstream.headers.get('content-range'))) {
+          res.status(206);
         }
-        if (cleanSegment.byteLength === 0) {
-          res.status(502).send('Empty upstream segment');
-          return;
-        }
-        const detectedMime = detectHlsSegmentMimeType(cleanSegment, currentTargetUrl, contentType);
-        cacheSegmentBuffer(cacheKey, cleanSegment, detectedMime);
-        res.setHeader('Content-Type', detectedMime);
-        res.setHeader('Accept-Ranges', 'bytes');
-        res.setHeader('Content-Length', String(cleanSegment.byteLength));
+        res.setHeader('Content-Type', detectHlsSegmentMimeType(Buffer.alloc(0), targetUrl, contentType));
+        res.setHeader('Accept-Ranges', upstream.headers.get('accept-ranges') || 'bytes');
+        const contentRange = upstream.headers.get('content-range');
+        if (contentRange) res.setHeader('Content-Range', contentRange);
         res.setHeader('Cache-Control', 'public, max-age=7200, immutable');
-        res.send(cleanSegment);
+        if (upstreamLenHeader > 0) res.setHeader('Content-Length', String(upstreamLenHeader));
+        if (upstream.body) {
+          const nodeStream = Readable.fromWeb(upstream.body as Parameters<typeof Readable.fromWeb>[0]);
+          nodeStream.pipe(res);
+          req.on('close', () => {
+            nodeStream.destroy();
+          });
+          return;
+        }
+        res.send(Buffer.from(await upstream.arrayBuffer()));
         return;
       }
 
-      // Partial range (iOS fMP4 byte-range) or large binary segment stream
-      if (isPartial206) {
-        res.status(206);
-      }
-      const fallbackMime = detectHlsSegmentMimeType(Buffer.alloc(0), currentTargetUrl, contentType);
-      res.setHeader('Content-Type', fallbackMime);
-      res.setHeader('Accept-Ranges', upstream.headers.get('accept-ranges') || 'bytes');
-      const contentRange = upstream.headers.get('content-range');
-      if (contentRange) res.setHeader('Content-Range', contentRange);
-      res.setHeader('Cache-Control', 'public, max-age=7200, immutable');
-      if (upstreamLenHeader > 0) {
-        res.setHeader('Content-Length', String(upstreamLenHeader));
-      }
-
-      if (upstream.body) {
-        const nodeStream = Readable.fromWeb(upstream.body as Parameters<typeof Readable.fromWeb>[0]);
-        nodeStream.pipe(res);
-        req.on('close', () => {
-          nodeStream.destroy();
+      // Coalesce concurrent requests (player + prewarmer + read-ahead) into one upstream fetch
+      let inflight = inflightHlsRequests.get(cacheKey);
+      if (!inflight) {
+        inflight = fetchUpstreamHlsBuffered(targetUrl, apid, strictHd, cacheKey).finally(() => {
+          inflightHlsRequests.delete(cacheKey);
         });
+        inflightHlsRequests.set(cacheKey, inflight);
+      }
+
+      const resolved = await inflight;
+      if (resolved.kind === 'error') {
+        res.status(resolved.status).send(resolved.message);
+        return;
+      }
+      if (resolved.kind === 'm3u8') {
+        res.setHeader('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
+        res.setHeader(
+          'Cache-Control',
+          resolved.isLive ? 'no-cache, no-store, must-revalidate' : 'public, max-age=60'
+        );
+        res.send(resolved.content);
         return;
       }
 
-      const arrayBuf = await upstream.arrayBuffer();
-      const buf = Buffer.from(arrayBuf);
-      res.send(buf);
+      res.setHeader('Content-Type', resolved.contentType);
+      res.setHeader('Accept-Ranges', 'bytes');
+      res.setHeader('Content-Length', String(resolved.buffer.byteLength));
+      res.setHeader('Cache-Control', 'public, max-age=7200, immutable');
+      res.send(resolved.buffer);
+      scheduleSegmentReadAhead(cacheKey);
     } catch {
       upstreamHostHealth.markFailure(targetUrl);
       if (!res.headersSent) {
@@ -8435,7 +8546,7 @@ async function startServer() {
     }
   };
 
-  app.use('/api/watch-party', express.json({ limit: '750kb' }));
+  app.use('/api/watch-party', express.json({ limit: '1.5mb' }));
 
   app.post('/api/watch-party/create', (req, res) => {
     pruneWatchPartyRooms();
@@ -8626,11 +8737,19 @@ async function startServer() {
       const msgId = String(req.body?.messageId || `msg-${now}-${Math.random().toString(36).slice(2, 6)}`).slice(0, 64);
       if (type === 'voice') {
         const audioDataUrl = typeof req.body?.audioDataUrl === 'string' ? req.body.audioDataUrl.trim() : '';
+        if (audioDataUrl.length > 950_000) {
+          res.status(413).json({ error: 'Voice clip is too large. Please keep it under 25 seconds.' });
+          return;
+        }
         const isValidAudio =
           audioDataUrl.length >= 40 &&
-          audioDataUrl.length <= 550_000 &&
+          audioDataUrl.length <= 950_000 &&
           /^data:audio\/[a-z0-9.+-]+(?:;[a-z0-9=.+-]+)*;base64,[A-Za-z0-9+/=]+$/i.test(audioDataUrl);
-        if (isValidAudio && !room.messages.some((existing) => existing.id === msgId)) {
+        if (!isValidAudio) {
+          res.status(400).json({ error: 'Invalid or unsupported audio format for voice message.' });
+          return;
+        }
+        if (!room.messages.some((existing) => existing.id === msgId)) {
           const rawDur = Number(req.body?.audioDurationSec);
           const audioDurationSec = Number.isFinite(rawDur)
             ? Math.min(60, Math.max(0.5, Number(rawDur.toFixed(1))))
@@ -10059,7 +10178,19 @@ async function startServer() {
       '/assets',
       express.static(path.join(distPath, 'assets'), { maxAge: '1y', immutable: true })
     );
-    app.use(express.static(distPath));
+    app.use(
+      express.static(distPath, {
+        etag: true,
+        setHeaders: (res, filePath) => {
+          const base = path.basename(filePath);
+          if (base === 'index.html' || base === 'sw.js' || base === 'manifest.webmanifest') {
+            res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+          } else if (/\.(png|jpg|jpeg|webp|avif|svg|ico|woff2?|mp4|webm)$/i.test(filePath)) {
+            res.setHeader('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400');
+          }
+        }
+      })
+    );
     app.get('*', (_req, res) => {
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
       res.setHeader('Pragma', 'no-cache');

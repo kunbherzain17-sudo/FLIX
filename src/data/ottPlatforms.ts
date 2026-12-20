@@ -17,11 +17,13 @@ export const OTT_PLATFORMS: OttPlatform[] = [
     id: 'netflix',
     name: 'Netflix',
     tagline: 'Originals, K-Dramas & Series',
-    bgColor: '#E50914',
+    bgColor: '#0A0A0D',
     textColor: '#ffffff',
     badgeColor: 'bg-[#E50914] text-white',
     logoText: 'NETFLIX',
     iconType: 'netflix',
+    logoUrl: '/assets/aistudio/netflix-seeklogo__1__9cac4138.png',
+    logoSurface: 'dark',
     category: 'global'
   },
   {

@@ -4,7 +4,7 @@ export const PRIORITY_PASS_STORAGE_KEY = 'stardusty_priority_pass_v1';
 export const PRIORITY_PASS_EVENT = 'stardusty:priority-pass-changed';
 export const DIRECT_LINK_CAP_STORAGE_KEY = 'stardusty_direct_link_cap_v1';
 export const SERIES_AD_COUNTER_STORAGE_KEY = 'stardusty_series_ad_ep_counter_v1';
-export const SERIES_AD_EPISODE_INTERVAL = 3;
+export const SERIES_AD_EPISODE_INTERVAL = 2;
 export const PRIORITY_PASS_DURATION_MS = 24 * 60 * 60 * 1000;
 export const DIRECT_LINK_CAP_MS = 24 * 60 * 60 * 1000;
 
@@ -329,7 +329,7 @@ export function shouldTriggerInPlayerAd(options: {
     return true;
   }
 
-  // TV series: pace ads gently — once every 2 to 3 episodes (default 3: ep 1, 4, 7...)
+  // TV series: strictly alternate — 1 episode with ad, next episode without ad (ep 1, 3, 5...)
   if (options.mediaType === 'tv') {
     const rawInterval = options.seriesEpisodeInterval ?? SERIES_AD_EPISODE_INTERVAL;
     const interval = Math.max(2, Math.min(3, Math.floor(rawInterval)));

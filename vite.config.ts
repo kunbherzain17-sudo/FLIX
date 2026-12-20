@@ -23,6 +23,37 @@ export default {
       'motion/react',
     ],
   },
+  build: {
+    target: 'es2020',
+    cssCodeSplit: true,
+    chunkSizeWarningLimit: 750,
+    rollupOptions: {
+      output: {
+        manualChunks(id: string) {
+          if (id.includes('node_modules')) {
+            if (id.includes('/hls.js/')) return 'hls-vendor';
+            if (id.includes('/motion/') || id.includes('/framer-motion/')) return 'motion-vendor';
+            if (id.includes('/lucide-react/')) return 'icons-vendor';
+            if (
+              id.includes('/react/') ||
+              id.includes('/react-dom/') ||
+              id.includes('/scheduler/')
+            ) {
+              return 'react-vendor';
+            }
+          }
+          if (
+            id.includes('/src/data/curatedGenresCatalog') ||
+            id.includes('/src/data/southAsiaCatalog') ||
+            id.includes('/src/data/kdramaCatalog') ||
+            id.includes('/src/data/mockCatalog')
+          ) {
+            return 'catalog-data';
+          }
+        },
+      },
+    },
+  },
   server: {
     host: '0.0.0.0',
     port: 3000,

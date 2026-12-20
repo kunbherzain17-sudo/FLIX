@@ -1500,7 +1500,8 @@ export default function App() {
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const targetDepth = getActiveBackLayers(backSnapshot).length;
+    const layers = getActiveBackLayers(backSnapshot);
+    const targetDepth = layers.length;
     if (targetDepth > pushedBackDepthRef.current) {
       while (pushedBackDepthRef.current < targetDepth) {
         pushedBackDepthRef.current += 1;
@@ -1509,14 +1510,12 @@ export default function App() {
           ''
         );
       }
+    } else if (targetDepth === 0 && pushedBackDepthRef.current > 0) {
+      pushedBackDepthRef.current = 0;
     } else if (targetDepth < pushedBackDepthRef.current) {
-      const delta = pushedBackDepthRef.current - targetDepth;
+      // Keep the browser history stack intact instead of calling history.go(-delta),
+      // which can race on mobile/PWA and accidentally exit the app on the next Back press.
       pushedBackDepthRef.current = targetDepth;
-      suppressNextPopRef.current = true;
-      window.history.go(-delta);
-      window.setTimeout(() => {
-        suppressNextPopRef.current = false;
-      }, 120);
     }
   }, [backSnapshot]);
 
@@ -1527,9 +1526,13 @@ export default function App() {
         suppressNextPopRef.current = false;
         return;
       }
-      const currentDepth = getActiveBackLayers(backSnapshotRef.current).length;
-      if (currentDepth <= 0) return;
-      pushedBackDepthRef.current = Math.max(0, currentDepth - 1);
+      const currentLayers = getActiveBackLayers(backSnapshotRef.current);
+      if (currentLayers.length <= 0) {
+        pushedBackDepthRef.current = 0;
+        return;
+      }
+      const nextDepth = Math.max(0, currentLayers.length - 1);
+      pushedBackDepthRef.current = nextDepth;
       closeTopmostLayer();
     };
     window.addEventListener('popstate', handlePopState);

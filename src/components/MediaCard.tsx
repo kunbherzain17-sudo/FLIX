@@ -257,7 +257,7 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
                 }`}
                 loading={eager ? 'eager' : 'lazy'}
                 fetchPriority={eager ? 'high' : 'auto'}
-                decoding={eager ? 'sync' : 'async'}
+                decoding="async"
               />
             )}
           </button>

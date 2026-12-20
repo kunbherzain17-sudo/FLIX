@@ -97,7 +97,7 @@ export const HeroBannerComponent: React.FC<HeroBannerProps> = ({
       if (!controller.signal.aborted) {
         prewarmMediaStream(media, media.initialSeason || 1, media.initialEpisode || 1);
       }
-    }, 300);
+    }, 0);
 
     return () => {
       globalThis.clearTimeout(warmTimer);

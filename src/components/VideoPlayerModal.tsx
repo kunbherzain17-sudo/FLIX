@@ -25,11 +25,15 @@ import {
   SkipForward
 } from 'lucide-react';
 import { MediaItem, Episode, Season } from '../types/media';
-import { ShareModal } from './ShareModal';
 import { YouTubePlayerHud } from './YouTubePlayerHud';
 import { PlayerAdOverlay, PlayerAdMode } from './PlayerAdOverlay';
 import { PauseScreenAdCard } from './PauseScreenAdCard';
-import { WatchPartyPanel } from './WatchPartyPanel';
+const ShareModal = React.lazy(() =>
+  import('./ShareModal').then((m) => ({ default: m.ShareModal }))
+);
+const WatchPartyPanel = React.lazy(() =>
+  import('./WatchPartyPanel').then((m) => ({ default: m.WatchPartyPanel }))
+);
 import {
   buildDefaultEpisodeSkipSegments,
   EpisodeSkipSegments,
@@ -1717,24 +1721,28 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         startFragPrefetch: true,
         capLevelToPlayerSize: false,
         startLevel: -1,
-        abrEwmaDefaultEstimate: isLiveChannel ? 14_000_000 : isMobileDevice ? 22_000_000 : 35_000_000,
-        abrBandWidthFactor: 0.92,
-        abrBandWidthUpFactor: 0.85,
-        maxBufferLength: isLiveChannel ? 14 : isLowSpecDevice ? 20 : 36,
-        maxMaxBufferLength: isLiveChannel ? 28 : isLowSpecDevice ? 38 : 75,
-        backBufferLength: isLiveChannel ? 8 : isLowSpecDevice ? 12 : 24,
-        maxBufferSize: isLowSpecDevice ? 36 * 1000 * 1000 : 85 * 1000 * 1000,
+        abrEwmaDefaultEstimate: isLiveChannel ? 8_000_000 : isMobileDevice ? 8_000_000 : 16_000_000,
+        abrBandWidthFactor: 0.85,
+        abrBandWidthUpFactor: 0.72,
+        maxBufferLength: isLiveChannel ? 14 : isLowSpecDevice ? 28 : 54,
+        maxMaxBufferLength: isLiveChannel ? 28 : isLowSpecDevice ? 60 : 120,
+        backBufferLength: isLiveChannel ? 10 : isLowSpecDevice ? 30 : 60,
+        maxBufferSize: isLowSpecDevice ? 55 * 1000 * 1000 : 120 * 1000 * 1000,
         maxBufferHole: 0.5,
+        maxFragLookUpTolerance: 0.25,
         highBufferWatchdogPeriod: 2,
         nudgeOffset: 0.18,
         nudgeMaxRetry: 4,
-        manifestLoadingTimeOut: isOfflineBlob ? 5000 : 9000,
+        manifestLoadingTimeOut: isOfflineBlob ? 5000 : 10000,
         manifestLoadingMaxRetry: 3,
-        levelLoadingTimeOut: isOfflineBlob ? 5000 : 9000,
+        manifestLoadingRetryDelay: 350,
+        levelLoadingTimeOut: isOfflineBlob ? 5000 : 10000,
         levelLoadingMaxRetry: 3,
-        fragLoadingTimeOut: isOfflineBlob ? 20000 : 12000,
+        levelLoadingRetryDelay: 350,
+        fragLoadingTimeOut: isOfflineBlob ? 20000 : 14000,
         fragLoadingMaxRetry: 5,
-        fragLoadingRetryDelay: 250,
+        fragLoadingRetryDelay: 350,
+        fragLoadingMaxRetryTimeout: 32000,
         ...(offlineBlob && useOfflineSegmentedVod
           ? { fLoader: createOfflineFragmentLoaderClass(offlineBlob, activeUrl) as any }
           : {}),
@@ -1878,8 +1886,12 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         syncPlayerOptions();
       });
       hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, syncPlayerOptions);
+      let mediaRecoveries = 0;
+      let stallRecoveries = 0;
       hls.on(Hls.Events.FRAG_BUFFERED, () => {
         hasBufferedMediaRef.current = true;
+        stallRecoveries = 0;
+        mediaRecoveries = 0;
         applyPendingResumeSeek(video);
         if (!started && (video.readyState >= 2 || video.buffered.length > 0)) {
           markReady();
@@ -1889,16 +1901,29 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         }
       });
 
-      let mediaRecoveries = 0;
-      let stallRecoveries = 0;
+      const handleOnlineResume = () => {
+        if (cancelled || !hlsRef.current || activeAdModeRef.current) return;
+        if (video.readyState < 3 && !video.paused && !video.seeking) {
+          try {
+            hlsRef.current.startLoad();
+          } catch {
+            // ignore resume attempt failure
+          }
+        }
+      };
+      if (typeof window !== 'undefined') {
+        window.addEventListener('online', handleOnlineResume);
+      }
+
       hls.on(Hls.Events.ERROR, (_ev, data) => {
         if (cancelled || !data) return;
         if (data.details === Hls.ErrorDetails.BUFFER_STALLED_ERROR) {
+          if (video.seeking) return;
           stallRecoveries += 1;
           if (!video.paused && video.buffered.length > 0 && stallRecoveries <= 2) {
             try {
               video.currentTime = Math.max(0, (video.currentTime || 0) + 0.14);
-              hls.startLoad();
+              if (hlsRef.current) hlsRef.current.startLoad();
             } catch {
               // ignore nudge failure
             }
@@ -1922,6 +1947,13 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         if (data.fatal || isHttpFailure || isFatalManifest) {
           if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRecoveries < 2) {
             mediaRecoveries += 1;
+            if (mediaRecoveries === 2) {
+              try {
+                hls.swapAudioCodec();
+              } catch {
+                // ignore codec swap unsupported
+              }
+            }
             hls.recoverMediaError();
             return;
           }
@@ -1932,6 +1964,26 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
       hls.loadSource(hlsSourceUrl);
       hls.attachMedia(video);
+
+      return () => {
+        cancelled = true;
+        clearStallWatchdog();
+        if (typeof window !== 'undefined') {
+          window.removeEventListener('online', handleOnlineResume);
+        }
+        if (localM3u8BlobUrl && typeof URL !== 'undefined') {
+          URL.revokeObjectURL(localM3u8BlobUrl);
+        }
+        if (hlsRef.current) {
+          try {
+            hlsRef.current.detachMedia();
+            hlsRef.current.destroy();
+          } catch {
+            // ignore cleanup
+          }
+          hlsRef.current = null;
+        }
+      };
     } else {
       // iOS Safari native HLS & direct MP4 playback: ensure CORS attribute never blocks playback
       video.removeAttribute('crossorigin');
@@ -1974,22 +2026,6 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         video.removeEventListener('error', onNativeError);
       };
     }
-
-    return () => {
-      cancelled = true;
-      clearStallWatchdog();
-      if (localM3u8BlobUrl && typeof URL !== 'undefined') {
-        URL.revokeObjectURL(localM3u8BlobUrl);
-      }
-      if (hlsRef.current) {
-        try {
-          hlsRef.current.destroy();
-        } catch {
-          // ignore cleanup
-        }
-        hlsRef.current = null;
-      }
-    };
   }, [media, streamLinks, activeStreamIndex, currentServer, playbackSpeed, applyPendingResumeSeek, syncPlayerOptions, triggerAutoServerFailover]);
 
   const handleTogglePlayPause = useCallback(() => {
@@ -2015,19 +2051,13 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     pendingResumeTimeRef.current = 0;
     const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : playbackDurationRef.current;
     const baseTime = Number.isFinite(video.currentTime) ? video.currentTime : playbackTimeRef.current;
+    const maxTarget = dur > 1 ? dur - 0.5 : dur;
     const rawTarget = Math.max(0, baseTime + deltaSeconds);
-    const clamped = dur > 0 ? Math.min(dur, rawTarget) : rawTarget;
+    const clamped = maxTarget > 0 ? Math.min(maxTarget, rawTarget) : rawTarget;
     try {
       video.currentTime = clamped;
     } catch {
       // ignore if media not yet seekable
-    }
-    if (hlsRef.current) {
-      try {
-        hlsRef.current.startLoad(clamped);
-      } catch {
-        // ignore Hls load restart error
-      }
     }
     playbackTimeRef.current = clamped;
     setPlaybackTime(clamped);
@@ -2038,18 +2068,12 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     if (!video) return;
     pendingResumeTimeRef.current = 0;
     const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : playbackDurationRef.current;
-    const clamped = Math.max(0, dur > 0 ? Math.min(dur, time) : time);
+    const maxTarget = dur > 1 ? dur - 0.5 : dur;
+    const clamped = Math.max(0, maxTarget > 0 ? Math.min(maxTarget, time) : time);
     try {
       video.currentTime = clamped;
     } catch {
       // ignore if media not yet seekable
-    }
-    if (hlsRef.current) {
-      try {
-        hlsRef.current.startLoad(clamped);
-      } catch {
-        // ignore Hls load restart error
-      }
     }
     playbackTimeRef.current = clamped;
     setPlaybackTime(clamped);
@@ -2569,6 +2593,15 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   }, [isMovie, isLiveMedia, currentEpisodes, selectedEpisode, selectedSeason, effectiveSeasons]);
 
   const hasNextEpisode = Boolean(nextEpisodeTarget);
+
+  useEffect(() => {
+    if (!nextEpisodeTarget || !media || isOfflineMedia || isLiveMedia) return;
+    if (playbackDuration <= 30) return;
+    const nearEnd =
+      playbackTime >= playbackDuration * 0.75 || playbackDuration - playbackTime <= 90;
+    if (!nearEnd) return;
+    prewarmMediaStream(media, nextEpisodeTarget.season, nextEpisodeTarget.episode, currentServer);
+  }, [nextEpisodeTarget, media, isOfflineMedia, isLiveMedia, playbackDuration, playbackTime, currentServer]);
 
   const handleTriggerNextEpisode = useCallback(() => {
     if (!nextEpisodeTarget) return;
@@ -3389,16 +3422,27 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
   const handleSendPartyVoice = useCallback(
     async (audioDataUrl: string, audioDurationSec: number) => {
-      if (!partyRoom?.code) return;
+      if (!partyRoom?.code) {
+        throw new Error('Join or create a Watch Party room first.');
+      }
       const messageId = `voice-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
-      await sendWatchPartyAction(partyRoom.code, {
-        type: 'voice',
-        userId: partyUserIdRef.current,
-        userName: getWatchPartyUserName(),
-        audioDataUrl,
-        audioDurationSec,
-        messageId
-      });
+      const snapshot = await sendWatchPartyAction(
+        partyRoom.code,
+        {
+          type: 'voice',
+          userId: partyUserIdRef.current,
+          userName: getWatchPartyUserName(),
+          audioDataUrl,
+          audioDurationSec,
+          messageId
+        },
+        { throwOnError: true }
+      );
+      if (snapshot) {
+        setPartyRoom(snapshot);
+        setPartyMembers(snapshot.members || []);
+        setPartyMessages(snapshot.messages || []);
+      }
     },
     [partyRoom?.code]
   );
@@ -5070,37 +5114,43 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       )}
 
       {showShareModal && (
-        <ShareModal
-          media={media}
-          isOpen={showShareModal}
-          onClose={() => {
-            setShowShareModal(false);
-            setShareUnlockReason(null);
-          }}
-          unlockReason={shareUnlockReason}
-          options={{
-            season: selectedSeason,
-            episode: selectedEpisode
-          }}
-        />
+        <React.Suspense fallback={null}>
+          <ShareModal
+            media={media}
+            isOpen={showShareModal}
+            onClose={() => {
+              setShowShareModal(false);
+              setShareUnlockReason(null);
+            }}
+            unlockReason={shareUnlockReason}
+            options={{
+              season: selectedSeason,
+              episode: selectedEpisode
+            }}
+          />
+        </React.Suspense>
       )}
 
-      <WatchPartyPanel
-        isOpen={isWatchPartyOpen}
-        onClose={() => setIsWatchPartyOpen(false)}
-        room={partyRoom}
-        members={partyMembers}
-        messages={partyMessages}
-        userId={partyUserIdRef.current}
-        isConnecting={partyConnecting}
-        errorText={partyError}
-        onCreateRoom={handleCreateWatchParty}
-        onJoinRoom={handleJoinWatchParty}
-        onLeaveRoom={handleLeaveWatchParty}
-        onSendChat={handleSendPartyChat}
-        onSendVoice={handleSendPartyVoice}
-        onManualSync={handleManualPartySync}
-      />
+      {isWatchPartyOpen && (
+        <React.Suspense fallback={null}>
+          <WatchPartyPanel
+            isOpen={isWatchPartyOpen}
+            onClose={() => setIsWatchPartyOpen(false)}
+            room={partyRoom}
+            members={partyMembers}
+            messages={partyMessages}
+            userId={partyUserIdRef.current}
+            isConnecting={partyConnecting}
+            errorText={partyError}
+            onCreateRoom={handleCreateWatchParty}
+            onJoinRoom={handleJoinWatchParty}
+            onLeaveRoom={handleLeaveWatchParty}
+            onSendChat={handleSendPartyChat}
+            onSendVoice={handleSendPartyVoice}
+            onManualSync={handleManualPartySync}
+          />
+        </React.Suspense>
+      )}
     </div>
   );
 };

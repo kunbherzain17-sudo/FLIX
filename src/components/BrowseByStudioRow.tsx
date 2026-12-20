@@ -54,7 +54,7 @@ const BrowseByStudioRowComponent: React.FC<BrowseByStudioRowProps> = ({
           <button
             type="button"
             onClick={() => scrollByDirection('left')}
-            className="hidden sm:grid place-items-center absolute left-4 top-1/2 -translate-y-1/2 z-30 h-10 w-10 rounded-full border border-white/15 bg-[#121216]/85 backdrop-blur-md text-white opacity-90 hover:opacity-100 hover:bg-white/20 transition-all duration-200 cursor-pointer shadow-lg"
+            className="hidden sm:grid place-items-center absolute left-4 top-1/2 -translate-y-1/2 z-30 h-10 w-10 rounded-full border border-white/15 bg-[#121216]/92 text-white opacity-90 hover:opacity-100 hover:bg-white/20 transition-all duration-200 cursor-pointer shadow-lg"
             aria-label="Scroll studios left"
           >
             <ChevronLeft className="h-5 w-5" />
@@ -131,7 +131,7 @@ const BrowseByStudioRowComponent: React.FC<BrowseByStudioRowProps> = ({
                 />
 
                 <div className="relative z-10 flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center rounded-lg border border-white/18 bg-[#121216]/85 px-2.5 py-1 text-[11px] font-black tracking-tight text-white shadow-md backdrop-blur-md transition-transform group-hover:scale-105">
+                  <span className="inline-flex items-center rounded-lg border border-white/18 bg-[#121216]/92 px-2.5 py-1 text-[11px] font-black tracking-tight text-white shadow-md transition-transform group-hover:scale-105">
                     {studio.badge}
                   </span>
                 </div>
@@ -156,7 +156,7 @@ const BrowseByStudioRowComponent: React.FC<BrowseByStudioRowProps> = ({
           <button
             type="button"
             onClick={() => scrollByDirection('right')}
-            className="hidden sm:grid place-items-center absolute right-4 top-1/2 -translate-y-1/2 z-30 h-10 w-10 rounded-full border border-white/15 bg-[#121216]/85 backdrop-blur-md text-white opacity-90 hover:opacity-100 hover:bg-white/20 transition-all duration-200 cursor-pointer shadow-lg"
+            className="hidden sm:grid place-items-center absolute right-4 top-1/2 -translate-y-1/2 z-30 h-10 w-10 rounded-full border border-white/15 bg-[#121216]/92 text-white opacity-90 hover:opacity-100 hover:bg-white/20 transition-all duration-200 cursor-pointer shadow-lg"
             aria-label="Scroll studios right"
           >
             <ChevronRight className="h-5 w-5" />

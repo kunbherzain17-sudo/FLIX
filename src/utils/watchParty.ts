@@ -101,13 +101,49 @@ export function shouldApplyRemoteSeek(
   return Math.abs(localTime - remoteTime) >= driftThresholdSec;
 }
 
-export const MAX_WATCH_PARTY_AUDIO_DATA_LENGTH = 550_000;
+export const MAX_WATCH_PARTY_AUDIO_DATA_LENGTH = 950_000;
 
 export function isValidWatchPartyAudioDataUrl(raw?: string | null): boolean {
   if (!raw || typeof raw !== 'string') return false;
   const trimmed = raw.trim();
   if (trimmed.length < 40 || trimmed.length > MAX_WATCH_PARTY_AUDIO_DATA_LENGTH) return false;
   return /^data:audio\/[a-z0-9.+-]+(?:;[a-z0-9=.+-]+)*;base64,[A-Za-z0-9+/=]+$/i.test(trimmed);
+}
+
+/**
+ * Converts a base64 audio data URL into a Blob object URL for reliable playback
+ * across Chrome, Android WebView, and iOS Safari (which often fail on long data: URLs).
+ */
+export function dataUrlToAudioBlobUrl(dataUrl: string): { url: string; revoke: () => void } {
+  try {
+    const commaIdx = dataUrl.indexOf(',');
+    if (commaIdx === -1 || typeof atob !== 'function' || typeof URL === 'undefined' || !URL.createObjectURL) {
+      return { url: dataUrl, revoke: () => {} };
+    }
+    const header = dataUrl.slice(5, commaIdx);
+    const mimeMatch = header.match(/^([^;]+)/);
+    const mime = mimeMatch ? mimeMatch[1] : 'audio/webm';
+    const b64 = dataUrl.slice(commaIdx + 1).replace(/\s+/g, '');
+    const binary = atob(b64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    const blob = new Blob([bytes], { type: mime });
+    const objectUrl = URL.createObjectURL(blob);
+    return {
+      url: objectUrl,
+      revoke: () => {
+        try {
+          URL.revokeObjectURL(objectUrl);
+        } catch {
+          // ignore revoke error
+        }
+      }
+    };
+  } catch {
+    return { url: dataUrl, revoke: () => {} };
+  }
 }
 
 export function formatVoiceDuration(seconds?: number): string {
@@ -176,10 +212,14 @@ export async function fetchWatchPartyRoom(code: string): Promise<WatchPartyRoomS
 
 export async function sendWatchPartyAction(
   code: string,
-  payload: Record<string, unknown>
+  payload: Record<string, unknown>,
+  options?: { throwOnError?: boolean }
 ): Promise<WatchPartyRoomSnapshot | null> {
   const clean = normalizePartyRoomCode(code);
-  if (!clean) return null;
+  if (!clean) {
+    if (options?.throwOnError) throw new Error('Invalid Watch Party room code.');
+    return null;
+  }
   try {
     const res = await fetch(
       endpointRegistry.resolveApiUrl(`/api/watch-party/${encodeURIComponent(clean)}/action`),
@@ -189,7 +229,19 @@ export async function sendWatchPartyAction(
         body: JSON.stringify(payload)
       }
     );
-    if (!res.ok) return null;
+    if (!res.ok) {
+      if (options?.throwOnError) {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(
+          typeof errBody?.error === 'string' && errBody.error
+            ? errBody.error
+            : res.status === 413
+              ? 'Voice clip is too large. Record a shorter message.'
+              : 'Could not deliver message to Watch Party room.'
+        );
+      }
+      return null;
+    }
     const snapshot = (await res.json()) as WatchPartyRoomSnapshot;
     try {
       if (typeof BroadcastChannel !== 'undefined') {
@@ -201,7 +253,10 @@ export async function sendWatchPartyAction(
       // ignore broadcast errors
     }
     return snapshot;
-  } catch {
+  } catch (err) {
+    if (options?.throwOnError) {
+      throw err instanceof Error ? err : new Error('Network error while sending message.');
+    }
     return null;
   }
 }

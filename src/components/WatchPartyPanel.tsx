@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import {
   buildPartyInviteUrl,
+  dataUrlToAudioBlobUrl,
   formatVoiceDuration,
   MAX_WATCH_PARTY_AUDIO_DATA_LENGTH,
   normalizePartyRoomCode,
@@ -83,6 +84,24 @@ export const WatchPartyPanel: React.FC<WatchPartyPanelProps> = ({
   const recordCancelledRef = useRef<boolean>(false);
   const recordTimerRef = useRef<number | null>(null);
   const activeAudioRef = useRef<HTMLAudioElement | null>(null);
+  const activeAudioCleanupRef = useRef<(() => void) | null>(null);
+
+  const stopActiveVoicePlayback = useCallback(() => {
+    if (activeAudioRef.current) {
+      try {
+        activeAudioRef.current.pause();
+      } catch {
+        // ignore
+      }
+      activeAudioRef.current = null;
+    }
+    if (activeAudioCleanupRef.current) {
+      activeAudioCleanupRef.current();
+      activeAudioCleanupRef.current = null;
+    }
+    setPlayingVoiceId(null);
+    setVoiceProgressPct(0);
+  }, []);
 
   const cleanupRecordingTracks = useCallback(() => {
     if (recordTimerRef.current !== null) {
@@ -117,12 +136,9 @@ export const WatchPartyPanel: React.FC<WatchPartyPanelProps> = ({
         // ignore
       }
       cleanupRecordingTracks();
-      if (activeAudioRef.current) {
-        activeAudioRef.current.pause();
-        activeAudioRef.current = null;
-      }
+      stopActiveVoicePlayback();
     };
-  }, [cleanupRecordingTracks]);
+  }, [cleanupRecordingTracks, stopActiveVoicePlayback]);
 
   const stopRecordingAndSend = useCallback(
     (cancel = false) => {
@@ -160,9 +176,18 @@ export const WatchPartyPanel: React.FC<WatchPartyPanelProps> = ({
       recordCancelledRef.current = false;
 
       const mimeType = pickSupportedAudioRecorderMimeType();
-      const recorder = mimeType
-        ? new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 32000 })
-        : new MediaRecorder(stream);
+      let recorder: MediaRecorder;
+      try {
+        recorder = mimeType
+          ? new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 24000 })
+          : new MediaRecorder(stream);
+      } catch {
+        try {
+          recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+        } catch {
+          recorder = new MediaRecorder(stream);
+        }
+      }
 
       mediaRecorderRef.current = recorder;
       recordStartMsRef.current = Date.now();
@@ -184,8 +209,16 @@ export const WatchPartyPanel: React.FC<WatchPartyPanelProps> = ({
         if (wasCancelled || chunks.length === 0) return;
 
         const blob = new Blob(chunks, { type: outType });
+        if (blob.size < 120) {
+          setVoiceError('Recording was too short. Hold and speak briefly.');
+          return;
+        }
         const reader = new FileReader();
         setIsSendingVoice(true);
+        reader.onerror = () => {
+          setIsSendingVoice(false);
+          setVoiceError('Could not read recorded audio.');
+        };
         reader.onloadend = async () => {
           try {
             const dataUrl = typeof reader.result === 'string' ? reader.result : '';
@@ -194,8 +227,8 @@ export const WatchPartyPanel: React.FC<WatchPartyPanelProps> = ({
               return;
             }
             await onSendVoice(dataUrl, Number(durationSec.toFixed(1)));
-          } catch {
-            setVoiceError('Could not send voice note.');
+          } catch (err) {
+            setVoiceError(err instanceof Error ? err.message : 'Could not send voice note.');
           } finally {
             setIsSendingVoice(false);
           }
@@ -221,24 +254,22 @@ export const WatchPartyPanel: React.FC<WatchPartyPanelProps> = ({
   const handleTogglePlayVoice = (msg: WatchPartyChatMessage) => {
     if (!msg.audioDataUrl) return;
     if (playingVoiceId === msg.id && activeAudioRef.current) {
-      activeAudioRef.current.pause();
-      activeAudioRef.current = null;
-      setPlayingVoiceId(null);
-      setVoiceProgressPct(0);
+      stopActiveVoicePlayback();
       return;
     }
 
-    if (activeAudioRef.current) {
-      activeAudioRef.current.pause();
-      activeAudioRef.current = null;
-    }
+    stopActiveVoicePlayback();
+    setVoiceError(null);
 
-    const audio = new Audio(msg.audioDataUrl);
+    const { url: playableUrl, revoke } = dataUrlToAudioBlobUrl(msg.audioDataUrl);
+    const audio = new Audio(playableUrl);
     activeAudioRef.current = audio;
+    activeAudioCleanupRef.current = revoke;
     setPlayingVoiceId(msg.id);
     setVoiceProgressPct(0);
 
     audio.ontimeupdate = () => {
+      if (activeAudioRef.current !== audio) return;
       const dur =
         Number.isFinite(audio.duration) && audio.duration > 0
           ? audio.duration
@@ -246,20 +277,18 @@ export const WatchPartyPanel: React.FC<WatchPartyPanelProps> = ({
       setVoiceProgressPct(Math.min(100, Math.round((audio.currentTime / dur) * 100)));
     };
     audio.onended = () => {
-      setPlayingVoiceId(null);
-      setVoiceProgressPct(0);
-      activeAudioRef.current = null;
+      if (activeAudioRef.current !== audio) return;
+      stopActiveVoicePlayback();
     };
     audio.onerror = () => {
-      setPlayingVoiceId(null);
-      setVoiceProgressPct(0);
-      activeAudioRef.current = null;
+      if (activeAudioRef.current !== audio) return;
+      stopActiveVoicePlayback();
       setVoiceError('Audio format unavailable in this browser.');
     };
     audio.play().catch(() => {
-      setPlayingVoiceId(null);
-      setVoiceProgressPct(0);
-      activeAudioRef.current = null;
+      if (activeAudioRef.current !== audio) return;
+      stopActiveVoicePlayback();
+      setVoiceError('Tap play again to listen to this voice note.');
     });
   };
 

@@ -359,15 +359,23 @@ const NavbarComponent: React.FC<NavbarProps> = ({
   };
 
   useEffect(() => {
+    let rafId = 0;
     const handleScroll = () => {
-      const nextScrolled = window.scrollY > 20;
-      if (scrolledRef.current !== nextScrolled) {
-        scrolledRef.current = nextScrolled;
-        setIsScrolled(nextScrolled);
-      }
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        const nextScrolled = window.scrollY > 20;
+        if (scrolledRef.current !== nextScrolled) {
+          scrolledRef.current = nextScrolled;
+          setIsScrolled(nextScrolled);
+        }
+      });
     };
     window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
   }, []);
 
   useEffect(() => {
