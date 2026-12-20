@@ -23,17 +23,20 @@ import {
   Gift,
   Shuffle,
   Flag,
-  BellRing
+  BellRing,
+  Bookmark,
+  Camera,
+  Check
 } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { MediaItem } from '../types/media';
 import { getOptimizedImageUrl } from '../utils/mediaEnricher';
 import { StardustyLogo, StardustyMark } from './StardustyLogo';
 import {
-  ANIME_AVATARS,
-  AnimeAvatarId,
-  isAnimeAvatarId,
-  resolveAnimeAvatar
+  DEFAULT_AVATAR_SRC,
+  getStoredCustomAvatar,
+  saveStoredCustomAvatar,
+  clearStoredCustomAvatar
 } from '../utils/animeAvatars';
 import {
   getActiveProfile,
@@ -61,7 +64,8 @@ export type NavTab =
   | 'nextpage'
   | 'downloads'
   | 'mylist'
-  | 'myflix';
+  | 'myflix'
+  | 'library';
 
 interface NavbarProps {
   activeTab: NavTab;
@@ -80,7 +84,6 @@ interface NavbarProps {
   onOpenSettings?: () => void;
   onOpenProfiles?: () => void;
   onOpenReport?: () => void;
-  onOpenEarnPremium?: () => void;
   onOpenPickOne?: () => void;
   selectedOttPlatform?: string | null;
 }
@@ -113,23 +116,32 @@ const FourKIcon: React.FC<{ className?: string }> = ({ className }) => (
   </svg>
 );
 
-const AnimeProfileAvatarIcon: React.FC<{
-  avatarId?: string;
+const UserProfileAvatarIcon: React.FC<{
   className?: string;
-}> = ({ avatarId = 'cyber', className = 'h-[30px] w-[30px]' }) => {
-  const avatar = resolveAnimeAvatar(avatarId);
+}> = ({ className = 'h-[30px] w-[30px]' }) => {
+  const [src, setSrc] = useState<string>(() => getStoredCustomAvatar() || DEFAULT_AVATAR_SRC);
+
+  useEffect(() => {
+    const handleAvatarUpdate = () => {
+      setSrc(getStoredCustomAvatar() || DEFAULT_AVATAR_SRC);
+    };
+    window.addEventListener('stardusty:avatar-changed', handleAvatarUpdate);
+    return () => window.removeEventListener('stardusty:avatar-changed', handleAvatarUpdate);
+  }, []);
+
   return (
     <img
-      src={avatar.src}
-      alt={`${avatar.label} (${avatar.archetype})`}
+      src={src}
+      alt="Profile photo"
       referrerPolicy="no-referrer"
       loading="lazy"
       decoding="async"
       onError={(e) => {
-        if (e.currentTarget.src.endsWith('/avatars/anime_avatar_cyber.jpg')) return;
-        e.currentTarget.src = '/avatars/anime_avatar_cyber.jpg';
+        if (e.currentTarget.src !== DEFAULT_AVATAR_SRC) {
+          e.currentTarget.src = DEFAULT_AVATAR_SRC;
+        }
       }}
-      className={`${className} rounded-full object-cover object-[center_25%] select-none bg-[#1a1b22]`}
+      className={`${className} rounded-full object-cover object-center select-none bg-[#141418]`}
       draggable={false}
     />
   );
@@ -150,6 +162,7 @@ const MOBILE_DOCK_ITEMS: ReadonlyArray<{
   { id: 'home', label: 'Home', Icon: Home },
   { id: 'movies', label: 'Movies', Icon: Clapperboard },
   { id: 'tv', label: 'Series', Icon: Tv },
+  { id: 'library', label: 'Library', Icon: Bookmark },
   { id: '4k', label: '4K', Icon: FourKIcon }
 ];
 
@@ -158,14 +171,14 @@ const MORE_NAV_ITEMS: ReadonlyArray<{
   label: string;
   Icon: React.ComponentType<{ className?: string }>;
 }> = [
-  { id: 'anime', label: 'Anime', Icon: Flame },
-  { id: 'bollywood', label: 'Bollywood', Icon: Film },
-  { id: 'kdrama', label: 'K-Drama', Icon: Sparkles },
-  { id: 'pakistani', label: 'Pakistani', Icon: Tv },
-  { id: 'sports', label: 'Sports', Icon: Trophy },
-  { id: 'nextpage', label: 'Discover', Icon: Compass },
-  { id: 'popular', label: 'New & Popular', Icon: TrendingUp },
-  { id: 'downloads', label: 'Downloaded', Icon: Download }
+  { id: 'library', label: 'My Library', Icon: Bookmark },
+  { id: 'anime', label: 'Anime & Animation', Icon: Sparkles },
+  { id: 'bollywood', label: 'Hindi & Bollywood', Icon: Clapperboard },
+  { id: 'kdrama', label: 'Korean Dramas', Icon: Tv },
+  { id: 'pakistani', label: 'Pakistani Dramas', Icon: Film },
+  { id: 'sports', label: 'Sports & Fightzone', Icon: Trophy },
+  { id: 'nextpage', label: 'Discover All', Icon: Compass },
+  { id: 'popular', label: 'Trending Now', Icon: TrendingUp }
 ];
 
 function getNotificationKey(item: MediaItem): string {
@@ -192,7 +205,6 @@ const NavbarComponent: React.FC<NavbarProps> = ({
   onOpenSettings,
   onOpenProfiles,
   onOpenReport,
-  onOpenEarnPremium,
   onOpenPickOne
 }) => {
   const [isScrolled, setIsScrolled] = useState(false);
@@ -221,10 +233,15 @@ const NavbarComponent: React.FC<NavbarProps> = ({
   const moreTriggerRef = useRef<HTMLButtonElement>(null);
   const mobileMoreTriggerRef = useRef<HTMLButtonElement>(null);
 
+  const isMobileDockTab = useMemo(
+    () => MOBILE_DOCK_ITEMS.some((item) => item.id === activeTab),
+    [activeTab]
+  );
   const isMoreActive = useMemo(
     () => MORE_NAV_ITEMS.some((item) => item.id === activeTab),
     [activeTab]
   );
+  const isMobileMoreActive = !isSearchOpen && !isMobileDockTab && isMoreActive;
   const activeMoreItem = useMemo(
     () => MORE_NAV_ITEMS.find((item) => item.id === activeTab),
     [activeTab]
@@ -237,15 +254,34 @@ const NavbarComponent: React.FC<NavbarProps> = ({
       return 'My Profile';
     }
   });
-  const [selectedAvatarId, setSelectedAvatarId] = useState<AnimeAvatarId>(() => {
-    try {
-      const saved = localStorage.getItem('flix_profile_avatar');
-      if (isAnimeAvatarId(saved)) {
-        return saved;
+  const [customAvatar, setCustomAvatar] = useState<string | null>(() => getStoredCustomAvatar());
+  const [isSaveSuccess, setIsSaveSuccess] = useState(false);
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    const handleAvatarChange = () => setCustomAvatar(getStoredCustomAvatar());
+    window.addEventListener('stardusty:avatar-changed', handleAvatarChange);
+    return () => window.removeEventListener('stardusty:avatar-changed', handleAvatarChange);
+  }, []);
+
+  const handleAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        saveStoredCustomAvatar(reader.result);
+        setCustomAvatar(reader.result);
       }
-    } catch {}
-    return 'cyber';
-  });
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleResetAvatar = () => {
+    clearStoredCustomAvatar();
+    setCustomAvatar(null);
+  };
   const [profileSaveMessage, setProfileSaveMessage] = useState('');
   const [readNotificationIds, setReadNotificationIds] = useState<string[]>(() => {
     try {
@@ -280,7 +316,6 @@ const NavbarComponent: React.FC<NavbarProps> = ({
       const active = getActiveProfile();
       setActiveProfileMeta(active);
       setProfileName(active.name);
-      setSelectedAvatarId(active.avatarId);
     };
     const syncReminders = () => setReminders(loadReminders());
     window.addEventListener(PROFILES_EVENT, syncProfile);
@@ -303,15 +338,6 @@ const NavbarComponent: React.FC<NavbarProps> = ({
     }
   }, [readNotificationIds]);
 
-  const selectAvatar = (avatarId: AnimeAvatarId) => {
-    setSelectedAvatarId(avatarId);
-    try {
-      localStorage.setItem('flix_profile_avatar', avatarId);
-    } catch {
-      // ignore storage errors
-    }
-  };
-
   const saveProfileName = () => {
     const trimmedName = profileName.trim().slice(0, 32);
     if (!trimmedName) {
@@ -321,7 +347,12 @@ const NavbarComponent: React.FC<NavbarProps> = ({
     try {
       localStorage.setItem('flix_profile_name', trimmedName);
       setProfileName(trimmedName);
-      setProfileSaveMessage('Saved');
+      setProfileSaveMessage('');
+      setIsSaveSuccess(true);
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = setTimeout(() => {
+        setIsSaveSuccess(false);
+      }, 3500);
     } catch {
       setProfileSaveMessage('Could not save your profile name in this browser.');
     }
@@ -533,8 +564,6 @@ const NavbarComponent: React.FC<NavbarProps> = ({
     </div>
   );
 
-  const activeAvatar = resolveAnimeAvatar(selectedAvatarId);
-
   const renderProfileMenu = () => (
     <div
       data-testid="profile-menu-dropdown"
@@ -543,7 +572,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
       {/* Header Identity */}
       <div className="px-4 py-3.5 border-b border-white/[0.08] flex items-center gap-3.5">
         <div className="h-12 w-12 rounded-full overflow-hidden ring-1 ring-white/25 bg-[#0b0b0d] shrink-0 shadow-lg">
-          <AnimeProfileAvatarIcon avatarId={selectedAvatarId} className="h-12 w-12" />
+          <UserProfileAvatarIcon className="h-12 w-12" />
         </div>
         <div className="min-w-0 flex-1">
           <p className="text-sm font-bold text-white truncate tracking-tight flex items-center gap-1.5">
@@ -554,63 +583,36 @@ const NavbarComponent: React.FC<NavbarProps> = ({
               </span>
             )}
           </p>
-          <p className="text-[11px] text-white/55 font-medium truncate">
-            {activeAvatar.label} · {activeAvatar.archetype}
+          <p className="text-[11px] text-white/50 font-medium truncate">
+            {customAvatar ? 'Custom profile photo' : 'Default profile photo'}
           </p>
         </div>
       </div>
 
-      {/* HD Front-Profile Anime Avatar Picker (7 characters) */}
-      <div className="px-4 py-3.5 border-b border-white/[0.08]">
-        <div className="flex items-center justify-between mb-2.5">
-          <p className="text-[11px] font-medium text-white/60">Choose anime character</p>
-          <span className="text-[10.5px] text-white/40 tabular-nums">{ANIME_AVATARS.length} styles</span>
+      {/* Profile Photo Option (Upload any photo) */}
+      <div className="px-4 py-3 border-b border-white/[0.08]">
+        <div className="flex items-center justify-between mb-2">
+          <span className="text-[11px] font-semibold text-white/60">Profile Photo</span>
+          {customAvatar && (
+            <button
+              type="button"
+              onClick={handleResetAvatar}
+              className="text-[11px] text-white/50 hover:text-white transition-colors cursor-pointer"
+            >
+              Reset to default
+            </button>
+          )}
         </div>
-        <div
-          className="flex flex-wrap justify-center gap-x-2.5 gap-y-2.5"
-          role="radiogroup"
-          aria-label="Choose anime avatar"
-        >
-          {ANIME_AVATARS.map((avatar) => {
-            const isSelected = selectedAvatarId === avatar.id;
-            return (
-              <button
-                key={avatar.id}
-                type="button"
-                role="radio"
-                aria-checked={isSelected}
-                aria-label={`${avatar.label} — ${avatar.archetype} anime avatar`}
-                title={`${avatar.label} · ${avatar.archetype}`}
-                data-testid={`avatar-option-${avatar.id}`}
-                onClick={() => selectAvatar(avatar.id)}
-                className="group flex w-[64px] flex-col items-center gap-1 cursor-pointer focus:outline-none"
-              >
-                <span
-                  className={`relative block h-12 w-12 rounded-full overflow-hidden transition-all duration-150 ${
-                    isSelected
-                      ? 'ring-2 ring-white scale-105 shadow-[0_0_16px_rgba(255,255,255,0.3)]'
-                      : 'ring-1 ring-white/15 opacity-80 group-hover:opacity-100 group-hover:ring-white/50 group-focus-visible:ring-2 group-focus-visible:ring-white'
-                  }`}
-                >
-                  <img
-                    src={avatar.src}
-                    alt={`${avatar.label} (${avatar.archetype})`}
-                    referrerPolicy="no-referrer"
-                    className="h-full w-full object-cover object-[center_25%]"
-                    draggable={false}
-                  />
-                </span>
-                <span
-                  className={`text-[10px] leading-tight whitespace-nowrap truncate max-w-full transition-colors ${
-                    isSelected ? 'text-white font-semibold' : 'text-white/50 group-hover:text-white/80'
-                  }`}
-                >
-                  {avatar.label}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+        <label className="flex items-center justify-center gap-2 w-full py-2 px-3 rounded-xl border border-white/12 bg-white/[0.04] hover:bg-white/[0.08] hover:border-white/25 text-white text-xs font-semibold cursor-pointer transition-all">
+          <Camera className="w-3.5 h-3.5 text-white/70" />
+          <span>{customAvatar ? 'Change Photo' : 'Upload Any Photo'}</span>
+          <input
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={handleAvatarUpload}
+          />
+        </label>
       </div>
 
       {/* Profile Name Editor */}
@@ -619,27 +621,35 @@ const NavbarComponent: React.FC<NavbarProps> = ({
           htmlFor="flix-profile-name"
           className="block text-[11px] font-medium text-white/55 mb-1.5"
         >
-          Profile name
+          Profile Name
         </label>
         <div className="flex items-center gap-2">
           <input
             id="flix-profile-name"
+            type="text"
+            data-testid="profile-name-input"
             value={profileName}
             maxLength={32}
             onChange={(event) => {
               setProfileName(event.target.value);
-              setProfileSaveMessage('');
+              setIsSaveSuccess(false);
             }}
             className="min-w-0 flex-1 rounded-full bg-white/[0.06] border border-white/10 px-3.5 py-1.5 text-xs text-white placeholder-white/40 focus:outline-none focus:border-white/40"
           />
           <button
             type="button"
             onClick={saveProfileName}
-            className="px-3.5 py-1.5 bg-white hover:bg-[#e8e8ea] rounded-full text-[#0b0b0d] text-[11.5px] font-bold cursor-pointer transition-colors shrink-0"
+            className="px-4 py-1.5 bg-white hover:bg-[#e8e8ea] rounded-full text-[#0b0b0d] text-[11.5px] font-bold cursor-pointer transition-colors shrink-0"
           >
             Save
           </button>
         </div>
+        {isSaveSuccess && (
+          <div className="mt-2 flex items-center gap-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 px-3 py-1.5 text-[11px] font-bold text-emerald-400 animate-fade-in">
+            <Check className="w-3.5 h-3.5 shrink-0" />
+            <span>Profile name saved successfully!</span>
+          </div>
+        )}
         {profileSaveMessage && (
           <p role="status" className="mt-1.5 text-[11px] text-white/70">
             {profileSaveMessage}
@@ -658,6 +668,13 @@ const NavbarComponent: React.FC<NavbarProps> = ({
           {watchlistCount > 0 && (
             <span className="ml-auto text-[11px] text-white/45 tabular-nums">{watchlistCount}</span>
           )}
+        </button>
+        <button
+          onClick={() => handleNavigation('library')}
+          className="w-full text-left px-4 py-2 hover:bg-white/[0.06] text-white/85 hover:text-white flex items-center gap-2.5 cursor-pointer"
+        >
+          <Bookmark className="w-4 h-4 text-white/65" />
+          <span>My Library</span>
         </button>
         <button
           onClick={() => handleNavigation('downloads')}
@@ -694,25 +711,6 @@ const NavbarComponent: React.FC<NavbarProps> = ({
             </span>
           )}
         </button>
-        <button
-          type="button"
-          data-testid="profile-get-app-button"
-          onClick={async () => {
-            setIsProfileOpen(false);
-            if (isInstallable) {
-              await install();
-            } else {
-              setShowAppModal(true);
-            }
-          }}
-          className="w-full cursor-pointer px-4 py-2 text-left text-white/85 transition-colors hover:bg-white/[0.06] hover:text-white flex items-center gap-2.5"
-        >
-          <Smartphone className="h-4 w-4 text-white/65" />
-          <span>Get the app</span>
-          <span className="ml-auto rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold text-white/70">
-            PWA
-          </span>
-        </button>
         {onOpenProfiles && (
           <button
             type="button"
@@ -725,37 +723,6 @@ const NavbarComponent: React.FC<NavbarProps> = ({
           >
             <Users className="h-4 w-4 text-white/65" />
             <span>Switch / Add Profile</span>
-          </button>
-        )}
-        {onOpenEarnPremium && (
-          <button
-            type="button"
-            data-testid="profile-earn-premium-button"
-            onClick={() => {
-              setIsProfileOpen(false);
-              onOpenEarnPremium();
-            }}
-            className="w-full cursor-pointer px-4 py-2 text-left text-amber-200 transition-colors hover:bg-amber-400/10 hover:text-amber-100 flex items-center gap-2.5"
-          >
-            <Gift className="h-4 w-4 text-amber-300" />
-            <span>Earn Free Premium</span>
-            <span className="ml-auto rounded-full bg-amber-400/20 px-2 py-0.5 text-[10px] font-bold text-amber-200">
-              Free
-            </span>
-          </button>
-        )}
-        {onOpenPickOne && (
-          <button
-            type="button"
-            data-testid="profile-pick-one-button"
-            onClick={() => {
-              setIsProfileOpen(false);
-              onOpenPickOne();
-            }}
-            className="w-full cursor-pointer px-4 py-2 text-left text-white/85 transition-colors hover:bg-white/[0.06] hover:text-white flex items-center gap-2.5"
-          >
-            <Shuffle className="h-4 w-4 text-white/65" />
-            <span>Pick One For Me</span>
           </button>
         )}
         {onOpenReport && (
@@ -775,6 +742,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
         {onOpenSettings && (
           <button
             type="button"
+            data-testid="profile-settings-button"
             onClick={() => {
               setIsProfileOpen(false);
               onOpenSettings();
@@ -785,14 +753,12 @@ const NavbarComponent: React.FC<NavbarProps> = ({
             <span>Settings</span>
           </button>
         )}
-      </div>
-
-      <div className="py-1 border-t border-white/[0.08]">
         <button
+          type="button"
           onClick={() => setIsProfileOpen(false)}
-          className="w-full text-left px-4 py-2 hover:bg-white/[0.06] text-white/50 hover:text-white flex items-center gap-2.5 transition-colors cursor-pointer"
+          className="w-full cursor-pointer px-4 py-2 text-left text-white/55 transition-colors hover:bg-white/[0.06] hover:text-white flex items-center gap-2.5 border-t border-white/[0.08]"
         >
-          <LogOut className="w-4 h-4" />
+          <LogOut className="h-4 w-4 text-white/45" />
           <span>Close Menu</span>
         </button>
       </div>
@@ -815,17 +781,17 @@ const NavbarComponent: React.FC<NavbarProps> = ({
           : 'fixed inset-x-4 bottom-[82px] mx-auto max-w-[364px] max-h-[calc(100dvh-165px)] overflow-y-auto rounded-[24px] border border-white/[0.14] bg-[#11131c]/97 backdrop-blur-2xl p-4 shadow-[0_28px_72px_rgba(0,0,0,0.88),inset_0_1px_0_rgba(255,255,255,0.14)] z-50 text-xs animate-fade-in'
       }
     >
-      <div className="px-1 pb-2.5 mb-3 flex items-center justify-between border-b border-white/[0.08]">
+      <div className="px-1 pb-3 mb-3 flex items-center justify-between border-b border-white/[0.08]">
         <div className="flex items-center gap-2">
-          <span className="grid h-6 w-6 place-items-center rounded-lg bg-white/[0.08] border border-white/[0.1] text-white/85">
-            <Clapperboard className="h-3.5 w-3.5" />
+          <span className="grid h-6 w-6 place-items-center rounded-lg bg-white/[0.08] text-white/90">
+            <Compass className="h-3.5 w-3.5" />
           </span>
-          <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-white/85">
-            Explore Hubs
+          <span className="text-xs font-bold uppercase tracking-wider text-white">
+            Categories
           </span>
         </div>
-        <span className="rounded-full border border-white/[0.1] bg-white/[0.05] px-2.5 py-0.5 text-[10px] font-semibold tracking-wide text-white/60">
-          4K &amp; HD
+        <span className="rounded-full border border-white/10 bg-white/[0.06] px-2.5 py-0.5 text-[10px] font-semibold text-white/70">
+          Ultra HD
         </span>
       </div>
 
@@ -838,17 +804,17 @@ const NavbarComponent: React.FC<NavbarProps> = ({
               type="button"
               data-testid={`more-nav-item-${id}`}
               onClick={() => handleNavigation(id)}
-              className={`group flex items-center gap-2.5 rounded-xl border px-2.5 py-2.5 text-left transition-all duration-150 cursor-pointer ${
+              className={`group flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-all duration-150 cursor-pointer ${
                 isCurrent
-                  ? 'border-white bg-white font-bold text-[#0b0b0d] shadow-[0_6px_18px_rgba(255,255,255,0.16)]'
-                  : 'border-white/[0.08] bg-white/[0.035] font-medium text-white/88 hover:border-white/[0.2] hover:bg-white/[0.09] hover:text-white active:scale-[0.98]'
+                  ? 'border-white bg-white font-bold text-[#0b0b0d] shadow-[0_4px_16px_rgba(255,255,255,0.18)]'
+                  : 'border-white/[0.08] bg-white/[0.035] font-medium text-white/85 hover:border-white/20 hover:bg-white/[0.08] hover:text-white active:scale-[0.98]'
               }`}
             >
               <span
                 className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg transition-colors ${
                   isCurrent
                     ? 'bg-[#0b0b0d]/10 text-[#0b0b0d]'
-                    : 'bg-white/[0.07] text-white/75 group-hover:bg-white/[0.12] group-hover:text-white'
+                    : 'bg-white/[0.07] text-white/70 group-hover:bg-white/[0.12] group-hover:text-white'
                 }`}
               >
                 <Icon className="h-3.5 w-3.5" />
@@ -856,17 +822,6 @@ const NavbarComponent: React.FC<NavbarProps> = ({
               <span className="min-w-0 flex-1 truncate text-[12.5px] leading-tight">
                 {label}
               </span>
-              {id === 'downloads' && downloadsCount > 0 && (
-                <span
-                  className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
-                    isCurrent
-                      ? 'bg-[#0b0b0d]/12 text-[#0b0b0d]'
-                      : 'bg-white/12 text-white/85'
-                  }`}
-                >
-                  {downloadsCount}
-                </span>
-              )}
             </button>
           );
         })}
@@ -983,8 +938,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                 className="kn-icon relative overflow-hidden"
                 aria-label="Account profile"
               >
-                <AnimeProfileAvatarIcon
-                  avatarId={selectedAvatarId}
+                <UserProfileAvatarIcon
                   className="h-[30px] w-[30px] ring-1 ring-white/25"
                 />
               </button>
@@ -1045,8 +999,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
               className="kn-macct overflow-hidden"
               aria-label="Mobile account profile"
             >
-              <AnimeProfileAvatarIcon
-                avatarId={selectedAvatarId}
+              <UserProfileAvatarIcon
                 className="h-[30px] w-[30px]"
               />
             </button>
@@ -1084,12 +1037,12 @@ const NavbarComponent: React.FC<NavbarProps> = ({
             setIsNotificationsOpen(false);
           }}
           aria-label="More categories"
-          className={`kn-dtab ${isMoreActive ? 'is-on' : ''}`}
+          className={`kn-dtab ${isMobileMoreActive ? 'is-on' : ''}`}
         >
           <ChevronDown
             className={`h-[18px] w-[18px] shrink-0 transition-transform ${isMoreOpen ? 'rotate-180' : ''}`}
           />
-          {isMoreActive && <span>{activeMoreItem?.label || 'More'}</span>}
+          {isMobileMoreActive && <span>{activeMoreItem?.label || 'More'}</span>}
         </button>
 
         <button

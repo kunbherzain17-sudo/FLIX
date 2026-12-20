@@ -564,12 +564,19 @@ export function buildIsolatedWidgetSrcDoc(options: {
     width: 100%;
     height: 100%;
     display: flex;
-    align-items: center;
+    align-items: stretch;
     justify-content: center;
     overflow: hidden;
   }
-  img { max-width: 100%; height: auto; object-fit: cover; border-radius: 8px; }
-  a { color: #ffffff; text-decoration: none; }
+  #${safeContainerId} > * {
+    width: 100% !important;
+    height: 100% !important;
+    max-width: 100% !important;
+    max-height: 100% !important;
+  }
+  img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  iframe { width: 100%; height: 100%; border: 0; display: block; }
+  a { color: #ffffff; text-decoration: none; display: block; width: 100%; height: 100%; }
 </style>
 </head>
 <body>
@@ -579,13 +586,21 @@ export function buildIsolatedWidgetSrcDoc(options: {
       var slot = document.getElementById("${safeContainerId}");
       var notified = false;
       var obs = null;
+      function hasVisibleAdContent() {
+        if (!slot) return false;
+        var text = (slot.innerText || '').replace(/\\s+/g, ' ').trim();
+        if (text.length >= 2) return true;
+        var nodes = slot.querySelectorAll('iframe, img, ins, a, video, canvas, svg');
+        for (var i = 0; i < nodes.length; i++) {
+          var rect = nodes[i].getBoundingClientRect();
+          if (rect && rect.width >= 20 && rect.height >= 20) {
+            return true;
+          }
+        }
+        return document.body.querySelectorAll('iframe, img, ins').length > 0;
+      }
       function notifyReady() {
-        if (notified || !slot) return;
-        var hasContent =
-          slot.children.length > 0 ||
-          (slot.innerText && slot.innerText.trim().length > 0) ||
-          document.querySelectorAll('iframe, img, ins, a, video').length > 0;
-        if (!hasContent) return;
+        if (notified || !hasVisibleAdContent()) return;
         notified = true;
         if (obs) {
           obs.disconnect();
@@ -595,20 +610,29 @@ export function buildIsolatedWidgetSrcDoc(options: {
           window.parent.postMessage({ type: 'stardusty-widget-ready', frameId: "${safeFrameId}" }, '*');
         } catch (e) {}
       }
-      if (slot && typeof MutationObserver !== 'undefined') {
+      function notifyError() {
+        if (notified) return;
+        try {
+          window.parent.postMessage({ type: 'stardusty-widget-error', frameId: "${safeFrameId}" }, '*');
+        } catch (e) {}
+      }
+      if (typeof MutationObserver !== 'undefined') {
         obs = new MutationObserver(notifyReady);
         obs.observe(document.body, { childList: true, subtree: true });
       }
       window.setTimeout(function () {
         notifyReady();
+        if (!notified) {
+          notifyError();
+        }
         if (obs) {
           obs.disconnect();
           obs = null;
         }
-      }, 3000);
+      }, 7500);
     })();
   </script>
-  <script async data-cfasync="false" src="${safeScriptUrl}"></script>
+  <script async data-cfasync="false" src="${safeScriptUrl}" onerror="try{window.parent.postMessage({type:'stardusty-widget-error',frameId:'${safeFrameId}'},'*')}catch(e){}"></script>
 </body>
 </html>`;
 }

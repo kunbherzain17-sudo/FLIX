@@ -22,7 +22,7 @@ interface NativeAdWidgetFrameProps {
   children?: React.ReactNode;
 }
 
-const MAX_ACTIVE_WIDGET_IFRAMES = 2;
+const MAX_ACTIVE_WIDGET_IFRAMES = 8;
 const activeWidgetFrameIds = new Set<string>();
 
 export const NativeAdWidgetFrame: React.FC<NativeAdWidgetFrameProps> = ({
@@ -163,17 +163,16 @@ export const NativeAdWidgetFrame: React.FC<NativeAdWidgetFrameProps> = ({
 
     const handleMessage = (event: MessageEvent) => {
       const payload = event.data as { type?: string; frameId?: string } | null;
-      if (
-        payload &&
-        payload.type === 'stardusty-widget-ready' &&
-        payload.frameId === frameId
-      ) {
+      if (!payload || payload.frameId !== frameId) return;
+      if (payload.type === 'stardusty-widget-ready') {
         setWidgetHasContent(true);
         const dedupeKey = `widget-${refreshKey}-${widgetScriptUrl}`;
         if (firedKeyRef.current !== dedupeKey) {
           firedKeyRef.current = dedupeKey;
           onImpressionRef.current?.('widget');
         }
+      } else if (payload.type === 'stardusty-widget-error') {
+        setWidgetFailed(true);
       }
     };
 
@@ -184,22 +183,18 @@ export const NativeAdWidgetFrame: React.FC<NativeAdWidgetFrameProps> = ({
   }, [frameId, refreshKey, widgetScriptUrl, widgetSrcDoc]);
 
   const showActiveOutstream = Boolean(activeVideoUrl && hasOutstreamFrame);
-  const showActiveWidget = Boolean(widgetSrcDoc && widgetHasContent && !widgetFailed);
+  const showActiveWidget = Boolean(widgetSrcDoc && !widgetFailed && !activeVideoUrl);
 
   return (
-    <div className={`relative overflow-hidden ${className}`}>
-      {/* 1. Underlying fallback visual (ALWAYS crisp while loading/unfilled so slot is NEVER empty or black) */}
-      <div
-        className={`h-full w-full transition-opacity duration-300 ${
-          showActiveOutstream || showActiveWidget
-            ? 'opacity-0 pointer-events-none'
-            : 'opacity-100'
-        }`}
-      >
-        {children}
-      </div>
+    <div className={`relative overflow-hidden bg-[#0e0f14] ${className}`}>
+      {/* 1. Underlying fallback content (only shown if video & ad widget are absent/blocked) */}
+      {!showActiveOutstream && !showActiveWidget && children && (
+        <div className="h-full w-full">
+          {children}
+        </div>
+      )}
 
-      {/* 2. Active Outstream Video (if VAST or fallback MP4 has decoded frames) */}
+      {/* 2. Active Outstream Video */}
       {activeVideoUrl && (
         <>
           <video
@@ -214,7 +209,7 @@ export const NativeAdWidgetFrame: React.FC<NativeAdWidgetFrameProps> = ({
             onLoadedData={() => setHasOutstreamFrame(true)}
             onPlaying={() => setHasOutstreamFrame(true)}
             onError={() => setVideoFailed(true)}
-            className={`absolute inset-0 z-10 h-full w-full object-cover bg-[#0b0b0f] transition-opacity duration-300 ${
+            className={`absolute inset-0 z-10 h-full w-full object-cover bg-[#0b0b0f] transition-opacity duration-200 ${
               hasOutstreamFrame ? 'opacity-100' : 'opacity-0 pointer-events-none'
             }`}
           />
@@ -237,17 +232,16 @@ export const NativeAdWidgetFrame: React.FC<NativeAdWidgetFrameProps> = ({
         </>
       )}
 
-      {/* 3. Isolated Ad-Network Native Banner Slot (unique document per card eliminates ID collisions) */}
-      {widgetSrcDoc && !widgetFailed && !activeVideoUrl && (
+      {/* 3. Real Ad-Network Banner Slot (visible directly without fake placeholder scrims) */}
+      {showActiveWidget && (
         <div
           data-testid="native-widget-slot"
-          className={`absolute inset-0 z-10 h-full w-full overflow-hidden transition-opacity duration-300 ${
-            widgetHasContent ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
-          }`}
+          data-widget-ready={widgetHasContent ? 'true' : 'false'}
+          className="absolute inset-0 z-10 h-full w-full overflow-hidden"
         >
           <iframe
             key={frameId}
-            title="Sponsored banner content"
+            title="Advertisement"
             srcDoc={widgetSrcDoc}
             sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox allow-same-origin"
             loading="lazy"

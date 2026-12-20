@@ -167,7 +167,7 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
 
   const handlePlay = (e?: React.MouseEvent) => {
     e?.stopPropagation?.();
-    onPlay(media);
+    onMoreInfo(media);
   };
 
   const isUpcomingTrailerOnly = isComingSoonMedia(media);
@@ -228,8 +228,8 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
             className="absolute inset-0 z-10 w-full cursor-pointer focus-visible:outline-offset-[-3px]"
             aria-label={
               isUpcomingTrailerOnly
-                ? `Watch official trailer for ${media.title}`
-                : `Start playback for ${media.title}`
+                ? `View info and trailer for ${media.title}`
+                : `View info for ${media.title}`
             }
             data-testid="media-card-poster"
           >
@@ -272,21 +272,16 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
             <span className="kino-4k-badge">4K</span>
           )}
 
-          {/* SweetFox Hover Overlay: centered frosted circle play + top-right glass circles */}
-          <div
-            onClick={(event) => handlePlay(event)}
-            className="pointer-events-none absolute inset-0 z-30 opacity-0 transition-opacity duration-200 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 bg-gradient-to-t from-black/65 via-transparent to-black/25"
-          >
-            <button
-              type="button"
-              onClick={(event) => handlePlay(event)}
-              className="kino-card-play flix-card-play-pill absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 cursor-pointer"
-              aria-label={`Play ${media.title}`}
+          {/* SweetFox Hover Overlay: centered frosted circle play cue + top-right glass circles */}
+          <div className="pointer-events-none absolute inset-0 z-30 opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-within:opacity-100 bg-gradient-to-t from-black/65 via-transparent to-black/25">
+            <span
+              aria-hidden="true"
+              className="kino-card-play flix-card-play-pill pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
             >
               <Play className="h-[18px] w-[18px] fill-current ml-0.5" />
-            </button>
+            </span>
 
-            <div className="absolute right-2.5 top-2.5 flex items-center gap-1.5">
+            <div className="pointer-events-none group-hover:pointer-events-auto group-focus-within:pointer-events-auto absolute right-2.5 top-2.5 flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={(event) => {

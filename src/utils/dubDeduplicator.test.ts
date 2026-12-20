@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { deduplicateDubTracks, canonicalizeDubLanguage, DubTrackCandidate, SUPPORTED_DUB_LANGUAGES } from './dubDeduplicator';
+import {
+  deduplicateDubTracks,
+  canonicalizeDubLanguage,
+  buildGenuineDetailAudioOptions,
+  DubTrackCandidate,
+  SUPPORTED_DUB_LANGUAGES
+} from './dubDeduplicator';
 
 test('canonicalizeDubLanguage maps language aliases to a single canonical code', () => {
   assert.equal(canonicalizeDubLanguage('eng', 'English').code, 'en');
@@ -116,5 +122,69 @@ test('SUPPORTED_DUB_LANGUAGES supports 45+ global & regional languages cleanly',
   assert.equal(canonicalizeDubLanguage('guj', 'Gujarati').code, 'gu');
   assert.equal(canonicalizeDubLanguage('ukr', 'Ukrainian').code, 'uk');
   assert.equal(canonicalizeDubLanguage('swa', 'Swahili').code, 'sw');
+});
+
+test('buildGenuineDetailAudioOptions shows only verified tracks and falls back cleanly to original', () => {
+  const emptyFallback = buildGenuineDetailAudioOptions([], 'ko');
+  assert.deepEqual(emptyFallback, [
+    {
+      code: 'original',
+      label: 'Korean (Original)',
+      nativeName: '한국어',
+      isOriginal: true
+    }
+  ]);
+
+  const unplayableOnly = buildGenuineDetailAudioOptions(
+    [
+      {
+        id: 'fake-no-url',
+        lang: 'ml',
+        languageName: 'Malayalam',
+        label: 'Malayalam',
+        sourceType: 'hls-dub'
+      }
+    ],
+    'en'
+  );
+  assert.equal(unplayableOnly.length, 1);
+  assert.equal(unplayableOnly[0].code, 'original');
+  assert.equal(unplayableOnly[0].label, 'English (Original)');
+
+  const genuine = buildGenuineDetailAudioOptions(
+    [
+      {
+        id: 'orig:eng',
+        lang: 'eng',
+        languageName: 'English',
+        label: 'English',
+        sourceType: 'hls-audio',
+        audioTrackIndex: 0,
+        isOriginal: true
+      },
+      {
+        id: 'dub:hin',
+        lang: 'hin',
+        languageName: 'Hindi',
+        label: 'Hindi Dub',
+        sourceType: 'hls-dub',
+        streamUrl: '/api/hls-proxy?url=https://example.com/hi.m3u8'
+      },
+      {
+        id: 'dub:hi-dup',
+        lang: 'hi',
+        languageName: 'Hindi',
+        label: 'Hindi Duplicate',
+        sourceType: 'mp4-dub',
+        streamUrl: '/api/stream-proxy?url=https://example.com/hi.mp4'
+      }
+    ],
+    'en'
+  );
+  assert.equal(genuine.length, 2);
+  assert.equal(genuine[0].code, 'original');
+  assert.equal(genuine[0].label, 'English (Original)');
+  assert.equal(genuine[1].code, 'hi');
+  assert.equal(genuine[1].label, 'Hindi');
 });
 

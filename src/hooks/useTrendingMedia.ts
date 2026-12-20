@@ -1787,9 +1787,9 @@ export function useTrendingMedia(): UseTrendingMediaReturn {
   const [watchlist, setWatchlist] = useState<(number | string)[]>(() => {
     try {
       const saved = localStorage.getItem('netflix_clone_watchlist');
-      return saved ? JSON.parse(saved) : [693134, 579974, 1429, 93405, 87083, 66732];
+      return saved ? JSON.parse(saved) : [];
     } catch {
-      return [693134, 579974, 1429, 93405, 87083, 66732];
+      return [];
     }
   });
 

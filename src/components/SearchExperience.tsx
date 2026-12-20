@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useMemo } from 'react';
+import React, { useRef, useEffect, useMemo, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import { MediaItem } from '../types/media';
 import { MediaCard } from './MediaCard';
@@ -72,6 +72,33 @@ export const SearchExperience: React.FC<SearchExperienceProps> = ({
   onSelectTab
 }) => {
   const inputRef = useRef<HTMLInputElement>(null);
+  const [localQuery, setLocalQuery] = useState(searchQuery);
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    setLocalQuery(searchQuery);
+  }, [searchQuery]);
+
+  useEffect(() => {
+    return () => {
+      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+    };
+  }, []);
+
+  const handleInputChange = (val: string) => {
+    setLocalQuery(val);
+    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+    debounceTimerRef.current = setTimeout(() => {
+      onSearchChange(val);
+    }, 100);
+  };
+
+  const handleClear = () => {
+    setLocalQuery('');
+    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+    onClearSearch();
+    inputRef.current?.focus();
+  };
 
   useEffect(() => {
     if (isSearchInputVisible) {
@@ -82,12 +109,15 @@ export const SearchExperience: React.FC<SearchExperienceProps> = ({
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault();
+      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+      onSearchChange(localQuery);
       inputRef.current?.blur();
       onSubmitSearch?.();
     }
   };
 
-  const hasActiveQuery = Boolean(searchQuery.trim());
+  const hasActiveQuery = Boolean(localQuery.trim() || searchQuery.trim());
+  const displayQuery = localQuery.trim() || searchQuery.trim();
   const hasCustomFilter = typeFilter !== 'all' || (genreFilter && genreFilter !== 'Any genre') || sortMode !== 'relevance';
   const showResults = hasActiveQuery || hasCustomFilter;
 
@@ -118,7 +148,7 @@ export const SearchExperience: React.FC<SearchExperienceProps> = ({
       {/* Heading */}
       <div className="text-center mb-7">
         <h1 className="text-[clamp(2rem,4vw,2.85rem)] font-extrabold tracking-[-0.025em] text-white">
-          {hasActiveQuery ? `Search Results for "${searchQuery}"` : 'Find something to watch'}
+          {hasActiveQuery ? `Search Results for "${displayQuery}"` : 'Find something to watch'}
         </h1>
       </div>
 
@@ -136,8 +166,8 @@ export const SearchExperience: React.FC<SearchExperienceProps> = ({
             ref={inputRef}
             type="text"
             enterKeyHint="search"
-            value={searchQuery}
-            onChange={(e) => onSearchChange(e.target.value)}
+            value={localQuery}
+            onChange={(e) => handleInputChange(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder="Films, series, people, or describe a story"
             aria-label="Search movies and series"
@@ -148,8 +178,7 @@ export const SearchExperience: React.FC<SearchExperienceProps> = ({
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                onClearSearch();
-                inputRef.current?.focus();
+                handleClear();
               }}
               className="p-1.5 rounded-full hover:bg-white/10 text-white/60 hover:text-white transition-colors cursor-pointer"
               aria-label="Clear search query"

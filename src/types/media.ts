@@ -50,6 +50,7 @@ export interface MediaItem {
   seasons?: Season[];
   initialSeason?: number;
   initialEpisode?: number;
+  initialAudioLanguage?: string;
   trailer_key?: string;
   catalogStatus?: 'coming-soon' | 'new-episode';
   catalogStatusDate?: string;

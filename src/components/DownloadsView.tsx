@@ -165,8 +165,8 @@ export const DownloadsView: React.FC<DownloadsViewProps> = ({
             <Zap className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>
               {isPriorityPassActive(passState)
-                ? `4K Priority Pass · ${formatPriorityPassRemaining(getPriorityPassRemainingMs(passState))}`
-                : 'Unlock 24h 4K Priority Pass'}
+                ? `4K Priority · ${formatPriorityPassRemaining(getPriorityPassRemainingMs(passState))}`
+                : 'Unlock 4K Priority'}
             </span>
           </button>
 
@@ -456,24 +456,17 @@ export const DownloadsView: React.FC<DownloadsViewProps> = ({
           <div className="mx-auto mb-4 grid h-16 w-16 place-items-center rounded-2xl border border-white/12 bg-[#1a1a20] text-white/80">
             <Download className="h-7 w-7" />
           </div>
-          <h2 className="text-xl font-bold text-white">No offline downloads yet</h2>
+          <h2 className="text-xl font-bold text-white">No Downloads Available</h2>
           <p className="mt-2 text-sm text-white/55 leading-relaxed">
-            Open any movie, series episode, K-Drama, or anime, tap <strong className="text-white">Download</strong>, and choose from the real available qualities (up to <strong className="text-white">4K</strong> when the source supports it). Multiple episodes and movie parts auto-group into clean playlists.
+            Download movies and shows to watch anywhere offline.
           </p>
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+          <div className="mt-6 flex justify-center">
             <button
               type="button"
               onClick={() => onSelectTab('movies')}
-              className="rounded-full bg-white px-5 py-2.5 text-xs font-bold text-[#0b0b0d] hover:bg-[#e8e8ea] cursor-pointer"
+              className="rounded-full bg-white px-6 py-2.5 text-xs font-bold text-[#0b0b0d] hover:bg-[#e8e8ea] cursor-pointer"
             >
-              Browse Movies
-            </button>
-            <button
-              type="button"
-              onClick={() => onSelectTab('kdrama')}
-              className="rounded-full border border-white/14 bg-[#18181d] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#222229] cursor-pointer"
-            >
-              Explore K-Drama
+              Browse Titles
             </button>
           </div>
         </div>

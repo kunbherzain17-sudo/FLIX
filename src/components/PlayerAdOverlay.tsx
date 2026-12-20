@@ -75,14 +75,14 @@ export const PlayerAdOverlay: React.FC<PlayerAdOverlayProps> = ({
     if (cfg.vastTagUrl && /^https?:\/\//i.test(cfg.vastTagUrl)) {
       setVastSettled(false);
       const controller = new AbortController();
-      // Fast 2.2s deadline so we never stall on a static box — immediately fall back to direct MP4 video
+      // Fast 1.8s deadline so we never stall on a loading spinner — switch right to direct MP4 video
       const timeout = window.setTimeout(() => {
         controller.abort();
         if (!cancelled) {
           setVastSettled(true);
           setUseFallbackClip(true);
         }
-      }, 2200);
+      }, 1800);
 
       fetchVastXmlText(cfg.vastTagUrl, controller.signal)
         .then((xml) => {
@@ -187,27 +187,49 @@ export const PlayerAdOverlay: React.FC<PlayerAdOverlayProps> = ({
     return () => window.clearTimeout(stallGuard);
   }, [activeVideoUrl, useFallbackClip, fallbackUrl]);
 
+  // Never trap the user on a black screen when both VAST and fallback ad video fail to load
+  useEffect(() => {
+    if (!fallbackFailed || completedRef.current) return;
+    const dismissTimer = window.setTimeout(() => {
+      if (!completedRef.current) {
+        completedRef.current = true;
+        onCompleteRef.current();
+      }
+    }, 100);
+    return () => window.clearTimeout(dismissTimer);
+  }, [fallbackFailed]);
+
   const skipThreshold = isRewarded
     ? totalSec
     : Math.min(totalSec, cfg.skipAfterSec);
   const remainingSec = Math.max(0, totalSec - elapsedSec);
   const remainingToSkip = Math.max(0, skipThreshold - elapsedSec);
-  const canSkip = !isRewarded && remainingToSkip <= 0;
+  const canSkip = fallbackFailed || (!isRewarded && remainingToSkip <= 0);
   const progressPercent = totalSec > 0 ? Math.min(100, Math.round((elapsedSec / totalSec) * 100)) : 0;
 
-  // Deterministic 1s countdown timer
+  // Smooth wall-clock countdown synced cleanly so ad timer never freezes
+  const startedAtMsRef = useRef<number>(Date.now());
+  useEffect(() => {
+    startedAtMsRef.current = Date.now();
+    setElapsedSec(0);
+    completedRef.current = false;
+  }, [mode, cfg.vastTagUrl]);
+
   useEffect(() => {
     const timer = window.setInterval(() => {
-      setElapsedSec((prev) => {
-        const next = prev + 1;
-        if (next >= totalSec && !completedRef.current) {
-          completedRef.current = true;
-          fireCompleteRef.current();
-          window.setTimeout(() => onCompleteRef.current(), 120);
-        }
-        return Math.min(totalSec, next);
-      });
-    }, 1000);
+      const wallElapsed = Math.floor((Date.now() - startedAtMsRef.current) / 1000);
+      const vidTime =
+        adVideoRef.current && Number.isFinite(adVideoRef.current.currentTime)
+          ? Math.floor(adVideoRef.current.currentTime)
+          : 0;
+      const effectiveElapsed = Math.min(totalSec, Math.max(wallElapsed, vidTime));
+      setElapsedSec(effectiveElapsed);
+      if (effectiveElapsed >= totalSec && !completedRef.current) {
+        completedRef.current = true;
+        fireCompleteRef.current();
+        window.setTimeout(() => onCompleteRef.current(), 80);
+      }
+    }, 250);
     return () => window.clearInterval(timer);
   }, [totalSec]);
 
@@ -222,15 +244,10 @@ export const PlayerAdOverlay: React.FC<PlayerAdOverlayProps> = ({
       className="absolute inset-0 z-[60] flex flex-col justify-between bg-black text-white select-none"
       onClick={(e) => e.stopPropagation()}
     >
-      {/* Minimal clean video spinner while first MP4 frame buffers (never a static text ad card) */}
-      {!hasVideoFrame && (
+      {/* Loading spinner while real ad video prepares */}
+      {!hasVideoFrame && !fallbackFailed && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black">
-          <div className="flex flex-col items-center gap-3">
-            <span className="h-8 w-8 rounded-full border-2 border-white/20 border-t-white animate-spin" />
-            <span className="text-xs font-medium text-white/60">
-              {isRewarded ? `Loading reward video for ${rewardLabel}…` : 'Starting sponsor video…'}
-            </span>
-          </div>
+          <span className="h-8 w-8 rounded-full border-2 border-white/20 border-t-white animate-spin" />
         </div>
       )}
 

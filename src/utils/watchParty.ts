@@ -1,3 +1,5 @@
+import { endpointRegistry } from '../ha/endpointRegistry';
+
 export interface WatchPartyMember {
   id: string;
   name: string;
@@ -147,13 +149,19 @@ export async function createWatchPartyRoom(params: {
   media: WatchPartyMediaRef | null;
   currentTime?: number;
 }): Promise<WatchPartyRoomSnapshot> {
-  const res = await fetch('/api/watch-party/create', {
+  const url = endpointRegistry.resolveApiUrl('/api/watch-party/create');
+  const res = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(params)
   });
   if (!res.ok) {
-    throw new Error('Could not create Watch Party room.');
+    const errPayload = await res.json().catch(() => ({}));
+    throw new Error(
+      typeof errPayload?.error === 'string' && errPayload.error
+        ? errPayload.error
+        : 'Could not create Watch Party room.'
+    );
   }
   return (await res.json()) as WatchPartyRoomSnapshot;
 }
@@ -161,7 +169,7 @@ export async function createWatchPartyRoom(params: {
 export async function fetchWatchPartyRoom(code: string): Promise<WatchPartyRoomSnapshot | null> {
   const clean = normalizePartyRoomCode(code);
   if (!clean) return null;
-  const res = await fetch(`/api/watch-party/${encodeURIComponent(clean)}`);
+  const res = await fetch(endpointRegistry.resolveApiUrl(`/api/watch-party/${encodeURIComponent(clean)}`));
   if (!res.ok) return null;
   return (await res.json()) as WatchPartyRoomSnapshot;
 }
@@ -173,13 +181,26 @@ export async function sendWatchPartyAction(
   const clean = normalizePartyRoomCode(code);
   if (!clean) return null;
   try {
-    const res = await fetch(`/api/watch-party/${encodeURIComponent(clean)}/action`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    });
+    const res = await fetch(
+      endpointRegistry.resolveApiUrl(`/api/watch-party/${encodeURIComponent(clean)}/action`),
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      }
+    );
     if (!res.ok) return null;
-    return (await res.json()) as WatchPartyRoomSnapshot;
+    const snapshot = (await res.json()) as WatchPartyRoomSnapshot;
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        const ch = new BroadcastChannel(`stardusty-wp-${clean}`);
+        ch.postMessage({ type: 'snapshot', snapshot });
+        ch.close();
+      }
+    } catch {
+      // ignore broadcast errors
+    }
+    return snapshot;
   } catch {
     return null;
   }
@@ -197,55 +218,114 @@ export function subscribeWatchPartyEvents(params: {
   onError?: () => void;
 }): () => void {
   const clean = normalizePartyRoomCode(params.code);
-  if (!clean || typeof EventSource === 'undefined') return () => {};
+  if (!clean) return () => {};
   const qs = new URLSearchParams({
     userId: params.userId,
     userName: params.userName
   }).toString();
-  const es = new EventSource(`/api/watch-party/${encodeURIComponent(clean)}/events?${qs}`);
 
-  es.addEventListener('state', (e) => {
-    try {
-      params.onState(JSON.parse((e as MessageEvent).data));
-    } catch {
-      // ignore malformed event
+  let closed = false;
+  let sseHealthy = false;
+  let es: EventSource | null = null;
+  let channel: BroadcastChannel | null = null;
+  let lastPolledUpdatedAt = 0;
+
+  if (typeof EventSource !== 'undefined') {
+    es = new EventSource(
+      endpointRegistry.resolveApiUrl(`/api/watch-party/${encodeURIComponent(clean)}/events?${qs}`)
+    );
+
+    es.onopen = () => {
+      sseHealthy = true;
+    };
+
+    es.addEventListener('state', (e) => {
+      sseHealthy = true;
+      try {
+        const snapshot = JSON.parse((e as MessageEvent).data) as WatchPartyRoomSnapshot;
+        lastPolledUpdatedAt = snapshot.updatedAt || Date.now();
+        params.onState(snapshot);
+      } catch {
+        // ignore malformed event
+      }
+    });
+    es.addEventListener('playback', (e) => {
+      try {
+        params.onPlayback(JSON.parse((e as MessageEvent).data));
+      } catch {
+        // ignore malformed event
+      }
+    });
+    es.addEventListener('chat', (e) => {
+      try {
+        params.onChat(JSON.parse((e as MessageEvent).data));
+      } catch {
+        // ignore malformed event
+      }
+    });
+    es.addEventListener('presence', (e) => {
+      try {
+        const parsed = JSON.parse((e as MessageEvent).data) as { members?: WatchPartyMember[] };
+        if (Array.isArray(parsed.members)) params.onPresence(parsed.members);
+      } catch {
+        // ignore malformed event
+      }
+    });
+    es.addEventListener('media', (e) => {
+      try {
+        const parsed = JSON.parse((e as MessageEvent).data);
+        if (parsed?.media && params.onMedia) params.onMedia(parsed);
+      } catch {
+        // ignore malformed event
+      }
+    });
+    es.onerror = () => {
+      sseHealthy = false;
+      params.onError?.();
+    };
+  }
+
+  try {
+    if (typeof BroadcastChannel !== 'undefined') {
+      channel = new BroadcastChannel(`stardusty-wp-${clean}`);
+      channel.onmessage = (event) => {
+        const data = event.data as { type?: string; snapshot?: WatchPartyRoomSnapshot } | null;
+        if (data?.type === 'snapshot' && data.snapshot) {
+          lastPolledUpdatedAt = Math.max(lastPolledUpdatedAt, data.snapshot.updatedAt || 0);
+          params.onState(data.snapshot);
+        }
+      };
     }
-  });
-  es.addEventListener('playback', (e) => {
+  } catch {
+    channel = null;
+  }
+
+  // Adaptive background HTTP poll ensures playback, voice notes & chat still sync even if Cloudflare buffers SSE
+  const pollTimer = window.setInterval(async () => {
+    if (closed) return;
+    if (sseHealthy && document.visibilityState === 'hidden') return;
     try {
-      params.onPlayback(JSON.parse((e as MessageEvent).data));
+      const snapshot = await fetchWatchPartyRoom(clean);
+      if (!snapshot || closed) return;
+      if (snapshot.updatedAt > lastPolledUpdatedAt || !sseHealthy) {
+        lastPolledUpdatedAt = snapshot.updatedAt || Date.now();
+        params.onState(snapshot);
+      }
     } catch {
-      // ignore malformed event
+      // transient poll hiccup; ignore
     }
-  });
-  es.addEventListener('chat', (e) => {
-    try {
-      params.onChat(JSON.parse((e as MessageEvent).data));
-    } catch {
-      // ignore malformed event
-    }
-  });
-  es.addEventListener('presence', (e) => {
-    try {
-      const parsed = JSON.parse((e as MessageEvent).data) as { members?: WatchPartyMember[] };
-      if (Array.isArray(parsed.members)) params.onPresence(parsed.members);
-    } catch {
-      // ignore malformed event
-    }
-  });
-  es.addEventListener('media', (e) => {
-    try {
-      const parsed = JSON.parse((e as MessageEvent).data);
-      if (parsed?.media && params.onMedia) params.onMedia(parsed);
-    } catch {
-      // ignore malformed event
-    }
-  });
-  es.onerror = () => {
-    params.onError?.();
-  };
+  }, 2400);
 
   return () => {
-    es.close();
+    closed = true;
+    window.clearInterval(pollTimer);
+    if (es) es.close();
+    if (channel) {
+      try {
+        channel.close();
+      } catch {
+        // ignore close error
+      }
+    }
   };
 }

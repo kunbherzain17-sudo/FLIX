@@ -1,38 +1,48 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
   <defs>
-    <radialGradient id="bgGlow" cx="50%" cy="52%" r="48%">
-      <stop offset="0%" stop-color="#f97316" stop-opacity="0.22" />
-      <stop offset="55%" stop-color="#a855f7" stop-opacity="0.12" />
-      <stop offset="100%" stop-color="#05050a" stop-opacity="0" />
+    <radialGradient id="bgDark" cx="50%" cy="46%" r="54%">
+      <stop offset="0%" stop-color="#14111d" stop-opacity="1" />
+      <stop offset="48%" stop-color="#09090e" stop-opacity="1" />
+      <stop offset="100%" stop-color="#020204" stop-opacity="1" />
     </radialGradient>
-    <linearGradient id="flameAura" x1="256" y1="36" x2="256" y2="470" gradientUnits="userSpaceOnUse">
+    <radialGradient id="centerAura" cx="50%" cy="54%" r="36%">
+      <stop offset="0%" stop-color="#ff7a18" stop-opacity="0.22" />
+      <stop offset="52%" stop-color="#9333ea" stop-opacity="0.12" />
+      <stop offset="100%" stop-color="#020204" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="flameAura" x1="256" y1="36" x2="256" y2="472" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#38bdf8" />
       <stop offset="30%" stop-color="#a855f7" />
       <stop offset="58%" stop-color="#f43f5e" />
       <stop offset="82%" stop-color="#fb923c" />
       <stop offset="100%" stop-color="#facc15" />
     </linearGradient>
-    <linearGradient id="shoulderRim" x1="156" y1="220" x2="356" y2="450" gradientUnits="userSpaceOnUse">
+    <linearGradient id="shoulderRim" x1="160" y1="210" x2="352" y2="460" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#fde047" />
-      <stop offset="50%" stop-color="#fb923c" />
+      <stop offset="50%" stop-color="#f97316" />
       <stop offset="100%" stop-color="#e11d48" />
     </linearGradient>
+    <filter id="hdSharpGlow" x="-16%" y="-16%" width="132%" height="132%">
+      <feGaussianBlur stdDeviation="8" result="blur" />
+      <feComposite in="SourceGraphic" in2="blur" operator="over" />
+    </filter>
   </defs>
-  <rect width="512" height="512" rx="112" fill="#05050a" />
-  <rect width="512" height="512" rx="112" fill="url(#bgGlow)" />
-  <rect x="2" y="2" width="508" height="508" rx="110" stroke="rgba(255,255,255,0.14)" stroke-width="3" />
+  <rect width="512" height="512" rx="116" fill="url(#bgDark)" />
+  <rect width="512" height="512" rx="116" fill="url(#centerAura)" />
+  <rect x="2" y="2" width="508" height="508" rx="114" stroke="rgba(255,255,255,0.12)" stroke-width="2.5" />
   <path
-    d="M258 36C236 106 202 150 198 220C178 196 168 172 172 142C150 186 146 248 174 310C192 346 204 398 214 468C228 418 236 372 256 358C276 372 284 418 298 468C308 398 320 346 338 310C366 248 362 186 340 142C344 172 334 196 314 220C310 150 276 106 258 36Z"
+    d="M258 38C236 108 202 152 198 220C178 196 168 172 172 142C150 186 146 248 174 310C192 346 204 398 214 468C228 418 236 372 256 358C276 372 284 418 298 468C308 398 320 346 338 310C366 248 362 186 340 142C344 172 334 196 314 220C310 152 276 108 258 38Z"
     fill="url(#flameAura)"
+    filter="url(#hdSharpGlow)"
   />
-  <circle cx="256" cy="204" r="24" fill="#05050a" stroke="#fbbf24" stroke-width="5" />
+  <circle cx="256" cy="204" r="23" fill="#040407" stroke="#facc15" stroke-width="4.5" />
   <path
     d="M196 322C200 264 224 232 256 232C288 232 312 264 316 322L294 452L256 384L218 452L196 322Z"
-    fill="#05050a"
+    fill="#040407"
     stroke="url(#shoulderRim)"
-    stroke-width="4"
+    stroke-width="3.8"
   />
-  <circle cx="226" cy="316" r="4" fill="#38bdf8" />
-  <circle cx="284" cy="306" r="4" fill="#fb923c" />
-  <circle cx="252" cy="276" r="3" fill="#facc15" />
+  <circle cx="226" cy="316" r="4.2" fill="#38bdf8" />
+  <circle cx="284" cy="306" r="4.2" fill="#fb923c" />
+  <circle cx="252" cy="276" r="3.4" fill="#fde047" />
 </svg>

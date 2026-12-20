@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { X, Clapperboard, Check } from 'lucide-react';
+import { X, Tv, Check } from 'lucide-react';
 import { OTT_PLATFORMS, OttPlatform } from '../data/ottPlatforms';
 import { ServiceBrandLogo } from './ServiceBrandLogo';
 
@@ -16,7 +16,7 @@ export const OttModal: React.FC<OttModalProps> = ({
   selectedPlatformId,
   onSelectPlatform
 }) => {
-  const [activeCategory, setActiveCategory] = useState<'all' | 'indian' | 'global' | 'regional' | 'anime' | 'documentary' | 'free'>('all');
+  const [activeCategory, setActiveCategory] = useState<'all' | 'global' | 'anime'>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
   const filteredPlatforms = useMemo(() => {
@@ -42,57 +42,53 @@ export const OttModal: React.FC<OttModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="ott-modal-title"
-      className="flix-ott-backdrop fixed inset-0 z-[120] flex items-center justify-center bg-[#0f090e]/80 backdrop-blur-md p-3 sm:p-6 overflow-y-auto animate-fade-in"
+      className="flix-ott-backdrop fixed inset-0 z-[120] flex items-center justify-center bg-black/82 backdrop-blur-md p-3 sm:p-6 overflow-y-auto animate-fade-in"
       onClick={onClose}
     >
       <div
-        className="flix-ott-panel relative w-full max-w-7xl max-h-[92vh] bg-[#1c1119] border border-[#e8a4ba]/28 rounded-3xl shadow-2xl flex flex-col overflow-hidden text-white my-auto"
+        className="flix-ott-panel relative w-full max-w-5xl max-h-[90vh] bg-[#0a0b0f] border border-white/12 rounded-3xl shadow-[0_32px_90px_rgba(0,0,0,0.92)] flex flex-col overflow-hidden text-white my-auto"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flix-ott-header flex items-start justify-between p-5 sm:p-7 border-b border-[#e8a4ba]/20 bg-[#261722]">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-[#c42852]/30 border border-[#e8a4ba]/45 flex items-center justify-center text-[#f4b6c8]">
-                <Clapperboard className="w-4 h-4" />
-              </div>
-              <h2 id="ott-modal-title" className="text-xl sm:text-2xl font-black tracking-tight text-white flex items-center gap-2">
-                Streaming Services
-              </h2>
+        <div className="flix-ott-header flex items-center justify-between p-5 sm:px-7 sm:py-5 border-b border-white/10 bg-[#0e1016]">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-white/[0.08] border border-white/12 flex items-center justify-center text-white">
+              <Tv className="w-4 h-4" />
             </div>
-            <p className="text-xs sm:text-sm text-[#e0cbd4]">
-              Pick your favorite streaming service to filter movies, series, K-dramas & originals.
-            </p>
+            <div>
+              <h2 id="ott-modal-title" className="text-lg sm:text-xl font-extrabold tracking-tight text-white">
+                Streaming Platforms
+              </h2>
+              <p className="text-xs text-white/55">
+                Browse titles by network
+              </p>
+            </div>
           </div>
 
           <button
             onClick={onClose}
-            className="w-9 h-9 rounded-full border border-[#e8a4ba]/25 bg-[#34202e] hover:bg-[#4c243a] text-[#faf2f6] hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0 ml-4"
-            aria-label="Close OTT Platforms Modal"
+            className="w-9 h-9 rounded-full border border-white/12 bg-white/[0.06] hover:bg-white/15 text-white/80 hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0 ml-4"
+            aria-label="Close Streaming Platforms"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Filter bar & Search */}
-        <div className="flix-ott-filter px-5 sm:px-7 py-3 border-b border-[#e8a4ba]/18 bg-[#1c1119] flex flex-wrap items-center justify-between gap-3">
+        <div className="flix-ott-filter px-5 sm:px-7 py-3 border-b border-white/[0.08] bg-[#0a0b0f] flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full py-0.5">
             {[
-              { id: 'all', label: 'All Services (45+)' },
-              { id: 'global', label: 'Global Giants' },
-              { id: 'indian', label: 'Desi & Bollywood' },
-              { id: 'regional', label: 'South & Regional' },
-              { id: 'anime', label: 'Anime & Asian' },
-              { id: 'documentary', label: 'Documentaries' },
-              { id: 'free', label: 'Free & Fast' }
+              { id: 'all', label: `All (${OTT_PLATFORMS.length})` },
+              { id: 'global', label: 'Streaming Giants' },
+              { id: 'anime', label: 'Anime' }
             ].map((cat) => (
               <button
                 key={cat.id}
-                onClick={() => setActiveCategory(cat.id as any)}
-                className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+                onClick={() => setActiveCategory(cat.id as 'all' | 'global' | 'anime')}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                   activeCategory === cat.id
-                    ? 'bg-gradient-to-r from-[#d43662] to-[#9b2345] text-white shadow-[0_4px_14px_rgba(212,54,98,0.42)] font-bold'
-                    : 'bg-[#271823] text-[#faf2f6] border border-[#e8a4ba]/22 hover:text-white hover:bg-[#35212f]'
+                    ? 'bg-white text-[#0b0b0d] font-bold'
+                    : 'bg-[#14151b] text-white/75 border border-white/10 hover:text-white hover:bg-white/10'
                 }`}
               >
                 {cat.label}
@@ -107,24 +103,24 @@ export const OttModal: React.FC<OttModalProps> = ({
                   onSelectPlatform(null);
                   onClose();
                 }}
-                className="text-xs text-[#f4b6c8] hover:text-white hover:underline font-semibold cursor-pointer shrink-0"
+                className="text-xs text-white/75 hover:text-white hover:underline font-semibold cursor-pointer shrink-0"
               >
-                Clear service filter
+                Clear filter
               </button>
             )}
             <input
               type="text"
-              placeholder="Filter services..."
+              placeholder="Filter platforms..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full sm:w-48 bg-[#271823] border border-[#e8a4ba]/28 rounded-lg px-3 py-2 text-xs text-white placeholder-[#b9a0ac] focus:outline-none focus:border-[#f4b6c8]"
+              className="w-full sm:w-48 bg-[#14151b] border border-white/12 rounded-full px-3.5 py-1.5 text-xs text-white placeholder-white/40 focus:outline-none focus:border-white/35"
             />
           </div>
         </div>
 
         {/* Responsive Grid */}
-        <div className="flix-ott-grid p-4 sm:p-7 overflow-y-auto max-h-[65vh] custom-scrollbar">
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-4">
+        <div className="flix-ott-grid p-4 sm:p-7 overflow-y-auto max-h-[65vh]">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4">
             {filteredPlatforms.map((platform) => {
               const isSelected = selectedPlatformId === platform.id;
               return (
@@ -132,42 +128,42 @@ export const OttModal: React.FC<OttModalProps> = ({
                   key={platform.id}
                   onClick={() => handleCardClick(platform)}
                   aria-pressed={isSelected}
-                  className={`relative group rounded-2xl p-3 sm:p-3.5 flex flex-col items-center justify-between text-center transition-all duration-200 cursor-pointer border ${
+                  className={`relative group rounded-2xl p-3 flex flex-col items-center justify-between text-center transition-all duration-200 cursor-pointer border ${
                     isSelected
-                      ? 'bg-[#43192f] border-[#f4b6c8] shadow-[0_0_24px_rgba(212,54,98,0.36)]'
-                      : 'bg-[#261722] hover:bg-[#35212f] border-[#e8a4ba]/20 hover:border-[#f4b6c8]/55 shadow-md'
+                      ? 'bg-white/[0.12] border-white shadow-[0_8px_24px_rgba(0,0,0,0.6)]'
+                      : 'bg-[#121319] hover:bg-[#191b24] border-white/10 hover:border-white/25'
                   }`}
                   title={`${platform.name} · ${platform.tagline}`}
                 >
                   {isSelected && (
-                    <div className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-[#d43662] text-white flex items-center justify-center shadow-md z-10">
+                    <div className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-white text-[#0b0b0d] flex items-center justify-center shadow-md z-10">
                       <Check className="w-3 h-3 stroke-[3]" />
                     </div>
                   )}
 
-                  <ServiceBrandLogo platform={platform} size="lg" className="mb-2.5 group-hover:scale-[1.03] transition-transform duration-200" />
+                  <ServiceBrandLogo
+                    platform={platform}
+                    size="lg"
+                    className="mb-2.5 group-hover:scale-[1.03] transition-transform duration-200"
+                  />
 
-                  <p className="text-xs sm:text-[13px] font-bold text-white line-clamp-1 leading-tight mb-0.5">
+                  <p className="text-xs sm:text-[13px] font-bold text-white line-clamp-1 leading-tight">
                     {platform.name}
                   </p>
-
-                  <span className="text-[10px] text-[#d6c0ca] group-hover:text-white line-clamp-1">
-                    {platform.category === 'indian' ? 'Indian OTT' : platform.category === 'global' ? 'Global' : platform.category === 'anime' ? 'Anime' : platform.category === 'documentary' ? 'Docs' : 'Streaming'}
-                  </span>
                 </button>
               );
             })}
           </div>
 
           {filteredPlatforms.length === 0 && (
-            <div className="py-12 text-center text-[#d6c0ca]">
-              <p className="text-sm font-semibold">No streaming service matched "{searchQuery}".</p>
+            <div className="py-12 text-center text-white/55">
+              <p className="text-sm font-semibold">No platform matched "{searchQuery}".</p>
               <button
                 onClick={() => {
                   setSearchQuery('');
                   setActiveCategory('all');
                 }}
-                className="mt-2 text-xs text-[#f4b6c8] hover:underline cursor-pointer"
+                className="mt-2 text-xs text-white/80 hover:underline cursor-pointer"
               >
                 Reset filters
               </button>
@@ -176,14 +172,11 @@ export const OttModal: React.FC<OttModalProps> = ({
         </div>
 
         {/* Footer info strip */}
-        <div className="flix-ott-footer p-4 px-6 border-t border-[#e8a4ba]/18 bg-[#1c1119] flex flex-wrap items-center justify-between text-xs text-[#d6c0ca] gap-3">
-          <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-[#e6537a]" />
-            <span>Browse titles across 45+ streaming services</span>
-          </div>
+        <div className="flix-ott-footer p-4 px-6 border-t border-white/[0.08] bg-[#0e1016] flex items-center justify-between text-xs text-white/60 gap-3">
+          <span>{OTT_PLATFORMS.length} streaming platforms</span>
           <button
             onClick={onClose}
-            className="px-4 py-1.5 rounded-lg bg-[#a82449] hover:bg-[#c42852] text-white font-semibold text-xs transition-colors cursor-pointer"
+            className="px-5 py-1.5 rounded-full bg-white hover:bg-[#e8e8ea] text-[#0b0b0d] font-bold text-xs transition-colors cursor-pointer"
           >
             Done
           </button>

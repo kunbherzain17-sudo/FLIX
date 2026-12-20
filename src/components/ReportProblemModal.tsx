@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, Flag, CheckCircle2, Send } from 'lucide-react';
+import { TELEGRAM_CHANNEL_URL } from '../config/community';
+import { endpointRegistry } from '../ha/endpointRegistry';
 
 interface ReportProblemModalProps {
   isOpen: boolean;
@@ -32,6 +34,8 @@ export const ReportProblemModal: React.FC<ReportProblemModalProps> = ({
   const [contact, setContact] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [ticketId, setTicketId] = useState<string | null>(null);
+  const [telegramDelivered, setTelegramDelivered] = useState(false);
+  const [telegramDirectUrl, setTelegramDirectUrl] = useState<string>(TELEGRAM_CHANNEL_URL);
   const [errorText, setErrorText] = useState<string | null>(null);
 
   useEffect(() => {
@@ -39,6 +43,8 @@ export const ReportProblemModal: React.FC<ReportProblemModalProps> = ({
     setCategory(ISSUE_CATEGORIES[0]);
     setDetails('');
     setTicketId(null);
+    setTelegramDelivered(false);
+    setTelegramDirectUrl(TELEGRAM_CHANNEL_URL);
     setErrorText(null);
   }, [isOpen]);
 
@@ -53,7 +59,7 @@ export const ReportProblemModal: React.FC<ReportProblemModalProps> = ({
     }
     setIsSubmitting(true);
     try {
-      const res = await fetch('/api/reports', {
+      const res = await fetch(endpointRegistry.resolveApiUrl('/api/reports'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -72,6 +78,10 @@ export const ReportProblemModal: React.FC<ReportProblemModalProps> = ({
       if (!res.ok) {
         setErrorText(typeof data?.error === 'string' ? data.error : 'Could not submit report.');
         return;
+      }
+      setTelegramDelivered(Boolean(data.telegramDelivered));
+      if (typeof data.telegramDirectUrl === 'string' && data.telegramDirectUrl) {
+        setTelegramDirectUrl(data.telegramDirectUrl);
       }
       setTicketId(String(data.ticketId || 'RECEIVED'));
     } catch {
@@ -126,18 +136,34 @@ export const ReportProblemModal: React.FC<ReportProblemModalProps> = ({
             <span className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-400/25">
               <CheckCircle2 className="h-6 w-6" />
             </span>
-            <h3 className="text-base font-bold">Report received — thank you!</h3>
+            <h3 className="text-base font-bold">
+              {telegramDelivered ? 'Sent to Telegram' : 'Report Saved'}
+            </h3>
             <p className="text-xs text-white/60 leading-relaxed">
-              Ticket <span className="font-mono text-white font-semibold">{ticketId}</span> has been
-              saved so the team can review and fix it quickly.
+              Ticket <span className="font-mono text-white font-semibold">{ticketId}</span>
+              {telegramDelivered
+                ? ' was forwarded straight to Telegram.'
+                : ' is saved. Send it directly to Telegram below for instant support.'}
             </p>
-            <button
-              type="button"
-              onClick={onClose}
-              className="mt-2 rounded-full bg-white hover:bg-[#eaeaea] px-5 py-2 text-xs font-bold text-[#0b0b0d] cursor-pointer"
-            >
-              Done
-            </button>
+            <div className="pt-2 flex flex-wrap items-center justify-center gap-2.5">
+              <a
+                href={telegramDirectUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="report-telegram-direct-link"
+                className="inline-flex items-center gap-1.5 rounded-full bg-white hover:bg-[#eaeaea] px-5 py-2 text-xs font-bold text-[#0b0b0d]"
+              >
+                <Send className="h-3.5 w-3.5" />
+                <span>Send on Telegram</span>
+              </a>
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-full border border-white/15 bg-white/[0.06] hover:bg-white/12 px-5 py-2 text-xs font-semibold text-white cursor-pointer"
+              >
+                Done
+              </button>
+            </div>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">

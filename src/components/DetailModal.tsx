@@ -13,22 +13,20 @@ import {
   Download,
   Bell,
   BellRing,
-  Flag
+  Globe
 } from 'lucide-react';
 import { MediaItem, Season } from '../types/media';
-import { StardustyPlusModal } from './StardustyPlusModal';
-import { ReportProblemModal } from './ReportProblemModal';
+import {
+  buildGenuineDetailAudioOptions,
+  DetailAudioOption,
+  DubTrackCandidate
+} from '../utils/dubDeduplicator';
 import {
   hasReminder,
   requestReminderNotificationPermission,
   toggleReminder,
   REMINDERS_EVENT
 } from '../utils/reminders';
-import {
-  getPriorityPassState,
-  isPriorityPassActive,
-  PRIORITY_PASS_EVENT
-} from '../utils/monetizationEngine';
 import {
   getAvailableDownloadQualityOptions,
   pickDownloadUrlForQuality,
@@ -46,7 +44,12 @@ import {
 import { API_PATHS, endpointRegistry } from '../ha/endpointRegistry';
 import { haFetch } from '../ha/failoverNetwork';
 import { ShareMediaOptions } from '../utils/mediaSharing';
-import { prewarmMediaStream } from '../utils/streamPrewarmer';
+import {
+  buildStreamCacheKey,
+  getCachedResolvedStream,
+  prewarmMediaStream,
+  setCachedResolvedStream
+} from '../utils/streamPrewarmer';
 import {
   ensureCleanSynopsis,
   isComingSoonMedia,
@@ -93,10 +96,10 @@ export const DetailModal: React.FC<DetailModalProps> = ({
   const [episodeSortOrder, setEpisodeSortOrder] = useState<'oldest' | 'newest'>('oldest');
   const [isLoadingSeasons, setIsLoadingSeasons] = useState<boolean>(false);
   const [isOverviewExpanded, setIsOverviewExpanded] = useState<boolean>(false);
-  const [isPlusModalOpen, setIsPlusModalOpen] = useState<boolean>(false);
-  const [showReportModal, setShowReportModal] = useState<boolean>(false);
   const [isReminded, setIsReminded] = useState<boolean>(false);
-  const [passState, setPassState] = useState(() => getPriorityPassState());
+  const [selectedAudioLang, setSelectedAudioLang] = useState<string>('original');
+  const [genuineAudioOptions, setGenuineAudioOptions] = useState<DetailAudioOption[]>([]);
+  const [isCheckingAudio, setIsCheckingAudio] = useState<boolean>(false);
   const [hydratedDetails, setHydratedDetails] = useState<{
     overview?: string;
     runtime?: string;
@@ -105,12 +108,6 @@ export const DetailModal: React.FC<DetailModalProps> = ({
     director?: string;
     releaseDate?: string;
   } | null>(null);
-
-  useEffect(() => {
-    const syncPass = () => setPassState(getPriorityPassState());
-    window.addEventListener(PRIORITY_PASS_EVENT, syncPass);
-    return () => window.removeEventListener(PRIORITY_PASS_EVENT, syncPass);
-  }, []);
 
   useEffect(() => {
     if (!media) return;
@@ -137,14 +134,114 @@ export const DetailModal: React.FC<DetailModalProps> = ({
     setAttemptedBackdropResolve(false);
     setIsOverviewExpanded(false);
     setEpisodeSortOrder('oldest');
+    setSelectedAudioLang(media.initialAudioLanguage || 'original');
     setHydratedDetails(null);
 
     const isUpcoming = isComingSoonMedia(media);
-    if (!isUpcoming) {
+    const defaultOptions = buildGenuineDetailAudioOptions([], media.original_language);
+    setGenuineAudioOptions(defaultOptions);
+
+    if (!isUpcoming && !media.isLive && media.category !== 'livetv') {
       prewarmMediaStream(media, media.initialSeason || 1, media.initialEpisode || 1);
     }
 
     const logoController = new AbortController();
+
+    if (!isUpcoming && !media.isLive && media.category !== 'livetv') {
+      setIsCheckingAudio(true);
+      const probeSeason = media.media_type === 'tv' ? media.initialSeason || 1 : 1;
+      const probeEpisode = media.media_type === 'tv' ? media.initialEpisode || 1 : 1;
+      const cacheKey = buildStreamCacheKey(media, probeSeason, probeEpisode, 'vidqueen_auto');
+      const hasValidTmdb = Number.isSafeInteger(media.tmdbId) && media.tmdbId > 0 && media.tmdbId < 90000000;
+      const hasValidImdb =
+        Boolean(media.imdbId) &&
+        /^tt\d{6,10}$/.test(String(media.imdbId)) &&
+        media.imdbId !== `tt${media.tmdbId}` &&
+        !/^tt9\d{7,}$/.test(String(media.imdbId));
+
+      const applyDiscoveredTracks = (tracks: DubTrackCandidate[]) => {
+        if (logoController.signal.aborted) return;
+        const nextOpts = buildGenuineDetailAudioOptions(tracks, media.original_language);
+        setGenuineAudioOptions(nextOpts);
+        setSelectedAudioLang((prev) => {
+          if (prev !== 'original' && nextOpts.some((o) => o.code === prev)) return prev;
+          return 'original';
+        });
+      };
+
+      const cached = getCachedResolvedStream(cacheKey);
+      const resolvePromise = cached
+        ? Promise.resolve(cached)
+        : (() => {
+            const p = new URLSearchParams({
+              type: media.media_type === 'tv' ? 'tv' : 'movie',
+              imdbId: hasValidImdb ? String(media.imdbId) : '',
+              tmdbId: hasValidTmdb ? String(media.tmdbId) : '',
+              season: String(probeSeason),
+              episode: String(probeEpisode),
+              title: media.title,
+              category: media.category || '',
+              server: 'vidqueen_auto'
+            });
+            return haFetch(
+              endpointRegistry.resolveApiUrl(`${API_PATHS.resolveStream}?${p.toString()}`),
+              { signal: logoController.signal, timeoutMs: 8000 }
+            )
+              .then((res) => (res.ok ? res.json() : null))
+              .then((payload) => {
+                if (payload && Array.isArray(payload.proxiedStreams) && payload.proxiedStreams.length > 0) {
+                  setCachedResolvedStream(cacheKey, { ...payload, timestamp: Date.now() });
+                }
+                return payload;
+              })
+              .catch(() => null);
+          })();
+
+      void resolvePromise
+        .then(async (payload) => {
+          if (logoController.signal.aborted || !payload) return;
+          const baseTracks = Array.isArray(payload.dubTracks)
+            ? (payload.dubTracks as DubTrackCandidate[])
+            : [];
+          applyDiscoveredTracks(baseTracks);
+
+          const existingStreams = Array.isArray(payload.proxiedStreams)
+            ? payload.proxiedStreams.slice(0, 6).join('|')
+            : '';
+          const scanParams = new URLSearchParams({
+            type: media.media_type === 'tv' ? 'tv' : 'movie',
+            imdbId: hasValidImdb ? String(media.imdbId) : '',
+            tmdbId: hasValidTmdb ? String(media.tmdbId) : '',
+            season: String(probeSeason),
+            episode: String(probeEpisode),
+            title: media.title,
+            category: media.category || '',
+            ...(existingStreams ? { existingStreams } : {})
+          });
+          try {
+            const dubRes = await haFetch(
+              endpointRegistry.resolveApiUrl(`${API_PATHS.dubLanguages}?${scanParams.toString()}`),
+              { signal: logoController.signal, timeoutMs: 7500 }
+            );
+            if (!logoController.signal.aborted && dubRes.ok) {
+              const dubJson = await dubRes.json();
+              const scanned = Array.isArray(dubJson?.dubTracks)
+                ? (dubJson.dubTracks as DubTrackCandidate[])
+                : [];
+              if (scanned.length > 0) {
+                applyDiscoveredTracks([...baseTracks, ...scanned]);
+              }
+            }
+          } catch {
+            // optional dub scan failure leaves resolved tracks intact
+          }
+        })
+        .finally(() => {
+          if (!logoController.signal.aborted) setIsCheckingAudio(false);
+        });
+    } else {
+      setIsCheckingAudio(false);
+    }
     const detailsParams = new URLSearchParams({
       type: media.media_type,
       id: String(media.tmdbId || ''),
@@ -483,6 +580,42 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                   </p>
                 )}
 
+                {!isUpcomingTrailerOnly && (
+                  <div className="space-y-2 pt-2 pb-1" data-testid="detail-dub-selector">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-white/75">
+                        <Globe className="h-3.5 w-3.5 text-white/65" aria-hidden="true" />
+                        <span>Audio</span>
+                      </p>
+                      {isCheckingAudio && (
+                        <span className="text-[11px] font-medium text-white/50">
+                          Checking available tracks…
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {genuineAudioOptions.map((lang) => {
+                        const isSelected = selectedAudioLang === lang.code;
+                        return (
+                          <button
+                            key={lang.code}
+                            type="button"
+                            data-testid={`detail-dub-pill-${lang.code}`}
+                            onClick={() => setSelectedAudioLang(lang.code)}
+                            className={`rounded-full px-3.5 py-1.5 text-xs font-semibold tracking-normal transition-all cursor-pointer ${
+                              isSelected
+                                ? 'bg-white text-[#0b0b0d] shadow'
+                                : 'border border-white/14 bg-[#18181d] text-white/80 hover:bg-white/25'
+                            }`}
+                          >
+                            {lang.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
                 <div className="flix-detail-actions flex flex-wrap items-center gap-2.5 pt-1">
                   <button
                     data-testid="detail-primary-cta"
@@ -496,13 +629,15 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                         ...media,
                         seasons: seasons.length > 0 ? seasons : media.seasons,
                         initialSeason: selectedSeasonNum,
-                        initialEpisode: 1
+                        initialEpisode: 1,
+                        initialAudioLanguage:
+                          selectedAudioLang === 'original' ? undefined : selectedAudioLang
                       });
                     }}
                     className="flix-detail-action-play flex items-center justify-center gap-2 px-7 text-sm sm:text-base font-bold transition-all cursor-pointer"
                   >
                     <Play className="h-4 w-4 fill-current" />
-                    {isUpcomingTrailerOnly ? 'Official Trailer' : 'Play'}
+                    {isUpcomingTrailerOnly ? 'Official Trailer' : 'Play Now'}
                   </button>
 
                   <button
@@ -566,17 +701,6 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                     title={isReminded ? 'Reminder active (click to remove)' : 'Remind me on release'}
                   >
                     {isReminded ? <BellRing className="h-4 w-4" /> : <Bell className="h-4 w-4" />}
-                  </button>
-
-                  <button
-                    type="button"
-                    data-testid="detail-report-button"
-                    onClick={() => setShowReportModal(true)}
-                    className="flix-detail-action-icon cursor-pointer"
-                    aria-label="Report a problem"
-                    title="Report a problem with this title"
-                  >
-                    <Flag className="h-4 w-4" />
                   </button>
                 </div>
 
@@ -742,18 +866,12 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                       type="button"
                       data-testid="detail-batch-season-button"
                       onClick={() => {
-                        if (isPriorityPassActive(passState)) {
-                          void queueSeasonBatch();
-                        } else {
-                          setIsPlusModalOpen(true);
-                        }
+                        void queueSeasonBatch();
                       }}
                       className="inline-flex items-center gap-1.5 rounded-full border border-white/18 bg-[#191920] px-4 py-2 text-xs font-bold text-white hover:bg-white hover:text-[#0b0b0d] transition-colors cursor-pointer"
                     >
                       <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>
-                        {isPriorityPassActive(passState) ? 'Batch Season' : 'Batch Season · 15s Ad'}
-                      </span>
+                      <span>Batch Season</span>
                     </button>
                   )}
                 </div>
@@ -774,7 +892,9 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                           ...media,
                           seasons: seasons.length > 0 ? seasons : media.seasons,
                           initialSeason: selectedSeasonNum,
-                          initialEpisode: ep.episode_number
+                          initialEpisode: ep.episode_number,
+                          initialAudioLanguage:
+                            selectedAudioLang === 'original' ? undefined : selectedAudioLang
                         });
                       }}
                       className="p-2.5 sm:p-3 rounded-xl border border-white/10 bg-[#121216] hover:bg-[#1a1a20] hover:border-white/25 flex items-center justify-between gap-2.5 sm:gap-3.5 cursor-pointer transition-all group"
@@ -1018,23 +1138,6 @@ export const DetailModal: React.FC<DetailModalProps> = ({
           }}
         />
       )}
-
-      <StardustyPlusModal
-        isOpen={isPlusModalOpen}
-        onClose={() => setIsPlusModalOpen(false)}
-        onUnlocked={() => {
-          setIsPlusModalOpen(false);
-          void queueSeasonBatch();
-        }}
-      />
-
-      <ReportProblemModal
-        isOpen={showReportModal}
-        onClose={() => setShowReportModal(false)}
-        contextTitle={media.title}
-        contextMediaType={media.media_type}
-        contextSeason={media.media_type === 'tv' ? selectedSeasonNum : undefined}
-      />
     </div>
   );
 };

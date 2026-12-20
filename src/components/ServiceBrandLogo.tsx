@@ -34,13 +34,18 @@ export const ServiceBrandLogo: React.FC<ServiceBrandLogoProps> = ({
           ? 'bg-[#09090d] border-white/15'
           : 'bg-[#111218] border-white/14';
     const isHboMax = platform.id === 'hbo_max';
+    const isParamount = platform.id === 'paramount_plus';
     const imgClass = isHboMax
       ? 'mix-blend-screen max-h-[86%] max-w-[92%] scale-[2.15]'
       : surface === 'screen'
         ? 'mix-blend-screen max-h-[84%] max-w-[92%]'
-        : surface === 'invert'
-          ? 'invert brightness-110 max-h-[70%] max-w-[84%]'
-          : 'max-h-[78%] max-w-[88%]';
+        : surface === 'peacock-dark'
+          ? 'invert hue-rotate-180 brightness-110 max-h-[68%] max-w-[84%]'
+          : surface === 'invert'
+            ? 'invert brightness-110 max-h-[70%] max-w-[84%]'
+            : isParamount
+              ? 'brightness-125 contrast-110 max-h-[82%] max-w-[88%]'
+              : 'max-h-[78%] max-w-[88%]';
     return (
       <div
         className={`${dimensions} ${bgClass} inline-flex items-center justify-center border shadow-[0_6px_18px_rgba(0,0,0,0.32)] shrink-0 select-none overflow-hidden ${className}`}

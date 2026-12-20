@@ -17,15 +17,10 @@ const FEATURED_ORDER = [
   'apple_tv',
   'paramount_plus',
   'peacock',
-  'crunchyroll',
   'amc_plus',
   'shudder',
   'starz',
-  'hulu',
-  'jio_hotstar',
-  'zee5',
-  'sony_liv',
-  'mubi'
+  'crunchyroll'
 ];
 
 export const OttPlatformsRow: React.FC<OttPlatformsRowProps> = ({
@@ -54,15 +49,12 @@ export const OttPlatformsRow: React.FC<OttPlatformsRowProps> = ({
   return (
     <section
       className="flix-service-row relative w-full"
-      aria-label="Browse by OTT Streaming Platforms"
+      aria-label="Streaming Platforms"
       data-testid="ott-platforms-row"
     >
       <div className="flix-page-gutter flex items-center justify-between gap-4 mb-3.5">
         <div className="min-w-0">
           <h2 className="flix-row-title">Streaming Platforms</h2>
-          <p className="text-xs text-white/55 mt-0.5">
-            Explore originals &amp; blockbusters across every major OTT network
-          </p>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
@@ -114,7 +106,7 @@ export const OttPlatformsRow: React.FC<OttPlatformsRowProps> = ({
               className={`group shrink-0 w-[144px] sm:w-[168px] rounded-2xl border p-2.5 flex flex-col items-center gap-2 transition-colors cursor-pointer ${
                 isSelected
                   ? 'border-white bg-white/[0.12]'
-                  : 'border-white/10 bg-[#121319] hover:border-white/30 hover:bg-[#191b24]'
+                  : 'border-white/10 bg-[#101116] hover:border-white/30 hover:bg-[#171922]'
               }`}
             >
               <ServiceBrandLogo

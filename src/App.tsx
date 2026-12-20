@@ -22,8 +22,9 @@ import {
   Download,
   X,
   Shuffle,
-  Sparkles
+  Wand2
 } from 'lucide-react';
+import { getActiveBackLayers, getTopmostBackLayer } from './utils/backNavigation';
 import { dailyShuffle } from './utils/dailyRotation';
 import { isLiveChannel } from './utils/mediaFilters';
 import { API_PATHS, endpointRegistry } from './ha/endpointRegistry';
@@ -70,12 +71,12 @@ const loadProfilesModal = () =>
   import('./components/ProfilesModal').then((m) => ({ default: m.ProfilesModal }));
 const loadReportProblemModal = () =>
   import('./components/ReportProblemModal').then((m) => ({ default: m.ReportProblemModal }));
-const loadEarnPremiumModal = () =>
-  import('./components/EarnPremiumModal').then((m) => ({ default: m.EarnPremiumModal }));
 const loadPickOneModal = () =>
   import('./components/PickOneModal').then((m) => ({ default: m.PickOneModal }));
 const loadAiMoodCuratorModal = () =>
   import('./components/AiMoodCuratorModal').then((m) => ({ default: m.AiMoodCuratorModal }));
+const loadLibraryView = () =>
+  import('./components/LibraryView').then((m) => ({ default: m.LibraryView }));
 
 const VideoPlayerModal = React.lazy(loadVideoPlayerModal);
 const DetailModal = React.lazy(loadDetailModal);
@@ -87,9 +88,9 @@ const DownloadsView = React.lazy(loadDownloadsView);
 const SettingsModal = React.lazy(loadSettingsModal);
 const ProfilesModal = React.lazy(loadProfilesModal);
 const ReportProblemModal = React.lazy(loadReportProblemModal);
-const EarnPremiumModal = React.lazy(loadEarnPremiumModal);
 const PickOneModal = React.lazy(loadPickOneModal);
 const AiMoodCuratorModal = React.lazy(loadAiMoodCuratorModal);
+const LibraryView = React.lazy(loadLibraryView);
 import { SmartGrowthPrompts } from './components/SmartGrowthPrompts';
 import {
   parseReferralCodeFromSearch,
@@ -286,7 +287,7 @@ export default function App() {
   const [discoverTypeFilter, setDiscoverTypeFilter] = useState<'all' | 'movie' | 'tv'>('all');
   const [uhdTypeFilter, setUhdTypeFilter] = useState<FourKFilterType>('all');
   const [fourKRegistryVersion, setFourKRegistryVersion] = useState<number>(0);
-  const [isVerifying4K, setIsVerifying4K] = useState<boolean>(false);
+  const [isLoadingMore4K, setIsLoadingMore4K] = useState<boolean>(false);
   const [tabHeroIndex, setTabHeroIndex] = useState<number>(0);
   const [isSearchOpen, setIsSearchOpen] = useState<boolean>(false);
   const [isSearchInputVisible, setIsSearchInputVisible] = useState<boolean>(false);
@@ -305,7 +306,6 @@ export default function App() {
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
   const [isProfilesOpen, setIsProfilesOpen] = useState<boolean>(false);
   const [isReportOpen, setIsReportOpen] = useState<boolean>(false);
-  const [isEarnPremiumOpen, setIsEarnPremiumOpen] = useState<boolean>(false);
   const [isPickOneOpen, setIsPickOneOpen] = useState<boolean>(false);
   const [isAiMoodOpen, setIsAiMoodOpen] = useState<boolean>(false);
   const [activeProfileIsKids, setActiveProfileIsKids] = useState<boolean>(
@@ -1070,80 +1070,106 @@ export default function App() {
     [viewItems, fourKRegistryVersion]
   );
 
+  const verifyMore4KCandidates = useCallback(
+    async (maxBatch = 12, signal?: AbortSignal, isUserTriggered = false) => {
+      if (isUserTriggered) setIsLoadingMore4K(true);
+      try {
+        try {
+          const warmResp = await haFetch(
+            endpointRegistry.resolveApiUrl('/api/verified-4k'),
+            { signal, timeoutMs: 3500 }
+          );
+          if (!signal?.aborted && warmResp.ok) {
+            const warmJson = (await warmResp.json()) as {
+              results?: Record<string, { maxHeight: number; has4K: boolean }>;
+            };
+            if (warmJson?.results && recordBatchVerifiedResolutions(warmJson.results) > 0 && !signal?.aborted) {
+              setFourKRegistryVersion((v) => v + 1);
+            }
+          }
+        } catch {
+          // ignore warm sync failure
+        }
+
+        const candidates = viewItems
+          .filter((item) => {
+            if (item.isLive || isComingSoonMedia(item)) return false;
+            const id = item.tmdbId || item.id;
+            return /^\d{1,9}$/.test(String(id)) && !getVerifiedResolution(item.media_type, id);
+          })
+          .sort((a, b) => {
+            const aBadge = a.badge && /\b(4k|2160p|uhd)\b/i.test(a.badge) ? 1 : 0;
+            const bBadge = b.badge && /\b(4k|2160p|uhd)\b/i.test(b.badge) ? 1 : 0;
+            if (bBadge !== aBadge) return bBadge - aBadge;
+            const aMovie = a.media_type === 'movie' ? 1 : 0;
+            const bMovie = b.media_type === 'movie' ? 1 : 0;
+            if (bMovie !== aMovie) return bMovie - aMovie;
+            return (b.vote_count || 0) - (a.vote_count || 0);
+          })
+          .slice(0, maxBatch);
+
+        const batches: typeof candidates[] = [];
+        for (let i = 0; i < candidates.length; i += 3) {
+          batches.push(candidates.slice(i, i + 3));
+        }
+
+        await Promise.all(
+          batches.slice(0, 4).map(async (batch) => {
+            if (signal?.aborted) return;
+            const query = batch
+              .map((item) => makeMediaResolutionKey(item.media_type, item.tmdbId || item.id))
+              .join(',');
+            try {
+              const resp = await haFetch(
+                endpointRegistry.resolveApiUrl(`/api/verify-4k?items=${encodeURIComponent(query)}`),
+                { signal, timeoutMs: 9500 }
+              );
+              if (signal?.aborted || !resp.ok) return;
+              const res = (await resp.json()) as {
+                results?: Record<string, { maxHeight: number; has4K: boolean }>;
+              };
+              if (signal?.aborted || !res?.results) return;
+              if (recordBatchVerifiedResolutions(res.results) > 0 && !signal?.aborted) {
+                setFourKRegistryVersion((v) => v + 1);
+              }
+            } catch {
+              // ignore transient probe errors
+            }
+          })
+        );
+      } finally {
+        if (isUserTriggered && !signal?.aborted) setIsLoadingMore4K(false);
+      }
+    },
+    [viewItems]
+  );
+
+  // Sync server-verified 4K catalog registry once on mount
+  useEffect(() => {
+    const controller = new AbortController();
+    void haFetch(endpointRegistry.resolveApiUrl('/api/verified-4k'), {
+      signal: controller.signal,
+      timeoutMs: 3500
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((warmJson: { results?: Record<string, { maxHeight: number; has4K: boolean }> } | null) => {
+        if (!controller.signal.aborted && warmJson?.results && recordBatchVerifiedResolutions(warmJson.results) > 0) {
+          setFourKRegistryVersion((v) => v + 1);
+        }
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
+
   // Verify real 4K stream availability in the background when browsing the 4K tab
   useEffect(() => {
     if (activeTab !== '4k') return;
-    let cancelled = false;
-
-    const runVerification = async () => {
-      setIsVerifying4K(true);
-      try {
-        // 1. Instant sync from server's live verified-4K cache
-        const warmResp = await haFetch(
-          endpointRegistry.resolveApiUrl('/api/verified-4k'),
-          { timeoutMs: 4000 }
-        );
-        if (!cancelled && warmResp.ok) {
-          const warmJson = (await warmResp.json()) as {
-            results?: Record<string, { maxHeight: number; has4K: boolean }>;
-          };
-          if (warmJson?.results && recordBatchVerifiedResolutions(warmJson.results) > 0 && !cancelled) {
-            setFourKRegistryVersion((v) => v + 1);
-          }
-        }
-      } catch {
-        // ignore warm sync failure
-      }
-
-      // 2. Probe real catalog candidates (prioritize explicit 4K badge + high-profile movies)
-      const candidates = viewItems
-        .filter((item) => {
-          if (item.isLive || isComingSoonMedia(item)) return false;
-          const id = item.tmdbId || item.id;
-          return /^\d{1,9}$/.test(String(id)) && !getVerifiedResolution(item.media_type, id);
-        })
-        .sort((a, b) => {
-          const aBadge = a.badge && /\b(4k|2160p|uhd)\b/i.test(a.badge) ? 1 : 0;
-          const bBadge = b.badge && /\b(4k|2160p|uhd)\b/i.test(b.badge) ? 1 : 0;
-          if (bBadge !== aBadge) return bBadge - aBadge;
-          const aMovie = a.media_type === 'movie' ? 1 : 0;
-          const bMovie = b.media_type === 'movie' ? 1 : 0;
-          if (bMovie !== aMovie) return bMovie - aMovie;
-          return (b.vote_count || 0) - (a.vote_count || 0);
-        })
-        .slice(0, 14);
-
-      for (let i = 0; i < candidates.length; i += 2) {
-        if (cancelled) break;
-        const batch = candidates.slice(i, i + 2);
-        const query = batch
-          .map((item) => makeMediaResolutionKey(item.media_type, item.tmdbId || item.id))
-          .join(',');
-        try {
-          const resp = await haFetch(
-            endpointRegistry.resolveApiUrl(`/api/verify-4k?items=${encodeURIComponent(query)}`),
-            { timeoutMs: 12000 }
-          );
-          if (cancelled || !resp.ok) continue;
-          const res = (await resp.json()) as {
-            results?: Record<string, { maxHeight: number; has4K: boolean }>;
-          };
-          if (cancelled || !res?.results) continue;
-          if (recordBatchVerifiedResolutions(res.results) > 0 && !cancelled) {
-            setFourKRegistryVersion((v) => v + 1);
-          }
-        } catch {
-          // ignore transient probe errors
-        }
-      }
-      if (!cancelled) setIsVerifying4K(false);
-    };
-
-    void runVerification();
+    const controller = new AbortController();
+    void verifyMore4KCandidates(12, controller.signal, false);
     return () => {
-      cancelled = true;
+      controller.abort();
     };
-  }, [activeTab, viewItems.length]);
+  }, [activeTab, viewItems.length, verifyMore4KCandidates]);
 
   // Idle-prefetch all lazy modals & views so opening Detail, Share, Search, or Player feels instant
   useEffect(() => {
@@ -1224,6 +1250,7 @@ export default function App() {
       activeTab === 'mylist' ||
       activeTab === 'myflix' ||
       activeTab === 'downloads' ||
+      activeTab === 'library' ||
       searchQuery.trim() ||
       currentHeroCount < 2 ||
       isHeroAutoAdvancePaused ||
@@ -1366,6 +1393,149 @@ export default function App() {
     setSearchSort('relevance');
   }, [setSearchQuery]);
 
+  // Unified browser/hardware Back button handler: closes one active screen/modal at a time
+  const backSnapshot = useMemo(
+    () => ({
+      showEroticGate,
+      isConfirmingClearContinue,
+      hasShareTarget: Boolean(shareTarget),
+      isReportOpen,
+      hasPlayer: Boolean(selectedMediaForPlay),
+      hasTrailer: Boolean(selectedTrailer),
+      hasDetail: Boolean(selectedMediaForDetail),
+      isAiMoodOpen,
+      isPickOneOpen,
+      isProfilesOpen,
+      isSettingsOpen,
+      isOttModalOpen,
+      isSearchOpen: isSearchOpen || Boolean(searchQuery.trim()),
+      hasOttPlatformFilter: Boolean(selectedOttPlatformId),
+      showAllContinueWatching,
+      activeTab
+    }),
+    [
+      showEroticGate,
+      isConfirmingClearContinue,
+      shareTarget,
+      isReportOpen,
+      selectedMediaForPlay,
+      selectedTrailer,
+      selectedMediaForDetail,
+      isAiMoodOpen,
+      isPickOneOpen,
+      isProfilesOpen,
+      isSettingsOpen,
+      isOttModalOpen,
+      isSearchOpen,
+      searchQuery,
+      selectedOttPlatformId,
+      showAllContinueWatching,
+      activeTab
+    ]
+  );
+
+  const backSnapshotRef = useRef(backSnapshot);
+  backSnapshotRef.current = backSnapshot;
+  const pushedBackDepthRef = useRef<number>(0);
+  const suppressNextPopRef = useRef<boolean>(false);
+
+  const closeTopmostLayer = useCallback(() => {
+    const top = getTopmostBackLayer(backSnapshotRef.current);
+    switch (top) {
+      case 'erotic-gate':
+        setShowEroticGate(false);
+        setPendingEroticTab(false);
+        break;
+      case 'clear-continue':
+        setIsConfirmingClearContinue(false);
+        break;
+      case 'share':
+        setShareTarget(null);
+        break;
+      case 'report':
+        setIsReportOpen(false);
+        break;
+      case 'player':
+        setSelectedMediaForPlay(null);
+        setInitialWatchPartyCode(null);
+        break;
+      case 'trailer':
+        setSelectedTrailer(null);
+        break;
+      case 'detail':
+        setSelectedMediaForDetail(null);
+        break;
+      case 'ai-mood':
+        setIsAiMoodOpen(false);
+        break;
+      case 'pick-one':
+        setIsPickOneOpen(false);
+        break;
+      case 'profiles':
+        setIsProfilesOpen(false);
+        break;
+      case 'settings':
+        setIsSettingsOpen(false);
+        break;
+      case 'ott-modal':
+        setIsOttModalOpen(false);
+        break;
+      case 'search':
+        handleCloseSearch();
+        break;
+      case 'ott-platform':
+        setSelectedOttPlatformId(null);
+        setOttTypeFilter('all');
+        break;
+      case 'continue-watching-all':
+        setShowAllContinueWatching(false);
+        break;
+      case 'tab':
+        handleSelectTab('home');
+        break;
+      default:
+        break;
+    }
+  }, [handleCloseSearch, handleSelectTab]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const targetDepth = getActiveBackLayers(backSnapshot).length;
+    if (targetDepth > pushedBackDepthRef.current) {
+      while (pushedBackDepthRef.current < targetDepth) {
+        pushedBackDepthRef.current += 1;
+        window.history.pushState(
+          { ...(window.history.state || {}), __stardustyLayer: pushedBackDepthRef.current },
+          ''
+        );
+      }
+    } else if (targetDepth < pushedBackDepthRef.current) {
+      const delta = pushedBackDepthRef.current - targetDepth;
+      pushedBackDepthRef.current = targetDepth;
+      suppressNextPopRef.current = true;
+      window.history.go(-delta);
+      window.setTimeout(() => {
+        suppressNextPopRef.current = false;
+      }, 120);
+    }
+  }, [backSnapshot]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handlePopState = () => {
+      if (suppressNextPopRef.current) {
+        suppressNextPopRef.current = false;
+        return;
+      }
+      const currentDepth = getActiveBackLayers(backSnapshotRef.current).length;
+      if (currentDepth <= 0) return;
+      pushedBackDepthRef.current = Math.max(0, currentDepth - 1);
+      closeTopmostLayer();
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [closeTopmostLayer]);
+
   const hasHomeTop10 = useMemo(
     () => homeCategories.some((category) => category.isTop10 && category.items.length > 0),
     [homeCategories]
@@ -1469,7 +1639,6 @@ export default function App() {
         }}
         onOpenProfiles={() => setIsProfilesOpen(true)}
         onOpenReport={() => setIsReportOpen(true)}
-        onOpenEarnPremium={() => setIsEarnPremiumOpen(true)}
         onOpenPickOne={() => setIsPickOneOpen(true)}
         selectedOttPlatform={selectedOttPlatform?.name || null}
       />
@@ -1701,6 +1870,17 @@ export default function App() {
               </p>
             )}
           </section>
+        ) : activeTab === 'library' ? (
+          <React.Suspense fallback={<ViewLoadingShell />}>
+            <LibraryView
+              onPlayMedia={handlePlayMedia}
+              onShowDetails={setSelectedMediaForDetail}
+              onSelectTab={handleSelectTab}
+              watchlistItems={myListItems}
+              onToggleWatchlist={toggleWatchlist}
+              onNotify={addToast}
+            />
+          </React.Suspense>
         ) : activeTab === 'downloads' ? (
           <React.Suspense fallback={<ViewLoadingShell />}>
             <DownloadsView
@@ -2258,10 +2438,10 @@ export default function App() {
                       type="button"
                       data-testid="home-ai-mood-button"
                       onClick={() => setIsAiMoodOpen(true)}
-                      className="inline-flex items-center justify-center gap-2 rounded-full border border-purple-400/40 bg-purple-600/20 px-6 py-2.5 text-sm font-bold text-white transition-all hover:bg-purple-600/30 shadow-[0_8px_24px_rgba(147,51,234,0.3)] cursor-pointer"
+                      className="inline-flex items-center justify-center gap-2 rounded-full border border-white/16 bg-[#141418] px-6 py-2.5 text-sm font-semibold text-white transition-all hover:bg-[#1f1f25] hover:border-white/30 shadow-[0_8px_24px_rgba(0,0,0,0.55)] cursor-pointer"
                     >
-                      <Sparkles className="h-4 w-4 text-purple-300" />
-                      <span>AI Mood Curator</span>
+                      <Wand2 className="h-4 w-4 text-white/85" />
+                      <span>Mood Curator</span>
                     </button>
                     <button
                       type="button"
@@ -2426,10 +2606,6 @@ export default function App() {
                     <h1 className="flix-display text-white text-[clamp(2rem,3.2vw,2.75rem)] leading-[1.08] font-extrabold">
                       In 4K
                     </h1>
-                    <p className="mt-1.5 text-[14px] text-white/56">
-                      Verified 2160p Ultra HD titles only — non-4K streams are filtered out automatically.
-                      {isVerifying4K ? ' Checking live streams…' : ''}
-                    </p>
                   </div>
 
                   <div
@@ -2595,6 +2771,7 @@ export default function App() {
                 >
                   <button
                     type="button"
+                    data-testid="browse-all-more-button"
                     onClick={() => {
                       if (visibleGridCount < tabFilteredItems.length) {
                         setVisibleGridCount((prev) => Math.min(tabFilteredItems.length, prev + 40));
@@ -2602,13 +2779,22 @@ export default function App() {
                         loadMore();
                         setVisibleGridCount((prev) => prev + 40);
                       }
+                      if (activeTab === '4k' && !isLoadingMore4K) {
+                        void verifyMore4KCandidates(9, undefined, true);
+                      }
                     }}
-                    disabled={isFetching && visibleGridCount >= tabFilteredItems.length}
+                    disabled={
+                      activeTab === '4k'
+                        ? (isLoadingMore4K || isFetching) && visibleGridCount >= tabFilteredItems.length
+                        : isFetching && visibleGridCount >= tabFilteredItems.length
+                    }
                     className="inline-flex items-center justify-center rounded-full border border-white/14 bg-[#141418] px-7 py-2.5 text-sm font-medium text-white transition-all hover:bg-[#1f1f25] hover:border-white/30 shadow-[0_8px_24px_rgba(0,0,0,0.55)] cursor-pointer disabled:opacity-50"
                   >
-                    {isFetching && visibleGridCount >= tabFilteredItems.length
-                      ? 'Loading more…'
-                      : 'Browse all'}
+                    {activeTab === '4k' && isLoadingMore4K
+                      ? 'Loading 4K titles…'
+                      : isFetching && visibleGridCount >= tabFilteredItems.length
+                        ? 'Loading more…'
+                        : 'Browse all'}
                   </button>
                 </div>
               )}
@@ -2725,16 +2911,6 @@ export default function App() {
         </React.Suspense>
       )}
 
-      {isEarnPremiumOpen && (
-        <React.Suspense fallback={null}>
-          <EarnPremiumModal
-            isOpen={isEarnPremiumOpen}
-            onClose={() => setIsEarnPremiumOpen(false)}
-            onNotify={addToast}
-          />
-        </React.Suspense>
-      )}
-
       {isPickOneOpen && (
         <React.Suspense fallback={null}>
           <PickOneModal
@@ -2753,7 +2929,7 @@ export default function App() {
             isOpen={isAiMoodOpen}
             onClose={() => setIsAiMoodOpen(false)}
             catalog={viewItems}
-            onSelectMedia={handlePlayMedia}
+            onSelectMedia={setSelectedMediaForDetail}
           />
         </React.Suspense>
       )}
@@ -2918,7 +3094,6 @@ export default function App() {
         onOpenOttModal={() => setIsOttModalOpen(true)}
         onOpenSettings={() => setIsSettingsOpen(true)}
         onOpenReport={() => setIsReportOpen(true)}
-        onOpenEarnPremium={() => setIsEarnPremiumOpen(true)}
       />
     </div>
   );

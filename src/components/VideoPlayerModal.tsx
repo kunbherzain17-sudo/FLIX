@@ -22,9 +22,6 @@ import {
   Download,
   Film,
   Users,
-  Flag,
-  Gift,
-  Crown,
   SkipForward
 } from 'lucide-react';
 import { MediaItem, Episode, Season } from '../types/media';
@@ -33,8 +30,6 @@ import { YouTubePlayerHud } from './YouTubePlayerHud';
 import { PlayerAdOverlay, PlayerAdMode } from './PlayerAdOverlay';
 import { PauseScreenAdCard } from './PauseScreenAdCard';
 import { WatchPartyPanel } from './WatchPartyPanel';
-import { ReportProblemModal } from './ReportProblemModal';
-import { EarnPremiumModal } from './EarnPremiumModal';
 import {
   buildDefaultEpisodeSkipSegments,
   EpisodeSkipSegments,
@@ -660,8 +655,6 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const isRemotePartyActionRef = useRef<boolean>(false);
   const lastRemoteSeekAtRef = useRef<number>(0);
   const autoJoinedPartyCodeRef = useRef<string | null>(null);
-  const [showReportModal, setShowReportModal] = useState<boolean>(false);
-  const [showEarnPremiumModal, setShowEarnPremiumModal] = useState<boolean>(false);
   const [selectedDownloadLang, setSelectedDownloadLang] = useState<{ code: string; label: string; streamUrl?: string }>({
     code: 'orig',
     label: 'Original Audio'
@@ -970,7 +963,11 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     playbackDurationRef.current = 0;
     const savedProgress = !media.isLive ? getWatchProgress(media.media_type, media.id) : null;
     const isKoreanOnOpen = media.category === 'kdrama' || media.original_language === 'ko';
-    preferredDubLangRef.current = isKoreanOnOpen ? 'ko' : null;
+    const explicitInitialDub =
+      media.initialAudioLanguage && media.initialAudioLanguage !== 'original'
+        ? media.initialAudioLanguage.trim().toLowerCase()
+        : null;
+    preferredDubLangRef.current = explicitInitialDub || (isKoreanOnOpen ? 'ko' : null);
     pendingAudioTrackIndexRef.current = null;
     hasBufferedMediaRef.current = false;
     selectedQualityHeightRef.current = null;
@@ -1175,13 +1172,14 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       title: media.title,
       category: media.category || '',
       server: currentServer,
+      preferredLang: preferredDubLangRef.current || '',
       isLive: media.isLive ? '1' : '',
       comingSoon: isComingSoonMedia(media) ? '1' : '0',
       streamUrls: (media.liveStreamUrls || []).join('|')
     });
 
     const clientCacheKey =
-      !media.isLive && media.category !== 'livetv'
+      !media.isLive && media.category !== 'livetv' && !preferredDubLangRef.current
         ? buildStreamCacheKey(media, selectedSeason, selectedEpisode, currentServer)
         : '';
     const cachedClientPayload =
@@ -1387,9 +1385,11 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           }, 1500);
         }
 
-        // Background scan for ALL dubbed audio languages (Hindi, French, Spanish, Urdu, Arabic, etc.)
+        // Background scan for ALL dubbed audio languages (Hindi, Malayalam, Indonesian, French, Spanish, Urdu, A-Z)
         if (!media.isLive && media.category !== 'livetv') {
           setIsScanningDubs(true);
+          const wantedDubAtStart =
+            preferredDubLangRef.current || (currentServer === 'vidhindi' ? 'hi' : null);
           const dubParams = new URLSearchParams({
             type: isMovie ? 'movie' : 'tv',
             imdbId: hasRealImdbId ? String(media.imdbId) : '',
@@ -1398,73 +1398,115 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             episode: String(selectedEpisode),
             title: media.title,
             category: media.category || '',
+            ...(wantedDubAtStart ? { priorityLang: wantedDubAtStart } : {}),
             existingStreams: effectiveStreamUrls.join('|')
           });
+          const applyDiscoveredDubMatch = (mergedList: DubLanguageTrack[], langWanted: string): boolean => {
+            const matchedTrack = mergedList.find(
+              (d) =>
+                d.lang === langWanted &&
+                (Boolean(d.streamUrl) || typeof d.audioTrackIndex === 'number')
+            );
+            if (!matchedTrack) return false;
+            const currentActiveUrl = effectiveStreamUrls[0] || '';
+            if (
+              matchedTrack.sourceType === 'hls-audio' &&
+              typeof matchedTrack.audioTrackIndex === 'number' &&
+              (!matchedTrack.streamUrl || matchedTrack.streamUrl === currentActiveUrl)
+            ) {
+              pendingAudioTrackIndexRef.current = matchedTrack.audioTrackIndex;
+              if (
+                hlsRef.current &&
+                matchedTrack.audioTrackIndex < (hlsRef.current.audioTracks?.length || 0)
+              ) {
+                hlsRef.current.audioTrack = matchedTrack.audioTrackIndex;
+              }
+              setActiveDubId(matchedTrack.id);
+              return true;
+            }
+            if (matchedTrack.streamUrl && matchedTrack.streamUrl !== currentActiveUrl) {
+              const nextQualityOrdered = prioritizeBestQualityStreams(
+                [matchedTrack.streamUrl, ...effectiveStreamUrls],
+                resolvedQualitySourcesRef.current,
+                matchedTrack.streamUrl
+              );
+              if (nextQualityOrdered[0] !== currentActiveUrl) {
+                const resumeNow = captureResumeTimestamp();
+                if (resumeNow > 0.25) {
+                  pendingResumeTimeRef.current = resumeNow;
+                  playbackTimeRef.current = resumeNow;
+                  setPlaybackTime(resumeNow);
+                }
+                pendingAudioTrackIndexRef.current =
+                  typeof matchedTrack.audioTrackIndex === 'number'
+                    ? matchedTrack.audioTrackIndex
+                    : null;
+                setActiveDubId(matchedTrack.id);
+                setStreamLinks(nextQualityOrdered);
+                setActiveStreamIndex(0);
+              }
+            }
+            return true;
+          };
+
           haFetchJson<any>(endpointRegistry.resolveApiUrl(`${API_PATHS.dubLanguages}?${dubParams.toString()}`), {
             signal: controller.signal,
             timeoutMs: 12000
           })
-            .then((dubData) => {
-              if (controller.signal.aborted || !dubData) return;
+            .then(async (dubData) => {
+              if (controller.signal.aborted) return;
               const discovered: DubLanguageTrack[] = Array.isArray(dubData?.dubTracks)
                 ? dubData.dubTracks.map((d: DubLanguageTrack) => ({
                     ...d,
                     streamUrl: d.streamUrl ? endpointRegistry.resolveMediaAssetUrl(d.streamUrl) : d.streamUrl
                   }))
                 : [];
+              let mergedList = deduplicateDubTracks([...initialDubs, ...discovered]);
               if (discovered.length > 0) {
-                const mergedList = deduplicateDubTracks([...initialDubs, ...discovered]);
                 setDubTracks(mergedList);
+              }
 
-                const activeLangWanted =
-                  preferredDubLangRef.current || (currentServer === 'vidhindi' ? 'hi' : null);
-                if (activeLangWanted) {
-                  const matchedTrack = mergedList.find(
-                    (d) =>
-                      d.lang === activeLangWanted &&
-                      (Boolean(d.streamUrl) || typeof d.audioTrackIndex === 'number')
-                  );
-                  if (matchedTrack) {
-                    const currentActiveUrl = effectiveStreamUrls[0] || '';
-                    if (
-                      matchedTrack.sourceType === 'hls-audio' &&
-                      typeof matchedTrack.audioTrackIndex === 'number' &&
-                      (!matchedTrack.streamUrl || matchedTrack.streamUrl === currentActiveUrl)
-                    ) {
-                      pendingAudioTrackIndexRef.current = matchedTrack.audioTrackIndex;
-                      if (
-                        hlsRef.current &&
-                        matchedTrack.audioTrackIndex < (hlsRef.current.audioTracks?.length || 0)
-                      ) {
-                        hlsRef.current.audioTrack = matchedTrack.audioTrackIndex;
-                      }
-                      setActiveDubId(matchedTrack.id);
-                    } else if (matchedTrack.streamUrl && matchedTrack.streamUrl !== currentActiveUrl) {
-                      const nextQualityOrdered = prioritizeBestQualityStreams(
-                        [matchedTrack.streamUrl, ...effectiveStreamUrls],
-                        resolvedQualitySourcesRef.current,
-                        matchedTrack.streamUrl
-                      );
-                      if (nextQualityOrdered[0] !== currentActiveUrl) {
-                        const resumeNow = captureResumeTimestamp();
-                        if (resumeNow > 0.25) {
-                          pendingResumeTimeRef.current = resumeNow;
-                          playbackTimeRef.current = resumeNow;
-                          setPlaybackTime(resumeNow);
-                        }
-                        pendingAudioTrackIndexRef.current =
-                          typeof matchedTrack.audioTrackIndex === 'number'
-                            ? matchedTrack.audioTrackIndex
-                            : null;
-                        setActiveDubId(matchedTrack.id);
-                        setStreamLinks(nextQualityOrdered);
-                        setActiveStreamIndex(0);
-                      }
+              const activeLangWanted =
+                preferredDubLangRef.current || (currentServer === 'vidhindi' ? 'hi' : null);
+              if (activeLangWanted) {
+                const matchedInGeneral = applyDiscoveredDubMatch(mergedList, activeLangWanted);
+                if (!matchedInGeneral) {
+                  // Run dedicated fast single-language lookup (e.g. Malayalam, Indonesian, or rare A-Z dub)
+                  const targetedParams = new URLSearchParams({
+                    type: isMovie ? 'movie' : 'tv',
+                    imdbId: hasRealImdbId ? String(media.imdbId) : '',
+                    tmdbId: hasRealTmdbId ? String(media.tmdbId) : '',
+                    season: String(selectedSeason),
+                    episode: String(selectedEpisode),
+                    title: media.title,
+                    category: media.category || '',
+                    audioLang: activeLangWanted
+                  });
+                  try {
+                    const targetedData = await haFetchJson<any>(
+                      endpointRegistry.resolveApiUrl(`/api/resolve-dub?${targetedParams.toString()}`),
+                      { signal: controller.signal, timeoutMs: 9000 }
+                    );
+                    if (controller.signal.aborted) return;
+                    const targetedTracks: DubLanguageTrack[] = Array.isArray(targetedData?.dubTracks)
+                      ? targetedData.dubTracks.map((d: DubLanguageTrack) => ({
+                          ...d,
+                          streamUrl: d.streamUrl
+                            ? endpointRegistry.resolveMediaAssetUrl(d.streamUrl)
+                            : d.streamUrl
+                        }))
+                      : [];
+                    if (targetedTracks.length > 0) {
+                      mergedList = deduplicateDubTracks([...mergedList, ...targetedTracks]);
+                      setDubTracks(mergedList);
+                      applyDiscoveredDubMatch(mergedList, activeLangWanted);
                     }
+                  } catch {
+                    // ignore optional targeted dub failure
                   }
-                } else {
-                  setActiveDubId((prevId) => prevId || discovered[0]?.id || null);
                 }
+              } else if (discovered.length > 0) {
+                setActiveDubId((prevId) => prevId || discovered[0]?.id || null);
               }
             })
             .catch(() => {})
@@ -1606,15 +1648,30 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       (typeof nav?.hardwareConcurrency === 'number' && nav.hardwareConcurrency <= 4);
     const useNativeHlsPath = !Hls.isSupported();
 
-    const stallWatchdog = window.setTimeout(() => {
-      if (!cancelled && !started && video.readyState < 2) {
+    let stallWatchdog: number | null = null;
+    const clearStallWatchdog = () => {
+      if (stallWatchdog !== null) {
+        window.clearTimeout(stallWatchdog);
+        stallWatchdog = null;
+      }
+    };
+    const scheduleStallWatchdog = (delayMs: number) => {
+      clearStallWatchdog();
+      stallWatchdog = window.setTimeout(() => {
+        if (cancelled || started || video.readyState >= 2) return;
+        // Never time out or switch mirrors while a pre-roll / mid-roll / rewarded ad is holding the video paused
+        if (activeAdModeRef.current) {
+          scheduleStallWatchdog(2000);
+          return;
+        }
         advanceMirrorOrFailover(
           isOfflineBlob
             ? 'Offline video timed out before initial frame decoded.'
             : 'Stream timed out before initial frame loaded.'
         );
-      }
-    }, isOfflineBlob ? 10000 : (isMobileDevice || useNativeHlsPath ? 10500 : 8000));
+      }, delayMs);
+    };
+    scheduleStallWatchdog(isOfflineBlob ? 14000 : isMobileDevice || useNativeHlsPath ? 24000 : 20000);
 
     const isDirectVideoFile =
       !isOfflineTsBlob &&
@@ -1848,7 +1905,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             return;
           }
           if (stallRecoveries >= 3 && !isOfflineBlob && activeStreamIndex + 1 < streamLinks.length) {
-            clearTimeout(stallWatchdog);
+            clearStallWatchdog();
             advanceMirrorOrFailover('Buffer stalled on current mirror; switching to faster mirror.');
           }
           return;
@@ -1868,7 +1925,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             hls.recoverMediaError();
             return;
           }
-          clearTimeout(stallWatchdog);
+          clearStallWatchdog();
           advanceMirrorOrFailover(`HLS playback error (${data.details || 'network'}).`);
         }
       });
@@ -1882,7 +1939,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       video.load();
       let retriedWithoutCors = false;
       const onLoadedData = () => {
-        clearTimeout(stallWatchdog);
+        clearStallWatchdog();
         applyPendingResumeSeek(video);
         markReady();
         startPlaybackSafe();
@@ -1895,7 +1952,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           video.load();
           return;
         }
-        clearTimeout(stallWatchdog);
+        clearStallWatchdog();
         advanceMirrorOrFailover(
           isOfflineBlob
             ? 'Offline video format could not be decoded in this browser.'
@@ -1908,7 +1965,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
       return () => {
         cancelled = true;
-        clearTimeout(stallWatchdog);
+        clearStallWatchdog();
         if (localM3u8BlobUrl && typeof URL !== 'undefined') {
           URL.revokeObjectURL(localM3u8BlobUrl);
         }
@@ -1920,7 +1977,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
     return () => {
       cancelled = true;
-      clearTimeout(stallWatchdog);
+      clearStallWatchdog();
       if (localM3u8BlobUrl && typeof URL !== 'undefined') {
         URL.revokeObjectURL(localM3u8BlobUrl);
       }
@@ -2796,13 +2853,25 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       }
     }
 
-    if (videoRef.current && !streamError && !activeStudioVideoId) {
-      videoRef.current.play().then(() => setIsPlaying(true)).catch(() => {
-        if (videoRef.current) {
-          videoRef.current.muted = true;
-          setIsMuted(true);
-          videoRef.current.play().then(() => setIsPlaying(true)).catch(() => {});
-        }
+    const activeVideo = videoRef.current;
+    if (activeVideo && !streamError && !activeStudioVideoId) {
+      if (activeVideo.readyState >= 2) {
+        setIsStreamLoading(false);
+      }
+      activeVideo.play().then(() => {
+        setIsPlaying(true);
+        setIsMuted(activeVideo.muted);
+      }).catch(() => {
+        const fallbackVideo = videoRef.current;
+        if (!fallbackVideo) return;
+        fallbackVideo.muted = true;
+        setIsMuted(true);
+        fallbackVideo.play().then(() => {
+          setIsPlaying(true);
+        }).catch(() => {
+          setIsPlaying(false);
+          setIsStreamLoading(false);
+        });
       });
     }
   };
@@ -3710,17 +3779,6 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                 />
               )}
 
-            {/* Subtle Top Badge when Free Premium / Priority Pass is active */}
-            {isPriorityPassActive(priorityPassState) && !activeAdMode && !streamError && (
-              <div
-                data-testid="player-premium-active-chip"
-                className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 z-[28] inline-flex items-center gap-1.5 rounded-full border border-amber-300/30 bg-[#14120c]/88 px-3 py-1 text-[11px] font-semibold text-amber-200 shadow-lg"
-              >
-                <Crown className="h-3 w-3" />
-                <span>Ads skipped · Free Premium</span>
-              </div>
-            )}
-
             {/* #20 Skip Intro / Skip Outro Floating Button */}
             {activeSkipPrompt && (
               <button
@@ -3977,62 +4035,8 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                     )}
                   </button>
                 )}
-
-                <button
-                  type="button"
-                  onClick={() => setShowEarnPremiumModal(true)}
-                  data-testid="player-earn-premium-button"
-                  className="kw-act relative"
-                  aria-label="Earn Free Premium"
-                  title="Invite friends to unlock free ad-free 4K Premium"
-                >
-                  <Gift className="w-4 h-4 text-amber-200" />
-                  <span>Earn Premium</span>
-                  <span className="ml-1 rounded-full bg-amber-300 px-1.5 py-0.5 text-[9px] font-black uppercase text-[#0e0c07]">
-                    Free
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setShowReportModal(true)}
-                  data-testid="player-report-button"
-                  className="kw-act"
-                  aria-label="Report a problem"
-                  title="Report broken stream, audio, subtitle or bug"
-                >
-                  <Flag className="w-4 h-4" />
-                  <span>Report</span>
-                </button>
               </div>
             </div>
-
-            {/* #26 Slim MovieBox-style Invite Friends Banner inside Player */}
-            {!isOfflineMedia && !isLiveMedia && (
-              <button
-                type="button"
-                data-testid="player-invite-banner"
-                onClick={() => setShowEarnPremiumModal(true)}
-                className="mt-3 w-full flex items-center justify-between gap-3 rounded-xl border border-emerald-400/20 bg-gradient-to-r from-[#131d2c] via-[#132629] to-[#11241f] px-3.5 py-2.5 text-left hover:border-emerald-300/35 transition-colors cursor-pointer"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-emerald-400/15 text-emerald-300 border border-emerald-400/25">
-                    <Crown className="h-4 w-4" />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-[11px] text-white/65 leading-tight truncate">
-                      Invite New Friends,
-                    </p>
-                    <p className="text-xs sm:text-sm font-extrabold text-white leading-tight truncate">
-                      Get Free Premium
-                    </p>
-                  </div>
-                </div>
-                <span className="shrink-0 rounded-full bg-emerald-400 hover:bg-emerald-300 px-4 py-1.5 text-xs font-extrabold text-[#071510]">
-                  Go
-                </span>
-              </button>
-            )}
 
             {/* All Dubbed Audio Languages Quick Bar */}
             {(allDubOptions.length > 0 || isScanningDubs) && (
@@ -5096,21 +5100,6 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         onSendChat={handleSendPartyChat}
         onSendVoice={handleSendPartyVoice}
         onManualSync={handleManualPartySync}
-      />
-
-      <ReportProblemModal
-        isOpen={showReportModal}
-        onClose={() => setShowReportModal(false)}
-        contextTitle={media.title}
-        contextMediaType={media.media_type}
-        contextSeason={!isMovie ? selectedSeason : undefined}
-        contextEpisode={!isMovie ? selectedEpisode : undefined}
-      />
-
-      <EarnPremiumModal
-        isOpen={showEarnPremiumModal}
-        onClose={() => setShowEarnPremiumModal(false)}
-        onNotify={onNotify}
       />
     </div>
   );

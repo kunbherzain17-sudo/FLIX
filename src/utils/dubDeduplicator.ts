@@ -341,3 +341,83 @@ export function deduplicateDubTracks<T extends DubTrackCandidate>(tracks: T[]): 
     return a.languageName.localeCompare(b.languageName);
   });
 }
+
+export interface DetailAudioOption {
+  code: string;
+  label: string;
+  nativeName?: string;
+  isOriginal: boolean;
+}
+
+export function buildGenuineDetailAudioOptions(
+  tracks: DubTrackCandidate[],
+  originalLangCode?: string
+): DetailAudioOption[] {
+  const deduped = deduplicateDubTracks(
+    tracks.filter(
+      (t) =>
+        Boolean(t) &&
+        (Boolean(t.streamUrl) || typeof t.audioTrackIndex === 'number' || Boolean(t.isOriginal))
+    )
+  );
+
+  const origCanon = originalLangCode ? canonicalizeDubLanguage(originalLangCode) : null;
+
+  if (deduped.length === 0) {
+    return [
+      {
+        code: 'original',
+        label: origCanon && origCanon.code !== 'und' ? `${origCanon.name} (Original)` : 'Original Audio',
+        nativeName: origCanon?.nativeName,
+        isOriginal: true
+      }
+    ];
+  }
+
+  const options: DetailAudioOption[] = [];
+  let hasMarkedOriginal = false;
+
+  for (const track of deduped) {
+    const isOrig =
+      Boolean(track.isOriginal) ||
+      (origCanon !== null && origCanon.code !== 'und' && track.lang === origCanon.code);
+
+    if (isOrig && !hasMarkedOriginal) {
+      hasMarkedOriginal = true;
+      options.unshift({
+        code: 'original',
+        label:
+          track.languageName && track.languageName !== 'Audio' && track.lang !== 'und'
+            ? `${track.languageName} (Original)`
+            : origCanon && origCanon.code !== 'und'
+              ? `${origCanon.name} (Original)`
+              : 'Original Audio',
+        nativeName: track.nativeName || origCanon?.nativeName,
+        isOriginal: true
+      });
+      continue;
+    }
+
+    if (track.lang === 'und') continue;
+    if (options.some((o) => o.code === track.lang)) continue;
+
+    options.push({
+      code: track.lang,
+      label: track.languageName,
+      nativeName: track.nativeName,
+      isOriginal: false
+    });
+  }
+
+  if (!hasMarkedOriginal) {
+    options.unshift({
+      code: 'original',
+      label: origCanon && origCanon.code !== 'und' ? `${origCanon.name} (Original)` : 'Original Audio',
+      nativeName: origCanon?.nativeName,
+      isOriginal: true
+    });
+  }
+
+  return options;
+}
+

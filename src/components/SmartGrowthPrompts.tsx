@@ -159,7 +159,7 @@ export const SmartGrowthPrompts: React.FC = () => {
                   Join {TELEGRAM_HANDLE} on Telegram
                 </p>
                 <p className="text-[11px] text-white/55 truncate">
-                  Daily 4K drops, promo codes &amp; mirror alerts
+                  Daily 4K drops &amp; mirror alerts
                 </p>
               </div>
             </div>

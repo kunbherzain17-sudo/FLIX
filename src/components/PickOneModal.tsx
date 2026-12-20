@@ -115,7 +115,22 @@ export const PickOneModal: React.FC<PickOneModalProps> = ({
 
         {picked ? (
           <div className="p-5 space-y-4">
-            <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-white/10 bg-black">
+            <div
+              onClick={() => {
+                onClose();
+                onMoreInfo(picked);
+              }}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onClose();
+                  onMoreInfo(picked);
+                }
+              }}
+              className="relative aspect-video w-full overflow-hidden rounded-xl border border-white/10 bg-black cursor-pointer"
+            >
               <img
                 src={getOptimizedImageUrl(picked.backdrop_path || picked.poster_path, 'w780')}
                 alt={picked.title}

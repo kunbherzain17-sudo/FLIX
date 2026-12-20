@@ -4587,11 +4587,12 @@ async function discoverAllDubbedStreams(params: {
   existingProxiedStreams?: string[];
   existingDubTracks?: ResolvedDubTrack[];
   preferredLang?: string;
+  priorityLang?: string;
 }): Promise<{
   originalLanguage?: { code: string; name: string; nativeName?: string };
   dubTracks: ResolvedDubTrack[];
 }> {
-  const { type: rawType, imdbId, tmdbId, season, episode, title, category, preferredLang } = params;
+  const { type: rawType, imdbId, tmdbId, season, episode, title, category, preferredLang, priorityLang } = params;
   const { cleanImdbId, cleanTmdbId } = sanitizeIds(imdbId, tmdbId);
   let bestTmdbId = cleanTmdbId;
   let type: 'movie' | 'tv' = rawType;
@@ -4700,9 +4701,15 @@ async function discoverAllDubbedStreams(params: {
     const rejectsDubSpam =
       /\b(trailer|teaser|promo|upcoming|twist|spoiler|shorts|#shorts|status|ringtone|reaction|explained|ending explained|recap|review|summary|breakdown|parody|spoof|amv|gmv|slideshow|ost|song|lyric|jukebox|gameplay|walkthrough|making|interview|behind the scenes|behind-the-scenes|reel film talk|vlogs|cinepolis|top 10|fan made)\b/i;
 
+    const normalizedPriorityLang = (priorityLang || preferredLang || '').trim().toLowerCase();
     const targetLangs = preferredLang
       ? DUB_LANGUAGE_CATALOG.filter((l) => l.code === preferredLang.toLowerCase())
-      : DUB_LANGUAGE_CATALOG;
+      : normalizedPriorityLang
+        ? [
+            ...DUB_LANGUAGE_CATALOG.filter((l) => l.code === normalizedPriorityLang),
+            ...DUB_LANGUAGE_CATALOG.filter((l) => l.code !== normalizedPriorityLang)
+          ]
+        : DUB_LANGUAGE_CATALOG;
 
     const vidSparkEngPromise =
       bestTmdbId && langInfo.originalLanguage.code !== 'en'
@@ -4833,7 +4840,10 @@ async function discoverAllDubbedStreams(params: {
     }
     const candidateHits: DubCandidateHit[] = [];
 
-    const PRIORITY_DM_LANGS = new Set(['hi', 'ur', 'fr', 'es', 'en', 'de', 'ar', 'pt', 'ta', 'te']);
+    const PRIORITY_DM_LANGS = new Set([
+      'hi', 'ur', 'fr', 'es', 'en', 'de', 'ar', 'pt', 'ta', 'te', 'ml', 'id', 'kn', 'mr', 'bn', 'pa', 'ko', 'ja', 'tr', 'ru',
+      ...(normalizedPriorityLang ? [normalizedPriorityLang] : [])
+    ]);
 
     const searchLangDailymotion = async (langDef: DubLanguageDef) => {
       const trTitle = langInfo.localizedTitles[langDef.code];
@@ -4932,9 +4942,15 @@ async function discoverAllDubbedStreams(params: {
               t.toLowerCase() !== plainTitle.toLowerCase()
           );
         const relYear = (langInfo as { releaseYear?: string }).releaseYear;
+        const priorityLangDef = normalizedPriorityLang
+          ? DUB_LANGUAGE_CATALOG.find((l) => l.code === normalizedPriorityLang)
+          : undefined;
+        const priorityArchiveClause = priorityLangDef
+          ? ` OR "${priorityLangDef.name.toLowerCase()}"`
+          : '';
         const archiveQueries = [
           `"${plainTitle}" AND mediatype:movies`,
-          `(${plainTitle}) AND (hindi OR "dual audio" OR "multi audio" OR dubbed OR urdu OR french OR spanish) AND mediatype:movies`
+          `(${plainTitle}) AND (hindi OR malayalam OR indonesian OR tamil OR telugu OR kannada OR korean OR japanese OR "dual audio" OR "multi audio" OR dubbed OR urdu OR french OR spanish${priorityArchiveClause}) AND mediatype:movies`
         ];
         if (altLatinTitles[0]) {
           archiveQueries.push(
@@ -5105,9 +5121,14 @@ async function discoverAllDubbedStreams(params: {
       }
     }
 
-    // Deduplicate: keep highest scoring hit per language (prefer HLS/Dailymotion + Archive MP4 diversity)
+    // Deduplicate: keep highest scoring hit per language (preferring priorityLang/Malayalam/Indonesian before 20-slot cap)
     const byLangBest = new Map<string, DubCandidateHit[]>();
-    for (const hit of candidateHits.sort((a, b) => b.score - a.score)) {
+    for (const hit of candidateHits.sort((a, b) => {
+      const aPri = normalizedPriorityLang && a.langDef.code === normalizedPriorityLang ? 1 : 0;
+      const bPri = normalizedPriorityLang && b.langDef.code === normalizedPriorityLang ? 1 : 0;
+      if (aPri !== bPri) return bPri - aPri;
+      return b.score - a.score;
+    })) {
       const list = byLangBest.get(hit.langDef.code) || [];
       if (list.length < 2 && !list.some((x) => x.platform === hit.platform && x.vidId === hit.vidId)) {
         list.push(hit);
@@ -5115,7 +5136,11 @@ async function discoverAllDubbedStreams(params: {
       }
     }
 
-    const resolveTargets = Array.from(byLangBest.values()).flat().slice(0, 20);
+    const prioritizedLangHits = normalizedPriorityLang ? (byLangBest.get(normalizedPriorityLang) || []) : [];
+    const remainingHits = Array.from(byLangBest.entries())
+      .filter(([code]) => code !== normalizedPriorityLang)
+      .flatMap(([, hits]) => hits);
+    const resolveTargets = [...prioritizedLangHits, ...remainingHits].slice(0, 24);
     await Promise.all(
       resolveTargets.map(async (hit) => {
         if (hit.platform === 'dm') {
@@ -5214,18 +5239,28 @@ async function discoverAllDubbedStreams(params: {
     );
 
     const langPriorityOrder = new Map<string, number>([
+      ...(normalizedPriorityLang ? [[normalizedPriorityLang, 0] as [string, number]] : []),
       ['hi', 1],
       ['ur', 2],
       ['en', 3],
-      ['ta', 4],
-      ['te', 5],
-      ['fr', 6],
-      ['es', 7],
-      ['de', 8],
-      ['ar', 9],
-      ['tr', 10]
+      ['ml', 4],
+      ['id', 5],
+      ['ta', 6],
+      ['te', 7],
+      ['kn', 8],
+      ['fr', 9],
+      ['es', 10],
+      ['de', 11],
+      ['ar', 12],
+      ['tr', 13],
+      ['ko', 14],
+      ['ja', 15]
     ]);
     const sortedTracks = [...collected].sort((a, b) => {
+      if (normalizedPriorityLang && a.lang !== b.lang) {
+        if (a.lang === normalizedPriorityLang) return -1;
+        if (b.lang === normalizedPriorityLang) return 1;
+      }
       if (Boolean(a.isOriginal) !== Boolean(b.isOriginal)) return a.isOriginal ? -1 : 1;
       const ap = langPriorityOrder.get(a.lang) ?? 50;
       const bp = langPriorityOrder.get(b.lang) ?? 50;
@@ -6093,7 +6128,7 @@ async function resolveStreamForRequest(params: {
           ])
         ]);
 
-      if (releaseProbe.isComingSoon) {
+      if (releaseProbe.isComingSoon && extractResult.streams.length === 0 && fastCastleDubs.length === 0) {
         const officialTrailerKey =
           (bestTmdbId ? await fetchOfficialTmdbYouTubeId(effectiveType, bestTmdbId) : '') ||
           (params.trailerKey && /^[\w-]{11}$/.test(params.trailerKey) ? params.trailerKey : '');
@@ -6704,9 +6739,14 @@ async function resolveStreamForRequest(params: {
           resolvedYoutubeId = params.trailerKey;
         }
         if (!effectiveUnavailableReason) {
-          effectiveUnavailableReason = resolvedYoutubeId
-            ? 'Theatrical / Studio Exclusive — Playing Official Studio HD Presentation.'
-            : 'Theatrical Release — Streaming rights are currently exclusive to theaters.';
+          if (releaseProbe.isComingSoon) {
+            const dateLabel = releaseProbe.relDate ? ` (${releaseProbe.relDate})` : '';
+            effectiveUnavailableReason = `Coming Soon${dateLabel} — Watch the Official Trailer until premiere.`;
+          } else {
+            effectiveUnavailableReason = resolvedYoutubeId
+              ? 'Theatrical / Studio Exclusive — Playing Official Studio HD Presentation.'
+              : 'Theatrical Release — Streaming rights are currently exclusive to theaters.';
+          }
         }
       }
 
@@ -7827,7 +7867,8 @@ async function startServer() {
     const episode = Math.max(1, Number(req.query.episode) || 1);
     const title = String(req.query.title || '').trim();
     const category = String(req.query.category || '');
-    const preferredLang = String(req.query.preferredLang || '').trim();
+    const preferredLang = String(req.query.preferredLang || '').trim().toLowerCase();
+    const priorityLang = String(req.query.priorityLang || '').trim().toLowerCase();
     const isLive = req.query.isLive === '1' || category === 'livetv';
     const existingProxiedStreams = String(req.query.existingStreams || '')
       .split('|')
@@ -7849,7 +7890,8 @@ async function startServer() {
         title,
         category,
         existingProxiedStreams,
-        preferredLang: preferredLang || undefined
+        preferredLang: preferredLang || undefined,
+        priorityLang: priorityLang || undefined
       });
       res.setHeader('Cache-Control', 'public, max-age=1800');
       res.json({
@@ -8048,26 +8090,39 @@ async function startServer() {
         : [...resolved.proxiedStreams];
       let responseDubTracks = [...(resolved.dubTracks || [])];
 
-      if (server === 'vidhindi' && !isLive) {
-        try {
-          const hindiDubs = await discoverAllDubbedStreams({
-            type,
-            imdbId: resolved.imdbId || imdbId,
-            tmdbId: resolved.tmdbId || tmdbId,
-            season,
-            episode,
-            title,
-            category,
-            existingProxiedStreams: orderedStreams,
-            preferredLang: 'hi'
-          });
-          const hiTrack = hindiDubs.dubTracks.find((d) => d.lang === 'hi' && d.streamUrl);
-          if (hiTrack?.streamUrl) {
-            orderedStreams = [hiTrack.streamUrl, ...orderedStreams.filter((u) => u !== hiTrack.streamUrl)];
-            responseDubTracks = [hiTrack, ...responseDubTracks.filter((d) => d.id !== hiTrack.id)];
+      const requestedLang =
+        String(req.query.preferredLang || '').trim().toLowerCase() ||
+        (server === 'vidhindi' ? 'hi' : '');
+      if (requestedLang && !isLive) {
+        const alreadyHasTrack = responseDubTracks.find((d) => d.lang === requestedLang && d.streamUrl);
+        if (alreadyHasTrack?.streamUrl) {
+          orderedStreams = [alreadyHasTrack.streamUrl, ...orderedStreams.filter((u) => u !== alreadyHasTrack.streamUrl)];
+        } else {
+          try {
+            const targetedDubs = await Promise.race([
+              discoverAllDubbedStreams({
+                type,
+                imdbId: resolved.imdbId || imdbId,
+                tmdbId: resolved.tmdbId || tmdbId,
+                season,
+                episode,
+                title,
+                category,
+                existingProxiedStreams: orderedStreams,
+                preferredLang: requestedLang
+              }),
+              new Promise<{ dubTracks: ResolvedDubTrack[] }>((resolve) =>
+                setTimeout(() => resolve({ dubTracks: [] }), 3600)
+              )
+            ]);
+            const langTrack = targetedDubs.dubTracks.find((d) => d.lang === requestedLang && d.streamUrl);
+            if (langTrack?.streamUrl) {
+              orderedStreams = [langTrack.streamUrl, ...orderedStreams.filter((u) => u !== langTrack.streamUrl)];
+              responseDubTracks = [langTrack, ...responseDubTracks.filter((d) => d.id !== langTrack.id)];
+            }
+          } catch {
+            // keep default orderedStreams
           }
-        } catch {
-          // keep default orderedStreams
         }
       }
 
@@ -8242,10 +8297,71 @@ async function startServer() {
     clients: Set<express.Response>;
   }
 
-  const WATCH_PARTY_TTL_MS = 6 * 60 * 60 * 1000;
+  const DATA_DIR = path.join(__dirname, 'data');
+  const WATCH_PARTY_FILE = path.join(DATA_DIR, 'watch-party-rooms.json');
+  const REPORTS_FILE = path.join(DATA_DIR, 'reports.json');
+  const REFERRALS_FILE = path.join(DATA_DIR, 'referrals.json');
+  const ensureDataDir = () => {
+    try {
+      if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+    } catch {
+      // ignore mkdir error
+    }
+  };
+
+  const WATCH_PARTY_TTL_MS = 12 * 60 * 60 * 1000;
   const WATCH_PARTY_MAX_ROOMS = 400;
   const WATCH_PARTY_MAX_MESSAGES = 80;
   const watchPartyRooms = new Map<string, WatchPartyRoom>();
+
+  const persistWatchPartyRooms = () => {
+    try {
+      ensureDataDir();
+      const snapshot = Array.from(watchPartyRooms.values()).map((room) => ({
+        code: room.code,
+        hostId: room.hostId,
+        createdAt: room.createdAt,
+        updatedAt: room.updatedAt,
+        media: room.media,
+        isPlaying: room.isPlaying,
+        currentTime: room.currentTime,
+        playbackUpdatedAt: room.playbackUpdatedAt,
+        members: Array.from(room.members.entries()),
+        messages: room.messages.slice(-WATCH_PARTY_MAX_MESSAGES)
+      }));
+      fs.writeFileSync(WATCH_PARTY_FILE, JSON.stringify(snapshot));
+    } catch {
+      // non-fatal on read-only FS
+    }
+  };
+
+  // Restore active Watch Party rooms on startup
+  try {
+    if (fs.existsSync(WATCH_PARTY_FILE)) {
+      const saved = JSON.parse(fs.readFileSync(WATCH_PARTY_FILE, 'utf8'));
+      const now = Date.now();
+      if (Array.isArray(saved)) {
+        for (const raw of saved) {
+          if (!raw?.code || now - Number(raw.updatedAt || 0) > WATCH_PARTY_TTL_MS) continue;
+          watchPartyRooms.set(String(raw.code), {
+            code: String(raw.code),
+            hostId: String(raw.hostId || ''),
+            createdAt: Number(raw.createdAt || now),
+            updatedAt: Number(raw.updatedAt || now),
+            media: raw.media || null,
+            isPlaying: Boolean(raw.isPlaying),
+            currentTime: Number(raw.currentTime || 0),
+            playbackUpdatedAt: Number(raw.playbackUpdatedAt || now),
+            members: new Map(Array.isArray(raw.members) ? raw.members : []),
+            messages: Array.isArray(raw.messages) ? raw.messages : [],
+            clients: new Set()
+          });
+        }
+      }
+    }
+  } catch {
+    // ignore corrupt room snapshot
+  }
 
   const makePartyCode = (): string => {
     const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -8266,9 +8382,9 @@ async function startServer() {
 
   const serializePartyRoom = (room: WatchPartyRoom) => {
     const now = Date.now();
-    // Prune stale members (>90s inactive) when building snapshot
+    // Prune stale members (>15min inactive) when building snapshot
     for (const [mid, member] of room.members.entries()) {
-      if (now - member.lastSeen > 90_000) {
+      if (now - member.lastSeen > 15 * 60_000 && mid !== room.hostId) {
         room.members.delete(mid);
       }
     }
@@ -8366,6 +8482,7 @@ async function startServer() {
       clients: new Set()
     };
     watchPartyRooms.set(code, room);
+    persistWatchPartyRooms();
     return res.status(201).json(serializePartyRoom(room));
   });
 
@@ -8561,25 +8678,58 @@ async function startServer() {
       broadcastPartyEvent(room, 'presence', {
         members: serializePartyRoom(room).members
       });
+    } else if (type === 'sync' && req.body?.currentTime !== undefined) {
+      const nextTime = Number(req.body.currentTime);
+      if (Number.isFinite(nextTime) && nextTime >= 0) {
+        room.currentTime = Number(nextTime.toFixed(2));
+        room.playbackUpdatedAt = now;
+      }
+      if (typeof req.body?.isPlaying === 'boolean') {
+        room.isPlaying = req.body.isPlaying;
+      }
+      broadcastPartyEvent(room, 'playback', {
+        type: 'seek',
+        senderId: userId,
+        senderName: userName,
+        isPlaying: room.isPlaying,
+        currentTime: room.currentTime,
+        playbackUpdatedAt: now
+      });
     }
 
+    persistWatchPartyRooms();
     return res.json(serializePartyRoom(room));
   });
 
-  // ── Report a Problem (persisted to data/reports.json + logged to stdout) ──
-  const DATA_DIR = path.join(__dirname, 'data');
-  const REPORTS_FILE = path.join(DATA_DIR, 'reports.json');
-  const REFERRALS_FILE = path.join(DATA_DIR, 'referrals.json');
-  const ensureDataDir = () => {
-    try {
-      if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
-    } catch {
-      // ignore mkdir error
-    }
+  // ── Report a Problem (forwarded directly to Telegram Bot chat + saved locally) ──
+  const buildTelegramReportMessage = (entry: {
+    ticketId: string;
+    category: string;
+    title: string;
+    mediaType: string;
+    season?: number;
+    episode?: number;
+    details: string;
+    contact: string;
+    pageUrl: string;
+  }) => {
+    const mediaLabel = entry.title
+      ? `${entry.title}${entry.mediaType === 'tv' && entry.season && entry.episode ? ` (S${entry.season}E${entry.episode})` : ''}`
+      : 'General App';
+    return [
+      `Stardusty Bug Report [${entry.ticketId}]`,
+      `Category: ${entry.category}`,
+      `Title: ${mediaLabel}`,
+      `Details: ${entry.details}`,
+      entry.contact ? `User Contact: ${entry.contact}` : null,
+      entry.pageUrl ? `Page: ${entry.pageUrl}` : null
+    ]
+      .filter(Boolean)
+      .join('\n');
   };
 
   app.use('/api/reports', express.json({ limit: '32kb' }));
-  app.post('/api/reports', (req, res) => {
+  app.post('/api/reports', async (req, res) => {
     const body = req.body && typeof req.body === 'object' ? req.body : {};
     const details = String(body.details || '').trim().slice(0, 800);
     if (!details) {
@@ -8613,7 +8763,39 @@ async function startServer() {
     } catch {
       // keep non-fatal even on read-only FS
     }
-    return res.status(201).json({ ok: true, ticketId });
+
+    const telegramText = buildTelegramReportMessage(entry);
+    const telegramChannelBase = (process.env.VITE_TELEGRAM_URL || 'https://t.me/StarDustyMovies').replace(/\/+$/, '');
+    const telegramDirectUrl = `${telegramChannelBase}?text=${encodeURIComponent(telegramText)}`;
+    let telegramDelivered = false;
+    const botToken = String(process.env.TELEGRAM_BOT_TOKEN || '').trim();
+    const chatId = String(process.env.TELEGRAM_CHAT_ID || '').trim();
+    if (botToken && chatId) {
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 4500);
+        const tgRes = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({
+            chat_id: chatId,
+            text: telegramText
+          })
+        });
+        clearTimeout(timer);
+        telegramDelivered = tgRes.ok;
+      } catch {
+        telegramDelivered = false;
+      }
+    }
+
+    return res.status(201).json({
+      ok: true,
+      ticketId,
+      telegramDelivered,
+      telegramDirectUrl
+    });
   });
 
   app.get('/api/reports', (_req, res) => {
