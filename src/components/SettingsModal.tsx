@@ -144,14 +144,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <div>
                     <h2 className="text-base font-bold text-white">Ambience</h2>
                     <p className="mt-1 text-xs text-white/55">
-                      Lets pages softly adapt with subtle ambient surface lighting.
+                      Off by default. Enables subtle ambient surface lighting and gentle falling stars in the background.
                     </p>
                   </div>
                   <button
                     type="button"
                     role="switch"
                     aria-checked={settings.ambienceGlow}
-                    aria-label="Page ambience lighting"
+                    aria-label="Page ambience and falling stars"
+                    data-testid="settings-ambience-toggle"
                     onClick={() => updateSettings({ ambienceGlow: !settings.ambienceGlow })}
                     className={`relative h-7 w-12 shrink-0 rounded-full border transition-colors cursor-pointer ${
                       settings.ambienceGlow

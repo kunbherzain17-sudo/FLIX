@@ -66,6 +66,36 @@ function resolveM3u8CacheTtlMs(rawM3u8) {
   const isLiveMediaPlaylist = !rawM3u8.includes("#EXT-X-ENDLIST") && !rawM3u8.includes("#EXT-X-STREAM-INF");
   return isLiveMediaPlaylist ? 1500 : 15 * 60 * 1e3;
 }
+function isPoisonedDummySegment(bytes, contentType = "", knownTotalLength) {
+  const totalLen = typeof knownTotalLength === "number" && Number.isFinite(knownTotalLength) && knownTotalLength >= 0 ? knownTotalLength : bytes.byteLength;
+  if (bytes.byteLength === 0) return true;
+  if (totalLen >= 1024) return false;
+  if (bytes.byteLength >= 12) {
+    if (bytes[0] === 82 && bytes[1] === 73 && bytes[2] === 70 && bytes[3] === 70 && bytes[8] === 87 && bytes[9] === 69 && bytes[10] === 66 && bytes[11] === 80) {
+      return true;
+    }
+  }
+  if (bytes.byteLength >= 4) {
+    if (bytes[0] === 137 && bytes[1] === 80 && bytes[2] === 78 && bytes[3] === 71) {
+      return true;
+    }
+    if (bytes[0] === 71 && bytes[1] === 73 && bytes[2] === 70 && bytes[3] === 56) {
+      return true;
+    }
+    if (bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) {
+      return true;
+    }
+  }
+  const ct = contentType.toLowerCase();
+  if (ct.includes("text/html")) return true;
+  if (bytes.byteLength >= 5 && ct.includes("text/plain")) {
+    const head = new TextDecoder("utf-8", { fatal: false }).decode(bytes.subarray(0, 32)).trimStart().toLowerCase();
+    if (head.startsWith("<!doctype") || head.startsWith("<html") || head.startsWith("forbidden")) {
+      return true;
+    }
+  }
+  return false;
+}
 
 // src/utils/vidqueenEngine.ts
 var PREVIEW_CLIP_URL_REGEX = /(?:^|[/_.-])(?:index_preview|preview(?:[_/.-]\d+)?|sample|trailer|teaser|short_clip|promo)(?:$|[/_.-])/i;
@@ -6182,6 +6212,8 @@ async function extractVidRockStreams(params) {
           const isMaster = playlistStats.isMaster;
           let finalDurationSec = playlistStats.durationSec;
           let finalHasEndlist = playlistStats.hasEndlist;
+          let rawChildForProbe = "";
+          let rawChildUrlForProbe = "";
           if (!isMaster) {
             if (!isVodDurationValid(type, category, playlistStats.durationSec, playlistStats.hasEndlist)) {
               return;
@@ -6208,6 +6240,8 @@ async function extractVidRockStreams(params) {
                     if (!childStats.isMaster) {
                       finalDurationSec = childStats.durationSec;
                       finalHasEndlist = childStats.hasEndlist;
+                      rawChildForProbe = childText;
+                      rawChildUrlForProbe = topVarUrl;
                     }
                     cacheM3u8Playlist(topVarUrl, rewriteAndPrioritizeM3u8(childText, topVarUrl, 0, false));
                   }
@@ -6216,25 +6250,40 @@ async function extractVidRockStreams(params) {
               }
             }
           }
-          if (!isMaster && (/tiktokcdn\.com/i.test(text) || /ngcloud\.app/i.test(entry.url))) {
-            const firstSegLine = text.split(/\r?\n/).map((l) => l.trim()).find((l) => l && !l.startsWith("#"));
-            if (firstSegLine) {
-              try {
-                const segUrl = new URL(firstSegLine, entry.url).href;
-                const probeRes = await fetchWithTimeout(
-                  segUrl,
-                  { headers: { ...getUpstreamStreamHeaders(segUrl), Range: "bytes=0-511" } },
-                  1500
-                );
-                if (!probeRes.ok && probeRes.status !== 206) return;
-                const probeBuf = Buffer.from(await probeRes.arrayBuffer());
-                if (probeBuf.length < 188 && probeBuf.subarray(0, 4).equals(Buffer.from([137, 80, 78, 71]))) {
-                  return;
-                }
-              } catch {
-                return;
-              }
+          const hasPoisonedLeadSegments = async (mediaM3u8, baseUrl) => {
+            if (!/(?:tiktokcdn\.com|ngcloud\.app|planetaryodyssey\.xyz)/i.test(`${baseUrl}
+${mediaM3u8}`)) {
+              return false;
             }
+            const segLines = mediaM3u8.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith("#")).slice(0, 3);
+            const probeResults = await Promise.all(
+              segLines.map(async (segLine) => {
+                try {
+                  const segUrl = new URL(segLine, baseUrl).href;
+                  const probeRes = await fetchWithTimeout(
+                    segUrl,
+                    { headers: { ...getUpstreamStreamHeaders(segUrl), Range: "bytes=0-511" } },
+                    1600
+                  );
+                  if (!probeRes.ok && probeRes.status !== 206) return true;
+                  const rangeHeader = probeRes.headers.get("content-range") || "";
+                  const totalMatch = rangeHeader.match(/\/(\d+)\s*$/);
+                  const knownTotal = totalMatch ? Number(totalMatch[1]) : void 0;
+                  const probeBuf = Buffer.from(await probeRes.arrayBuffer());
+                  return isPoisonedDummySegment(probeBuf, probeRes.headers.get("content-type") || "", knownTotal);
+                } catch {
+                  return true;
+                }
+              })
+            );
+            return probeResults.some(Boolean);
+          };
+          if (isMaster) {
+            if (rawChildForProbe && await hasPoisonedLeadSegments(rawChildForProbe, rawChildUrlForProbe)) {
+              return;
+            }
+          } else if (await hasPoisonedLeadSegments(text, entry.url)) {
+            return;
           }
           const rewritten = rewriteAndPrioritizeM3u8(text, entry.url, 0, false);
           cacheM3u8Playlist(entry.url, rewritten);
@@ -6506,7 +6555,7 @@ async function extractVidRockStreams(params) {
       }
       verifiedMeta[v.url] = {
         rawUrl: v.url,
-        proxiedUrl: v.url,
+        proxiedUrl: `/api/hls-proxy?url=${encodeURIComponent(v.url)}`,
         rewritten: v.rewritten,
         rawM3u8: v.m3u8Text,
         maxHeight: v.maxHeight,
@@ -9131,6 +9180,8 @@ async function resolveStreamForRequest(params) {
               const stats = sumM3u8DurationSeconds(text);
               let finalDurationSec = stats.durationSec;
               let finalHasEndlist = stats.hasEndlist;
+              let rawChildForProbe = "";
+              let rawChildUrlForProbe = "";
               if (!stats.isMaster) {
                 if (!isVodDurationValid(effectiveType, category, stats.durationSec, stats.hasEndlist)) {
                   return null;
@@ -9156,6 +9207,8 @@ async function resolveStreamForRequest(params) {
                           }
                           finalDurationSec = childStats.durationSec;
                           finalHasEndlist = childStats.hasEndlist;
+                          rawChildForProbe = childText;
+                          rawChildUrlForProbe = topVarUrl;
                         }
                         cacheM3u8Playlist(topVarUrl, rewriteAndPrioritizeM3u8(childText, topVarUrl, 0, false));
                       }
@@ -9164,24 +9217,33 @@ async function resolveStreamForRequest(params) {
                   }
                 }
               }
-              if (!stats.isMaster && (/tiktokcdn\.com/i.test(text) || /ngcloud\.app/i.test(stamped))) {
-                const firstSegLine = text.split(/\r?\n/).map((l) => l.trim()).find((l) => l && !l.startsWith("#"));
-                if (firstSegLine) {
-                  try {
-                    const segUrl = new URL(firstSegLine, stamped).href;
-                    const probeRes = await fetchWithTimeout(
-                      segUrl,
-                      { headers: { ...getUpstreamStreamHeaders(segUrl), Range: "bytes=0-511" } },
-                      2200
-                    );
-                    if (!probeRes.ok && probeRes.status !== 206) return null;
-                    const probeBuf = Buffer.from(await probeRes.arrayBuffer());
-                    if (probeBuf.length < 188 && probeBuf.subarray(0, 4).equals(Buffer.from([137, 80, 78, 71]))) {
-                      return null;
+              const probeM3u8Text = stats.isMaster ? rawChildForProbe : text;
+              const probeBaseUrl = stats.isMaster ? rawChildUrlForProbe : stamped;
+              if (probeM3u8Text && probeBaseUrl && /(?:tiktokcdn\.com|ngcloud\.app|planetaryodyssey\.xyz)/i.test(`${probeBaseUrl}
+${probeM3u8Text}`)) {
+                const segLines = probeM3u8Text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith("#")).slice(0, 3);
+                const probeResults = await Promise.all(
+                  segLines.map(async (segLine) => {
+                    try {
+                      const segUrl = new URL(segLine, probeBaseUrl).href;
+                      const probeRes = await fetchWithTimeout(
+                        segUrl,
+                        { headers: { ...getUpstreamStreamHeaders(segUrl), Range: "bytes=0-511" } },
+                        2200
+                      );
+                      if (!probeRes.ok && probeRes.status !== 206) return true;
+                      const rangeHeader = probeRes.headers.get("content-range") || "";
+                      const totalMatch = rangeHeader.match(/\/(\d+)\s*$/);
+                      const knownTotal = totalMatch ? Number(totalMatch[1]) : void 0;
+                      const probeBuf = Buffer.from(await probeRes.arrayBuffer());
+                      return isPoisonedDummySegment(probeBuf, probeRes.headers.get("content-type") || "", knownTotal);
+                    } catch {
+                      return true;
                     }
-                  } catch {
-                    return null;
-                  }
+                  })
+                );
+                if (probeResults.some(Boolean)) {
+                  return null;
                 }
               }
               const rewritten = rewriteAndPrioritizeM3u8(text, stamped, 0, true);
@@ -9215,7 +9277,16 @@ async function resolveStreamForRequest(params) {
       const verifiedResultsRaw = await Promise.all(
         extractResult.streams.slice(0, 10).map((rawUrl) => {
           const pre = preVerifiedMap[rawUrl];
-          if (pre) return Promise.resolve(pre);
+          if (pre) {
+            if (/^https?:\/\//i.test(pre.proxiedUrl)) {
+              const isMp4 = /\.mp4(\?|$)/i.test(pre.proxiedUrl);
+              return Promise.resolve({
+                ...pre,
+                proxiedUrl: `${isMp4 ? "/api/mp4-proxy" : "/api/hls-proxy"}?url=${encodeURIComponent(pre.proxiedUrl)}`
+              });
+            }
+            return Promise.resolve(pre);
+          }
           return verifyCandidateStream(rawUrl, extractResult.sourceTags?.[rawUrl]);
         })
       );
@@ -10226,6 +10297,10 @@ async function startServer() {
     }
     if (cleanSegment.byteLength === 0) {
       return { kind: "error", status: 502, message: "Empty upstream segment" };
+    }
+    if (isPoisonedDummySegment(cleanSegment, contentType)) {
+      upstreamHostHealth.markFailure(currentTargetUrl);
+      return { kind: "error", status: 502, message: "Invalid decoy media segment" };
     }
     const detectedMime = detectHlsSegmentMimeType(cleanSegment, currentTargetUrl, contentType);
     cacheSegmentBuffer(cacheKey, cleanSegment, detectedMime);

@@ -68,3 +68,64 @@ export function resolveM3u8CacheTtlMs(rawM3u8: string): number {
     !rawM3u8.includes('#EXT-X-ENDLIST') && !rawM3u8.includes('#EXT-X-STREAM-INF');
   return isLiveMediaPlaylist ? 1500 : 15 * 60 * 1000;
 }
+
+/**
+ * Detects tiny poisoned decoy/error payloads disguised as HLS media segments
+ * (e.g. 70-byte 1x1 PNG or 72-byte 1x1 WebP stubs from broken/anti-hotlink CDNs).
+ * Pass `knownTotalLength` from `Content-Range` when probing partial byte ranges
+ * so legitimate large PNG-wrapped MPEG-TS segments are never false-flagged.
+ */
+export function isPoisonedDummySegment(
+  bytes: Uint8Array,
+  contentType = '',
+  knownTotalLength?: number
+): boolean {
+  const totalLen =
+    typeof knownTotalLength === 'number' && Number.isFinite(knownTotalLength) && knownTotalLength >= 0
+      ? knownTotalLength
+      : bytes.byteLength;
+  if (bytes.byteLength === 0) return true;
+  if (totalLen >= 1024) return false;
+  if (bytes.byteLength >= 12) {
+    // RIFF....WEBP (e.g. 72-byte 1x1 WebP dummy stub)
+    if (
+      bytes[0] === 0x52 &&
+      bytes[1] === 0x49 &&
+      bytes[2] === 0x46 &&
+      bytes[3] === 0x46 &&
+      bytes[8] === 0x57 &&
+      bytes[9] === 0x45 &&
+      bytes[10] === 0x42 &&
+      bytes[11] === 0x50
+    ) {
+      return true;
+    }
+  }
+  if (bytes.byteLength >= 4) {
+    // PNG (\x89PNG)
+    if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
+      return true;
+    }
+    // GIF8
+    if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) {
+      return true;
+    }
+    // JPEG (\xFF\xD8\xFF)
+    if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+      return true;
+    }
+  }
+  const ct = contentType.toLowerCase();
+  if (ct.includes('text/html')) return true;
+  if (bytes.byteLength >= 5 && ct.includes('text/plain')) {
+    const head = new TextDecoder('utf-8', { fatal: false })
+      .decode(bytes.subarray(0, 32))
+      .trimStart()
+      .toLowerCase();
+    if (head.startsWith('<!doctype') || head.startsWith('<html') || head.startsWith('forbidden')) {
+      return true;
+    }
+  }
+  return false;
+}
+

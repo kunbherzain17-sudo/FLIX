@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildSegmentReadAheadMap,
+  isPoisonedDummySegment,
   resolveHlsUpstreamTimeoutMs,
   resolveM3u8CacheTtlMs
 } from './hlsPrefetch';
@@ -50,5 +51,34 @@ describe('hlsPrefetch helpers', () => {
     assert.equal(resolveHlsUpstreamTimeoutMs(false), 9000);
     assert.equal(resolveM3u8CacheTtlMs('#EXTM3U\n#EXTINF:4.0,\nseg.ts'), 1500);
     assert.equal(resolveM3u8CacheTtlMs('#EXTM3U\n#EXTINF:4.0,\nseg.ts\n#EXT-X-ENDLIST'), 15 * 60 * 1000);
+  });
+
+  it('detects poisoned 1x1 WebP/PNG/HTML stubs without flagging real media or AES keys', () => {
+    const webp72 = Buffer.from(
+      '524946464000000057454250565038580a00000010000000000000000000414c504802000000000056503820180000003001009d012a0100010001402625a400037000fefd366800',
+      'hex'
+    );
+    assert.equal(isPoisonedDummySegment(webp72, 'video/mp2t'), true);
+
+    const png70 = new Uint8Array(70);
+    png70.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    assert.equal(isPoisonedDummySegment(png70, 'image/png'), true);
+
+    // Partial range of a real 186KB PNG-wrapped MPEG-TS segment must NOT be flagged
+    const pngRange = new Uint8Array(512);
+    pngRange.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    assert.equal(isPoisonedDummySegment(pngRange, 'image/png', 186952), false);
+
+    // Real 16-byte AES-128 key must NOT be flagged
+    const aesKey16 = new Uint8Array(16).fill(0xab);
+    assert.equal(isPoisonedDummySegment(aesKey16, 'application/octet-stream'), false);
+
+    // Real MPEG-TS segment must NOT be flagged
+    const realTs = new Uint8Array(188 * 4);
+    realTs[0] = 0x47;
+    assert.equal(isPoisonedDummySegment(realTs, 'video/mp2t'), false);
+
+    // Tiny HTML error page must be flagged
+    assert.equal(isPoisonedDummySegment(Buffer.from('<html>403</html>'), 'text/html'), true);
   });
 });

@@ -42,6 +42,7 @@ import { FilterDropdownPill } from './components/FilterDropdownPill';
 import { Footer } from './components/Footer';
 import { ServiceBrandLogo } from './components/ServiceBrandLogo';
 import { OttPlatformsRow } from './components/OttPlatformsRow';
+import { StarfallOverlay } from './components/StarfallOverlay';
 import { fetchWatchPartyRoom, parsePartyCodeFromSearch } from './utils/watchParty';
 import { loadStardustySettings, StardustySettings } from './utils/stardustySettings';
 import { getOptimizedImageUrl } from './utils/mediaEnricher';
@@ -1611,6 +1612,9 @@ export default function App() {
           </clipPath>
         </defs>
       </svg>
+
+      {/* Ambient Falling Stars Overlay (tied to Ambience setting, default OFF; pauses during playback) */}
+      <StarfallOverlay isPaused={!ambienceGlow || Boolean(selectedMediaForPlay)} />
 
       {/* Unified Floating Pill Navigation Bar */}
       <Navbar
