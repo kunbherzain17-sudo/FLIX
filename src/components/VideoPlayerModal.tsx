@@ -29,18 +29,30 @@ import { MediaItem, Episode, Season } from '../types/media';
 import { YouTubePlayerHud } from './YouTubePlayerHud';
 import { PlayerAdOverlay, PlayerAdMode } from './PlayerAdOverlay';
 import { PauseScreenAdCard } from './PauseScreenAdCard';
-const ShareModal = React.lazy(() =>
+import { lazyWithRetry } from '../utils/lazyWithRetry';
+const ShareModal = lazyWithRetry(() =>
   import('./ShareModal').then((m) => ({ default: m.ShareModal }))
 );
-const WatchPartyPanel = React.lazy(() =>
+const WatchPartyPanel = lazyWithRetry(() =>
   import('./WatchPartyPanel').then((m) => ({ default: m.WatchPartyPanel }))
 );
+import { EndOfSeriesOverlay } from './EndOfSeriesOverlay';
 import {
   buildDefaultEpisodeSkipSegments,
   EpisodeSkipSegments,
-  fetchAnimeSkipSegments,
-  getActiveSkipPrompt
+  fetchSkipSegments,
+  getActiveSkipPrompt,
+  shouldTriggerUpNextCountdown
 } from '../utils/skipSegments';
+import {
+  clampSubtitleOffset,
+  getStartupWatchdogMs,
+  loadPlaybackPreferences,
+  savePlaybackPreferences,
+  STREAM_FAILOVER_CONFIG,
+  SubtitleBgStyle,
+  SubtitleFontSize
+} from '../utils/playbackPreferences';
 import {
   appendPartyMessageIdempotent,
   canUserControlPlayback,
@@ -94,13 +106,21 @@ import {
   resolveStreamHeightHint
 } from '../utils/vidqueenEngine';
 import {
+  buildEpisodeCoalesceKey,
   buildStreamCacheKey,
+  findAnyCachedResolvedStreamForEpisode,
   getCachedResolvedStream,
+  getInflightClientResolve,
   setCachedResolvedStream,
-  prewarmMediaStream
+  prewarmMediaStream,
+  prefetchBackupStreamToClientCache
 } from '../utils/streamPrewarmer';
 import { loadStardustySettings, setAdsDisabledSetting, StardustySettings } from '../utils/stardustySettings';
-import { createSubtitleBlobUrl, findPreferredSubtitleIndex } from '../utils/subtitleLoader';
+import {
+  computeShiftedCueTimes,
+  createSubtitleBlobUrl,
+  findPreferredSubtitleIndex
+} from '../utils/subtitleLoader';
 import {
   getResumeTimestampForItem,
   getWatchProgress,
@@ -145,6 +165,17 @@ import {
   recordServerOutcome,
   shouldSkipServerInAutoFailover
 } from '../utils/streamHealth';
+import {
+  STREAM_RELIABILITY_CONFIG,
+  mergeFallbackSubtitles,
+  pickHotBackupServer,
+  pickInitialServer,
+  pickNextHealthyFailoverServer,
+  raceHedgedStreamResolvers,
+  rankServersByHealth,
+  shouldAutoTriggerSubtitleFallback,
+  shouldSwapOnSustainedStall
+} from '../utils/streamReliability';
 import { recordVerifiedStreamResolution } from '../utils/fourKRegistry';
 
 function lockScreenToLandscape(): void {
@@ -595,9 +626,14 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   onNotify,
   similarItems = [],
   onSelectMedia,
+  isWatchlisted = false,
+  onToggleWatchlist,
   initialWatchPartyCode = null
 }) => {
-  const [currentServer, setCurrentServer] = useState<PlayerServer>('nitro');
+  const initialPrefsRef = useRef(loadPlaybackPreferences());
+  const [currentServer, setCurrentServer] = useState<PlayerServer>(() =>
+    pickInitialServer(AUTO_FAILOVER_ORDER, 'vidqueen_auto')
+  );
   const [autoServerSwitch, setAutoServerSwitch] = useState<boolean>(true);
   const [showServerDrawer, setShowServerDrawer] = useState<boolean>(false);
   const [playerOptions, setPlayerOptions] = useState<PlayerOptions>(EMPTY_PLAYER_OPTIONS);
@@ -674,6 +710,17 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     label: 'Original Audio'
   });
   const [customSkipSegments, setCustomSkipSegments] = useState<EpisodeSkipSegments | null>(null);
+  const [subtitleOffsetSec, setSubtitleOffsetSec] = useState<number>(
+    () => initialPrefsRef.current.subtitleOffsetSec
+  );
+  const [subtitleFontSize, setSubtitleFontSize] = useState<SubtitleFontSize>(
+    () => initialPrefsRef.current.subtitleFontSize
+  );
+  const [subtitleBgStyle, setSubtitleBgStyle] = useState<SubtitleBgStyle>(
+    () => initialPrefsRef.current.subtitleBgStyle
+  );
+  const [isControlsLocked, setIsControlsLocked] = useState<boolean>(false);
+  const [showEndOfSeries, setShowEndOfSeries] = useState<boolean>(false);
 
   useEffect(() => {
     return subscribeOfflineState((records) => {
@@ -789,6 +836,81 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const customSubtitleBlobUrlsRef = useRef<string[]>([]);
   const pendingSubtitleLabelRef = useRef<string | null>(null);
   const userManualSubtitleChoiceRef = useRef<boolean>(false);
+  const preferredSubtitleLangRef = useRef<string | null>(
+    initialPrefsRef.current.preferredSubtitleLang
+  );
+  const userWantsSoundRef = useRef<boolean>(initialPrefsRef.current.userWantsSound);
+  const nextEpisodeDismissedRef = useRef<boolean>(false);
+  const subtitleOffsetRef = useRef<number>(initialPrefsRef.current.subtitleOffsetSec);
+  subtitleOffsetRef.current = subtitleOffsetSec;
+  const cueOriginalTimesRef = useRef<WeakMap<TextTrackCue, { start: number; end: number }>>(
+    new WeakMap()
+  );
+  const subtitleFallbackKeysRef = useRef<Set<string>>(new Set());
+  const subtitleEpisodeKeyRef = useRef<string>('');
+  const stallHotSwapTimerRef = useRef<number | null>(null);
+  const stallStartedAtRef = useRef<number | null>(null);
+  const stallHotSwapsRef = useRef<number>(0);
+
+  const clearSustainedStallTimer = useCallback(() => {
+    if (stallHotSwapTimerRef.current !== null) {
+      window.clearTimeout(stallHotSwapTimerRef.current);
+      stallHotSwapTimerRef.current = null;
+    }
+    stallStartedAtRef.current = null;
+  }, []);
+
+  useEffect(() => clearSustainedStallTimer, [clearSustainedStallTimer]);
+
+  const applySubtitleOffsetToVideo = useCallback((offsetSec: number) => {
+    const video = videoRef.current;
+    if (!video?.textTracks) return;
+    const dur =
+      Number.isFinite(video.duration) && video.duration > 0
+        ? video.duration
+        : playbackDurationRef.current || undefined;
+    for (let i = 0; i < video.textTracks.length; i++) {
+      const track = video.textTracks[i];
+      if (!track || track.kind === 'metadata' || !track.cues) continue;
+      for (let j = 0; j < track.cues.length; j++) {
+        const cue = track.cues[j];
+        if (!cue) continue;
+        let base = cueOriginalTimesRef.current.get(cue);
+        if (!base) {
+          base = { start: cue.startTime, end: cue.endTime };
+          cueOriginalTimesRef.current.set(cue, base);
+        }
+        const shifted = computeShiftedCueTimes(base.start, base.end, offsetSec, dur);
+        try {
+          cue.startTime = shifted.startTime;
+          cue.endTime = shifted.endTime;
+        } catch {
+          // Some browsers expose read-only cues on native HLS tracks
+        }
+      }
+    }
+  }, []);
+
+  const handleSubtitleOffsetChange = useCallback(
+    (nextRaw: number) => {
+      const clamped = clampSubtitleOffset(nextRaw);
+      setSubtitleOffsetSec(clamped);
+      subtitleOffsetRef.current = clamped;
+      savePlaybackPreferences({ subtitleOffsetSec: clamped });
+      applySubtitleOffsetToVideo(clamped);
+    },
+    [applySubtitleOffsetToVideo]
+  );
+
+  const handleSubtitleFontSizeChange = useCallback((size: SubtitleFontSize) => {
+    setSubtitleFontSize(size);
+    savePlaybackPreferences({ subtitleFontSize: size });
+  }, []);
+
+  const handleSubtitleBgStyleChange = useCallback((style: SubtitleBgStyle) => {
+    setSubtitleBgStyle(style);
+    savePlaybackPreferences({ subtitleBgStyle: style });
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -970,8 +1092,13 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           pendingSubtitleLabelRef.current = null;
         }
       } else if (activeSubIndex < 0 && !userManualSubtitleChoiceRef.current) {
-        const prefSub = loadStardustySettings().preferredSubtitle;
-        autoSelectIndex = findPreferredSubtitleIndex(subtitleTracks, prefSub);
+        const stickySub = preferredSubtitleLangRef.current;
+        if (stickySub === 'off') {
+          autoSelectIndex = -1;
+        } else {
+          const prefSub = stickySub || loadStardustySettings().preferredSubtitle;
+          autoSelectIndex = findPreferredSubtitleIndex(subtitleTracks, prefSub);
+        }
       }
 
       if (autoSelectIndex >= 0) {
@@ -987,6 +1114,10 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         }
         activeSubIndex = autoSelectIndex;
       }
+    }
+
+    if (Math.abs(subtitleOffsetRef.current) >= 0.01) {
+      applySubtitleOffsetToVideo(subtitleOffsetRef.current);
     }
 
     const activeSrc = streamLinks[activeStreamIndex] || '';
@@ -1037,14 +1168,16 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       media.initialAudioLanguage && media.initialAudioLanguage !== 'original'
         ? media.initialAudioLanguage.trim().toLowerCase()
         : null;
-    preferredDubLangRef.current = explicitInitialDub || (isKoreanOnOpen ? 'ko' : null);
+    const savedPrefs = loadPlaybackPreferences();
+    preferredDubLangRef.current =
+      explicitInitialDub || (isKoreanOnOpen ? 'ko' : savedPrefs.preferredDubLang);
     pendingAudioTrackIndexRef.current = null;
     hasBufferedMediaRef.current = false;
-    selectedQualityHeightRef.current = null;
+    selectedQualityHeightRef.current = savedPrefs.preferredQualityHeight;
     manualMirrorSelectedRef.current = false;
     autoUpgradedUrlsRef.current.clear();
     resolvedQualitySourcesRef.current = null;
-    setSelectedQualityHeight(null);
+    setSelectedQualityHeight(savedPrefs.preferredQualityHeight);
     setResolvedQualitySources(null);
     setShareUnlockReason(null);
     setShareUnlockState(getShareUnlockState());
@@ -1053,8 +1186,20 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     setStreamLinks([]);
     setActiveStreamIndex(0);
     setExternalSubtitles([]);
+    subtitleEpisodeKeyRef.current = '';
+    subtitleFallbackKeysRef.current.clear();
     pendingSubtitleLabelRef.current = null;
     userManualSubtitleChoiceRef.current = false;
+    preferredSubtitleLangRef.current = savedPrefs.preferredSubtitleLang;
+    nextEpisodeDismissedRef.current = false;
+    stallHotSwapsRef.current = 0;
+    clearSustainedStallTimer();
+    const bestInitialServer = pickInitialServer(AUTO_FAILOVER_ORDER, 'vidqueen_auto');
+    if (shouldSkipServerInAutoFailover(currentServer)) {
+      setCurrentServer(bestInitialServer);
+    }
+    setShowEndOfSeries(false);
+    setIsControlsLocked(false);
     for (const url of customSubtitleBlobUrlsRef.current) {
       try {
         URL.revokeObjectURL(url);
@@ -1177,9 +1322,10 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         return;
       }
 
-      const untouched = AUTO_FAILOVER_ORDER.filter((srv) => !triedServersRef.current.has(srv));
-      const nextServer =
-        untouched.find((srv) => !shouldSkipServerInAutoFailover(srv)) || untouched[0];
+      const nextServer = pickNextHealthyFailoverServer(
+        AUTO_FAILOVER_ORDER,
+        triedServersRef.current
+      );
       if (!nextServer) {
         setIsStreamLoading(false);
         setStreamError(reason);
@@ -1264,29 +1410,182 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       !media.isLive && media.category !== 'livetv' && !preferredDubLangRef.current
         ? buildStreamCacheKey(media, selectedSeason, selectedEpisode, currentServer)
         : '';
-    const cachedClientPayload =
-      clientCacheKey && resolveNonce === 0 ? getCachedResolvedStream(clientCacheKey) : null;
+    const cachedClientHit =
+      clientCacheKey && resolveNonce === 0
+        ? findAnyCachedResolvedStreamForEpisode(media, selectedSeason, selectedEpisode, [
+            currentServer,
+            'vidqueen_auto',
+            ...AUTO_FAILOVER_ORDER
+          ])
+        : null;
+    const cachedClientPayload = cachedClientHit?.payload ?? null;
+
+    // Launch /api/subtitles immediately in parallel so English/Spanish tracks are ready by first frame
+    const parallelSubKey = `${media.id}:${selectedSeason}:${selectedEpisode}`;
+    if (subtitleEpisodeKeyRef.current !== parallelSubKey) {
+      subtitleEpisodeKeyRef.current = parallelSubKey;
+      setExternalSubtitles((prev) => prev.filter((item) => item.isCustomUpload));
+    }
+    if (
+      shouldAutoTriggerSubtitleFallback({
+        embeddedOrServerTrackCount: 0,
+        preferredSubtitleLang: preferredSubtitleLangRef.current,
+        alreadyAttemptedForKey: subtitleFallbackKeysRef.current.has(parallelSubKey),
+        isLiveMedia: Boolean(media.isLive || media.category === 'livetv'),
+        isOfflineMedia: Boolean(media.isOffline),
+        hasIdentifier: hasRealTmdbId || hasRealImdbId
+      })
+    ) {
+      subtitleFallbackKeysRef.current.add(parallelSubKey);
+      const subParams = new URLSearchParams({
+        type: isMovie ? 'movie' : 'tv',
+        tmdbId: hasRealTmdbId ? String(media.tmdbId) : '',
+        imdbId: hasRealImdbId ? String(media.imdbId) : '',
+        season: String(selectedSeason),
+        episode: String(selectedEpisode)
+      });
+      void haFetchJson<{ subtitles?: ExternalSubtitleTrack[] }>(
+        endpointRegistry.resolveApiUrl(`/api/subtitles?${subParams.toString()}`),
+        {
+          signal: controller.signal,
+          timeoutMs: STREAM_RELIABILITY_CONFIG.subtitleFallbackTimeoutMs
+        }
+      )
+        .then((subData) => {
+          if (controller.signal.aborted || !Array.isArray(subData?.subtitles)) return;
+          const fetchedSubs: ExternalSubtitleTrack[] = subData.subtitles
+            .filter((item) => Boolean(item?.url))
+            .map((item) => ({
+              ...item,
+              url: endpointRegistry.resolveMediaAssetUrl(item.url)
+            }));
+          if (fetchedSubs.length === 0) return;
+          setExternalSubtitles((prev) => mergeFallbackSubtitles(prev, fetchedSubs));
+        })
+        .catch(() => {
+          // Silent best-effort parallel subtitle lookup
+        });
+    }
 
     const resolveStartedAt = Date.now();
+    const fetchServerPayload = (serverId: PlayerServer, signal: AbortSignal) => {
+      const serverParams = new URLSearchParams(params);
+      serverParams.set('server', serverId);
+      const serverCacheKey =
+        !media.isLive && media.category !== 'livetv' && !preferredDubLangRef.current
+          ? buildStreamCacheKey(media, selectedSeason, selectedEpisode, serverId)
+          : '';
+      const cachedForServer =
+        serverCacheKey && resolveNonce === 0 ? getCachedResolvedStream(serverCacheKey) : null;
+      if (cachedForServer) {
+        return Promise.resolve(cachedForServer);
+      }
+      return haFetchJson<any>(
+        endpointRegistry.resolveApiUrl(`${API_PATHS.resolveStream}?${serverParams.toString()}`),
+        {
+          signal,
+          timeoutMs: 8500
+        }
+      ).then((payload) => {
+        if (
+          serverCacheKey &&
+          payload &&
+          Array.isArray(payload.proxiedStreams) &&
+          payload.proxiedStreams.length > 0
+        ) {
+          setCachedResolvedStream(serverCacheKey, payload);
+        }
+        return payload;
+      });
+    };
+
+    const isPlayablePayload = (payload: any) =>
+      Boolean(
+        (Array.isArray(payload?.proxiedStreams) && payload.proxiedStreams.length > 0) ||
+          (typeof payload?.unavailableReason === 'string' && payload.unavailableReason.trim())
+      );
+
+    const canUseHedgedRace =
+      !cachedClientPayload &&
+      resolveNonce === 0 &&
+      !media.isLive &&
+      media.category !== 'livetv' &&
+      !preferredDubLangRef.current &&
+      !isComingSoonMedia(media);
+
+    const hedgePool = canUseHedgedRace
+      ? rankServersByHealth(
+          (['vidbolt', 'vidmario', 'nitro'] as PlayerServer[]).filter(
+            (srv) => srv !== currentServer && !triedServersRef.current.has(srv)
+          )
+        ).slice(0, 1)
+      : [];
+
+    let resolvedWinnerServerId: PlayerServer = (cachedClientHit?.serverId as PlayerServer) || currentServer;
+    let resolvedWinnerLatencyMs: number | null = null;
+
+    const inflightSharedResolve =
+      !cachedClientPayload &&
+      resolveNonce === 0 &&
+      !media.isLive &&
+      media.category !== 'livetv' &&
+      !preferredDubLangRef.current &&
+      !isComingSoonMedia(media)
+        ? getInflightClientResolve(buildEpisodeCoalesceKey(media, selectedSeason, selectedEpisode))
+        : null;
+
+    const runFreshResolve = () =>
+      canUseHedgedRace && hedgePool.length > 0
+        ? raceHedgedStreamResolvers<any>({
+            primary: {
+              serverId: currentServer,
+              run: () => fetchServerPayload(currentServer, controller.signal)
+            },
+            hedges: hedgePool.map((srv) => ({
+              serverId: srv,
+              run: () => fetchServerPayload(srv, controller.signal)
+            })),
+            isPlayable: isPlayablePayload,
+            hedgeDelayMs: 1400,
+            maxTotalMs: 8500,
+            onLateResult: (lateServerId, latePayload) => {
+              if (controller.signal.aborted) return;
+              const lateKey = buildStreamCacheKey(media, selectedSeason, selectedEpisode, lateServerId as PlayerServer);
+              if (latePayload && Array.isArray(latePayload.proxiedStreams) && latePayload.proxiedStreams.length > 0) {
+                setCachedResolvedStream(lateKey, latePayload);
+              }
+            }
+          }).then((winner) => {
+            if (!winner) {
+              throw new Error(`All fast mirrors timed out for ${media.title}.`);
+            }
+            resolvedWinnerServerId = winner.serverId as PlayerServer;
+            resolvedWinnerLatencyMs = winner.latencyMs;
+            if (clientCacheKey && Array.isArray(winner.payload?.proxiedStreams) && winner.payload.proxiedStreams.length > 0) {
+              setCachedResolvedStream(clientCacheKey, winner.payload);
+            }
+            return winner.payload;
+          })
+        : fetchServerPayload(currentServer, controller.signal);
+
     const resolvePromise = cachedClientPayload
       ? Promise.resolve(cachedClientPayload)
-      : haFetchJson<any>(
-          endpointRegistry.resolveApiUrl(`${API_PATHS.resolveStream}?${params.toString()}`),
-          {
-            signal: controller.signal,
-            timeoutMs: 20000
-          }
-        ).then((payload) => {
-          if (clientCacheKey && payload && Array.isArray(payload.proxiedStreams) && payload.proxiedStreams.length > 0) {
-            setCachedResolvedStream(clientCacheKey, payload);
-          }
-          return payload;
-        });
+      : inflightSharedResolve
+        ? inflightSharedResolve.then((shared) => {
+            if (shared && isPlayablePayload(shared)) {
+              if (clientCacheKey && Array.isArray(shared.proxiedStreams) && shared.proxiedStreams.length > 0) {
+                setCachedResolvedStream(clientCacheKey, shared);
+              }
+              return shared;
+            }
+            return runFreshResolve();
+          })
+        : runFreshResolve();
 
     resolvePromise
       .then((data) => {
         if (controller.signal.aborted) return;
-        const resolveLatencyMs = Date.now() - resolveStartedAt;
+        const resolveLatencyMs = resolvedWinnerLatencyMs ?? (Date.now() - resolveStartedAt);
         const resolvedUrls: string[] = Array.isArray(data?.proxiedStreams)
           ? data.proxiedStreams
               .filter((u: unknown): u is string => typeof u === 'string' && u.length > 0)
@@ -1324,7 +1623,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           return maxH;
         })();
         if (resolvedUrls.length > 0) {
-          recordServerOutcome(normalizeServerId(currentServer), {
+          recordServerOutcome(normalizeServerId(resolvedWinnerServerId), {
             ok: true,
             latencyMs: cachedClientPayload ? 180 : resolveLatencyMs,
             maxHeight: detectedMaxHeight || undefined
@@ -1353,6 +1652,11 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             : null;
 
         if (typeof data?.unavailableReason === 'string' && data.unavailableReason.trim()) {
+          const isGenuineUnreleased = /coming soon|not aired|scheduled/i.test(data.unavailableReason);
+          if (!isGenuineUnreleased && !isComingSoonMedia(media) && triedServersRef.current.size < 2) {
+            triggerAutoServerFailover(`Checking backup mirror for ${media.title}...`);
+            return;
+          }
           if (serverStudioYtId) {
             setActiveStudioVideoId(serverStudioYtId);
             setIsStreamLoading(false);
@@ -1377,10 +1681,50 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           normalizedQualSources
         );
 
-        setExternalSubtitles((prev) => {
-          const customUploads = prev.filter((item) => item.isCustomUpload);
-          return [...subs, ...customUploads];
-        });
+        setExternalSubtitles((prev) => mergeFallbackSubtitles(prev, subs));
+
+        // Automatically query /api/subtitles in the background if this server returned zero tracks
+        const subFallbackKey = `${media.id}:${selectedSeason}:${selectedEpisode}`;
+        if (
+          shouldAutoTriggerSubtitleFallback({
+            embeddedOrServerTrackCount: subs.length,
+            preferredSubtitleLang: preferredSubtitleLangRef.current,
+            alreadyAttemptedForKey: subtitleFallbackKeysRef.current.has(subFallbackKey),
+            isLiveMedia: Boolean(media.isLive || media.category === 'livetv'),
+            isOfflineMedia: Boolean(media.isOffline),
+            hasIdentifier: hasRealTmdbId || hasRealImdbId
+          })
+        ) {
+          subtitleFallbackKeysRef.current.add(subFallbackKey);
+          const subParams = new URLSearchParams({
+            type: isMovie ? 'movie' : 'tv',
+            tmdbId: hasRealTmdbId ? String(media.tmdbId) : '',
+            imdbId: hasRealImdbId ? String(media.imdbId) : '',
+            season: String(selectedSeason),
+            episode: String(selectedEpisode)
+          });
+          void haFetchJson<{ subtitles?: ExternalSubtitleTrack[] }>(
+            endpointRegistry.resolveApiUrl(`/api/subtitles?${subParams.toString()}`),
+            {
+              signal: controller.signal,
+              timeoutMs: STREAM_RELIABILITY_CONFIG.subtitleFallbackTimeoutMs
+            }
+          )
+            .then((subData) => {
+              if (controller.signal.aborted || !Array.isArray(subData?.subtitles)) return;
+              const fetchedSubs: ExternalSubtitleTrack[] = subData.subtitles
+                .filter((item) => Boolean(item?.url))
+                .map((item) => ({
+                  ...item,
+                  url: endpointRegistry.resolveMediaAssetUrl(item.url)
+                }));
+              if (fetchedSubs.length === 0) return;
+              setExternalSubtitles((prev) => mergeFallbackSubtitles(prev, fetchedSubs));
+            })
+            .catch(() => {
+              // Silent best-effort fallback
+            });
+        }
         const isKoreanMedia = media.category === 'kdrama' || media.original_language === 'ko';
         const wantedLang =
           preferredDubLangRef.current ||
@@ -1462,12 +1806,29 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         setStreamLinks(effectiveStreamUrls);
         setActiveStreamIndex(0);
 
-        if (!isMovie && !media.isLive && media.category !== 'livetv') {
+        // Pre-warm the healthiest backup server for the CURRENT episode + next episode for zero-stall swaps
+        if (!media.isLive && media.category !== 'livetv') {
           globalThis.setTimeout(() => {
-            if (!controller.signal.aborted) {
+            if (controller.signal.aborted) return;
+            const hotBackup = pickHotBackupServer(
+              AUTO_FAILOVER_ORDER,
+              normalizeServerId(currentServer),
+              triedServersRef.current
+            );
+            if (hotBackup) {
+              prewarmMediaStream(media, selectedSeason, selectedEpisode, hotBackup);
+              prefetchBackupStreamToClientCache(
+                media,
+                selectedSeason,
+                selectedEpisode,
+                hotBackup,
+                controller.signal
+              );
+            }
+            if (!isMovie) {
               prewarmMediaStream(media, selectedSeason, selectedEpisode + 1, currentServer);
             }
-          }, 1500);
+          }, 900);
         }
 
         // Background scan for ALL dubbed audio languages (Hindi, Malayalam, Indonesian, French, Spanish, Urdu, A-Z)
@@ -1692,6 +2053,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         return;
       }
       video.playbackRate = playbackSpeed;
+      if (userWantsSoundRef.current) {
+        video.muted = false;
+      }
       const playPromise = video.play();
       if (playPromise !== undefined) {
         playPromise
@@ -1756,7 +2120,12 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         );
       }, delayMs);
     };
-    scheduleStallWatchdog(isOfflineBlob ? 14000 : isMobileDevice || useNativeHlsPath ? 24000 : 20000);
+    scheduleStallWatchdog(
+      getStartupWatchdogMs({
+        isOffline: isOfflineBlob,
+        isMobileOrNativeHls: isMobileDevice || useNativeHlsPath
+      })
+    );
 
     const isDirectVideoFile =
       !isOfflineTsBlob &&
@@ -1814,16 +2183,16 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         highBufferWatchdogPeriod: 2,
         nudgeOffset: 0.18,
         nudgeMaxRetry: 4,
-        manifestLoadingTimeOut: isOfflineBlob ? 5000 : 10000,
-        manifestLoadingMaxRetry: 3,
-        manifestLoadingRetryDelay: 350,
-        levelLoadingTimeOut: isOfflineBlob ? 5000 : 10000,
-        levelLoadingMaxRetry: 3,
-        levelLoadingRetryDelay: 350,
-        fragLoadingTimeOut: isOfflineBlob ? 20000 : 14000,
-        fragLoadingMaxRetry: 5,
-        fragLoadingRetryDelay: 350,
-        fragLoadingMaxRetryTimeout: 32000,
+        manifestLoadingTimeOut: isOfflineBlob ? 5000 : 7000,
+        manifestLoadingMaxRetry: 2,
+        manifestLoadingRetryDelay: 250,
+        levelLoadingTimeOut: isOfflineBlob ? 5000 : 7000,
+        levelLoadingMaxRetry: 2,
+        levelLoadingRetryDelay: 250,
+        fragLoadingTimeOut: isOfflineBlob ? 20000 : 9500,
+        fragLoadingMaxRetry: isOfflineBlob ? 4 : 3,
+        fragLoadingRetryDelay: 250,
+        fragLoadingMaxRetryTimeout: 18000,
         ...(offlineBlob && useOfflineSegmentedVod
           ? { fLoader: createOfflineFragmentLoaderClass(offlineBlob, activeUrl) as any }
           : {}),
@@ -2001,7 +2370,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         if (data.details === Hls.ErrorDetails.BUFFER_STALLED_ERROR) {
           if (video.seeking) return;
           stallRecoveries += 1;
-          if (!video.paused && video.buffered.length > 0 && stallRecoveries <= 2) {
+          if (!video.paused && video.buffered.length > 0 && stallRecoveries < STREAM_FAILOVER_CONFIG.maxStallRecoveriesBeforeSwitch) {
             try {
               video.currentTime = Math.max(0, (video.currentTime || 0) + 0.14);
               if (hlsRef.current) hlsRef.current.startLoad();
@@ -2010,7 +2379,11 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             }
             return;
           }
-          if (stallRecoveries >= 3 && !isOfflineBlob && activeStreamIndex + 1 < streamLinks.length) {
+          if (
+            stallRecoveries >= STREAM_FAILOVER_CONFIG.maxStallRecoveriesBeforeSwitch &&
+            !isOfflineBlob &&
+            activeStreamIndex + 1 < streamLinks.length
+          ) {
             clearStallWatchdog();
             advanceMirrorOrFailover('Buffer stalled on current mirror; switching to faster mirror.');
           }
@@ -2018,14 +2391,14 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         }
 
         const httpStatus = data.response?.code;
-        const isHttpFailure = httpStatus === 401 || httpStatus === 403 || httpStatus === 404 || (httpStatus && httpStatus >= 500);
+        const isHardHttpFailure = httpStatus === 401 || httpStatus === 403 || httpStatus === 404;
         const isFatalManifest =
           data.details === Hls.ErrorDetails.MANIFEST_LOAD_ERROR ||
           data.details === Hls.ErrorDetails.MANIFEST_LOAD_TIMEOUT ||
           data.details === Hls.ErrorDetails.LEVEL_LOAD_ERROR ||
           data.details === Hls.ErrorDetails.LEVEL_LOAD_TIMEOUT;
 
-        if (data.fatal || isHttpFailure || isFatalManifest) {
+        if (data.fatal || isHardHttpFailure || (isFatalManifest && data.fatal)) {
           if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRecoveries < 2) {
             mediaRecoveries += 1;
             if (mediaRecoveries === 2) {
@@ -2165,6 +2538,8 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     if (!video) return;
     const nextMuted = !video.muted;
     video.muted = nextMuted;
+    userWantsSoundRef.current = !nextMuted;
+    savePlaybackPreferences({ userWantsSound: !nextMuted });
     setIsMuted(nextMuted);
     if (!nextMuted && video.volume === 0) {
       video.volume = 1;
@@ -2175,6 +2550,8 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const handleVolumeChange = useCallback((nextVol: number) => {
     const clamped = Math.max(0, Math.min(1, nextVol));
     setPlayerVolume(clamped);
+    userWantsSoundRef.current = clamped > 0;
+    savePlaybackPreferences({ userWantsSound: clamped > 0 });
     const video = videoRef.current;
     if (video) {
       video.volume = clamped;
@@ -2253,6 +2630,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
     selectedQualityHeightRef.current = targetHeight;
     setSelectedQualityHeight(targetHeight);
+    savePlaybackPreferences({ preferredQualityHeight: targetHeight });
     const hls = hlsRef.current;
     const isLiveChannel = Boolean(media?.isLive || media?.category === 'livetv');
     const activeUrl = streamLinks[activeStreamIndex] || '';
@@ -2416,6 +2794,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     const activeUrl = streamLinks[activeStreamIndex] || '';
     setActiveDubId(dub.id);
     preferredDubLangRef.current = dub.lang;
+    savePlaybackPreferences({ preferredDubLang: dub.lang });
 
     // Case 1: Embedded multi-audio track on currently active HLS stream
     if (
@@ -2482,6 +2861,15 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const handleSubtitleSelect = useCallback(
     (index: number) => {
       userManualSubtitleChoiceRef.current = true;
+      if (index < 0) {
+        preferredSubtitleLangRef.current = 'off';
+        savePlaybackPreferences({ preferredSubtitleLang: 'off' });
+      } else {
+        const chosen = playerOptions.subtitleTracks.find((s) => s.index === index);
+        const prefToken = (chosen?.language || chosen?.label || '').trim().toLowerCase() || null;
+        preferredSubtitleLangRef.current = prefToken;
+        savePlaybackPreferences({ preferredSubtitleLang: prefToken });
+      }
       if (hlsRef.current && (hlsRef.current.subtitleTracks?.length || 0) > 0) {
         hlsRef.current.subtitleTrack = index;
         hlsRef.current.subtitleDisplay = index >= 0;
@@ -2729,10 +3117,12 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   useEffect(() => {
     if (!nextEpisodeTarget || !media || isOfflineMedia || isLiveMedia) return;
     if (playbackDuration <= 30) return;
+    const steadyPlayback = playbackTime >= 25;
     const nearEnd =
       playbackTime >= playbackDuration * 0.75 || playbackDuration - playbackTime <= 90;
-    if (!nearEnd) return;
+    if (!steadyPlayback && !nearEnd) return;
     prewarmMediaStream(media, nextEpisodeTarget.season, nextEpisodeTarget.episode, currentServer);
+    prefetchBackupStreamToClientCache(media, nextEpisodeTarget.season, nextEpisodeTarget.episode, currentServer);
   }, [nextEpisodeTarget, media, isOfflineMedia, isLiveMedia, playbackDuration, playbackTime, currentServer]);
 
   const handleTriggerNextEpisode = useCallback(() => {
@@ -2780,6 +3170,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     setPlaybackDuration(0);
     setIsStreamLoading(true);
     setNextEpisodeCountdown(null);
+    setShowEndOfSeries(false);
+    nextEpisodeDismissedRef.current = false;
+    userManualSubtitleChoiceRef.current = false;
     onNotify?.({
       title: `Playing S${nextSeason}:E${nextEp}`,
       description: `Loading Season ${nextSeason}, Episode ${nextEp}.`,
@@ -3024,6 +3417,15 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     if (activeVideo && !streamError && !activeStudioVideoId) {
       if (activeVideo.readyState >= 2) {
         setIsStreamLoading(false);
+      } else if (hlsRef.current) {
+        try {
+          hlsRef.current.startLoad(-1);
+        } catch {
+          // ignore if HLS is already loading
+        }
+      }
+      if (userWantsSoundRef.current) {
+        activeVideo.muted = false;
       }
       activeVideo.play().then(() => {
         setIsPlaying(true);
@@ -3056,6 +3458,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       isLiveMedia ||
       Boolean(activeStudioVideoId) ||
       !hasStartedPlaybackRef.current ||
+      showEndOfSeries ||
       pauseAdDismissed
     ) {
       setShowPauseAd(false);
@@ -3075,6 +3478,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     isOfflineMedia,
     isLiveMedia,
     activeStudioVideoId,
+    showEndOfSeries,
     pauseAdDismissed
   ]);
 
@@ -3270,6 +3674,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     setPlaybackDuration(0);
     setIsStreamLoading(true);
     setNextEpisodeCountdown(null);
+    setShowEndOfSeries(false);
+    nextEpisodeDismissedRef.current = false;
+    userManualSubtitleChoiceRef.current = false;
 
     if (media.tmdbId && media.tmdbId < 90000000) {
       const eps = await fetchSeasonEpisodesOnDemand(
@@ -3333,6 +3740,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     setPlaybackDuration(0);
     setIsStreamLoading(true);
     setNextEpisodeCountdown(null);
+    setShowEndOfSeries(false);
+    nextEpisodeDismissedRef.current = false;
+    userManualSubtitleChoiceRef.current = false;
     playerModalRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -3350,30 +3760,72 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     };
   }, [media, selectedSeason, selectedEpisode]);
 
-  // Fetch real AniSkip intro/outro timestamps for anime episodes
+  // Fetch verified intro/outro timestamps (AniSkip for anime, IntroDB / TheIntroDB for live-action TV)
   useEffect(() => {
     setCustomSkipSegments(null);
     if (!media || media.media_type !== 'tv' || isOfflineMedia || isLiveMedia) return;
     const isAnime =
       media.category === 'anime' ||
       media.genres.some((g) => g.toLowerCase() === 'anime');
-    if (!isAnime) return;
     let cancelled = false;
-    void fetchAnimeSkipSegments(media.title, selectedEpisode).then((res) => {
+    void fetchSkipSegments({
+      title: media.title,
+      season: selectedSeason,
+      episode: selectedEpisode,
+      imdbId: media.imdbId,
+      tmdbId: media.tmdbId,
+      isAnime
+    }).then((res) => {
       if (!cancelled && res) setCustomSkipSegments(res);
     });
     return () => {
       cancelled = true;
     };
-  }, [media, selectedEpisode, isOfflineMedia, isLiveMedia]);
+  }, [media, selectedSeason, selectedEpisode, isOfflineMedia, isLiveMedia]);
 
+  const isAnimeMedia =
+    media.category === 'anime' ||
+    media.genres.some((g) => g.toLowerCase() === 'anime');
   const effectiveSkipSegments =
     customSkipSegments ||
-    buildDefaultEpisodeSkipSegments(playbackDuration, media.media_type);
+    buildDefaultEpisodeSkipSegments(playbackDuration, media.media_type, {
+      isAnime: isAnimeMedia
+    });
   const activeSkipPrompt =
-    !activeAdMode && !streamError && !isStreamLoading && !activeStudioVideoId
+    !activeAdMode && !streamError && !isStreamLoading && !activeStudioVideoId && !showEndOfSeries
       ? getActiveSkipPrompt(playbackTime, playbackDuration, effectiveSkipSegments)
       : null;
+
+  // Trigger Up Next countdown cleanly before hard black-screen onEnded (during verified credits or last 20s)
+  useEffect(() => {
+    if (isMovie || isLiveMedia || isOfflineMedia || activeAdMode || streamError || showEndOfSeries) return;
+    const autoplayEnabled = loadStardustySettings().autoplayNextEpisode !== false;
+    if (
+      shouldTriggerUpNextCountdown({
+        currentTimeSec: playbackTime,
+        durationSec: playbackDuration,
+        segments: effectiveSkipSegments,
+        hasNextEpisode,
+        autoplayEnabled,
+        alreadyCountdownActive: nextEpisodeCountdown !== null,
+        dismissedForEpisode: nextEpisodeDismissedRef.current
+      })
+    ) {
+      setNextEpisodeCountdown(5);
+    }
+  }, [
+    isMovie,
+    isLiveMedia,
+    isOfflineMedia,
+    activeAdMode,
+    streamError,
+    showEndOfSeries,
+    playbackTime,
+    playbackDuration,
+    effectiveSkipSegments,
+    hasNextEpisode,
+    nextEpisodeCountdown
+  ]);
 
   const handleSkipSegmentClick = () => {
     if (!activeSkipPrompt) return;
@@ -3698,6 +4150,8 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             <div
               ref={playerContainerRef}
               data-ambient-glow={playerAmbientGlow ? 'on' : 'off'}
+              data-sub-size={subtitleFontSize}
+              data-sub-bg={subtitleBgStyle}
               className={`Watch-module__4kHh8W__screen ${playerAmbientGlow ? 'is-ambient-glow' : ''}`}
             >
               {playerAmbientGlow && (
@@ -3730,13 +4184,41 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                   src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(activeStudioVideoId)}?autoplay=1&rel=0&modestbranding=1&playsinline=1`}
                   title={`${media.title} - Official Studio HD Presentation`}
                   sandbox="allow-scripts allow-same-origin allow-presentation"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  referrerPolicy="strict-origin-when-cross-origin"
                   allowFullScreen
                   className="w-full h-full border-0"
                 />
                 <div className="absolute top-3 left-3 z-20 pointer-events-none flex items-center gap-2 px-2.5 py-1 rounded bg-black/85 backdrop-blur-md border border-amber-500/30 text-amber-300 text-[11px] font-semibold tracking-wide shadow-md">
                   <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
-                  <span>Theatrical / Studio HD Presentation</span>
+                  <span>
+                    {isComingSoonMedia(media)
+                      ? 'Upcoming Release · Official Preview'
+                      : 'Theatrical / Studio HD Presentation'}
+                  </span>
+                </div>
+                <div className="absolute top-3 right-3 z-20 flex items-center gap-1.5">
+                  <a
+                    href={`https://www.youtube.com/watch?v=${encodeURIComponent(activeStudioVideoId)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded-md border border-white/20 bg-black/80 px-2.5 py-1 text-[11px] font-semibold text-white/90 hover:bg-white/15 backdrop-blur-md transition-colors"
+                  >
+                    Watch on YouTube
+                  </a>
+                  {!isComingSoonMedia(media) && (
+                    <button
+                      type="button"
+                      data-testid="studio-fallback-retry-server"
+                      onClick={() => {
+                        setActiveStudioVideoId(null);
+                        triggerAutoServerFailover('Switching to another direct mirror...');
+                      }}
+                      className="rounded-md border border-white/25 bg-white/15 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-white/25 backdrop-blur-md transition-colors cursor-pointer"
+                    >
+                      Try Another Server
+                    </button>
+                  )}
                 </div>
               </div>
             ) : (
@@ -3862,11 +4344,50 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                     }
                   }}
                   onWaiting={() => {
-                    if (videoRef.current && videoRef.current.readyState < 3) {
-                      setLoadingStatusText('Buffering…');
-                    }
+                    const el = videoRef.current;
+                    if (!el || el.readyState >= 3 || el.paused || activeAdModeRef.current) return;
+                    setLoadingStatusText('Buffering…');
+                    if (stallHotSwapTimerRef.current !== null || isOfflineMedia) return;
+                    stallStartedAtRef.current = Date.now();
+                    stallHotSwapTimerRef.current = window.setTimeout(() => {
+                      stallHotSwapTimerRef.current = null;
+                      const vid = videoRef.current;
+                      const elapsed = stallStartedAtRef.current
+                        ? Date.now() - stallStartedAtRef.current
+                        : 0;
+                      stallStartedAtRef.current = null;
+                      if (!vid || vid.readyState >= 3 || vid.paused) return;
+                      if (
+                        !shouldSwapOnSustainedStall({
+                          stallElapsedMs: elapsed,
+                          swapsDoneForEpisode: stallHotSwapsRef.current,
+                          isPaused: vid.paused,
+                          isAdActive: Boolean(activeAdModeRef.current),
+                          isLiveMedia,
+                          isOfflineMedia
+                        })
+                      ) {
+                        return;
+                      }
+                      stallHotSwapsRef.current += 1;
+                      if (activeStreamIndex + 1 < streamLinks.length) {
+                        const resumePos = captureResumeTimestamp();
+                        if (resumePos > 0.25) {
+                          pendingResumeTimeRef.current = resumePos;
+                          playbackTimeRef.current = resumePos;
+                          setPlaybackTime(resumePos);
+                        }
+                        setLoadingStatusText(
+                          `Slow mirror detected · switching (${activeStreamIndex + 2}/${streamLinks.length})...`
+                        );
+                        setActiveStreamIndex((prev) => prev + 1);
+                      } else if (autoServerSwitch) {
+                        triggerAutoServerFailover('Stream stalled — switching to a faster server.');
+                      }
+                    }, STREAM_RELIABILITY_CONFIG.sustainedStallSwapMs);
                   }}
                   onPlaying={() => {
+                    clearSustainedStallTimer();
                     if (activeAdModeRef.current) {
                       videoRef.current?.pause();
                       return;
@@ -3882,9 +4403,16 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                     setIsPlaying(false);
                     if (!hasNextEpisode) {
                       flushWatchProgress(true);
+                      if (!isLiveMedia && !isOfflineMedia) {
+                        setShowPauseAd(false);
+                        setShowEndOfSeries(true);
+                      }
                       return;
                     }
-                    if (loadStardustySettings().autoplayNextEpisode !== false) {
+                    if (
+                      loadStardustySettings().autoplayNextEpisode !== false &&
+                      !nextEpisodeDismissedRef.current
+                    ) {
                       setNextEpisodeCountdown(5);
                     }
                   }}
@@ -4000,6 +4528,14 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                       setShowServerDrawer(true);
                     }}
                     onUploadSubtitleFile={handleUploadSubtitleFile}
+                    subtitleOffsetSec={subtitleOffsetSec}
+                    onChangeSubtitleOffset={handleSubtitleOffsetChange}
+                    subtitleFontSize={subtitleFontSize}
+                    onChangeSubtitleFontSize={handleSubtitleFontSizeChange}
+                    subtitleBgStyle={subtitleBgStyle}
+                    onChangeSubtitleBgStyle={handleSubtitleBgStyleChange}
+                    isControlsLocked={isControlsLocked}
+                    onToggleControlsLocked={() => setIsControlsLocked((prev) => !prev)}
                   />
                 )}
               </>
@@ -4171,13 +4707,50 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                     Play Now
                   </button>
                   <button
-                    onClick={() => setNextEpisodeCountdown(null)}
+                    onClick={() => {
+                      nextEpisodeDismissedRef.current = true;
+                      setNextEpisodeCountdown(null);
+                    }}
                     className="px-3 py-2 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 text-xs rounded-lg cursor-pointer"
                   >
                     Cancel
                   </button>
                 </div>
               </div>
+            )}
+
+            {/* End-of-Series / Post-Play Up Next Overlay */}
+            {showEndOfSeries && !activeAdMode && (
+              <EndOfSeriesOverlay
+                currentMedia={media}
+                upNextMedia={similarItems[0] || null}
+                isWatchlisted={isWatchlisted}
+                onToggleWatchlist={onToggleWatchlist}
+                onPlayUpNext={(nextItem) => {
+                  setShowEndOfSeries(false);
+                  flushWatchProgress(true);
+                  onSelectMedia?.(nextItem);
+                }}
+                onReplaySeries={() => {
+                  setShowEndOfSeries(false);
+                  if (!isMovie) {
+                    setSelectedSeason(effectiveSeasons[0]?.season_number || 1);
+                    setSelectedEpisode(1);
+                    pendingResumeTimeRef.current = 0;
+                    playbackTimeRef.current = 0;
+                    setPlaybackTime(0);
+                    setStreamLinks([]);
+                    setActiveStreamIndex(0);
+                    setIsStreamLoading(true);
+                    setResolveNonce((n) => n + 1);
+                  } else {
+                    handleSeekTo(0);
+                    void videoRef.current?.play().catch(() => {});
+                  }
+                }}
+                onDismiss={() => setShowEndOfSeries(false)}
+                onClosePlayer={handleClosePlayer}
+              />
             )}
               </div>
             </div>

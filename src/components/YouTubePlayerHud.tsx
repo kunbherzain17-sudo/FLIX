@@ -25,10 +25,13 @@ import {
   Search,
   PictureInPicture2,
   Loader2,
-  Upload
+  Upload,
+  LockOpen
 } from 'lucide-react';
 import { ShareUnlockState } from '../utils/growthAndMonetization';
 import { QualitySourceMap } from '../utils/vidqueenEngine';
+import { formatSubtitleOffsetLabel } from '../utils/subtitleLoader';
+import { SubtitleBgStyle, SubtitleFontSize } from '../utils/playbackPreferences';
 
 export interface HudQualityOption {
   index: number;
@@ -130,6 +133,14 @@ interface YouTubePlayerHudProps {
   onOpenAllAudioSubsModal: () => void;
   onOpenAllServersDrawer: () => void;
   onUploadSubtitleFile?: (file: File) => void;
+  subtitleOffsetSec?: number;
+  onChangeSubtitleOffset?: (offsetSec: number) => void;
+  subtitleFontSize?: SubtitleFontSize;
+  onChangeSubtitleFontSize?: (size: SubtitleFontSize) => void;
+  subtitleBgStyle?: SubtitleBgStyle;
+  onChangeSubtitleBgStyle?: (style: SubtitleBgStyle) => void;
+  isControlsLocked?: boolean;
+  onToggleControlsLocked?: () => void;
 }
 
 const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 2];
@@ -202,7 +213,15 @@ export const YouTubePlayerHud: React.FC<YouTubePlayerHudProps> = ({
   onNextEpisode,
   onOpenAllAudioSubsModal,
   onOpenAllServersDrawer,
-  onUploadSubtitleFile
+  onUploadSubtitleFile,
+  subtitleOffsetSec = 0,
+  onChangeSubtitleOffset,
+  subtitleFontSize = 'md',
+  onChangeSubtitleFontSize,
+  subtitleBgStyle = 'solid',
+  onChangeSubtitleBgStyle,
+  isControlsLocked = false,
+  onToggleControlsLocked
 }) => {
   const [settingsPanel, setSettingsPanel] = useState<SettingsPanelView>('root');
   const [dubFilter, setDubFilter] = useState<string>('');
@@ -442,6 +461,36 @@ export const YouTubePlayerHud: React.FC<YouTubePlayerHudProps> = ({
       : `${selectedQualityHeight}p`
     : decodedResolution?.label || 'HD';
 
+  if (isControlsLocked && onToggleControlsLocked) {
+    return (
+      <div
+        data-testid="yt-player-hud-locked"
+        className="absolute inset-0 z-[35] select-none"
+        onClick={(e) => {
+          e.stopPropagation();
+          revealHud();
+        }}
+      >
+        <button
+          type="button"
+          data-testid="player-unlock-controls-button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleControlsLocked();
+            revealHud();
+          }}
+          aria-label="Unlock player controls"
+          className={`absolute left-1/2 bottom-6 -translate-x-1/2 inline-flex items-center gap-2 rounded-full border border-white/25 bg-black/80 hover:bg-white hover:text-[#0b0b0d] px-4 py-2 text-xs font-bold text-white shadow-xl backdrop-blur-md transition-opacity duration-200 cursor-pointer ${
+            isHudVisible ? 'opacity-100' : 'opacity-45 hover:opacity-100'
+          }`}
+        >
+          <LockOpen className="w-3.5 h-3.5" />
+          <span>Controls locked · Tap to unlock</span>
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div
       data-testid="yt-player-hud"
@@ -466,6 +515,24 @@ export const YouTubePlayerHud: React.FC<YouTubePlayerHudProps> = ({
         className="yt-hud-hitarea"
       />
 
+      {/* Prominent one-tap Unmute pill when browser autoplay muted the stream */}
+      {isMuted && isPlaying && !isStreamLoading && (
+        <button
+          type="button"
+          data-testid="hud-unmute-banner"
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleMute();
+            revealHud();
+          }}
+          aria-label="Tap to unmute audio"
+          className="pointer-events-auto absolute top-14 right-4 z-[32] inline-flex items-center gap-2 rounded-full border border-amber-400/45 bg-black/85 hover:bg-amber-400 hover:text-[#0b0b0d] px-3.5 py-2 text-xs font-bold text-white shadow-xl backdrop-blur-md transition-colors cursor-pointer animate-fade-in"
+        >
+          <VolumeX className="w-4 h-4 text-amber-400 shrink-0" />
+          <span>Tap to Unmute</span>
+        </button>
+      )}
+
       {/* YouTube-style centered Play/Pause action pulse */}
       {actionPulse && (
         <div
@@ -482,15 +549,7 @@ export const YouTubePlayerHud: React.FC<YouTubePlayerHudProps> = ({
         </div>
       )}
 
-      {/* Buffering Spinner */}
-      {isStreamLoading && (
-        <div
-          className="pointer-events-none absolute left-1/2 top-1/2 z-[14] -translate-x-1/2 -translate-y-1/2 grid h-14 w-14 place-items-center rounded-full bg-black/55 backdrop-blur-sm text-white"
-          aria-label="Buffering video"
-        >
-          <Loader2 className="w-7 h-7 animate-spin" />
-        </div>
-      )}
+      {/* Loading/Buffering spinner is rendered once by VideoPlayerModal's native-player-loading overlay */}
 
       {/* Double-tap Seek Visual Ripple Feedback */}
       {skipFeedback && (
@@ -576,6 +635,22 @@ export const YouTubePlayerHud: React.FC<YouTubePlayerHudProps> = ({
           )}
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
+          {onToggleControlsLocked && (
+            <button
+              type="button"
+              data-testid="player-lock-controls-button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleControlsLocked();
+              }}
+              aria-label="Lock player controls"
+              title="Lock touch controls"
+              className="pointer-events-auto inline-flex items-center gap-1 rounded-full border border-white/20 bg-black/60 hover:bg-white/20 px-2 py-1 text-[10px] font-bold text-white/90 backdrop-blur-sm transition-colors cursor-pointer"
+            >
+              <Lock className="w-3 h-3" />
+              <span className="hidden sm:inline">Lock</span>
+            </button>
+          )}
           {!isOfflineMedia && (
             <span className="rounded bg-black/55 border border-white/15 px-2 py-0.5 text-[10px] font-semibold text-white/85 backdrop-blur-sm">
               {activeServerLabel}
@@ -1131,6 +1206,100 @@ export const YouTubePlayerHud: React.FC<YouTubePlayerHudProps> = ({
                             }}
                           />
                         </label>
+                      )}
+                      {(onChangeSubtitleOffset || onChangeSubtitleFontSize || onChangeSubtitleBgStyle) && (
+                        <div className="mt-1 border-t border-white/[0.1] px-3.5 py-2.5 space-y-2.5">
+                          {onChangeSubtitleOffset && (
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-white/50">
+                                <span>Timing Sync</span>
+                                <span
+                                  data-testid="subtitle-offset-value"
+                                  className="tabular-nums text-white/85"
+                                >
+                                  {formatSubtitleOffsetLabel(subtitleOffsetSec)}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  data-testid="subtitle-offset-minus"
+                                  onClick={() => onChangeSubtitleOffset(subtitleOffsetSec - 0.5)}
+                                  className="yt-quality-chip flex-1"
+                                >
+                                  -0.5s
+                                </button>
+                                <button
+                                  type="button"
+                                  data-testid="subtitle-offset-reset"
+                                  onClick={() => onChangeSubtitleOffset(0)}
+                                  className={`yt-quality-chip flex-1 ${Math.abs(subtitleOffsetSec) < 0.01 ? 'is-selected' : ''}`}
+                                >
+                                  Reset
+                                </button>
+                                <button
+                                  type="button"
+                                  data-testid="subtitle-offset-plus"
+                                  onClick={() => onChangeSubtitleOffset(subtitleOffsetSec + 0.5)}
+                                  className="yt-quality-chip flex-1"
+                                >
+                                  +0.5s
+                                </button>
+                              </div>
+                            </div>
+                          )}
+
+                          {onChangeSubtitleFontSize && (
+                            <div className="space-y-1.5">
+                              <p className="text-[10px] font-bold uppercase tracking-wider text-white/50">
+                                Text Size
+                              </p>
+                              <div className="flex items-center gap-1">
+                                {([
+                                  { id: 'sm', label: 'S' },
+                                  { id: 'md', label: 'M' },
+                                  { id: 'lg', label: 'L' },
+                                  { id: 'xl', label: 'XL' }
+                                ] as const).map((opt) => (
+                                  <button
+                                    key={opt.id}
+                                    type="button"
+                                    data-testid={`subtitle-size-${opt.id}`}
+                                    onClick={() => onChangeSubtitleFontSize(opt.id)}
+                                    className={`yt-quality-chip flex-1 ${subtitleFontSize === opt.id ? 'is-selected' : ''}`}
+                                  >
+                                    {opt.label}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {onChangeSubtitleBgStyle && (
+                            <div className="space-y-1.5">
+                              <p className="text-[10px] font-bold uppercase tracking-wider text-white/50">
+                                Background
+                              </p>
+                              <div className="flex items-center gap-1">
+                                {([
+                                  { id: 'solid', label: 'Box' },
+                                  { id: 'glass', label: 'Soft' },
+                                  { id: 'shadow', label: 'Outline' }
+                                ] as const).map((opt) => (
+                                  <button
+                                    key={opt.id}
+                                    type="button"
+                                    data-testid={`subtitle-bg-${opt.id}`}
+                                    onClick={() => onChangeSubtitleBgStyle(opt.id)}
+                                    className={`yt-quality-chip flex-1 ${subtitleBgStyle === opt.id ? 'is-selected' : ''}`}
+                                  >
+                                    {opt.label}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </div>
                       )}
                       {!isOfflineMedia && (
                         <button

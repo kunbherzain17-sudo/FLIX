@@ -579,7 +579,7 @@ export const SearchExperience: React.FC<SearchExperienceProps> = ({
                     <MediaCard
                       media={item}
                       layout="grid"
-                      eager={index < 12}
+                      eager={index < 4}
                       onPlay={onPlay}
                       onMoreInfo={onMoreInfo}
                       isWatchlisted={isInWatchlist(item.id)}
@@ -633,7 +633,7 @@ export const SearchExperience: React.FC<SearchExperienceProps> = ({
                   <MediaCard
                     media={item}
                     layout="grid"
-                    eager={index < 12}
+                    eager={index < 4}
                     onPlay={onPlay}
                     onMoreInfo={onMoreInfo}
                     isWatchlisted={isInWatchlist(item.id)}

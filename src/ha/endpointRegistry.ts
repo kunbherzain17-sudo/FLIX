@@ -21,6 +21,13 @@ export const API_PATHS = {
   resolveStream: '/api/resolve-stream',
   prewarmStream: '/api/prewarm-stream',
   embed: '/api/embed',
+  search: '/api/search',
+  skipSegments: '/api/skip-segments',
+  report: '/api/report',
+  reports: '/api/reports',
+  watchParty: '/api/watch-party',
+  referral: '/api/referral',
+  referralRedeem: '/api/referral/redeem',
 } as const;
 
 export const EXTERNAL_METADATA_ENDPOINTS = {

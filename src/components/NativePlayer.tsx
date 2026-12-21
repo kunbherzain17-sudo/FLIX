@@ -9,10 +9,8 @@ import {
   Maximize, 
   Minimize, 
   SkipForward, 
-  Subtitles, 
-  Check,
-  AlertCircle,
-  Server
+  Subtitles,
+  Check
 } from 'lucide-react';
 import { MediaItem, Episode } from '../types/media';
 import { EXTERNAL_METADATA_ENDPOINTS } from '../ha/endpointRegistry';
@@ -55,12 +53,10 @@ export const NativePlayer: React.FC<NativePlayerProps> = ({
   const [showSubtitlesMenu, setShowSubtitlesMenu] = useState<boolean>(false);
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(1);
   const [showSpeedMenu, setShowSpeedMenu] = useState<boolean>(false);
-  const [showSourceMenu, setShowSourceMenu] = useState<boolean>(false);
   const [bufferedEnd, setBufferedEnd] = useState<number>(0);
   const [isHoveringProgress, setIsHoveringProgress] = useState<boolean>(false);
   const [hoverPositionTime, setHoverPositionTime] = useState<number>(0);
   const [hoverPositionPercent, setHoverPositionPercent] = useState<number>(0);
-  const [hasError, setHasError] = useState<boolean>(false);
 
   const controlsTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -81,7 +77,6 @@ export const NativePlayer: React.FC<NativePlayerProps> = ({
         .then(() => {
           setIsPlaying(true);
           setHasUserStarted(true);
-          setHasError(false);
         })
         .catch(() => {
           // If browser rejected unmuted autoplay, mute and retry safely
@@ -115,7 +110,6 @@ export const NativePlayer: React.FC<NativePlayerProps> = ({
         setShowControls(false);
         setShowSubtitlesMenu(false);
         setShowSpeedMenu(false);
-        setShowSourceMenu(false);
       }
     }, 3500);
   };
@@ -217,20 +211,60 @@ export const NativePlayer: React.FC<NativePlayerProps> = ({
     }
   }, [isMuted, volume]);
 
-  // Handle Fullscreen
+  // Sync fullscreen state across Chromium, Firefox (moz), and Safari (webkit)
+  useEffect(() => {
+    const onFsChange = () => {
+      const doc = document as Document & {
+        mozFullScreenElement?: Element | null;
+        webkitFullscreenElement?: Element | null;
+      };
+      setIsFullscreen(Boolean(document.fullscreenElement || doc.mozFullScreenElement || doc.webkitFullscreenElement));
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    document.addEventListener('mozfullscreenchange', onFsChange);
+    document.addEventListener('webkitfullscreenchange', onFsChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange);
+      document.removeEventListener('mozfullscreenchange', onFsChange);
+      document.removeEventListener('webkitfullscreenchange', onFsChange);
+    };
+  }, []);
+
+  // Handle Fullscreen (with Firefox moz* and Safari webkit* fallbacks)
   const toggleFullscreen = () => {
     if (!containerRef.current) return;
-    if (!document.fullscreenElement) {
-      containerRef.current.requestFullscreen?.().then(() => setIsFullscreen(true)).catch(() => {});
+    const doc = document as Document & {
+      mozFullScreenElement?: Element | null;
+      webkitFullscreenElement?: Element | null;
+      mozCancelFullScreen?: () => Promise<void> | void;
+      webkitExitFullscreen?: () => Promise<void> | void;
+    };
+    const el = containerRef.current as HTMLDivElement & {
+      mozRequestFullScreen?: () => Promise<void> | void;
+      webkitRequestFullscreen?: () => Promise<void> | void;
+    };
+    const fsActive = Boolean(document.fullscreenElement || doc.mozFullScreenElement || doc.webkitFullscreenElement);
+    if (!fsActive) {
+      if (el.requestFullscreen) {
+        void el.requestFullscreen().then(() => setIsFullscreen(true)).catch(() => {});
+      } else if (el.mozRequestFullScreen) {
+        Promise.resolve(el.mozRequestFullScreen()).then(() => setIsFullscreen(true)).catch(() => {});
+      } else if (el.webkitRequestFullscreen) {
+        Promise.resolve(el.webkitRequestFullscreen()).then(() => setIsFullscreen(true)).catch(() => {});
+      }
     } else {
-      document.exitFullscreen?.().then(() => setIsFullscreen(false)).catch(() => {});
+      if (document.exitFullscreen) {
+        void document.exitFullscreen().then(() => setIsFullscreen(false)).catch(() => {});
+      } else if (doc.mozCancelFullScreen) {
+        Promise.resolve(doc.mozCancelFullScreen()).then(() => setIsFullscreen(false)).catch(() => {});
+      } else if (doc.webkitExitFullscreen) {
+        Promise.resolve(doc.webkitExitFullscreen()).then(() => setIsFullscreen(false)).catch(() => {});
+      }
     }
   };
 
-  // Handle video error (auto-switch to next mirror)
+  // Handle video error (auto-switch to next mirror silently)
   const handleVideoError = () => {
-    console.warn('Stream mirror error, shifting to backup CDN mirror...');
-    setHasError(true);
     setCurrentSourceIndex((prev) => (prev + 1) % STREAM_MIRRORS.length);
   };
 
@@ -469,51 +503,14 @@ export const NativePlayer: React.FC<NativePlayerProps> = ({
             </div>
           </div>
 
-          {/* Right Controls: Stream Mirror Switcher, Subtitles, Speed, Fullscreen */}
+          {/* Right Controls: Subtitles, Speed, Fullscreen */}
           <div className="flex items-center gap-3 sm:gap-4 relative">
-            {/* Mirror Switcher */}
-            <div className="relative">
-              <button
-                onClick={() => {
-                  setShowSourceMenu(!showSourceMenu);
-                  setShowSubtitlesMenu(false);
-                  setShowSpeedMenu(false);
-                }}
-                className="p-1 text-xs text-neutral-300 hover:text-white flex items-center gap-1 bg-neutral-800/80 px-2 py-0.5 rounded border border-neutral-700"
-                title="Stream Mirror Switcher"
-              >
-                <Server className="w-3.5 h-3.5 text-emerald-400" />
-                <span className="hidden sm:inline">Mirror {currentSourceIndex + 1}</span>
-              </button>
-
-              {showSourceMenu && (
-                <div className="absolute right-0 bottom-8 mb-2 w-48 bg-[#1b1b1b] border border-neutral-700 rounded-lg shadow-2xl py-2 z-50 text-xs animate-fade-in">
-                  <div className="px-3 py-1 text-[11px] font-bold text-neutral-400 uppercase">CDN Stream Mirrors</div>
-                  {STREAM_MIRRORS.map((_, idx) => (
-                    <button
-                      key={idx}
-                      onClick={() => {
-                        setCurrentSourceIndex(idx);
-                        setShowSourceMenu(false);
-                        startPlayback(true);
-                      }}
-                      className="w-full text-left px-3 py-1.5 hover:bg-neutral-800 flex items-center justify-between text-neutral-200"
-                    >
-                      <span>Mirror {idx + 1} (High-Speed)</span>
-                      {currentSourceIndex === idx && <Check className="w-3.5 h-3.5 text-[#f04452]" />}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
             {/* Subtitles Button & Dropdown */}
             <div className="relative">
               <button
                 onClick={() => {
                   setShowSubtitlesMenu(!showSubtitlesMenu);
                   setShowSpeedMenu(false);
-                  setShowSourceMenu(false);
                 }}
                 className={`p-1 transition-colors ${selectedSubtitles !== 'Off' ? 'text-[#f04452]' : 'text-neutral-300 hover:text-white'}`}
                 title="Audio & Subtitles"
@@ -547,7 +544,6 @@ export const NativePlayer: React.FC<NativePlayerProps> = ({
                 onClick={() => {
                   setShowSpeedMenu(!showSpeedMenu);
                   setShowSubtitlesMenu(false);
-                  setShowSourceMenu(false);
                 }}
                 className={`p-1 transition-colors text-xs font-bold ${playbackSpeed !== 1 ? 'text-[#f04452]' : 'text-neutral-300 hover:text-white'}`}
                 title="Playback Speed"

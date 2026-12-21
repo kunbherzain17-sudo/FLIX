@@ -6,6 +6,7 @@ import { installGlobalFetchFailover, restoreSessionHandoffIfPresent } from './ha
 import { startHealthMonitor } from './ha/healthMonitor';
 import { initHyperSmoothEngine } from './utils/hyperSmooth';
 import { applyFancyAnimationsAttribute, loadStardustySettings } from './utils/stardustySettings';
+import { triggerGuardedChunkReload } from './utils/lazyWithRetry';
 
 restoreSessionHandoffIfPresent();
 installGlobalFetchFailover();
@@ -13,6 +14,13 @@ void loadRemoteConfig();
 startHealthMonitor();
 initHyperSmoothEngine();
 applyFancyAnimationsAttribute(loadStardustySettings().fancyAnimations);
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('vite:preloadError', (event) => {
+    event.preventDefault();
+    triggerGuardedChunkReload();
+  });
+}
 
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   const hadController = Boolean(navigator.serviceWorker.controller);

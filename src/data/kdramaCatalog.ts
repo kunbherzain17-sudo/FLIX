@@ -54,7 +54,7 @@ export const KDRAMA_CATALOG: MediaItem[] = [
     imdbId: 'tt27668559',
     title: 'Queen of Tears',
     overview: 'The queen of department stores and her small-town supermarket-prince husband weather a marital crisis until love miraculously begins to bloom again.',
-    backdrop_path: `${TMDB_W1280}/wcP3FsRLog4GNEs9PFrDKKQdcof.jpg`,
+    backdrop_path: 'https://images.metahub.space/background/medium/tt27668559/img',
     poster_path: `${TMDB_W500}/7ZXLZ3KYL3IVvsSHBZaHjcNQzNU.jpg`,
     media_type: 'tv',
     category: 'kdrama',
@@ -74,7 +74,7 @@ export const KDRAMA_CATALOG: MediaItem[] = [
     cast: ['Kim Soo-hyun', 'Kim Ji-won', 'Park Sung-hoon', 'Kwak Dong-yeon'],
     director: 'Jang Young-woo',
     audio_formats: ['4K Ultra HD', 'Korean Original', 'English Subtitles'],
-    seasons: makeKdramaSeasons('Queen of Tears', 16, `${TMDB_W1280}/wcP3FsRLog4GNEs9PFrDKKQdcof.jpg`, '78m')
+    seasons: makeKdramaSeasons('Queen of Tears', 16, 'https://images.metahub.space/background/medium/tt27668559/img', '78m')
   },
   {
     id: 99966,
@@ -605,11 +605,11 @@ export const KDRAMA_CATALOG: MediaItem[] = [
   {
     id: 215810,
     tmdbId: 215810,
-    imdbId: 'tt27834955',
+    imdbId: 'tt26450613',
     title: 'A Shop for Killers',
     overview: 'After her uncle’s mysterious death, college student Jeong Ji-an uncovers a secret online shopping mall that deals in deadly weapons — and becomes the target of elite assassins.',
-    backdrop_path: `${TMDB_W1280}/rtA5KMjCbaujyckbIPDVfPdqAXy.jpg`,
-    poster_path: `${TMDB_W500}/xr5wRHwO56yQiuz5lLf0C3AoVIf.jpg`,
+    backdrop_path: 'https://images.metahub.space/background/medium/tt26450613/img',
+    poster_path: 'https://images.metahub.space/poster/small/tt26450613/img',
     media_type: 'tv',
     category: 'kdrama',
     release_date: '2024-01-17',
@@ -628,6 +628,6 @@ export const KDRAMA_CATALOG: MediaItem[] = [
     cast: ['Lee Dong-wook', 'Kim Hye-jun', 'Seo Hyun-woo'],
     director: 'Lee Kwon',
     audio_formats: ['4K Ultra HD', 'Korean Original', 'English Dub'],
-    seasons: makeKdramaSeasons('A Shop for Killers', 8, `${TMDB_W1280}/rtA5KMjCbaujyckbIPDVfPdqAXy.jpg`, '50m')
+    seasons: makeKdramaSeasons('A Shop for Killers', 8, 'https://images.metahub.space/background/medium/tt26450613/img', '50m')
   }
 ];

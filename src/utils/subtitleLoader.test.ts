@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  computeShiftedCueTimes,
   convertSrtToVtt,
   deriveSubtitleMetadata,
   findPreferredSubtitleIndex,
+  formatSubtitleOffsetLabel,
   isSupportedSubtitleFilename,
   normalizeVttText,
   parseSubtitleFileContent
@@ -62,3 +64,18 @@ test('findPreferredSubtitleIndex matches English, Hindi, Spanish, and Off cleanl
   assert.equal(findPreferredSubtitleIndex(tracks, 'Spanish'), 0);
   assert.equal(findPreferredSubtitleIndex(tracks, 'Arabic'), -1);
 });
+
+test('computeShiftedCueTimes shifts cue timestamps and clamps to valid playback bounds', () => {
+  assert.deepEqual(computeShiftedCueTimes(10, 13, 1.5), { startTime: 11.5, endTime: 14.5 });
+  assert.deepEqual(computeShiftedCueTimes(1, 3, -5), { startTime: 0, endTime: 0.05 });
+  assert.deepEqual(computeShiftedCueTimes(98, 100, 5, 100), { startTime: 98, endTime: 100 });
+  assert.deepEqual(computeShiftedCueTimes(95, 99, 3, 100), { startTime: 98, endTime: 100 });
+});
+
+test('formatSubtitleOffsetLabel formats zero, positive, and negative offsets consistently', () => {
+  assert.equal(formatSubtitleOffsetLabel(0), '0.0s');
+  assert.equal(formatSubtitleOffsetLabel(-0.001), '0.0s');
+  assert.equal(formatSubtitleOffsetLabel(1.5), '+1.5s');
+  assert.equal(formatSubtitleOffsetLabel(-0.5), '-0.5s');
+});
+

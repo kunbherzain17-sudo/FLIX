@@ -61,7 +61,7 @@ export interface DirectLinkCapConfig {
 
 export interface MonetizationConfig {
   vastPreRoll: VastTagConfig;
-  vastMidRoll: VastTagConfig;
+  vastMidRoll: VastTagConfig & { tvEpisodeCadence: number };
   pauseAd: {
     enabled: boolean;
     delayMs: number;
@@ -78,6 +78,12 @@ export interface MonetizationConfig {
     offers: NativeSponsorOffer[];
   };
   rewardedPass: RewardedAdConfig;
+  rewardedGallerySave: {
+    enabled: boolean;
+    vastTagUrl: string;
+    fallbackClipUrl: string;
+    durationSec: number;
+  };
   directLinkCap: DirectLinkCapConfig;
 }
 
@@ -108,8 +114,8 @@ export const MONETIZATION_CONFIG: MonetizationConfig = {
     sponsorSubline: `Join ${TELEGRAM_HANDLE} for instant 4K drops, mirror alerts & exclusive member codes`,
     ctaLabel: 'Open Offer',
     durationSec: 15,
-    skipAfterSec: 5,
-    cooldownSec: 90
+    skipAfterSec: 10,
+    cooldownSec: 0
   },
   vastMidRoll: {
     enabled: true,
@@ -122,7 +128,8 @@ export const MONETIZATION_CONFIG: MonetizationConfig = {
     ctaLabel: 'Learn More',
     durationSec: 15,
     skipAfterSec: 5,
-    cooldownSec: 60
+    cooldownSec: 60,
+    tvEpisodeCadence: 3
   },
 
   // 2. "Pause-Screen" Auto-Refreshing Outstream / Native Widget Card (triggers 2s after pause, refreshes every 28s)
@@ -230,6 +237,14 @@ export const MONETIZATION_CONFIG: MonetizationConfig = {
     fallbackClipUrl: env.VITE_SPONSOR_REWARDED_MP4 || DEFAULT_FALLBACK_AD_MP4,
     durationSec: 15,
     passDurationHours: 24
+  },
+
+  // 4b. Rewarded Save-to-Gallery Download Export (30s Unskippable Ad per video/episode)
+  rewardedGallerySave: {
+    enabled: true,
+    vastTagUrl: env.VITE_VAST_REWARDED_URL || env.VITE_VAST_PREROLL_URL || hilltopVastUrl,
+    fallbackClipUrl: env.VITE_SPONSOR_REWARDED_MP4 || '',
+    durationSec: 30
   },
 
   // 5. Strict 24h Capped Direct-Link Safety (Golden Rule: max 1 trigger per 24h)

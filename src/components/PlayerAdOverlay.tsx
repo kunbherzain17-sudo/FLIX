@@ -78,14 +78,14 @@ export const PlayerAdOverlay: React.FC<PlayerAdOverlayProps> = ({
     if (cfg.vastTagUrl && /^https?:\/\//i.test(cfg.vastTagUrl)) {
       setVastSettled(false);
       const controller = new AbortController();
-      // Fast 1.8s deadline so we never stall on a loading spinner — switch right to direct MP4 video
+      // Fast 1.2s deadline so we never stall on dead VAST tags — switch right to direct MP4 video
       const timeout = window.setTimeout(() => {
         controller.abort();
         if (!cancelled) {
           setVastSettled(true);
           setUseFallbackClip(true);
         }
-      }, 1800);
+      }, 1200);
 
       fetchVastXmlText(cfg.vastTagUrl, controller.signal)
         .then((xml) => {
@@ -185,7 +185,7 @@ export const PlayerAdOverlay: React.FC<PlayerAdOverlayProps> = ({
           setFallbackFailed(true);
         }
       }
-    }, 3500);
+    }, 2000);
 
     return () => window.clearTimeout(stallGuard);
   }, [activeVideoUrl, useFallbackClip, fallbackUrl]);

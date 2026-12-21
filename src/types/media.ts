@@ -69,6 +69,8 @@ export interface MediaItem {
   audio_formats?: string[];
   ott_platform?: string;
   ott_platforms?: string[];
+  preferredDubLang?: string;
+  offlinePlaylist?: MediaItem[];
 }
 
 export type CategoryKey = 

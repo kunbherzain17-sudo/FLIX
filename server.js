@@ -1393,10 +1393,10 @@ var MOCK_MEDIA_CATALOG = [
   {
     id: 215720,
     tmdbId: 215720,
-    imdbId: "tt27777085",
+    imdbId: "tt27668559",
     title: "Queen of Tears",
     overview: "The queen of department stores and the prince of supermarkets weather a marital crisis - until love miraculously begins to bloom again between them against all odds.",
-    backdrop_path: "https://image.tmdb.org/t/p/w1280/wcP3FsRLog4GNEs9PFrDKKQdcof.jpg",
+    backdrop_path: "https://images.metahub.space/background/medium/tt27668559/img",
     poster_path: "https://image.tmdb.org/t/p/w500/7ZXLZ3KYL3IVvsSHBZaHjcNQzNU.jpg",
     media_type: "tv",
     category: "kdrama",
@@ -3079,7 +3079,7 @@ var KDRAMA_CATALOG = [
     imdbId: "tt27668559",
     title: "Queen of Tears",
     overview: "The queen of department stores and her small-town supermarket-prince husband weather a marital crisis until love miraculously begins to bloom again.",
-    backdrop_path: `${TMDB_W12802}/wcP3FsRLog4GNEs9PFrDKKQdcof.jpg`,
+    backdrop_path: "https://images.metahub.space/background/medium/tt27668559/img",
     poster_path: `${TMDB_W5002}/7ZXLZ3KYL3IVvsSHBZaHjcNQzNU.jpg`,
     media_type: "tv",
     category: "kdrama",
@@ -3099,7 +3099,7 @@ var KDRAMA_CATALOG = [
     cast: ["Kim Soo-hyun", "Kim Ji-won", "Park Sung-hoon", "Kwak Dong-yeon"],
     director: "Jang Young-woo",
     audio_formats: ["4K Ultra HD", "Korean Original", "English Subtitles"],
-    seasons: makeKdramaSeasons("Queen of Tears", 16, `${TMDB_W12802}/wcP3FsRLog4GNEs9PFrDKKQdcof.jpg`, "78m")
+    seasons: makeKdramaSeasons("Queen of Tears", 16, "https://images.metahub.space/background/medium/tt27668559/img", "78m")
   },
   {
     id: 99966,
@@ -3630,11 +3630,11 @@ var KDRAMA_CATALOG = [
   {
     id: 215810,
     tmdbId: 215810,
-    imdbId: "tt27834955",
+    imdbId: "tt26450613",
     title: "A Shop for Killers",
     overview: "After her uncle\u2019s mysterious death, college student Jeong Ji-an uncovers a secret online shopping mall that deals in deadly weapons \u2014 and becomes the target of elite assassins.",
-    backdrop_path: `${TMDB_W12802}/rtA5KMjCbaujyckbIPDVfPdqAXy.jpg`,
-    poster_path: `${TMDB_W5002}/xr5wRHwO56yQiuz5lLf0C3AoVIf.jpg`,
+    backdrop_path: "https://images.metahub.space/background/medium/tt26450613/img",
+    poster_path: "https://images.metahub.space/poster/small/tt26450613/img",
     media_type: "tv",
     category: "kdrama",
     release_date: "2024-01-17",
@@ -3653,7 +3653,7 @@ var KDRAMA_CATALOG = [
     cast: ["Lee Dong-wook", "Kim Hye-jun", "Seo Hyun-woo"],
     director: "Lee Kwon",
     audio_formats: ["4K Ultra HD", "Korean Original", "English Dub"],
-    seasons: makeKdramaSeasons("A Shop for Killers", 8, `${TMDB_W12802}/rtA5KMjCbaujyckbIPDVfPdqAXy.jpg`, "50m")
+    seasons: makeKdramaSeasons("A Shop for Killers", 8, "https://images.metahub.space/background/medium/tt26450613/img", "50m")
   }
 ];
 
@@ -4656,7 +4656,7 @@ var dubCatalogCache = /* @__PURE__ */ new Map();
 var inflightDubResolves = /* @__PURE__ */ new Map();
 var m3u8PlaylistCache = /* @__PURE__ */ new Map();
 var segmentBufferCache = /* @__PURE__ */ new Map();
-var upstreamHostHealth = new UpstreamHostHealthTracker(2, 9e4);
+var upstreamHostHealth = new UpstreamHostHealthTracker(4, 45e3);
 var imageBufferCache = /* @__PURE__ */ new Map();
 var registeredIptvHosts = /* @__PURE__ */ new Set();
 var MAX_CACHED_SEGMENTS = 360;
@@ -5410,7 +5410,8 @@ function unwrapTsSegmentIfNeeded(buf) {
   }
   return buf;
 }
-async function prewarmFirstVariantAndSegment(rewrittenMasterM3u8) {
+async function prewarmFirstVariantAndSegment(rewrittenMasterM3u8, options) {
+  const isBackup = Boolean(options?.isBackup);
   try {
     const proxyLines = rewrittenMasterM3u8.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.startsWith("/api/hls-proxy?url="));
     if (proxyLines.length === 0) return;
@@ -5447,8 +5448,14 @@ async function prewarmFirstVariantAndSegment(rewrittenMasterM3u8) {
       );
     };
     if (isDirectMediaPlaylist) {
+      if (isBackup) {
+        await warmSegments(proxyLines.slice(0, 1));
+        return;
+      }
       await warmSegments(proxyLines.slice(0, 2));
-      void warmSegments(proxyLines.slice(2, 6));
+      if (proxyLines.length > 2) {
+        void warmSegments(proxyLines.slice(2, 4));
+      }
       return;
     }
     const parsedProxy = new URL(proxyLines[0], "http://local");
@@ -5462,7 +5469,7 @@ async function prewarmFirstVariantAndSegment(rewrittenMasterM3u8) {
       const vRes = await fetchWithTimeout(
         variantUrl,
         { headers: getUpstreamStreamHeaders(variantUrl) },
-        2400
+        2800
       );
       if (!vRes.ok) return;
       const vText = await vRes.text();
@@ -5472,9 +5479,13 @@ async function prewarmFirstVariantAndSegment(rewrittenMasterM3u8) {
     }
     const firstSegLines = rewrittenVariant.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.startsWith("/api/hls-proxy?url="));
     if (firstSegLines.length === 0) return;
+    if (isBackup) {
+      await warmSegments(firstSegLines.slice(0, 1));
+      return;
+    }
     await warmSegments(firstSegLines.slice(0, 2));
     if (firstSegLines.length > 2) {
-      void warmSegments(firstSegLines.slice(2, 6));
+      void warmSegments(firstSegLines.slice(2, 4));
     }
   } catch {
   }
@@ -5940,7 +5951,7 @@ async function fetchOpenSubtitlesTracks(type, imdbId, season, episode) {
   if (!/^tt\d{6,10}$/.test(imdbId)) return [];
   try {
     const endpoint = type === "tv" ? `https://opensubtitles-v3.strem.io/subtitles/series/${encodeURIComponent(imdbId)}:${season}:${episode}.json` : `https://opensubtitles-v3.strem.io/subtitles/movie/${encodeURIComponent(imdbId)}.json`;
-    const res = await fetchWithTimeout(endpoint, { headers: { "User-Agent": UPSTREAM_USER_AGENT } }, 2800);
+    const res = await fetchWithTimeout(endpoint, { headers: { "User-Agent": UPSTREAM_USER_AGENT } }, 4500);
     if (!res.ok) return [];
     const data = await res.json();
     const items = Array.isArray(data?.subtitles) ? data.subtitles : [];
@@ -8515,31 +8526,57 @@ async function extractFullHlsStreamsWithFailover(params) {
   const primaryPromise = effectiveTmdbId ? extractVidSparkStreams(effectiveType, effectiveTmdbId, season, episode) : Promise.resolve({ streams: [], tracks: [] });
   const secondaryPromise = effectiveTmdbId && !preferBroadcastSources ? extractMoviesApiStreams(effectiveType, effectiveTmdbId, season, episode) : Promise.resolve({ streams: [], tracks: [] });
   const earlyVidSrcPromise = shouldProbeVidSrcEarly ? extractDecryptedVidSrcStreams(effectiveType, effectiveTmdbId || effectiveImdbId, season, episode) : Promise.resolve({ streams: [], backdrop: void 0 });
-  const vidRockRes = await vidRockPromise;
-  const hasVidRock1080 = Object.values(vidRockRes.verifiedMeta || {}).some(
-    (m) => (m?.maxHeight || 0) >= 1080
-  );
-  const secondaryGraceMs = vidRockRes.streams.length > 0 && hasVidRock1080 ? 450 : 2400;
-  const [primary, secondaryApi, earlyVidSrc] = await Promise.all([
-    Promise.race([
-      primaryPromise,
-      new Promise(
-        (r) => setTimeout(() => r({ streams: [], tracks: [] }), secondaryGraceMs)
-      )
-    ]),
-    Promise.race([
-      secondaryPromise,
-      new Promise(
-        (r) => setTimeout(() => r({ streams: [], tracks: [] }), secondaryGraceMs)
-      )
-    ]),
-    Promise.race([
-      earlyVidSrcPromise,
-      new Promise(
-        (r) => setTimeout(() => r({ streams: [] }), secondaryGraceMs)
-      )
-    ])
-  ]);
+  const stage1Results = await new Promise((resolve) => {
+    const out = {
+      vidRockRes: {
+        streams: [],
+        dubTracks: [],
+        sourceTags: {},
+        verifiedMeta: {}
+      },
+      primary: { streams: [], tracks: [] },
+      secondaryApi: { streams: [], tracks: [] },
+      earlyVidSrc: { streams: [], backdrop: void 0 }
+    };
+    let settled = false;
+    let remaining = 4;
+    let graceTimer = null;
+    const hardTimer = setTimeout(() => finish(), 6e3);
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(hardTimer);
+      if (graceTimer) clearTimeout(graceTimer);
+      resolve(out);
+    };
+    const onOneDone = (foundStreams) => {
+      remaining -= 1;
+      if (remaining <= 0) {
+        finish();
+        return;
+      }
+      if (foundStreams && !graceTimer) {
+        graceTimer = setTimeout(() => finish(), 650);
+      }
+    };
+    void vidRockPromise.then((res) => {
+      out.vidRockRes = res;
+      onOneDone(res.streams.length > 0);
+    }).catch(() => onOneDone(false));
+    void primaryPromise.then((res) => {
+      out.primary = res;
+      onOneDone(res.streams.length > 0);
+    }).catch(() => onOneDone(false));
+    void secondaryPromise.then((res) => {
+      out.secondaryApi = res;
+      onOneDone(res.streams.length > 0);
+    }).catch(() => onOneDone(false));
+    void earlyVidSrcPromise.then((res) => {
+      out.earlyVidSrc = res;
+      onOneDone(res.streams.length > 0);
+    }).catch(() => onOneDone(false));
+  });
+  const { vidRockRes, primary, secondaryApi, earlyVidSrc } = stage1Results;
   Object.assign(sourceTags, vidRockRes.sourceTags || {});
   for (const u of primary.streams) if (!sourceTags[u]) sourceTags[u] = "vidspark";
   for (const u of secondaryApi.streams) if (!sourceTags[u]) sourceTags[u] = "moviesapi_vidora";
@@ -8560,6 +8597,30 @@ async function extractFullHlsStreamsWithFailover(params) {
       backdrop: earlyVidSrc.backdrop
     };
   }
+  const lateStage1 = {
+    vidRockRes,
+    primary,
+    secondaryApi,
+    earlyVidSrc
+  };
+  const stage1Waiters = [
+    vidRockPromise.then((r) => {
+      lateStage1.vidRockRes = r;
+    }).catch(() => {
+    }),
+    primaryPromise.then((r) => {
+      lateStage1.primary = r;
+    }).catch(() => {
+    }),
+    secondaryPromise.then((r) => {
+      lateStage1.secondaryApi = r;
+    }).catch(() => {
+    }),
+    earlyVidSrcPromise.then((r) => {
+      lateStage1.earlyVidSrc = r;
+    }).catch(() => {
+    })
+  ];
   const [dmFallback, archFallback, vidsrcFallback] = await Promise.all([
     preferBroadcastSources ? Promise.resolve([]) : Promise.race([
       extractDailymotionHlsStreams({ title, type: effectiveType, episode, category }),
@@ -8574,6 +8635,39 @@ async function extractFullHlsStreamsWithFailover(params) {
       new Promise((r) => setTimeout(() => r({ streams: [] }), 1800))
     ]) : Promise.resolve({ streams: [], backdrop: void 0 })
   ]);
+  const buildLateStage1Streams = () => Array.from(
+    /* @__PURE__ */ new Set([
+      ...lateStage1.vidRockRes.streams,
+      ...lateStage1.primary.streams,
+      ...lateStage1.secondaryApi.streams,
+      ...lateStage1.earlyVidSrc.streams
+    ])
+  ).filter((u) => !isPreviewOrShortClipUrl(u));
+  let rescuedStage1 = buildLateStage1Streams();
+  if (rescuedStage1.length === 0) {
+    await Promise.race([
+      Promise.allSettled(stage1Waiters),
+      new Promise((r) => setTimeout(r, 1200))
+    ]);
+    rescuedStage1 = buildLateStage1Streams();
+  }
+  if (rescuedStage1.length > 0) {
+    Object.assign(sourceTags, lateStage1.vidRockRes.sourceTags || {});
+    for (const u of lateStage1.primary.streams) if (!sourceTags[u]) sourceTags[u] = "vidspark";
+    for (const u of lateStage1.secondaryApi.streams) if (!sourceTags[u]) sourceTags[u] = "moviesapi_vidora";
+    for (const u of lateStage1.earlyVidSrc.streams) if (!sourceTags[u]) sourceTags[u] = "vidsrc_vsembed";
+    if (collectedTracks.length === 0) {
+      collectedTracks = [...lateStage1.primary.tracks, ...lateStage1.secondaryApi.tracks];
+    }
+    return {
+      streams: rescuedStage1,
+      tracks: collectedTracks,
+      dubTracks: lateStage1.vidRockRes.dubTracks,
+      sourceTags,
+      verifiedMeta: lateStage1.vidRockRes.verifiedMeta,
+      backdrop: lateStage1.earlyVidSrc.backdrop
+    };
+  }
   for (const u of dmFallback) sourceTags[u] = "dailymotion";
   for (const u of archFallback) sourceTags[u] = "archive";
   for (const u of vidsrcFallback.streams) sourceTags[u] = "vidsrc_vsembed";
@@ -9157,7 +9251,7 @@ async function resolveStreamForRequest(params) {
           const res = await fetchWithTimeout(
             stamped,
             { headers: getUpstreamStreamHeaders(stamped) },
-            2500
+            4200
           );
           const ttfbMs = Date.now() - t0;
           if (res.ok) {
@@ -9274,23 +9368,61 @@ ${probeM3u8Text}`)) {
         return null;
       };
       const preVerifiedMap = extractResult.verifiedMeta || {};
-      const verifiedResultsRaw = await Promise.all(
-        extractResult.streams.slice(0, 10).map((rawUrl) => {
-          const pre = preVerifiedMap[rawUrl];
-          if (pre) {
-            if (/^https?:\/\//i.test(pre.proxiedUrl)) {
-              const isMp4 = /\.mp4(\?|$)/i.test(pre.proxiedUrl);
-              return Promise.resolve({
-                ...pre,
-                proxiedUrl: `${isMp4 ? "/api/mp4-proxy" : "/api/hls-proxy"}?url=${encodeURIComponent(pre.proxiedUrl)}`
-              });
-            }
-            return Promise.resolve(pre);
+      const verifyCandidates = extractResult.streams.slice(0, 10);
+      const verifiedResults = await new Promise(
+        (resolve) => {
+          if (verifyCandidates.length === 0) {
+            resolve([]);
+            return;
           }
-          return verifyCandidateStream(rawUrl, extractResult.sourceTags?.[rawUrl]);
-        })
+          const slots = new Array(
+            verifyCandidates.length
+          ).fill(null);
+          let settled = false;
+          let remaining = verifyCandidates.length;
+          let hasVerified = false;
+          let graceTimer = null;
+          const hardTimer = setTimeout(() => finish(), 4500);
+          const finish = () => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(hardTimer);
+            if (graceTimer) clearTimeout(graceTimer);
+            resolve(
+              slots.filter((r) => Boolean(r))
+            );
+          };
+          const onSettled = (idx, res) => {
+            if (res) {
+              slots[idx] = { ...res, origIdx: idx };
+              if (!hasVerified) {
+                hasVerified = true;
+                if (!graceTimer && remaining > 1) {
+                  graceTimer = setTimeout(() => finish(), 500);
+                }
+              }
+            }
+            remaining -= 1;
+            if (remaining <= 0) {
+              finish();
+            }
+          };
+          verifyCandidates.forEach((rawUrl, idx) => {
+            const pre = preVerifiedMap[rawUrl];
+            const task = pre ? (() => {
+              if (/^https?:\/\//i.test(pre.proxiedUrl)) {
+                const isMp4 = /\.mp4(\?|$)/i.test(pre.proxiedUrl);
+                return Promise.resolve({
+                  ...pre,
+                  proxiedUrl: `${isMp4 ? "/api/mp4-proxy" : "/api/hls-proxy"}?url=${encodeURIComponent(pre.proxiedUrl)}`
+                });
+              }
+              return Promise.resolve(pre);
+            })() : verifyCandidateStream(rawUrl, extractResult.sourceTags?.[rawUrl]);
+            void task.then((res) => onSettled(idx, res)).catch(() => onSettled(idx, null));
+          });
+        }
       );
-      const verifiedResults = verifiedResultsRaw.map((item, idx) => item ? { ...item, origIdx: idx } : null).filter((r) => Boolean(r));
       const verifiedCandidates = verifiedResults.map(
         ({ rewritten: _rw, rawM3u8: _rm, ...rest }) => rest
       );
@@ -9403,7 +9535,37 @@ ${probeM3u8Text}`)) {
             rescueUrls.push(extraRaw);
           }
         }
-        const rescueVerifiedRaw = rescueUrls.length > 0 ? await Promise.all(rescueUrls.slice(0, 8).map((u) => verifyCandidateStream(u))) : [];
+        const rescueSlice = rescueUrls.slice(0, 8);
+        const rescueVerifiedRaw = rescueSlice.length > 0 ? await new Promise((resolve) => {
+          const slots = new Array(rescueSlice.length).fill(null);
+          let settled = false;
+          let remaining = rescueSlice.length;
+          let graceTimer = null;
+          const finish = () => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(hardTimer);
+            if (graceTimer) clearTimeout(graceTimer);
+            resolve(slots);
+          };
+          const hardTimer = setTimeout(finish, 3800);
+          rescueSlice.forEach((u, idx) => {
+            void verifyCandidateStream(u).then((res) => {
+              slots[idx] = res;
+              remaining -= 1;
+              if (remaining <= 0) {
+                finish();
+                return;
+              }
+              if (res && !graceTimer) {
+                graceTimer = setTimeout(finish, 500);
+              }
+            }).catch(() => {
+              remaining -= 1;
+              if (remaining <= 0) finish();
+            });
+          });
+        }) : [];
         const rescueVerified = rescueVerifiedRaw.map((item, idx) => item ? { ...item, origIdx: idx } : null).filter((r) => Boolean(r));
         for (const item of rescueVerified) {
           extraVerifiedForAudio.push(item);
@@ -9593,8 +9755,20 @@ ${probeM3u8Text}`)) {
           }
         }
       }
-      if (primaryRewritten) {
-        void prewarmFirstVariantAndSegment(primaryRewritten).catch(() => {
+      const primaryWarmTarget = primaryRewritten || verifiedResults.find((r) => Boolean(r.rewritten))?.rewritten;
+      const backupWarmTarget = verifiedResults.find(
+        (r) => Boolean(r.rewritten) && r.rewritten !== primaryWarmTarget
+      )?.rewritten;
+      if (primaryWarmTarget) {
+        void prewarmFirstVariantAndSegment(primaryWarmTarget, { isBackup: false }).catch(() => {
+        }).finally(() => {
+          if (backupWarmTarget) {
+            void prewarmFirstVariantAndSegment(backupWarmTarget, { isBackup: true }).catch(() => {
+            });
+          }
+        });
+      } else if (backupWarmTarget) {
+        void prewarmFirstVariantAndSegment(backupWarmTarget, { isBackup: true }).catch(() => {
         });
       }
       let resolvedYoutubeId = "";
@@ -9631,7 +9805,7 @@ ${probeM3u8Text}`)) {
         unavailableReason: effectiveUnavailableReason,
         timestamp: Date.now()
       };
-      if (proxiedStreams.length > 0 || resolvedYoutubeId) {
+      if (proxiedStreams.length > 0 || resolvedYoutubeId && (releaseProbe.isComingSoon || airStatus.isUnaired)) {
         setStreamResolveCache(cacheKey, payload);
       }
       return payload;
@@ -9994,7 +10168,9 @@ async function startServer() {
       sendCachedJson(req, res, catalogUpdatesSnapshot || getFallbackCatalogUpdates(), "public, max-age=300, stale-while-revalidate=21600");
     }
   });
-  const MAX_CONCURRENT_IMG_FETCHES = 48;
+  const MAX_CONCURRENT_IMG_FETCHES = 16;
+  const metahubTmdbLookupCache = /* @__PURE__ */ new Map();
+  const metahubTmdbInflight = /* @__PURE__ */ new Map();
   let activeImgFetches = 0;
   const imgFetchWaiters = [];
   const acquireImgSlot = async () => {
@@ -10026,7 +10202,7 @@ async function startServer() {
       return;
     }
     const missedAt = imageMissCache.get(targetUrl);
-    if (missedAt && Date.now() - missedAt < 5 * 60 * 1e3) {
+    if (missedAt && Date.now() - missedAt < 30 * 60 * 1e3) {
       res.status(404).end();
       return;
     }
@@ -10119,14 +10295,37 @@ async function startServer() {
           if (imdbMatch) {
             const artKind = imdbMatch[1].toLowerCase();
             const imdbCode = imdbMatch[2];
-            const findData = await fetchTmdbServerJson(
-              `/find/${encodeURIComponent(imdbCode)}?external_source=imdb_id`
-            );
-            const tmdbHit = findData?.movie_results?.[0] || findData?.tv_results?.[0];
-            if (tmdbHit) {
-              const tmdbArtUrl = artKind === "background" && tmdbHit.backdrop_path ? `https://image.tmdb.org/t/p/original${tmdbHit.backdrop_path}` : tmdbHit.poster_path ? `https://image.tmdb.org/t/p/original${tmdbHit.poster_path}` : tmdbHit.backdrop_path ? `https://image.tmdb.org/t/p/original${tmdbHit.backdrop_path}` : "";
+            let tmdbMeta = metahubTmdbLookupCache.get(imdbCode);
+            if (!tmdbMeta || Date.now() - tmdbMeta.timestamp > 30 * 60 * 1e3) {
+              let lookupPromise = metahubTmdbInflight.get(imdbCode);
+              if (!lookupPromise) {
+                lookupPromise = Promise.race([
+                  fetchTmdbServerJson(`/find/${encodeURIComponent(imdbCode)}?external_source=imdb_id`).then(
+                    (findData) => {
+                      const hit = findData?.movie_results?.[0] || findData?.tv_results?.[0];
+                      return {
+                        backdropPath: typeof hit?.backdrop_path === "string" ? hit.backdrop_path : "",
+                        posterPath: typeof hit?.poster_path === "string" ? hit.poster_path : ""
+                      };
+                    }
+                  ),
+                  new Promise((resolve) => setTimeout(() => resolve(null), 1e3))
+                ]).catch(() => null).finally(() => {
+                  metahubTmdbInflight.delete(imdbCode);
+                });
+                metahubTmdbInflight.set(imdbCode, lookupPromise);
+              }
+              const resolved = await lookupPromise;
+              if (resolved) {
+                if (metahubTmdbLookupCache.size > 1500) metahubTmdbLookupCache.clear();
+                tmdbMeta = { ...resolved, timestamp: Date.now() };
+                metahubTmdbLookupCache.set(imdbCode, tmdbMeta);
+              }
+            }
+            if (tmdbMeta) {
+              const tmdbArtUrl = artKind === "background" && tmdbMeta.backdropPath ? `https://image.tmdb.org/t/p/original${tmdbMeta.backdropPath}` : tmdbMeta.posterPath ? `https://image.tmdb.org/t/p/original${tmdbMeta.posterPath}` : tmdbMeta.backdropPath ? `https://image.tmdb.org/t/p/original${tmdbMeta.backdropPath}` : "";
               if (tmdbArtUrl) {
-                const attempt = await fetchImageCandidate(tmdbArtUrl, 3400);
+                const attempt = await fetchImageCandidate(tmdbArtUrl, 2800);
                 if (attempt && !attempt.notFound) resCandidate = attempt;
               }
             }
@@ -10136,7 +10335,7 @@ async function startServer() {
             return resCandidate;
           }
           if (primaryNotFound) {
-            if (imageMissCache.size > 500) imageMissCache.clear();
+            if (imageMissCache.size > 2e3) imageMissCache.clear();
             imageMissCache.set(targetUrl, Date.now());
           }
           return null;
@@ -10166,7 +10365,7 @@ async function startServer() {
           return resCandidate;
         }
         if (primaryNotFound) {
-          if (imageMissCache.size > 500) imageMissCache.clear();
+          if (imageMissCache.size > 2e3) imageMissCache.clear();
           imageMissCache.set(targetUrl, Date.now());
         }
         return null;
@@ -10400,7 +10599,26 @@ async function startServer() {
       }
       let inflight = inflightHlsRequests.get(cacheKey);
       if (!inflight) {
-        inflight = fetchUpstreamHlsBuffered(targetUrl, apid, strictHd, cacheKey).finally(() => {
+        const fetchWithTransientRetry = async () => {
+          const retryDelaysMs = [150, 400];
+          let lastResult = null;
+          for (let attempt = 0; attempt <= retryDelaysMs.length; attempt += 1) {
+            try {
+              const out = await fetchUpstreamHlsBuffered(targetUrl, apid, strictHd, cacheKey);
+              if (out.kind !== "error" || out.status !== 502 && out.status !== 503 && out.status !== 504 && out.status !== 429 || attempt === retryDelaysMs.length) {
+                return out;
+              }
+              lastResult = out;
+            } catch {
+              if (attempt === retryDelaysMs.length) {
+                return { kind: "error", status: 502, message: "Stream proxy error" };
+              }
+            }
+            await new Promise((r) => setTimeout(r, retryDelaysMs[attempt]));
+          }
+          return lastResult || { kind: "error", status: 502, message: "Stream proxy error" };
+        };
+        inflight = fetchWithTransientRetry().finally(() => {
           inflightHlsRequests.delete(cacheKey);
         });
         inflightHlsRequests.set(cacheKey, inflight);
@@ -10505,32 +10723,79 @@ async function startServer() {
           cleanImdb = String(ext.imdb_id);
         }
       }
-      const [p9fxRes, openSubs] = await Promise.all([
+      const wyzieApiKey = String(process.env.WYZIE_API_KEY || "").trim();
+      const fetchWyzieTracks = async () => {
+        if (!wyzieApiKey || !cleanImdb && !cleanTmdb) return [];
+        try {
+          const params = new URLSearchParams({
+            key: wyzieApiKey,
+            id: cleanImdb || cleanTmdb,
+            format: "vtt"
+          });
+          if (type === "tv") {
+            params.set("season", String(season));
+            params.set("episode", String(episode));
+          }
+          const wRes = await fetchWithTimeout(
+            `https://sub.wyzie.io/search?${params.toString()}`,
+            { headers: { "User-Agent": UPSTREAM_USER_AGENT } },
+            3200
+          );
+          if (!wRes.ok) return [];
+          const rows = await wRes.json();
+          if (!Array.isArray(rows)) return [];
+          const tracks = [];
+          const seenLang = /* @__PURE__ */ new Set();
+          for (const row of rows) {
+            if (!row?.url || !/^https?:\/\//i.test(row.url)) continue;
+            const code = normalizeSubtitleLangCode(row.language || row.display || "en");
+            if (seenLang.has(code)) continue;
+            seenLang.add(code);
+            tracks.push({
+              label: String(row.display || row.language || "English").trim(),
+              lang: code,
+              url: `/api/subtitle-proxy?url=${encodeURIComponent(row.url)}`
+            });
+          }
+          return tracks;
+        } catch {
+          return [];
+        }
+      };
+      const [p9fxRes, vidoraRes, openSubs, wyzieSubs] = await Promise.all([
         cleanTmdb ? fetchVidSparkSource(type, cleanTmdb, season, episode, "p9fx") : Promise.resolve(null),
-        cleanImdb ? fetchOpenSubtitlesTracks(type, cleanImdb, season, episode) : Promise.resolve([])
+        cleanTmdb ? extractMoviesApiStreams(type, cleanTmdb, season, episode) : Promise.resolve({ streams: [], tracks: [] }),
+        cleanImdb ? fetchOpenSubtitlesTracks(type, cleanImdb, season, episode) : Promise.resolve([]),
+        fetchWyzieTracks()
       ]);
       const merged = [];
       const seen = /* @__PURE__ */ new Set();
+      const pushUnique = (t) => {
+        const key = `${t.lang.toLowerCase()}::${t.label.toLowerCase()}`;
+        if (!t.url || seen.has(key)) return;
+        seen.add(key);
+        merged.push(t);
+      };
       for (const s of p9fxRes?.sources || []) {
         for (const t of s.tracks || []) {
           if (!t?.file || !/^https?:\/\//i.test(t.file)) continue;
           const label = String(t.label || "English").trim();
-          if (seen.has(label.toLowerCase())) continue;
-          seen.add(label.toLowerCase());
-          merged.push({
+          pushUnique({
             label,
             lang: normalizeSubtitleLangCode(t.lang || label),
             url: `/api/subtitle-proxy?url=${encodeURIComponent(t.file)}`
           });
         }
       }
-      for (const t of openSubs) {
-        if (seen.has(t.label.toLowerCase())) continue;
-        seen.add(t.label.toLowerCase());
-        merged.push(t);
+      for (const t of vidoraRes?.tracks || []) pushUnique(t);
+      for (const t of openSubs) pushUnique(t);
+      for (const t of wyzieSubs) pushUnique(t);
+      if (merged.length > 0) {
+        subtitleCatalogCache.set(cacheKey, { tracks: merged, timestamp: Date.now() });
+        res.setHeader("Cache-Control", "public, max-age=1800");
+      } else {
+        res.setHeader("Cache-Control", "no-store");
       }
-      subtitleCatalogCache.set(cacheKey, { tracks: merged, timestamp: Date.now() });
-      res.setHeader("Cache-Control", "public, max-age=1800");
       res.json({ subtitles: merged });
     } catch {
       res.json({ subtitles: [] });
@@ -10812,6 +11077,10 @@ async function startServer() {
           });
         }
       }
+      res.setHeader(
+        "Cache-Control",
+        orderedStreams.length > 0 ? "private, max-age=60" : "no-store"
+      );
       res.json({
         ...publicResolved,
         qualitySources: resolved.qualitySources,
@@ -11532,33 +11801,82 @@ data: ${JSON.stringify(serializePartyRoom(room))}
   const skipTimesCache = /* @__PURE__ */ new Map();
   app.get("/api/skip-times", async (req, res) => {
     const title = String(req.query.title || "").trim();
+    const rawImdb = String(req.query.imdbId || "").trim();
+    const rawTmdb = String(req.query.tmdbId || "").trim();
+    const season = Math.max(1, Number(req.query.season) || 1);
     const ep = Math.max(1, Number(req.query.episode) || 1);
-    if (!title) return res.json({ intro: null, outro: null });
-    const cacheKey = `${title.toLowerCase()}::${ep}`;
+    const isAnime = req.query.isAnime === "1" || req.query.isAnime === "true";
+    const cleanImdb = /^tt\d{6,10}$/.test(rawImdb) ? rawImdb : "";
+    const cleanTmdb = /^\d{1,9}$/.test(rawTmdb) ? rawTmdb : "";
+    if (!title && !cleanImdb && !cleanTmdb) {
+      return res.json({ intro: null, outro: null });
+    }
+    const cacheKey = `${isAnime ? "anime" : "tv"}:${cleanTmdb || cleanImdb || title.toLowerCase()}:s${season}e${ep}`;
     const cached = skipTimesCache.get(cacheKey);
     if (cached && Date.now() - cached.at < 24 * 60 * 60 * 1e3) {
       return res.json(cached.data);
     }
+    const validSeg = (s, e) => {
+      const start = Number(s);
+      const end = Number(e);
+      if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start + 5) {
+        return null;
+      }
+      return { start: Math.floor(start), end: Math.ceil(end), verified: true };
+    };
     try {
-      const malRes = await fetch(
-        `https://api.jikan.moe/v4/anime?q=${encodeURIComponent(title)}&limit=1`,
-        { signal: AbortSignal.timeout(4500) }
-      );
-      if (!malRes.ok) return res.json({ intro: null, outro: null });
-      const malJson = await malRes.json();
-      const malId = malJson?.data?.[0]?.mal_id;
-      if (!malId) return res.json({ intro: null, outro: null });
-      const skipRes = await fetch(
-        `https://api.aniskip.com/v2/skip-times/${malId}/${ep}?types[]=op&types[]=ed&episodeLength=0`,
-        { signal: AbortSignal.timeout(4500) }
-      );
-      if (!skipRes.ok) return res.json({ intro: null, outro: null });
-      const skipJson = await skipRes.json();
-      const op = skipJson?.results?.find((r) => r.skipType === "op")?.interval;
-      const ed = skipJson?.results?.find((r) => r.skipType === "ed")?.interval;
+      if (isAnime && title) {
+        const malRes = await fetch(
+          `https://api.jikan.moe/v4/anime?q=${encodeURIComponent(title)}&limit=1`,
+          { signal: AbortSignal.timeout(4e3) }
+        );
+        if (malRes.ok) {
+          const malJson = await malRes.json();
+          const malId = malJson?.data?.[0]?.mal_id;
+          if (malId) {
+            const skipRes = await fetch(
+              `https://api.aniskip.com/v2/skip-times/${malId}/${ep}?types[]=op&types[]=ed&episodeLength=0`,
+              { signal: AbortSignal.timeout(4e3) }
+            );
+            if (skipRes.ok) {
+              const skipJson = await skipRes.json();
+              const op = skipJson?.results?.find((r) => r.skipType === "op")?.interval;
+              const ed = skipJson?.results?.find((r) => r.skipType === "ed")?.interval;
+              const data2 = {
+                intro: op ? validSeg(op.startTime, op.endTime) : null,
+                outro: ed ? validSeg(ed.startTime, ed.endTime) : null,
+                source: "aniskip"
+              };
+              skipTimesCache.set(cacheKey, { at: Date.now(), data: data2 });
+              return res.json(data2);
+            }
+          }
+        }
+      }
+      const [introDbRes, theIntroDbRes] = await Promise.all([
+        cleanImdb ? fetchWithTimeout(
+          `https://api.introdb.app/intro?imdb_id=${encodeURIComponent(cleanImdb)}&season=${season}&episode=${ep}`,
+          { headers: { "User-Agent": UPSTREAM_USER_AGENT } },
+          2800
+        ).then((r) => r.ok ? r.json() : null).catch(() => null) : Promise.resolve(null),
+        cleanTmdb ? fetchWithTimeout(
+          `https://api.theintrodb.org/v1/media?tmdb_id=${encodeURIComponent(cleanTmdb)}&season=${season}&episode=${ep}`,
+          { headers: { "User-Agent": UPSTREAM_USER_AGENT } },
+          2800
+        ).then((r) => r.ok ? r.json() : null).catch(() => null) : Promise.resolve(null)
+      ]);
+      const introFromIntroDb = introDbRes && typeof introDbRes === "object" ? validSeg(
+        introDbRes.start_sec ?? introDbRes.start,
+        introDbRes.end_sec ?? introDbRes.end
+      ) : null;
+      const tidbIntro = theIntroDbRes?.intro?.[0];
+      const tidbOutro = theIntroDbRes?.outro?.[0];
+      const introFromTidb = tidbIntro && Number.isFinite(tidbIntro.start_ms) && Number.isFinite(tidbIntro.end_ms) ? validSeg(Number(tidbIntro.start_ms) / 1e3, Number(tidbIntro.end_ms) / 1e3) : null;
+      const outroFromTidb = tidbOutro && Number.isFinite(tidbOutro.start_ms) && Number.isFinite(tidbOutro.end_ms) ? validSeg(Number(tidbOutro.start_ms) / 1e3, Number(tidbOutro.end_ms) / 1e3) : null;
       const data = {
-        intro: op && Number.isFinite(op.startTime) && Number.isFinite(op.endTime) ? { start: Math.floor(op.startTime), end: Math.ceil(op.endTime) } : null,
-        outro: ed && Number.isFinite(ed.startTime) && Number.isFinite(ed.endTime) ? { start: Math.floor(ed.startTime), end: Math.ceil(ed.endTime) } : null
+        intro: introFromIntroDb || introFromTidb || null,
+        outro: outroFromTidb || null,
+        source: introFromIntroDb ? "introdb" : introFromTidb || outroFromTidb ? "theintrodb" : null
       };
       skipTimesCache.set(cacheKey, { at: Date.now(), data });
       return res.json(data);
@@ -12664,7 +12982,11 @@ data: ${JSON.stringify(serializePartyRoom(room))}
         }
       })
     );
-    app.get("*", (_req, res) => {
+    app.get("*", (req, res) => {
+      if (req.path.startsWith("/assets/") || /\.(?:js|mjs|cjs|css|map|wasm|json)$/i.test(req.path)) {
+        res.status(404).setHeader("Cache-Control", "no-store").type("text/plain").send("Asset not found");
+        return;
+      }
       res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
       res.setHeader("Pragma", "no-cache");
       res.setHeader("Expires", "0");

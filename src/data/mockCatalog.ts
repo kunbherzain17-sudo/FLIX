@@ -964,10 +964,10 @@ export const MOCK_MEDIA_CATALOG: MediaItem[] = [
   {
     id: 215720,
     tmdbId: 215720,
-    imdbId: 'tt27777085',
+    imdbId: 'tt27668559',
     title: 'Queen of Tears',
     overview: 'The queen of department stores and the prince of supermarkets weather a marital crisis - until love miraculously begins to bloom again between them against all odds.',
-    backdrop_path: 'https://image.tmdb.org/t/p/w1280/wcP3FsRLog4GNEs9PFrDKKQdcof.jpg',
+    backdrop_path: 'https://images.metahub.space/background/medium/tt27668559/img',
     poster_path: 'https://image.tmdb.org/t/p/w500/7ZXLZ3KYL3IVvsSHBZaHjcNQzNU.jpg',
     media_type: 'tv',
     category: 'kdrama',

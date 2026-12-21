@@ -646,3 +646,17 @@ export function buildNewAndPopularItems(
   ];
 }
 
+export function recordResolvedMediaResolution(media: MediaItem, maxHeight: number): void {
+  if (!media || !maxHeight || maxHeight <= 0) return;
+  const mType = media.media_type === 'tv' ? 'tv' : 'movie';
+  const id = media.tmdbId || media.id;
+  if (!id) return;
+  try {
+    const { recordVerifiedStreamResolution } = require('./fourKRegistry');
+    recordVerifiedStreamResolution(mType, id, maxHeight);
+  } catch {
+    // fallback if require fails
+  }
+}
+
+

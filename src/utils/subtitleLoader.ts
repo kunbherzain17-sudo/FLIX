@@ -204,3 +204,38 @@ export function findPreferredSubtitleIndex(
 
   return -1;
 }
+
+export function computeShiftedCueTimes(
+  baseStartSec: number,
+  baseEndSec: number,
+  offsetSec: number,
+  maxDurationSec?: number
+): { startTime: number; endTime: number } {
+  const safeStart = Number.isFinite(baseStartSec) ? baseStartSec : 0;
+  const safeEnd = Number.isFinite(baseEndSec) ? Math.max(safeStart, baseEndSec) : safeStart;
+  const safeOffset = Number.isFinite(offsetSec) ? offsetSec : 0;
+  const duration = Math.max(0.05, safeEnd - safeStart);
+
+  let nextStart = Math.max(0, safeStart + safeOffset);
+  let nextEnd = Math.max(nextStart + 0.05, safeEnd + safeOffset);
+  if (typeof maxDurationSec === 'number' && Number.isFinite(maxDurationSec) && maxDurationSec > 0) {
+    if (nextStart >= maxDurationSec) {
+      nextStart = Math.max(0, maxDurationSec - duration);
+      nextEnd = maxDurationSec;
+    } else if (nextEnd > maxDurationSec) {
+      nextEnd = maxDurationSec;
+    }
+  }
+
+  return {
+    startTime: Math.round(nextStart * 1000) / 1000,
+    endTime: Math.round(nextEnd * 1000) / 1000
+  };
+}
+
+export function formatSubtitleOffsetLabel(offsetSec: number): string {
+  if (!Number.isFinite(offsetSec) || Math.abs(offsetSec) < 0.01) return '0.0s';
+  const sign = offsetSec > 0 ? '+' : '';
+  return `${sign}${offsetSec.toFixed(1)}s`;
+}
+

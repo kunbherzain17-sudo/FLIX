@@ -45,9 +45,12 @@ import { API_PATHS, endpointRegistry } from '../ha/endpointRegistry';
 import { haFetch } from '../ha/failoverNetwork';
 import { ShareMediaOptions } from '../utils/mediaSharing';
 import {
+  buildEpisodeCoalesceKey,
   buildStreamCacheKey,
   getCachedResolvedStream,
   prewarmMediaStream,
+  primeBrowserMediaCache,
+  resolveStreamCoalesced,
   setCachedResolvedStream
 } from '../utils/streamPrewarmer';
 import {
@@ -56,6 +59,7 @@ import {
   isSynthesizedOrEmptyOverview
 } from '../utils/catalogRules';
 import { ShareModal } from './ShareModal';
+import { CountdownBadge } from './CountdownBadge';
 
 interface DetailModalProps {
   media: MediaItem | null;
@@ -142,7 +146,9 @@ export const DetailModal: React.FC<DetailModalProps> = ({
     setGenuineAudioOptions(defaultOptions);
 
     if (!isUpcoming && !media.isLive && media.category !== 'livetv') {
-      prewarmMediaStream(media, media.initialSeason || 1, media.initialEpisode || 1);
+      const warmSeason = media.media_type === 'tv' ? media.initialSeason || 1 : 1;
+      const warmEpisode = media.media_type === 'tv' ? media.initialEpisode || 1 : 1;
+      prewarmMediaStream(media, warmSeason, warmEpisode);
     }
 
     const logoController = new AbortController();
@@ -170,9 +176,15 @@ export const DetailModal: React.FC<DetailModalProps> = ({
       };
 
       const cached = getCachedResolvedStream(cacheKey);
+      const episodeCoalesceKey = buildEpisodeCoalesceKey(media, probeSeason, probeEpisode);
       const resolvePromise = cached
-        ? Promise.resolve(cached)
-        : (() => {
+        ? (() => {
+            if (Array.isArray(cached.proxiedStreams) && cached.proxiedStreams[0]) {
+              primeBrowserMediaCache(cached.proxiedStreams[0]);
+            }
+            return Promise.resolve(cached);
+          })()
+        : resolveStreamCoalesced(episodeCoalesceKey, () => {
             const p = new URLSearchParams({
               type: media.media_type === 'tv' ? 'tv' : 'movie',
               imdbId: hasValidImdb ? String(media.imdbId) : '',
@@ -185,23 +197,24 @@ export const DetailModal: React.FC<DetailModalProps> = ({
             });
             return haFetch(
               endpointRegistry.resolveApiUrl(`${API_PATHS.resolveStream}?${p.toString()}`),
-              { signal: logoController.signal, timeoutMs: 8000 }
+              { timeoutMs: 8500 }
             )
               .then((res) => (res.ok ? res.json() : null))
               .then((payload) => {
                 if (payload && Array.isArray(payload.proxiedStreams) && payload.proxiedStreams.length > 0) {
                   setCachedResolvedStream(cacheKey, { ...payload, timestamp: Date.now() });
+                  primeBrowserMediaCache(payload.proxiedStreams[0]);
                 }
                 return payload;
               })
               .catch(() => null);
-          })();
+          });
 
       void resolvePromise
         .then(async (payload) => {
           if (logoController.signal.aborted || !payload) return;
           const baseTracks = Array.isArray(payload.dubTracks)
-            ? (payload.dubTracks as DubTrackCandidate[])
+            ? (payload.dubTracks as unknown as DubTrackCandidate[])
             : [];
           applyDiscoveredTracks(baseTracks);
 
@@ -569,15 +582,20 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                 )}
 
                 {isUpcomingTrailerOnly && (
-                  <p
-                    data-testid="coming-soon-notice"
-                    className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-[#151518]/90 px-3.5 py-1 text-xs font-semibold text-white/90"
-                  >
-                    <span>
-                      Coming Soon
-                      {formattedReleaseDate ? ` · Premieres ${formattedReleaseDate}` : ''}
-                    </span>
-                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p
+                      data-testid="coming-soon-notice"
+                      className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-[#151518]/90 px-3.5 py-1 text-xs font-semibold text-white/90"
+                    >
+                      <span>
+                        Coming Soon
+                        {formattedReleaseDate ? ` · Premieres ${formattedReleaseDate}` : ''}
+                      </span>
+                    </p>
+                    {(media.catalogStatusDate || releaseDate) && (
+                      <CountdownBadge targetDateString={media.catalogStatusDate || releaseDate} />
+                    )}
+                  </div>
                 )}
 
                 {!isUpcomingTrailerOnly && (
@@ -840,17 +858,22 @@ export const DetailModal: React.FC<DetailModalProps> = ({
 
                 <div className="flex flex-wrap items-center gap-2">
                   {seasons.length >= 1 && (
-                    <select
-                      value={selectedSeasonNum}
-                      onChange={(e) => handleSeasonSelect(Number(e.target.value))}
-                      className="bg-[#151518] border border-white/14 text-white text-xs font-bold rounded-full px-4 py-2 focus:outline-none focus:border-white/45 cursor-pointer"
-                    >
-                      {seasons.map((s) => (
-                        <option key={s.season_number} value={s.season_number}>
-                          {s.name} ({s.episodes.length} Episodes)
-                        </option>
-                      ))}
-                    </select>
+                    <div className="relative inline-flex items-center">
+                      <select
+                        aria-label="Quick season selector"
+                        data-testid="quick-season-selector"
+                        value={selectedSeasonNum}
+                        onChange={(e) => handleSeasonSelect(Number(e.target.value))}
+                        className="bg-[#18181d] border border-white/20 text-white text-xs sm:text-sm font-bold rounded-xl px-4 py-2.5 pr-9 shadow-lg focus:outline-none focus:border-white/50 cursor-pointer appearance-none transition-colors hover:border-white/35"
+                      >
+                        {seasons.map((s) => (
+                          <option key={s.season_number} value={s.season_number} className="bg-[#18181d] text-white">
+                            {s.name} ({s.episodes.length} Eps)
+                          </option>
+                        ))}
+                      </select>
+                      <Layers className="w-3.5 h-3.5 text-white/50 pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
+                    </div>
                   )}
                   <button
                     type="button"
@@ -960,7 +983,10 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                           </p>
                         </div>
                       </div>
-                      <span className="text-[11px] sm:text-xs text-white/55 shrink-0 tabular-nums">{ep.duration}</span>
+                      <div className="flex items-center gap-2 shrink-0">
+                        {ep.air_date && <CountdownBadge targetDateString={ep.air_date} />}
+                        <span className="text-[11px] sm:text-xs text-white/55 tabular-nums">{ep.duration}</span>
+                      </div>
                     </div>
                   );
                 })}

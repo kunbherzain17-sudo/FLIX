@@ -693,7 +693,7 @@ const inflightDubResolves = new Map<
 // Fast in-memory caches for rewritten HLS manifests, recent segments, and HD thumbnails
 const m3u8PlaylistCache = new Map<string, { content: string; timestamp: number; ttlMs: number }>();
 const segmentBufferCache = new Map<string, { buffer: Buffer; contentType: string; timestamp: number }>();
-const upstreamHostHealth = new UpstreamHostHealthTracker(2, 90_000);
+const upstreamHostHealth = new UpstreamHostHealthTracker(4, 45_000);
 const imageBufferCache = new Map<string, { buffer: Buffer; contentType: string; timestamp: number }>();
 const registeredIptvHosts = new Set<string>();
 const MAX_CACHED_SEGMENTS = 360;
@@ -1652,7 +1652,11 @@ function unwrapTsSegmentIfNeeded(buf: Buffer): Buffer {
  * Pre-warms the Level 0 variant playlist and first media segment
  * into server RAM so Hls.js receives the first 5 seconds of video in < 10ms with zero 0:00 stall.
  */
-async function prewarmFirstVariantAndSegment(rewrittenMasterM3u8: string): Promise<void> {
+async function prewarmFirstVariantAndSegment(
+  rewrittenMasterM3u8: string,
+  options?: { isBackup?: boolean }
+): Promise<void> {
+  const isBackup = Boolean(options?.isBackup);
   try {
     const proxyLines = rewrittenMasterM3u8
       .split(/\r?\n/)
@@ -1698,8 +1702,14 @@ async function prewarmFirstVariantAndSegment(rewrittenMasterM3u8: string): Promi
     };
 
     if (isDirectMediaPlaylist) {
+      if (isBackup) {
+        await warmSegments(proxyLines.slice(0, 1));
+        return;
+      }
       await warmSegments(proxyLines.slice(0, 2));
-      void warmSegments(proxyLines.slice(2, 6));
+      if (proxyLines.length > 2) {
+        void warmSegments(proxyLines.slice(2, 4));
+      }
       return;
     }
 
@@ -1718,7 +1728,7 @@ async function prewarmFirstVariantAndSegment(rewrittenMasterM3u8: string): Promi
       const vRes = await fetchWithTimeout(
         variantUrl,
         { headers: getUpstreamStreamHeaders(variantUrl) },
-        2400
+        2800
       );
       if (!vRes.ok) return;
       const vText = await vRes.text();
@@ -1733,9 +1743,14 @@ async function prewarmFirstVariantAndSegment(rewrittenMasterM3u8: string): Promi
       .filter((l) => l.startsWith('/api/hls-proxy?url='));
     if (firstSegLines.length === 0) return;
 
+    if (isBackup) {
+      await warmSegments(firstSegLines.slice(0, 1));
+      return;
+    }
+
     await warmSegments(firstSegLines.slice(0, 2));
     if (firstSegLines.length > 2) {
-      void warmSegments(firstSegLines.slice(2, 6));
+      void warmSegments(firstSegLines.slice(2, 4));
     }
   } catch {
     // Best-effort background prewarm
@@ -2335,7 +2350,7 @@ async function fetchOpenSubtitlesTracks(
       type === 'tv'
         ? `https://opensubtitles-v3.strem.io/subtitles/series/${encodeURIComponent(imdbId)}:${season}:${episode}.json`
         : `https://opensubtitles-v3.strem.io/subtitles/movie/${encodeURIComponent(imdbId)}.json`;
-    const res = await fetchWithTimeout(endpoint, { headers: { 'User-Agent': UPSTREAM_USER_AGENT } }, 2800);
+    const res = await fetchWithTimeout(endpoint, { headers: { 'User-Agent': UPSTREAM_USER_AGENT } }, 4500);
     if (!res.ok) return [];
     const data = (await res.json()) as {
       subtitles?: Array<{ url?: string; lang?: string }>;
@@ -5521,34 +5536,95 @@ async function extractFullHlsStreamsWithFailover(params: {
     ? extractDecryptedVidSrcStreams(effectiveType, effectiveTmdbId || effectiveImdbId, season, episode)
     : Promise.resolve({ streams: [] as string[], backdrop: undefined });
 
-  // Wait for VidRock first; only truncate secondary 1080p+ providers cleanly when VidRock already verified >= 1080p
-  const vidRockRes = await vidRockPromise;
-  const hasVidRock1080 = Object.values(vidRockRes.verifiedMeta || {}).some(
-    (m) => (m?.maxHeight || 0) >= 1080
-  );
-  const secondaryGraceMs =
-    vidRockRes.streams.length > 0 && hasVidRock1080 ? 450 : 2400;
+  // Smart First-Winner + 650ms Grace Race:
+  // - Never kills slow cold TLS providers at 2.6s when nothing has returned yet (hard cap 6000ms)
+  // - Early-exits 650ms after the FIRST provider returns real streams (catching parallel 1080p/4K + subtitles)
+  const stage1Results = await new Promise<{
+    vidRockRes: {
+      streams: string[];
+      dubTracks: ResolvedDubTrack[];
+      sourceTags?: Record<string, string>;
+      verifiedMeta?: Record<string, PreVerifiedStreamMeta>;
+    };
+    primary: { streams: string[]; tracks: ResolvedSubtitleTrack[] };
+    secondaryApi: { streams: string[]; tracks: ResolvedSubtitleTrack[] };
+    earlyVidSrc: { streams: string[]; backdrop?: string };
+  }>((resolve) => {
+    const out: {
+      vidRockRes: {
+        streams: string[];
+        dubTracks: ResolvedDubTrack[];
+        sourceTags?: Record<string, string>;
+        verifiedMeta?: Record<string, PreVerifiedStreamMeta>;
+      };
+      primary: { streams: string[]; tracks: ResolvedSubtitleTrack[] };
+      secondaryApi: { streams: string[]; tracks: ResolvedSubtitleTrack[] };
+      earlyVidSrc: { streams: string[]; backdrop?: string };
+    } = {
+      vidRockRes: {
+        streams: [],
+        dubTracks: [],
+        sourceTags: {},
+        verifiedMeta: {}
+      },
+      primary: { streams: [], tracks: [] },
+      secondaryApi: { streams: [], tracks: [] },
+      earlyVidSrc: { streams: [], backdrop: undefined }
+    };
+    let settled = false;
+    let remaining = 4;
+    let graceTimer: ReturnType<typeof setTimeout> | null = null;
+    const hardTimer = setTimeout(() => finish(), 6000);
 
-  const [primary, secondaryApi, earlyVidSrc] = await Promise.all([
-    Promise.race([
-      primaryPromise,
-      new Promise<{ streams: string[]; tracks: ResolvedSubtitleTrack[] }>((r) =>
-        setTimeout(() => r({ streams: [], tracks: [] }), secondaryGraceMs)
-      )
-    ]),
-    Promise.race([
-      secondaryPromise,
-      new Promise<{ streams: string[]; tracks: ResolvedSubtitleTrack[] }>((r) =>
-        setTimeout(() => r({ streams: [], tracks: [] }), secondaryGraceMs)
-      )
-    ]),
-    Promise.race([
-      earlyVidSrcPromise,
-      new Promise<{ streams: string[]; backdrop?: string }>((r) =>
-        setTimeout(() => r({ streams: [] }), secondaryGraceMs)
-      )
-    ])
-  ]);
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(hardTimer);
+      if (graceTimer) clearTimeout(graceTimer);
+      resolve(out);
+    };
+
+    const onOneDone = (foundStreams: boolean) => {
+      remaining -= 1;
+      if (remaining <= 0) {
+        finish();
+        return;
+      }
+      if (foundStreams && !graceTimer) {
+        graceTimer = setTimeout(() => finish(), 650);
+      }
+    };
+
+    void vidRockPromise
+      .then((res) => {
+        out.vidRockRes = res;
+        onOneDone(res.streams.length > 0);
+      })
+      .catch(() => onOneDone(false));
+
+    void primaryPromise
+      .then((res) => {
+        out.primary = res;
+        onOneDone(res.streams.length > 0);
+      })
+      .catch(() => onOneDone(false));
+
+    void secondaryPromise
+      .then((res) => {
+        out.secondaryApi = res;
+        onOneDone(res.streams.length > 0);
+      })
+      .catch(() => onOneDone(false));
+
+    void earlyVidSrcPromise
+      .then((res) => {
+        out.earlyVidSrc = res;
+        onOneDone(res.streams.length > 0);
+      })
+      .catch(() => onOneDone(false));
+  });
+
+  const { vidRockRes, primary, secondaryApi, earlyVidSrc } = stage1Results;
 
   Object.assign(sourceTags, vidRockRes.sourceTags || {});
   for (const u of primary.streams) if (!sourceTags[u]) sourceTags[u] = 'vidspark';
@@ -5572,6 +5648,20 @@ async function extractFullHlsStreamsWithFailover(params: {
     };
   }
 
+  // Track any late Stage 1 winners that complete while Stage 2 runs so slow cold TLS never drops to a fake trailer
+  const lateStage1 = {
+    vidRockRes,
+    primary,
+    secondaryApi,
+    earlyVidSrc
+  };
+  const stage1Waiters = [
+    vidRockPromise.then((r) => { lateStage1.vidRockRes = r; }).catch(() => {}),
+    primaryPromise.then((r) => { lateStage1.primary = r; }).catch(() => {}),
+    secondaryPromise.then((r) => { lateStage1.secondaryApi = r; }).catch(() => {}),
+    earlyVidSrcPromise.then((r) => { lateStage1.earlyVidSrc = r; }).catch(() => {})
+  ];
+
   const [dmFallback, archFallback, vidsrcFallback] = await Promise.all([
     preferBroadcastSources
       ? Promise.resolve([] as string[])
@@ -5592,6 +5682,43 @@ async function extractFullHlsStreamsWithFailover(params: {
         ])
       : Promise.resolve({ streams: [] as string[], backdrop: undefined })
   ]);
+
+  // Give already-running Stage 1 promises a tiny window to finish if they haven't yet
+  const buildLateStage1Streams = () =>
+    Array.from(
+      new Set([
+        ...lateStage1.vidRockRes.streams,
+        ...lateStage1.primary.streams,
+        ...lateStage1.secondaryApi.streams,
+        ...lateStage1.earlyVidSrc.streams
+      ])
+    ).filter((u) => !isPreviewOrShortClipUrl(u));
+
+  let rescuedStage1 = buildLateStage1Streams();
+  if (rescuedStage1.length === 0) {
+    await Promise.race([
+      Promise.allSettled(stage1Waiters),
+      new Promise<void>((r) => setTimeout(r, 1200))
+    ]);
+    rescuedStage1 = buildLateStage1Streams();
+  }
+  if (rescuedStage1.length > 0) {
+    Object.assign(sourceTags, lateStage1.vidRockRes.sourceTags || {});
+    for (const u of lateStage1.primary.streams) if (!sourceTags[u]) sourceTags[u] = 'vidspark';
+    for (const u of lateStage1.secondaryApi.streams) if (!sourceTags[u]) sourceTags[u] = 'moviesapi_vidora';
+    for (const u of lateStage1.earlyVidSrc.streams) if (!sourceTags[u]) sourceTags[u] = 'vidsrc_vsembed';
+    if (collectedTracks.length === 0) {
+      collectedTracks = [...lateStage1.primary.tracks, ...lateStage1.secondaryApi.tracks];
+    }
+    return {
+      streams: rescuedStage1,
+      tracks: collectedTracks,
+      dubTracks: lateStage1.vidRockRes.dubTracks,
+      sourceTags,
+      verifiedMeta: lateStage1.vidRockRes.verifiedMeta,
+      backdrop: lateStage1.earlyVidSrc.backdrop
+    };
+  }
 
   for (const u of dmFallback) sourceTags[u] = 'dailymotion';
   for (const u of archFallback) sourceTags[u] = 'archive';
@@ -6346,7 +6473,7 @@ async function resolveStreamForRequest(params: {
           const res = await fetchWithTimeout(
             stamped,
             { headers: getUpstreamStreamHeaders(stamped) },
-            2500
+            4200
           );
           const ttfbMs = Date.now() - t0;
           if (res.ok) {
@@ -6473,27 +6600,66 @@ async function resolveStreamForRequest(params: {
       };
 
       const preVerifiedMap = extractResult.verifiedMeta || {};
-      const verifiedResultsRaw = await Promise.all(
-        extractResult.streams
-          .slice(0, 10)
-          .map((rawUrl) => {
-            const pre = preVerifiedMap[rawUrl];
-            if (pre) {
-              if (/^https?:\/\//i.test(pre.proxiedUrl)) {
-                const isMp4 = /\.mp4(\?|$)/i.test(pre.proxiedUrl);
-                return Promise.resolve({
-                  ...pre,
-                  proxiedUrl: `${isMp4 ? '/api/mp4-proxy' : '/api/hls-proxy'}?url=${encodeURIComponent(pre.proxiedUrl)}`
-                });
+      const verifyCandidates = extractResult.streams.slice(0, 10);
+      const verifiedResults = await new Promise<Array<VerifiedCandidateInternal & { origIdx: number }>>(
+        (resolve) => {
+          if (verifyCandidates.length === 0) {
+            resolve([]);
+            return;
+          }
+          const slots: Array<(VerifiedCandidateInternal & { origIdx: number }) | null> = new Array(
+            verifyCandidates.length
+          ).fill(null);
+          let settled = false;
+          let remaining = verifyCandidates.length;
+          let hasVerified = false;
+          let graceTimer: ReturnType<typeof setTimeout> | null = null;
+          const hardTimer = setTimeout(() => finish(), 4500);
+
+          const finish = () => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(hardTimer);
+            if (graceTimer) clearTimeout(graceTimer);
+            resolve(
+              slots.filter((r): r is VerifiedCandidateInternal & { origIdx: number } => Boolean(r))
+            );
+          };
+
+          const onSettled = (idx: number, res: VerifiedCandidateInternal | null) => {
+            if (res) {
+              slots[idx] = { ...res, origIdx: idx };
+              if (!hasVerified) {
+                hasVerified = true;
+                if (!graceTimer && remaining > 1) {
+                  graceTimer = setTimeout(() => finish(), 500);
+                }
               }
-              return Promise.resolve(pre);
             }
-            return verifyCandidateStream(rawUrl, extractResult.sourceTags?.[rawUrl]);
-          })
+            remaining -= 1;
+            if (remaining <= 0) {
+              finish();
+            }
+          };
+
+          verifyCandidates.forEach((rawUrl, idx) => {
+            const pre = preVerifiedMap[rawUrl];
+            const task = pre
+              ? (() => {
+                  if (/^https?:\/\//i.test(pre.proxiedUrl)) {
+                    const isMp4 = /\.mp4(\?|$)/i.test(pre.proxiedUrl);
+                    return Promise.resolve({
+                      ...pre,
+                      proxiedUrl: `${isMp4 ? '/api/mp4-proxy' : '/api/hls-proxy'}?url=${encodeURIComponent(pre.proxiedUrl)}`
+                    });
+                  }
+                  return Promise.resolve(pre);
+                })()
+              : verifyCandidateStream(rawUrl, extractResult.sourceTags?.[rawUrl]);
+            void task.then((res) => onSettled(idx, res)).catch(() => onSettled(idx, null));
+          });
+        }
       );
-      const verifiedResults = verifiedResultsRaw
-        .map((item, idx) => (item ? { ...item, origIdx: idx } : null))
-        .filter((r): r is VerifiedCandidateInternal & { origIdx: number } => Boolean(r));
 
       const verifiedCandidates: VidQueenCandidate[] = verifiedResults.map(
         ({ rewritten: _rw, rawM3u8: _rm, ...rest }) => rest
@@ -6628,9 +6794,41 @@ async function resolveStreamForRequest(params: {
           }
         }
 
-        const rescueVerifiedRaw =
-          rescueUrls.length > 0
-            ? await Promise.all(rescueUrls.slice(0, 8).map((u) => verifyCandidateStream(u)))
+        const rescueSlice = rescueUrls.slice(0, 8);
+        const rescueVerifiedRaw: Array<VerifiedCandidateInternal | null> =
+          rescueSlice.length > 0
+            ? await new Promise<Array<VerifiedCandidateInternal | null>>((resolve) => {
+                const slots: Array<VerifiedCandidateInternal | null> = new Array(rescueSlice.length).fill(null);
+                let settled = false;
+                let remaining = rescueSlice.length;
+                let graceTimer: ReturnType<typeof setTimeout> | null = null;
+                const finish = () => {
+                  if (settled) return;
+                  settled = true;
+                  clearTimeout(hardTimer);
+                  if (graceTimer) clearTimeout(graceTimer);
+                  resolve(slots);
+                };
+                const hardTimer = setTimeout(finish, 3800);
+                rescueSlice.forEach((u, idx) => {
+                  void verifyCandidateStream(u)
+                    .then((res) => {
+                      slots[idx] = res;
+                      remaining -= 1;
+                      if (remaining <= 0) {
+                        finish();
+                        return;
+                      }
+                      if (res && !graceTimer) {
+                        graceTimer = setTimeout(finish, 500);
+                      }
+                    })
+                    .catch(() => {
+                      remaining -= 1;
+                      if (remaining <= 0) finish();
+                    });
+                });
+              })
             : [];
         const rescueVerified = rescueVerifiedRaw
           .map((item, idx) => (item ? { ...item, origIdx: idx } : null))
@@ -6842,8 +7040,22 @@ async function resolveStreamForRequest(params: {
         }
       }
 
-      if (primaryRewritten) {
-        void prewarmFirstVariantAndSegment(primaryRewritten).catch(() => {});
+      const primaryWarmTarget =
+        primaryRewritten || verifiedResults.find((r) => Boolean(r.rewritten))?.rewritten;
+      const backupWarmTarget = verifiedResults.find(
+        (r) => Boolean(r.rewritten) && r.rewritten !== primaryWarmTarget
+      )?.rewritten;
+      if (primaryWarmTarget) {
+        // Warm primary segments first so backup mirror never steals cold-start sockets
+        void prewarmFirstVariantAndSegment(primaryWarmTarget, { isBackup: false })
+          .catch(() => {})
+          .finally(() => {
+            if (backupWarmTarget) {
+              void prewarmFirstVariantAndSegment(backupWarmTarget, { isBackup: true }).catch(() => {});
+            }
+          });
+      } else if (backupWarmTarget) {
+        void prewarmFirstVariantAndSegment(backupWarmTarget, { isBackup: true }).catch(() => {});
       }
 
       let resolvedYoutubeId = '';
@@ -6885,7 +7097,10 @@ async function resolveStreamForRequest(params: {
         timestamp: Date.now()
       };
 
-      if (proxiedStreams.length > 0 || resolvedYoutubeId) {
+      if (
+        proxiedStreams.length > 0 ||
+        (resolvedYoutubeId && (releaseProbe.isComingSoon || airStatus.isUnaired))
+      ) {
         setStreamResolveCache(cacheKey, payload);
       }
 
@@ -7354,7 +7569,15 @@ async function startServer() {
    * - Caches up to 250 images in memory with 7-day immutable HTTP caching
    * - Automatically retries via wsrv.nl CDN mirror and returns 404 if the image is unavailable
    */
-  const MAX_CONCURRENT_IMG_FETCHES = 48;
+  const MAX_CONCURRENT_IMG_FETCHES = 16;
+  const metahubTmdbLookupCache = new Map<
+    string,
+    { backdropPath: string; posterPath: string; timestamp: number }
+  >();
+  const metahubTmdbInflight = new Map<
+    string,
+    Promise<{ backdropPath: string; posterPath: string } | null>
+  >();
   let activeImgFetches = 0;
   const imgFetchWaiters: Array<() => void> = [];
   const acquireImgSlot = async () => {
@@ -7390,7 +7613,7 @@ async function startServer() {
     }
 
     const missedAt = imageMissCache.get(targetUrl);
-    if (missedAt && Date.now() - missedAt < 5 * 60 * 1000) {
+    if (missedAt && Date.now() - missedAt < 30 * 60 * 1000) {
       res.status(404).end();
       return;
     }
@@ -7496,21 +7719,46 @@ async function startServer() {
           if (imdbMatch) {
             const artKind = imdbMatch[1].toLowerCase();
             const imdbCode = imdbMatch[2];
-            const findData = await fetchTmdbServerJson(
-              `/find/${encodeURIComponent(imdbCode)}?external_source=imdb_id`
-            );
-            const tmdbHit = findData?.movie_results?.[0] || findData?.tv_results?.[0];
-            if (tmdbHit) {
+            let tmdbMeta = metahubTmdbLookupCache.get(imdbCode);
+            if (!tmdbMeta || Date.now() - tmdbMeta.timestamp > 30 * 60 * 1000) {
+              let lookupPromise = metahubTmdbInflight.get(imdbCode);
+              if (!lookupPromise) {
+                lookupPromise = Promise.race([
+                  fetchTmdbServerJson(`/find/${encodeURIComponent(imdbCode)}?external_source=imdb_id`).then(
+                    (findData) => {
+                      const hit = findData?.movie_results?.[0] || findData?.tv_results?.[0];
+                      return {
+                        backdropPath: typeof hit?.backdrop_path === 'string' ? hit.backdrop_path : '',
+                        posterPath: typeof hit?.poster_path === 'string' ? hit.poster_path : ''
+                      };
+                    }
+                  ),
+                  new Promise<null>((resolve) => setTimeout(() => resolve(null), 1000))
+                ])
+                  .catch(() => null)
+                  .finally(() => {
+                    metahubTmdbInflight.delete(imdbCode);
+                  });
+                metahubTmdbInflight.set(imdbCode, lookupPromise);
+              }
+              const resolved = await lookupPromise;
+              if (resolved) {
+                if (metahubTmdbLookupCache.size > 1500) metahubTmdbLookupCache.clear();
+                tmdbMeta = { ...resolved, timestamp: Date.now() };
+                metahubTmdbLookupCache.set(imdbCode, tmdbMeta);
+              }
+            }
+            if (tmdbMeta) {
               const tmdbArtUrl =
-                artKind === 'background' && tmdbHit.backdrop_path
-                  ? `https://image.tmdb.org/t/p/original${tmdbHit.backdrop_path}`
-                  : tmdbHit.poster_path
-                  ? `https://image.tmdb.org/t/p/original${tmdbHit.poster_path}`
-                  : tmdbHit.backdrop_path
-                  ? `https://image.tmdb.org/t/p/original${tmdbHit.backdrop_path}`
+                artKind === 'background' && tmdbMeta.backdropPath
+                  ? `https://image.tmdb.org/t/p/original${tmdbMeta.backdropPath}`
+                  : tmdbMeta.posterPath
+                  ? `https://image.tmdb.org/t/p/original${tmdbMeta.posterPath}`
+                  : tmdbMeta.backdropPath
+                  ? `https://image.tmdb.org/t/p/original${tmdbMeta.backdropPath}`
                   : '';
               if (tmdbArtUrl) {
-                const attempt = await fetchImageCandidate(tmdbArtUrl, 3400);
+                const attempt = await fetchImageCandidate(tmdbArtUrl, 2800);
                 if (attempt && !attempt.notFound) resCandidate = attempt;
               }
             }
@@ -7520,7 +7768,7 @@ async function startServer() {
             return resCandidate;
           }
           if (primaryNotFound) {
-            if (imageMissCache.size > 500) imageMissCache.clear();
+            if (imageMissCache.size > 2000) imageMissCache.clear();
             imageMissCache.set(targetUrl, Date.now());
           }
           return null;
@@ -7556,7 +7804,7 @@ async function startServer() {
         }
         // Only cache negative hits on genuine upstream 404/410 responses so transient load timeouts never poison images
         if (primaryNotFound) {
-          if (imageMissCache.size > 500) imageMissCache.clear();
+          if (imageMissCache.size > 2000) imageMissCache.clear();
           imageMissCache.set(targetUrl, Date.now());
         }
         return null;
@@ -7825,9 +8073,33 @@ async function startServer() {
       }
 
       // Coalesce concurrent requests (player + prewarmer + read-ahead) into one upstream fetch
+      // with automatic single retry on transient edge blips (502/503/504/429 or socket reset)
       let inflight = inflightHlsRequests.get(cacheKey);
       if (!inflight) {
-        inflight = fetchUpstreamHlsBuffered(targetUrl, apid, strictHd, cacheKey).finally(() => {
+        const fetchWithTransientRetry = async () => {
+          const retryDelaysMs = [150, 400];
+          let lastResult: { kind: 'error'; status: number; message: string } | null = null;
+          for (let attempt = 0; attempt <= retryDelaysMs.length; attempt += 1) {
+            try {
+              const out = await fetchUpstreamHlsBuffered(targetUrl, apid, strictHd, cacheKey);
+              if (
+                out.kind !== 'error' ||
+                (out.status !== 502 && out.status !== 503 && out.status !== 504 && out.status !== 429) ||
+                attempt === retryDelaysMs.length
+              ) {
+                return out;
+              }
+              lastResult = out;
+            } catch {
+              if (attempt === retryDelaysMs.length) {
+                return { kind: 'error' as const, status: 502, message: 'Stream proxy error' };
+              }
+            }
+            await new Promise((r) => setTimeout(r, retryDelaysMs[attempt]));
+          }
+          return lastResult || { kind: 'error' as const, status: 502, message: 'Stream proxy error' };
+        };
+        inflight = fetchWithTransientRetry().finally(() => {
           inflightHlsRequests.delete(cacheKey);
         });
         inflightHlsRequests.set(cacheKey, inflight);
@@ -7922,7 +8194,7 @@ async function startServer() {
     res.send('WEBVTT\n\n');
   });
 
-  // Real multilingual subtitle lookup endpoint (VidSpark p9fx + OpenSubtitles v3)
+  // Real multilingual subtitle lookup endpoint (VidSpark p9fx + Vidora + OpenSubtitles v3 + optional Wyzie)
   app.get('/api/subtitles', async (req, res) => {
     const type = req.query.type === 'tv' ? 'tv' : 'movie';
     const tmdbId = String(req.query.tmdbId || '').trim();
@@ -7947,34 +8219,88 @@ async function startServer() {
         }
       }
 
-      const [p9fxRes, openSubs] = await Promise.all([
+      const wyzieApiKey = String(process.env.WYZIE_API_KEY || '').trim();
+      const fetchWyzieTracks = async (): Promise<ResolvedSubtitleTrack[]> => {
+        if (!wyzieApiKey || (!cleanImdb && !cleanTmdb)) return [];
+        try {
+          const params = new URLSearchParams({
+            key: wyzieApiKey,
+            id: cleanImdb || cleanTmdb,
+            format: 'vtt'
+          });
+          if (type === 'tv') {
+            params.set('season', String(season));
+            params.set('episode', String(episode));
+          }
+          const wRes = await fetchWithTimeout(
+            `https://sub.wyzie.io/search?${params.toString()}`,
+            { headers: { 'User-Agent': UPSTREAM_USER_AGENT } },
+            3200
+          );
+          if (!wRes.ok) return [];
+          const rows = (await wRes.json()) as Array<{
+            url?: string;
+            language?: string;
+            display?: string;
+          }>;
+          if (!Array.isArray(rows)) return [];
+          const tracks: ResolvedSubtitleTrack[] = [];
+          const seenLang = new Set<string>();
+          for (const row of rows) {
+            if (!row?.url || !/^https?:\/\//i.test(row.url)) continue;
+            const code = normalizeSubtitleLangCode(row.language || row.display || 'en');
+            if (seenLang.has(code)) continue;
+            seenLang.add(code);
+            tracks.push({
+              label: String(row.display || row.language || 'English').trim(),
+              lang: code,
+              url: `/api/subtitle-proxy?url=${encodeURIComponent(row.url)}`
+            });
+          }
+          return tracks;
+        } catch {
+          return [];
+        }
+      };
+
+      const [p9fxRes, vidoraRes, openSubs, wyzieSubs] = await Promise.all([
         cleanTmdb ? fetchVidSparkSource(type, cleanTmdb, season, episode, 'p9fx') : Promise.resolve(null),
-        cleanImdb ? fetchOpenSubtitlesTracks(type, cleanImdb, season, episode) : Promise.resolve([])
+        cleanTmdb ? extractMoviesApiStreams(type, cleanTmdb, season, episode) : Promise.resolve({ streams: [], tracks: [] }),
+        cleanImdb ? fetchOpenSubtitlesTracks(type, cleanImdb, season, episode) : Promise.resolve([]),
+        fetchWyzieTracks()
       ]);
 
       const merged: ResolvedSubtitleTrack[] = [];
       const seen = new Set<string>();
+      const pushUnique = (t: ResolvedSubtitleTrack) => {
+        const key = `${t.lang.toLowerCase()}::${t.label.toLowerCase()}`;
+        if (!t.url || seen.has(key)) return;
+        seen.add(key);
+        merged.push(t);
+      };
+
       for (const s of p9fxRes?.sources || []) {
         for (const t of s.tracks || []) {
           if (!t?.file || !/^https?:\/\//i.test(t.file)) continue;
           const label = String(t.label || 'English').trim();
-          if (seen.has(label.toLowerCase())) continue;
-          seen.add(label.toLowerCase());
-          merged.push({
+          pushUnique({
             label,
             lang: normalizeSubtitleLangCode(t.lang || label),
             url: `/api/subtitle-proxy?url=${encodeURIComponent(t.file)}`
           });
         }
       }
-      for (const t of openSubs) {
-        if (seen.has(t.label.toLowerCase())) continue;
-        seen.add(t.label.toLowerCase());
-        merged.push(t);
-      }
+      for (const t of vidoraRes?.tracks || []) pushUnique(t);
+      for (const t of openSubs) pushUnique(t);
+      for (const t of wyzieSubs) pushUnique(t);
 
-      subtitleCatalogCache.set(cacheKey, { tracks: merged, timestamp: Date.now() });
-      res.setHeader('Cache-Control', 'public, max-age=1800');
+      // Never poison the 30-minute subtitle cache with an empty array caused by a cold upstream blip
+      if (merged.length > 0) {
+        subtitleCatalogCache.set(cacheKey, { tracks: merged, timestamp: Date.now() });
+        res.setHeader('Cache-Control', 'public, max-age=1800');
+      } else {
+        res.setHeader('Cache-Control', 'no-store');
+      }
       res.json({ subtitles: merged });
     } catch {
       res.json({ subtitles: [] });
@@ -8305,6 +8631,10 @@ async function startServer() {
           });
         }
       }
+      res.setHeader(
+        'Cache-Control',
+        orderedStreams.length > 0 ? 'private, max-age=60' : 'no-store'
+      );
       res.json({
         ...publicResolved,
         qualitySources: resolved.qualitySources,
@@ -9182,43 +9512,115 @@ async function startServer() {
     return res.json(me);
   });
 
-  // ── Anime Skip Intro / Outro Lookup (lightweight AniSkip helper) ──
+  // ── Verified Skip Intro / Outro Lookup (AniSkip for anime, IntroDB + TheIntroDB for live-action TV) ──
   const skipTimesCache = new Map<string, { at: number; data: unknown }>();
   app.get('/api/skip-times', async (req, res) => {
     const title = String(req.query.title || '').trim();
+    const rawImdb = String(req.query.imdbId || '').trim();
+    const rawTmdb = String(req.query.tmdbId || '').trim();
+    const season = Math.max(1, Number(req.query.season) || 1);
     const ep = Math.max(1, Number(req.query.episode) || 1);
-    if (!title) return res.json({ intro: null, outro: null });
-    const cacheKey = `${title.toLowerCase()}::${ep}`;
+    const isAnime = req.query.isAnime === '1' || req.query.isAnime === 'true';
+
+    const cleanImdb = /^tt\d{6,10}$/.test(rawImdb) ? rawImdb : '';
+    const cleanTmdb = /^\d{1,9}$/.test(rawTmdb) ? rawTmdb : '';
+    if (!title && !cleanImdb && !cleanTmdb) {
+      return res.json({ intro: null, outro: null });
+    }
+
+    const cacheKey = `${isAnime ? 'anime' : 'tv'}:${cleanTmdb || cleanImdb || title.toLowerCase()}:s${season}e${ep}`;
     const cached = skipTimesCache.get(cacheKey);
     if (cached && Date.now() - cached.at < 24 * 60 * 60 * 1000) {
       return res.json(cached.data);
     }
+
+    const validSeg = (s: unknown, e: unknown) => {
+      const start = Number(s);
+      const end = Number(e);
+      if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start + 5) {
+        return null;
+      }
+      return { start: Math.floor(start), end: Math.ceil(end), verified: true };
+    };
+
     try {
-      const malRes = await fetch(
-        `https://api.jikan.moe/v4/anime?q=${encodeURIComponent(title)}&limit=1`,
-        { signal: AbortSignal.timeout(4500) }
-      );
-      if (!malRes.ok) return res.json({ intro: null, outro: null });
-      const malJson = (await malRes.json()) as { data?: Array<{ mal_id?: number }> };
-      const malId = malJson?.data?.[0]?.mal_id;
-      if (!malId) return res.json({ intro: null, outro: null });
-      const skipRes = await fetch(
-        `https://api.aniskip.com/v2/skip-times/${malId}/${ep}?types[]=op&types[]=ed&episodeLength=0`,
-        { signal: AbortSignal.timeout(4500) }
-      );
-      if (!skipRes.ok) return res.json({ intro: null, outro: null });
-      const skipJson = (await skipRes.json()) as {
-        results?: Array<{ skipType?: string; interval?: { startTime?: number; endTime?: number } }>;
-      };
-      const op = skipJson?.results?.find((r) => r.skipType === 'op')?.interval;
-      const ed = skipJson?.results?.find((r) => r.skipType === 'ed')?.interval;
+      if (isAnime && title) {
+        const malRes = await fetch(
+          `https://api.jikan.moe/v4/anime?q=${encodeURIComponent(title)}&limit=1`,
+          { signal: AbortSignal.timeout(4000) }
+        );
+        if (malRes.ok) {
+          const malJson = (await malRes.json()) as { data?: Array<{ mal_id?: number }> };
+          const malId = malJson?.data?.[0]?.mal_id;
+          if (malId) {
+            const skipRes = await fetch(
+              `https://api.aniskip.com/v2/skip-times/${malId}/${ep}?types[]=op&types[]=ed&episodeLength=0`,
+              { signal: AbortSignal.timeout(4000) }
+            );
+            if (skipRes.ok) {
+              const skipJson = (await skipRes.json()) as {
+                results?: Array<{ skipType?: string; interval?: { startTime?: number; endTime?: number } }>;
+              };
+              const op = skipJson?.results?.find((r) => r.skipType === 'op')?.interval;
+              const ed = skipJson?.results?.find((r) => r.skipType === 'ed')?.interval;
+              const data = {
+                intro: op ? validSeg(op.startTime, op.endTime) : null,
+                outro: ed ? validSeg(ed.startTime, ed.endTime) : null,
+                source: 'aniskip'
+              };
+              skipTimesCache.set(cacheKey, { at: Date.now(), data });
+              return res.json(data);
+            }
+          }
+        }
+      }
+
+      // Live-action TV lookup via IntroDB and TheIntroDB in parallel
+      const [introDbRes, theIntroDbRes] = await Promise.all([
+        cleanImdb
+          ? fetchWithTimeout(
+              `https://api.introdb.app/intro?imdb_id=${encodeURIComponent(cleanImdb)}&season=${season}&episode=${ep}`,
+              { headers: { 'User-Agent': UPSTREAM_USER_AGENT } },
+              2800
+            )
+              .then((r) => (r.ok ? r.json() : null))
+              .catch(() => null)
+          : Promise.resolve(null),
+        cleanTmdb
+          ? fetchWithTimeout(
+              `https://api.theintrodb.org/v1/media?tmdb_id=${encodeURIComponent(cleanTmdb)}&season=${season}&episode=${ep}`,
+              { headers: { 'User-Agent': UPSTREAM_USER_AGENT } },
+              2800
+            )
+              .then((r) => (r.ok ? r.json() : null))
+              .catch(() => null)
+          : Promise.resolve(null)
+      ]);
+
+      const introFromIntroDb =
+        introDbRes && typeof introDbRes === 'object'
+          ? validSeg(
+              (introDbRes as { start_sec?: number; start?: number }).start_sec ??
+                (introDbRes as { start?: number }).start,
+              (introDbRes as { end_sec?: number; end?: number }).end_sec ??
+                (introDbRes as { end?: number }).end
+            )
+          : null;
+      const tidbIntro = (theIntroDbRes as { intro?: Array<{ start_ms?: number; end_ms?: number }> } | null)?.intro?.[0];
+      const tidbOutro = (theIntroDbRes as { outro?: Array<{ start_ms?: number; end_ms?: number }> } | null)?.outro?.[0];
+      const introFromTidb =
+        tidbIntro && Number.isFinite(tidbIntro.start_ms) && Number.isFinite(tidbIntro.end_ms)
+          ? validSeg(Number(tidbIntro.start_ms) / 1000, Number(tidbIntro.end_ms) / 1000)
+          : null;
+      const outroFromTidb =
+        tidbOutro && Number.isFinite(tidbOutro.start_ms) && Number.isFinite(tidbOutro.end_ms)
+          ? validSeg(Number(tidbOutro.start_ms) / 1000, Number(tidbOutro.end_ms) / 1000)
+          : null;
+
       const data = {
-        intro: op && Number.isFinite(op.startTime) && Number.isFinite(op.endTime)
-          ? { start: Math.floor(op.startTime!), end: Math.ceil(op.endTime!) }
-          : null,
-        outro: ed && Number.isFinite(ed.startTime) && Number.isFinite(ed.endTime)
-          ? { start: Math.floor(ed.startTime!), end: Math.ceil(ed.endTime!) }
-          : null
+        intro: introFromIntroDb || introFromTidb || null,
+        outro: outroFromTidb || null,
+        source: introFromIntroDb ? 'introdb' : introFromTidb || outroFromTidb ? 'theintrodb' : null
       };
       skipTimesCache.set(cacheKey, { at: Date.now(), data });
       return res.json(data);
@@ -10344,7 +10746,14 @@ async function startServer() {
         }
       })
     );
-    app.get('*', (_req, res) => {
+    app.get('*', (req, res) => {
+      if (
+        req.path.startsWith('/assets/') ||
+        /\.(?:js|mjs|cjs|css|map|wasm|json)$/i.test(req.path)
+      ) {
+        res.status(404).setHeader('Cache-Control', 'no-store').type('text/plain').send('Asset not found');
+        return;
+      }
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
       res.setHeader('Pragma', 'no-cache');
       res.setHeader('Expires', '0');

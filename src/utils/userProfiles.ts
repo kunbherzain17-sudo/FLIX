@@ -11,6 +11,29 @@ export interface UserProfile {
 export const PROFILES_STORAGE_KEY = 'stardusty_profiles_v1';
 export const ACTIVE_PROFILE_STORAGE_KEY = 'stardusty_active_profile_id_v1';
 export const PROFILES_EVENT = 'stardusty:profiles-changed';
+export const USER_PROFILES_EVENT = PROFILES_EVENT;
+
+export interface ProfileStoreState {
+  profiles: UserProfile[];
+  activeProfile: UserProfile;
+}
+
+export const PROFILE_AVATAR_PRESETS = [
+  'cyber',
+  'chill',
+  'empress',
+  'shinobi',
+  'berserker',
+  'rogue',
+  'stargazer'
+] as const;
+
+export function loadUserProfilesState(storage?: Storage): ProfileStoreState {
+  const store = getStorage(storage);
+  const profiles = loadProfiles(store || undefined);
+  const activeProfile = getActiveProfile(store || undefined);
+  return { profiles, activeProfile };
+}
 export const MAX_PROFILES = 6;
 
 function getStorage(storage?: Storage): Storage | null {

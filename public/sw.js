@@ -10,7 +10,7 @@ try {
   // Service worker fallback in offline/isolated environments
 }
 
-const CACHE_NAME = 'stardusty-shell-v14';
+const CACHE_NAME = 'stardusty-shell-v16';
 const MEDIA_CACHE_NAME = 'stardusty-media-v3';
 const MAX_MEDIA_CACHE_ENTRIES = 450;
 let mediaCacheWriteCount = 0;
@@ -201,13 +201,38 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Stale-while-revalidate for built local static assets only (never dev modules)
+  // Network-first for hashed /assets/* chunks and strict MIME check so HTML never poisons JS/CSS cache
   if (/\.(js|css|svg|png|jpg|jpeg|webp|woff2?)$/i.test(url.pathname)) {
+    const isCodeAsset = /\.(js|mjs|css)$/i.test(url.pathname);
+    const shouldCacheResponse = (res) => {
+      if (!res || !res.ok) return false;
+      if (isCodeAsset) {
+        const ct = (res.headers.get('content-type') || '').toLowerCase();
+        if (ct.includes('text/html')) return false;
+      }
+      return true;
+    };
+
+    if (url.pathname.startsWith('/assets/') && isCodeAsset) {
+      event.respondWith(
+        fetch(req)
+          .then((res) => {
+            if (shouldCacheResponse(res)) {
+              const copy = res.clone();
+              caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
+            }
+            return res;
+          })
+          .catch(() => caches.match(req))
+      );
+      return;
+    }
+
     event.respondWith(
       caches.match(req).then((cached) => {
         const networkPromise = fetch(req)
           .then((res) => {
-            if (res.ok) {
+            if (shouldCacheResponse(res)) {
               const copy = res.clone();
               caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
             }

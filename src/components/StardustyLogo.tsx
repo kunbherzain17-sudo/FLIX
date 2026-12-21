@@ -7,7 +7,6 @@ interface StardustyLogoProps {
 }
 
 const STARDUSTY_LOGO_SRC = '/assets/stardusty_logo_transparent.png';
-const STARDUSTY_WORDMARK_FLAME_SRC = '/assets/stardusty_wordmark_flame.png';
 
 const StardustyVectorFallback: React.FC<{ className?: string }> = ({ className = 'h-full w-auto' }) => (
   <svg
@@ -70,14 +69,12 @@ export const StardustyLogo: React.FC<StardustyLogoProps> = ({
   showWordmark = true,
   className = ''
 }) => {
-  const [flameFailed, setFlameFailed] = useState(false);
-
   const markSizeClasses =
     size === 'sm'
-      ? 'h-12 w-auto -my-1'
+      ? 'h-10 w-auto'
       : size === 'lg'
         ? 'h-28 sm:h-32 w-auto'
-        : 'h-[52px] sm:h-[54px] w-auto -my-1.5';
+        : 'h-[44px] sm:h-[46px] w-auto';
 
   const wordmarkClasses =
     size === 'sm'
@@ -86,41 +83,16 @@ export const StardustyLogo: React.FC<StardustyLogoProps> = ({
         ? 'text-[31px] sm:text-[36px]'
         : 'text-[18px] sm:text-[19px]';
 
-  const wordmarkFlameClasses =
-    size === 'sm'
-      ? 'h-[12px] w-[116%] -bottom-[7px] -left-[12%]'
-      : size === 'lg'
-        ? 'h-[20px] sm:h-[23px] w-[118%] -bottom-[12px] sm:-bottom-[14px] -left-[12%]'
-        : 'h-[13px] w-[118%] -bottom-[7.5px] -left-[14%]';
-
   return (
     <span className={`inline-flex items-center gap-1.5 select-none group/logo ${className}`}>
       <StardustyMark className={markSizeClasses} />
       {showWordmark && (
-        <span className="stardusty-wordmark-wrap relative inline-flex flex-col items-start leading-none">
+        <span className="stardusty-wordmark-wrap relative inline-flex items-center leading-none">
           <span
             className={`stardusty-wordmark-glow relative z-10 font-extrabold tracking-[-0.025em] text-white leading-none ${wordmarkClasses}`}
           >
             Stardusty
           </span>
-          {!flameFailed ? (
-            <img
-              src={STARDUSTY_WORDMARK_FLAME_SRC}
-              alt=""
-              aria-hidden="true"
-              width={420}
-              height={52}
-              decoding="async"
-              onError={() => setFlameFailed(true)}
-              className={`stardusty-wordmark-flame pointer-events-none select-none absolute max-w-none object-fill ${wordmarkFlameClasses}`}
-              draggable={false}
-            />
-          ) : (
-            <span
-              aria-hidden="true"
-              className="stardusty-wordmark-flame-fallback pointer-events-none absolute -bottom-1 left-0 h-[3px] w-[88%] rounded-full"
-            />
-          )}
         </span>
       )}
     </span>

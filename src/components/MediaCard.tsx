@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Play, Plus, Check, ThumbsUp, MoreHorizontal, Film, Share2 } from 'lucide-react';
 import { MediaItem } from '../types/media';
+import { CountdownBadge } from './CountdownBadge';
 import {
   resolveLiveArtworkForMedia,
   getOptimizedImageUrl,
@@ -32,6 +33,13 @@ interface MediaCardProps {
   onToggleLike: (id: number | string) => void;
   onShare?: (item: MediaItem) => void;
 }
+
+const GLOBAL_FAILED_POSTER_KEYS = new Set<string>();
+const rememberGlobalFailedPoster = (key: string) => {
+  if (!key) return;
+  if (GLOBAL_FAILED_POSTER_KEYS.size >= 500) GLOBAL_FAILED_POSTER_KEYS.clear();
+  GLOBAL_FAILED_POSTER_KEYS.add(key);
+};
 
 const MediaCardComponent: React.FC<MediaCardProps> = ({
   media,
@@ -173,6 +181,7 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
     const failedKey = normalizePosterCacheKey(failedSrc);
     if (failedKey) {
       failedUrlsRef.current.add(failedKey);
+      rememberGlobalFailedPoster(failedKey);
     }
 
     const isMobile =
@@ -182,7 +191,11 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
 
     if (isMobile) {
       const desktopKey = normalizePosterCacheKey(posterSrc);
-      if (posterSrc && posterSrc !== mobilePosterSrc && (!desktopKey || !failedUrlsRef.current.has(desktopKey))) {
+      if (
+        posterSrc &&
+        posterSrc !== mobilePosterSrc &&
+        (!desktopKey || (!failedUrlsRef.current.has(desktopKey) && !GLOBAL_FAILED_POSTER_KEYS.has(desktopKey)))
+      ) {
         setMobilePosterSrc(posterSrc);
         setIsImageFailed(false);
         setIsImageLoaded(false);
@@ -195,7 +208,11 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
           ? getOptimizedImageUrl(altOwnArtwork, artworkSize)
           : '';
       const altKey = normalizePosterCacheKey(altOwnUrl);
-      if (altOwnUrl && altOwnUrl !== posterSrc && (!altKey || !failedUrlsRef.current.has(altKey))) {
+      if (
+        altOwnUrl &&
+        altOwnUrl !== posterSrc &&
+        (!altKey || (!failedUrlsRef.current.has(altKey) && !GLOBAL_FAILED_POSTER_KEYS.has(altKey)))
+      ) {
         setPosterSrc(altOwnUrl);
         setIsImageFailed(false);
         setIsImageLoaded(false);
@@ -255,6 +272,8 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
   };
 
   const isUpcomingTrailerOnly = isComingSoonMedia(media);
+  const effectiveCountdownDate = media.catalogStatusDate || media.release_date || media.first_air_date;
+  const showCountdown = (media.catalogStatus === 'coming-soon' || media.catalogStatus === 'new-episode') && effectiveCountdownDate;
   const bottomRibbonLabel =
     media.catalogNote ||
     (isUpcomingTrailerOnly
@@ -263,7 +282,7 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
       ? 'New'
       : '');
 
-  const render4KBadge = show4KBadge && rank === undefined && !bottomRibbonLabel && !isUpcomingTrailerOnly;
+  const render4KBadge = show4KBadge && rank === undefined && !bottomRibbonLabel && !showCountdown && !isUpcomingTrailerOnly;
   const yearLabel = media.release_date?.slice(0, 4) || media.first_air_date?.slice(0, 4);
   const isTop10_4K = show4KBadge || media.vote_average >= 8.2;
 
@@ -357,21 +376,27 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
                     isImageFailed ? 'opacity-0 pointer-events-none' : 'opacity-100'
                   }`}
                   loading={eager ? 'eager' : 'lazy'}
-                  fetchPriority={eager ? 'high' : 'auto'}
+                  fetchPriority={eager ? 'auto' : 'low'}
                   decoding="async"
                 />
               </picture>
             )}
           </button>
 
-          {bottomRibbonLabel && rank === undefined && (
-            <span
+          {(showCountdown || bottomRibbonLabel) && rank === undefined && (
+            <div
               className={`${
                 useMobilePortraitPoster ? 'hidden md:inline-flex' : 'inline-flex'
-              } absolute left-2.5 top-2.5 z-20 max-w-[calc(100%-1.25rem)] truncate rounded-md border border-white/15 bg-[#101014]/92 px-2 py-0.5 text-[10px] font-bold text-white`}
+              } absolute left-2.5 top-2.5 z-20 max-w-[calc(100%-1.25rem)]`}
             >
-              {bottomRibbonLabel}
-            </span>
+              {showCountdown ? (
+                <CountdownBadge targetDateString={effectiveCountdownDate} />
+              ) : (
+                <span className="truncate rounded-md border border-white/15 bg-[#101014]/92 px-2 py-0.5 text-[10px] font-bold text-white">
+                  {bottomRibbonLabel}
+                </span>
+              )}
+            </div>
           )}
 
           {render4KBadge && (

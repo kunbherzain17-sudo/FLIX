@@ -81,20 +81,22 @@ const loadLibraryView = () =>
 const loadStatusModal = () =>
   import('./components/StatusModal').then((m) => ({ default: m.StatusModal }));
 
-const VideoPlayerModal = React.lazy(loadVideoPlayerModal);
-const DetailModal = React.lazy(loadDetailModal);
-const TrailerModal = React.lazy(loadTrailerModal);
-const OttModal = React.lazy(loadOttModal);
-const ShareModal = React.lazy(loadShareModal);
-const SearchExperience = React.lazy(loadSearchExperience);
-const DownloadsView = React.lazy(loadDownloadsView);
-const SettingsModal = React.lazy(loadSettingsModal);
-const ProfilesModal = React.lazy(loadProfilesModal);
-const ReportProblemModal = React.lazy(loadReportProblemModal);
-const PickOneModal = React.lazy(loadPickOneModal);
-const AiMoodCuratorModal = React.lazy(loadAiMoodCuratorModal);
-const LibraryView = React.lazy(loadLibraryView);
-const StatusModal = React.lazy(loadStatusModal);
+import { lazyWithRetry } from './utils/lazyWithRetry';
+
+const VideoPlayerModal = lazyWithRetry(loadVideoPlayerModal);
+const DetailModal = lazyWithRetry(loadDetailModal);
+const TrailerModal = lazyWithRetry(loadTrailerModal);
+const OttModal = lazyWithRetry(loadOttModal);
+const ShareModal = lazyWithRetry(loadShareModal);
+const SearchExperience = lazyWithRetry(loadSearchExperience);
+const DownloadsView = lazyWithRetry(loadDownloadsView);
+const SettingsModal = lazyWithRetry(loadSettingsModal);
+const ProfilesModal = lazyWithRetry(loadProfilesModal);
+const ReportProblemModal = lazyWithRetry(loadReportProblemModal);
+const PickOneModal = lazyWithRetry(loadPickOneModal);
+const AiMoodCuratorModal = lazyWithRetry(loadAiMoodCuratorModal);
+const LibraryView = lazyWithRetry(loadLibraryView);
+const StatusModal = lazyWithRetry(loadStatusModal);
 import { SmartGrowthPrompts } from './components/SmartGrowthPrompts';
 import {
   parseReferralCodeFromSearch,
