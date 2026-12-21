@@ -186,7 +186,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
             id="share-modal-title"
             className="text-[20px] font-semibold tracking-tight text-white"
           >
-            Sharing link
+            Share
           </h2>
           <button
             type="button"
@@ -255,7 +255,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
             ) : (
               <Copy className="w-4 h-4 text-white/80 shrink-0" />
             )}
-            <span>{copied ? 'Link copied' : 'Copy link'}</span>
+            <span>{copied ? 'Copied' : 'Copy Link'}</span>
           </button>
 
           <button
@@ -270,7 +270,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
             }`}
           >
             <QrCode className="w-4 h-4 shrink-0" />
-            <span>QR code</span>
+            <span>QR Code</span>
           </button>
 
           {hasNativeShare && (
@@ -304,7 +304,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
               </svg>
             </div>
             <p className="mt-2.5 text-xs font-medium text-white/80 truncate max-w-full">
-              Scan to open {media.title} on another device
+              Scan to watch on another device
             </p>
           </div>
         )}

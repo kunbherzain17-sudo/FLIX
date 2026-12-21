@@ -107,16 +107,28 @@ export function getPreferredCardImageSize(): 'w300' | 'w500' | 'w780' {
   return pickCardVariantSize();
 }
 
+export function shouldUseMobilePortraitPoster(opts: {
+  progressPercent?: number;
+  isLive?: boolean;
+}): boolean {
+  const isContinueWatching =
+    typeof opts.progressPercent === 'number' && opts.progressPercent > 0;
+  return !isContinueWatching && !opts.isLive;
+}
+
 export function collectRowPosterUrls(
   items: readonly { backdrop_path?: string | null; poster_path?: string | null }[],
   limit = 24,
-  size: 'w300' | 'w500' | 'w780' = getPreferredCardImageSize()
+  size: 'w300' | 'w500' | 'w780' = getPreferredCardImageSize(),
+  preferPortrait = typeof window !== 'undefined' && window.innerWidth < 768
 ): string[] {
   const urls: string[] = [];
   const seen = new Set<string>();
   const max = Math.max(0, Math.min(items.length, limit));
   for (let i = 0; i < max; i++) {
-    const art = items[i]?.backdrop_path || items[i]?.poster_path;
+    const art = preferPortrait
+      ? items[i]?.poster_path || items[i]?.backdrop_path
+      : items[i]?.backdrop_path || items[i]?.poster_path;
     if (!art) continue;
     const resolved = getOptimizedImageUrl(art, size);
     const key = normalizePosterCacheKey(resolved);

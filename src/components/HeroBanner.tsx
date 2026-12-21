@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Play, Pause, Info } from 'lucide-react';
 import { MediaItem } from '../types/media';
 import {
@@ -10,6 +10,7 @@ import { API_PATHS, endpointRegistry } from '../ha/endpointRegistry';
 import { haFetch } from '../ha/failoverNetwork';
 import { prewarmMediaStream } from '../utils/streamPrewarmer';
 import { isComingSoonMedia } from '../utils/catalogRules';
+import { isPosterReady, markPosterReady } from '../utils/posterPrecache';
 
 interface HeroBannerProps {
   media: MediaItem | null;
@@ -42,15 +43,30 @@ export const HeroBannerComponent: React.FC<HeroBannerProps> = ({
   is4KMode = false
 }) => {
   const [heroSrc, setHeroSrc] = useState<string>('');
+  const [prevHeroSrc, setPrevHeroSrc] = useState<string>('');
+  const [heroLoaded, setHeroLoaded] = useState<boolean>(false);
   const [heroLogoSrc, setHeroLogoSrc] = useState<string>('');
   const [heroLogoLoaded, setHeroLogoLoaded] = useState<boolean>(false);
   const [heroFailed, setHeroFailed] = useState<boolean>(false);
   const [attemptedHeroResolve, setAttemptedHeroResolve] = useState<boolean>(false);
+  const heroSrcRef = useRef<string>('');
+  const heroFailedRef = useRef<boolean>(false);
+  const heroImgRef = useRef<HTMLImageElement | null>(null);
+  heroSrcRef.current = heroSrc;
+  heroFailedRef.current = heroFailed;
 
   useEffect(() => {
     if (!media) return;
     const initial = getOptimizedImageUrl(media.backdrop_path || media.poster_path, 'original');
+    const prior = heroSrcRef.current;
+    if (prior && prior !== initial && !heroFailedRef.current) {
+      setPrevHeroSrc(prior);
+    } else if (!prior) {
+      setPrevHeroSrc('');
+    }
+    const alreadyReady = Boolean(initial && isPosterReady(initial));
     setHeroSrc(initial);
+    setHeroLoaded(alreadyReady);
     setHeroLogoSrc('');
     setHeroLogoLoaded(false);
     setHeroFailed(!initial);
@@ -105,6 +121,16 @@ export const HeroBannerComponent: React.FC<HeroBannerProps> = ({
     };
   }, [media?.id, media?.tmdbId, media?.media_type, media?.backdrop_path, media?.poster_path]);
 
+  useEffect(() => {
+    const node = heroImgRef.current;
+    if (node && node.complete && node.naturalWidth > 0 && !heroLoaded) {
+      markPosterReady(heroSrc);
+      markPosterReady(node.currentSrc);
+      setHeroLoaded(true);
+      setPrevHeroSrc('');
+    }
+  }, [heroSrc, heroLoaded]);
+
   const handlePlayClick = () => {
     if (media) {
       onPlay(media);
@@ -116,29 +142,48 @@ export const HeroBannerComponent: React.FC<HeroBannerProps> = ({
   }
 
   const isUpcomingTrailerOnly = isComingSoonMedia(media);
+  const activeHeroSrc =
+    heroSrc || getOptimizedImageUrl(media.backdrop_path || media.poster_path, 'original');
 
   return (
     <section className="flix-hero kh relative w-full overflow-hidden select-none bg-[#070707]">
       {/* Backdrop Artwork */}
-      <div className="kh-media absolute inset-0 z-0">
-        {!heroFailed && (heroSrc || media.backdrop_path || media.poster_path) && (
+      <div className="kh-media absolute inset-0 z-0 bg-[radial-gradient(ellipse_78%_68%_at_70%_32%,rgba(46,52,72,0.34),rgba(12,13,18,0.88)_62%,#070707_100%)]">
+        {prevHeroSrc && !heroLoaded && (
           <img
-            key={`${media.id}:${heroSrc}`}
-            src={heroSrc || getOptimizedImageUrl(media.backdrop_path || media.poster_path, 'original')}
-            srcSet={getResponsiveSrcSet(
-              heroSrc || getOptimizedImageUrl(media.backdrop_path || media.poster_path, 'original'),
-              'hero'
-            )}
+            src={prevHeroSrc}
+            srcSet={getResponsiveSrcSet(prevHeroSrc, 'hero')}
+            sizes="(min-width: 1024px) 3840px, 100vw"
+            alt=""
+            aria-hidden="true"
+            decoding="async"
+            className="absolute inset-0 z-0 h-full w-full object-cover object-center hd-thumbnail text-transparent"
+          />
+        )}
+
+        {!heroFailed && activeHeroSrc && (
+          <img
+            ref={heroImgRef}
+            key={`${media.id}:${activeHeroSrc}`}
+            src={activeHeroSrc}
+            srcSet={getResponsiveSrcSet(activeHeroSrc, 'hero')}
             sizes="(min-width: 1024px) 3840px, 100vw"
             alt={media.title}
             fetchPriority="high"
             decoding="async"
-            onLoad={() => setHeroFailed(false)}
+            onLoad={(e) => {
+              markPosterReady(activeHeroSrc);
+              markPosterReady(e.currentTarget.currentSrc);
+              setHeroFailed(false);
+              setHeroLoaded(true);
+              setPrevHeroSrc('');
+            }}
             onError={() => {
               const posterFallback = media.poster_path
                 ? getOptimizedImageUrl(media.poster_path, 'original')
                 : '';
               if (posterFallback && heroSrc !== posterFallback) {
+                setHeroLoaded(false);
                 setHeroSrc(posterFallback);
                 return;
               }
@@ -148,17 +193,22 @@ export const HeroBannerComponent: React.FC<HeroBannerProps> = ({
                   const candidate = resolved.backdrop || resolved.poster;
                   const resolvedUrl = candidate ? getOptimizedImageUrl(candidate, 'original') : '';
                   if (resolvedUrl && resolvedUrl !== heroSrc) {
+                    setHeroLoaded(false);
                     setHeroSrc(resolvedUrl);
                     setHeroFailed(false);
                   } else {
                     setHeroFailed(true);
+                    setPrevHeroSrc('');
                   }
                 });
                 return;
               }
               setHeroFailed(true);
+              setPrevHeroSrc('');
             }}
-            className="relative z-10 h-full w-full object-cover object-center hd-thumbnail text-transparent"
+            className={`relative z-10 h-full w-full object-cover object-center hd-thumbnail text-transparent transition-opacity duration-500 ${
+              heroLoaded ? 'opacity-100' : 'opacity-0'
+            }`}
           />
         )}
 

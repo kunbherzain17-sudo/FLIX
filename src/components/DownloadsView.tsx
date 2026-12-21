@@ -144,7 +144,7 @@ export const DownloadsView: React.FC<DownloadsViewProps> = ({
         <div>
           <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-white/65">
             <HardDrive className="h-4 w-4 text-white/80" />
-            <span>In-App Offline Library</span>
+            <span>Offline</span>
           </div>
           <h1 className="flix-display text-3xl sm:text-5xl text-white mt-1.5">
             Downloads
@@ -171,7 +171,7 @@ export const DownloadsView: React.FC<DownloadsViewProps> = ({
           </button>
 
           <div className="rounded-2xl border border-white/12 bg-[#141418] px-4 py-2.5 text-xs">
-            <span className="text-white/55">Offline storage: </span>
+            <span className="text-white/55">Storage: </span>
             <strong className="text-white">
               {formatDownloadSize(totalBytes)}
             </strong>
@@ -184,7 +184,7 @@ export const DownloadsView: React.FC<DownloadsViewProps> = ({
         <div className="mb-8 space-y-3">
           <h2 className="text-base font-bold text-white flex items-center gap-2">
             <Download className="h-4 w-4 text-white/85 animate-bounce" />
-            <span>Downloading in Background ({activeDownloads.length})</span>
+            <span>Downloading ({activeDownloads.length})</span>
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
             {activeDownloads.map((item) => (
@@ -378,7 +378,7 @@ export const DownloadsView: React.FC<DownloadsViewProps> = ({
             <div className="space-y-4">
               <h2 className="text-base font-bold text-white flex items-center gap-2">
                 <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-                <span>{playlists.length > 0 ? 'Individual Downloads' : 'Saved for Offline Playback'}</span>
+                <span>{playlists.length > 0 ? 'Movies & Episodes' : 'Saved'}</span>
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
                 {standalone.map((record) => (
@@ -456,9 +456,9 @@ export const DownloadsView: React.FC<DownloadsViewProps> = ({
           <div className="mx-auto mb-4 grid h-16 w-16 place-items-center rounded-2xl border border-white/12 bg-[#1a1a20] text-white/80">
             <Download className="h-7 w-7" />
           </div>
-          <h2 className="text-xl font-bold text-white">No Downloads Available</h2>
+          <h2 className="text-xl font-bold text-white">No Downloads</h2>
           <p className="mt-2 text-sm text-white/55 leading-relaxed">
-            Download movies and shows to watch anywhere offline.
+            Save movies and series to watch offline.
           </p>
           <div className="mt-6 flex justify-center">
             <button
@@ -466,7 +466,7 @@ export const DownloadsView: React.FC<DownloadsViewProps> = ({
               onClick={() => onSelectTab('movies')}
               className="rounded-full bg-white px-6 py-2.5 text-xs font-bold text-[#0b0b0d] hover:bg-[#e8e8ea] cursor-pointer"
             >
-              Browse Titles
+              Browse
             </button>
           </div>
         </div>

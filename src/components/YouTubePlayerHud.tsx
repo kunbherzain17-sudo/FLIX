@@ -24,7 +24,8 @@ import {
   RefreshCw,
   Search,
   PictureInPicture2,
-  Loader2
+  Loader2,
+  Upload
 } from 'lucide-react';
 import { ShareUnlockState } from '../utils/growthAndMonetization';
 import { QualitySourceMap } from '../utils/vidqueenEngine';
@@ -128,6 +129,7 @@ interface YouTubePlayerHudProps {
   onNextEpisode: () => void;
   onOpenAllAudioSubsModal: () => void;
   onOpenAllServersDrawer: () => void;
+  onUploadSubtitleFile?: (file: File) => void;
 }
 
 const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 2];
@@ -199,7 +201,8 @@ export const YouTubePlayerHud: React.FC<YouTubePlayerHudProps> = ({
   onToggleAmbientGlow,
   onNextEpisode,
   onOpenAllAudioSubsModal,
-  onOpenAllServersDrawer
+  onOpenAllServersDrawer,
+  onUploadSubtitleFile
 }) => {
   const [settingsPanel, setSettingsPanel] = useState<SettingsPanelView>('root');
   const [dubFilter, setDubFilter] = useState<string>('');
@@ -963,7 +966,7 @@ export const YouTubePlayerHud: React.FC<YouTubePlayerHudProps> = ({
                             type="text"
                             value={dubFilter}
                             onChange={(e) => setDubFilter(e.target.value)}
-                            placeholder="Search language..."
+                            placeholder="Search language…"
                             className="w-full rounded-md bg-white/[0.08] pl-8 pr-2.5 py-1 text-xs text-white placeholder-white/45 focus:outline-none focus:ring-1 focus:ring-white/35"
                           />
                         </div>
@@ -1013,7 +1016,7 @@ export const YouTubePlayerHud: React.FC<YouTubePlayerHudProps> = ({
                           }}
                           className="yt-settings-footer-btn"
                         >
-                          Browse all 24+ dubbed languages →
+                          All Languages →
                         </button>
                       )}
                     </div>
@@ -1105,6 +1108,30 @@ export const YouTubePlayerHud: React.FC<YouTubePlayerHudProps> = ({
                           No subtitle tracks reported for this server yet.
                         </p>
                       )}
+                      {onUploadSubtitleFile && (
+                        <label
+                          data-testid="hud-upload-subtitle-btn"
+                          className="yt-settings-option cursor-pointer text-emerald-300 hover:text-emerald-200"
+                        >
+                          <span className="w-4 shrink-0 flex items-center justify-center">
+                            <Upload className="w-3.5 h-3.5" />
+                          </span>
+                          <span className="truncate font-semibold">Load .SRT / .VTT file</span>
+                          <input
+                            type="file"
+                            accept=".srt,.vtt,text/vtt"
+                            className="hidden"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              e.target.value = '';
+                              if (file) {
+                                onUploadSubtitleFile(file);
+                                onSetShowSettingsMenu(false);
+                              }
+                            }}
+                          />
+                        </label>
+                      )}
                       {!isOfflineMedia && (
                         <button
                           type="button"
@@ -1114,7 +1141,7 @@ export const YouTubePlayerHud: React.FC<YouTubePlayerHudProps> = ({
                           }}
                           className="yt-settings-footer-btn"
                         >
-                          Open Audio &amp; subtitles library →
+                          Audio &amp; Subtitles →
                         </button>
                       )}
                     </div>
@@ -1334,7 +1361,7 @@ export const YouTubePlayerHud: React.FC<YouTubePlayerHudProps> = ({
                         }}
                         className="yt-settings-footer-btn"
                       >
-                        Browse all 37+ streaming servers →
+                        All Servers →
                       </button>
                     </div>
                   </div>

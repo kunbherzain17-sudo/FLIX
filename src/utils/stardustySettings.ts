@@ -4,6 +4,7 @@ export interface StardustySettings {
   fancyAnimations: boolean;
   heroAutoAdvance: boolean;
   autoplayNextEpisode: boolean;
+  disableAds: boolean;
   preferredAudio: string;
   preferredSubtitle: string;
 }
@@ -16,6 +17,7 @@ export const DEFAULT_STARDUSTY_SETTINGS: StardustySettings = {
   fancyAnimations: false,
   heroAutoAdvance: true,
   autoplayNextEpisode: true,
+  disableAds: false,
   preferredAudio: 'Original',
   preferredSubtitle: 'Off'
 };
@@ -39,6 +41,7 @@ export function loadStardustySettings(): StardustySettings {
       heroAutoAdvance: typeof parsed.heroAutoAdvance === 'boolean' ? parsed.heroAutoAdvance : true,
       autoplayNextEpisode:
         typeof parsed.autoplayNextEpisode === 'boolean' ? parsed.autoplayNextEpisode : true,
+      disableAds: typeof parsed.disableAds === 'boolean' ? parsed.disableAds : false,
       preferredAudio:
         typeof parsed.preferredAudio === 'string' && parsed.preferredAudio.trim()
           ? parsed.preferredAudio
@@ -63,4 +66,11 @@ export function saveStardustySettings(next: StardustySettings): void {
   } catch {
     // ignore storage failures
   }
+}
+
+export function setAdsDisabledSetting(disabled: boolean): StardustySettings {
+  const current = loadStardustySettings();
+  const next = { ...current, disableAds: Boolean(disabled) };
+  saveStardustySettings(next);
+  return next;
 }

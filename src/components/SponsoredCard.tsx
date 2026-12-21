@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { MONETIZATION_CONFIG, NativeSponsorOffer } from '../config/monetization';
 import { NativeAdWidgetFrame } from './NativeAdWidgetFrame';
 import { isValidExternalAdUrl } from '../utils/monetizationEngine';
+import { useAdsDisabled } from '../hooks/useAdsDisabled';
 
 interface SponsoredCardProps {
   offer: NativeSponsorOffer;
@@ -41,17 +42,18 @@ const SponsoredCardComponent: React.FC<SponsoredCardProps> = ({
     };
   }, []);
 
+  const adsDisabled = useAdsDisabled();
   const hasExternalOutstream =
     isValidExternalAdUrl(MONETIZATION_CONFIG.nativeFeed.outstream.vastTagUrl) ||
     isValidExternalAdUrl(MONETIZATION_CONFIG.nativeFeed.outstream.fallbackClipUrl);
   const hasExternalWidget = isValidExternalAdUrl(MONETIZATION_CONFIG.nativeFeed.widget.scriptUrl);
 
-  if (!hasExternalOutstream && !hasExternalWidget) return null;
+  if (adsDisabled || (!hasExternalOutstream && !hasExternalWidget)) return null;
 
   const containerWidthClass =
     layout === 'grid'
       ? 'w-full min-w-0'
-      : 'flex-none w-[250px] sm:w-[clamp(268px,24vw,346px)] min-w-0';
+      : 'flex-none w-[clamp(136px,38.5vw,176px)] md:w-[clamp(268px,24vw,346px)] min-w-0';
 
   return (
     <article
@@ -63,7 +65,7 @@ const SponsoredCardComponent: React.FC<SponsoredCardProps> = ({
       className={`relative ${containerWidthClass} select-none py-1 flex flex-col`}
     >
       {/* Full-frame poster-sized real banner ad matching catalog card dimensions */}
-      <div className="relative w-full overflow-hidden rounded-[12px] border border-white/10 bg-[#0b0c10] aspect-video">
+      <div className="relative w-full overflow-hidden rounded-[12px] border border-white/10 bg-[#0b0c10] aspect-[2/3] md:aspect-video">
         <span className="pointer-events-none absolute left-2 top-2 z-20 rounded bg-black/75 border border-white/15 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white/75">
           Ad
         </span>

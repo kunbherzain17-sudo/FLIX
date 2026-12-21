@@ -481,6 +481,18 @@ html[data-fancy-animations="false"] .kn-dock {
   pointer-events: none;
 }
 
+.kn-badge-dot {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #ff8a3d;
+  box-shadow: 0 0 0 2px rgba(18, 19, 26, 0.92);
+  pointer-events: none;
+}
+
 .flix-notification-menu,
 .flix-profile-menu {
   border: 1px solid rgba(255, 255, 255, 0.12);
@@ -516,7 +528,7 @@ html[data-fancy-animations="false"] .kn-dock {
     left: 0;
     right: 0;
     z-index: 60;
-    padding: 12px 14px;
+    padding: 10px 14px;
     pointer-events: none;
     background: linear-gradient(180deg, rgba(7, 7, 7, 0.72) 0%, rgba(7, 7, 7, 0) 100%);
     transition: background 180ms ease;
@@ -775,22 +787,23 @@ html[data-fancy-animations="false"] .kn-dock {
 .kh-toggle {
   position: relative;
   z-index: 30;
-  width: 48px;
-  height: 48px;
+  width: 36px;
+  height: 36px;
   border-radius: 999px;
   display: grid;
   place-items: center;
-  color: #ffffff;
-  background: rgba(16, 16, 20, 0.88);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  box-shadow: 0 12px 24px rgba(0, 0, 0, 0.32);
+  color: rgba(255, 255, 255, 0.68);
+  background: rgba(16, 16, 20, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
   cursor: pointer;
-  transition: transform 180ms ease, background-color 180ms ease;
+  transition: transform 180ms ease, background-color 180ms ease, color 180ms ease;
 }
 
 .kh-toggle:hover {
+  color: #ffffff;
   background: rgba(38, 40, 48, 0.92);
   transform: translateY(-1px);
 }
@@ -2533,6 +2546,20 @@ html[data-fancy-animations="false"] .kn-dock {
     padding-inline: 16px;
   }
 
+  .flix-media-row,
+  .flix-extra-row,
+  .flix-personalized-row,
+  .flix-studio-row,
+  .flix-service-row {
+    margin-top: 26px;
+    contain-intrinsic-size: auto 270px;
+  }
+
+  .flix-row-track,
+  .flix-top10-section .flix-row-track {
+    gap: 10px;
+  }
+
   .kh-toggle-wrap {
     display: none;
   }
@@ -2556,8 +2583,8 @@ html[data-fancy-animations="false"] .kn-dock {
 
   .flix-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: 12px;
-    row-gap: 20px;
+    column-gap: 10px;
+    row-gap: 12px;
   }
 
   .flix-detail-hero {
@@ -2579,6 +2606,12 @@ html[data-fancy-animations="false"] .kn-dock {
   .backdrop-blur-md {
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
+  }
+}
+
+@media (max-width: 767px) {
+  .flix-top10-artwork {
+    clip-path: url(#stardusty-top10-notch-portrait);
   }
 }
 

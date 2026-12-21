@@ -13,12 +13,12 @@ interface ReportProblemModalProps {
 }
 
 const ISSUE_CATEGORIES = [
-  'Video not playing / broken source',
+  'Playback error or broken source',
   'Wrong movie or episode',
-  'Audio / dub language issue',
+  'Audio track issue',
   'Missing or out-of-sync subtitles',
   'Download issue',
-  'App bug or other'
+  'Other'
 ] as const;
 
 export const ReportProblemModal: React.FC<ReportProblemModalProps> = ({
@@ -85,7 +85,7 @@ export const ReportProblemModal: React.FC<ReportProblemModalProps> = ({
       }
       setTicketId(String(data.ticketId || 'RECEIVED'));
     } catch {
-      setErrorText('Network error. Please try again in a moment.');
+      setErrorText('Unable to send. Try again.');
     } finally {
       setIsSubmitting(false);
     }
@@ -110,7 +110,7 @@ export const ReportProblemModal: React.FC<ReportProblemModalProps> = ({
               <Flag className="h-4 w-4" />
             </span>
             <div>
-              <h2 className="text-base font-extrabold tracking-tight">Report a Problem</h2>
+              <h2 className="text-base font-extrabold tracking-tight">Report Issue</h2>
               {contextTitle && (
                 <p className="text-[11px] text-white/55 truncate max-w-[260px]">
                   {contextTitle}
@@ -174,7 +174,7 @@ export const ReportProblemModal: React.FC<ReportProblemModalProps> = ({
             )}
             <div>
               <label className="block text-xs font-semibold text-white/70 mb-1.5">
-                What happened?
+                Category
               </label>
               <select
                 value={category}
@@ -199,21 +199,21 @@ export const ReportProblemModal: React.FC<ReportProblemModalProps> = ({
                 maxLength={800}
                 value={details}
                 onChange={(e) => setDetails(e.target.value)}
-                placeholder="Tell us the server, error message, or minute mark..."
+                placeholder="Server, error, or timestamp…"
                 className="w-full rounded-xl border border-white/15 bg-black/40 px-3 py-2.5 text-xs text-white placeholder:text-white/35 focus:border-white/40 focus:outline-none resize-none"
               />
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-white/70 mb-1.5">
-                Telegram or Email (optional)
+                Contact (optional)
               </label>
               <input
                 type="text"
                 maxLength={120}
                 value={contact}
                 onChange={(e) => setContact(e.target.value)}
-                placeholder="@username or email if you want a reply"
+                placeholder="@username or email"
                 className="w-full rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-xs text-white placeholder:text-white/35 focus:border-white/40 focus:outline-none"
               />
             </div>
@@ -233,7 +233,7 @@ export const ReportProblemModal: React.FC<ReportProblemModalProps> = ({
                 className="inline-flex items-center gap-1.5 rounded-full bg-white hover:bg-[#eaeaea] px-5 py-2 text-xs font-bold text-[#0b0b0d] cursor-pointer disabled:opacity-50"
               >
                 <Send className="h-3.5 w-3.5" />
-                {isSubmitting ? 'Sending...' : 'Send Report'}
+                {isSubmitting ? 'Sending…' : 'Send'}
               </button>
             </div>
           </form>

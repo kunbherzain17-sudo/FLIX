@@ -308,6 +308,7 @@ export function getNextSeriesEpisodeNumber(storage?: Storage): number {
 
 export function shouldTriggerInPlayerAd(options: {
   enabled: boolean;
+  adsDisabled?: boolean;
   isOffline: boolean;
   isLive: boolean;
   isTrailerOnly: boolean;
@@ -320,7 +321,7 @@ export function shouldTriggerInPlayerAd(options: {
   seriesEpisodeInterval?: number;
   now?: number;
 }): boolean {
-  if (!options.enabled) return false;
+  if (!options.enabled || options.adsDisabled) return false;
   if (options.isOffline || options.isLive || options.isTrailerOnly) return false;
   if (options.passActive) return false;
 
@@ -442,6 +443,7 @@ export function fireImpressionBeacons(urls: readonly string[]): number {
 
 export function consumeCappedDirectLinkIfEligible(options: {
   enabled: boolean;
+  adsDisabled?: boolean;
   url: string;
   passActive: boolean;
   storage?: Storage;
@@ -450,8 +452,8 @@ export function consumeCappedDirectLinkIfEligible(options: {
 }): { triggered: boolean; url: string | null } {
   const now = options.now ?? Date.now();
   const mobile = options.isMobile ?? isMobileDeviceOrViewport();
-  // Strictly ZERO popup/direct-link ads on phones / mobile viewports
-  if (mobile) {
+  // Strictly ZERO popup/direct-link ads on phones / mobile viewports or when user toggled Disable Ads
+  if (mobile || options.adsDisabled) {
     return { triggered: false, url: null };
   }
   if (!options.enabled || options.passActive || !isValidExternalAdUrl(options.url)) {

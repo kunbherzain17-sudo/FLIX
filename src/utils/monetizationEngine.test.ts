@@ -407,4 +407,35 @@ test('consumeCappedDirectLinkIfEligible enforces zero popup ads on mobile and si
   );
 });
 
+test('adsDisabled option completely blocks in-player ads and direct-link popups', async () => {
+  const { shouldTriggerInPlayerAd } = await import('./monetizationEngine');
+  const storage = new MemoryStorage();
 
+  assert.equal(
+    shouldTriggerInPlayerAd({
+      enabled: true,
+      adsDisabled: true,
+      isOffline: false,
+      isLive: false,
+      isTrailerOnly: false,
+      passActive: false,
+      lastAdPlayedAt: 0,
+      cooldownSec: 240,
+      mediaType: 'movie'
+    }),
+    false
+  );
+
+  assert.deepEqual(
+    consumeCappedDirectLinkIfEligible({
+      enabled: true,
+      adsDisabled: true,
+      url: 'https://partner.test/desktop-only',
+      passActive: false,
+      storage,
+      isMobile: false,
+      now: 7_000_000_000
+    }),
+    { triggered: false, url: null }
+  );
+});

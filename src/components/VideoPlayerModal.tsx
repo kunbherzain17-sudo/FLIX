@@ -22,7 +22,8 @@ import {
   Download,
   Film,
   Users,
-  SkipForward
+  SkipForward,
+  Upload
 } from 'lucide-react';
 import { MediaItem, Episode, Season } from '../types/media';
 import { YouTubePlayerHud } from './YouTubePlayerHud';
@@ -42,6 +43,7 @@ import {
 } from '../utils/skipSegments';
 import {
   appendPartyMessageIdempotent,
+  canUserControlPlayback,
   createWatchPartyRoom,
   fetchWatchPartyRoom,
   getOrCreateWatchPartyUserId,
@@ -53,7 +55,8 @@ import {
   WatchPartyChatMessage,
   WatchPartyMediaRef,
   WatchPartyMember,
-  WatchPartyRoomSnapshot
+  WatchPartyRoomSnapshot,
+  WatchPartyTyper
 } from '../utils/watchParty';
 import { MONETIZATION_CONFIG } from '../config/monetization';
 import {
@@ -96,7 +99,8 @@ import {
   setCachedResolvedStream,
   prewarmMediaStream
 } from '../utils/streamPrewarmer';
-import { loadStardustySettings, StardustySettings } from '../utils/stardustySettings';
+import { loadStardustySettings, setAdsDisabledSetting, StardustySettings } from '../utils/stardustySettings';
+import { createSubtitleBlobUrl, findPreferredSubtitleIndex } from '../utils/subtitleLoader';
 import {
   getResumeTimestampForItem,
   getWatchProgress,
@@ -545,6 +549,7 @@ interface ExternalSubtitleTrack {
   label: string;
   lang: string;
   url: string;
+  isCustomUpload?: boolean;
 }
 
 export interface DubLanguageTrack {
@@ -635,6 +640,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const [playerAmbientGlow, setPlayerAmbientGlow] = useState<boolean>(
     () => loadStardustySettings().playerAmbientGlow
   );
+  const [adsDisabled, setAdsDisabled] = useState<boolean>(
+    () => loadStardustySettings().disableAds
+  );
   const [activeStudioVideoId, setActiveStudioVideoId] = useState<string | null>(null);
   const [isDescExpanded, setIsDescExpanded] = useState<boolean>(false);
   const [activeAdMode, setActiveAdMode] = useState<PlayerAdMode | null>(null);
@@ -650,6 +658,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const [partyRoom, setPartyRoom] = useState<WatchPartyRoomSnapshot | null>(null);
   const [partyMembers, setPartyMembers] = useState<WatchPartyMember[]>([]);
   const [partyMessages, setPartyMessages] = useState<WatchPartyChatMessage[]>([]);
+  const [partyTypers, setPartyTypers] = useState<WatchPartyTyper[]>([]);
   const [partyConnecting, setPartyConnecting] = useState<boolean>(false);
   const [partyError, setPartyError] = useState<string | null>(null);
   const [unreadPartyCount, setUnreadPartyCount] = useState<number>(0);
@@ -658,6 +667,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const partyUserIdRef = useRef<string>(getOrCreateWatchPartyUserId());
   const isRemotePartyActionRef = useRef<boolean>(false);
   const lastRemoteSeekAtRef = useRef<number>(0);
+  const lastSyncedPlaybackAtRef = useRef<number>(0);
   const autoJoinedPartyCodeRef = useRef<string | null>(null);
   const [selectedDownloadLang, setSelectedDownloadLang] = useState<{ code: string; label: string; streamUrl?: string }>({
     code: 'orig',
@@ -672,17 +682,27 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   }, []);
 
   useEffect(() => {
-    setPlayerAmbientGlow(loadStardustySettings().playerAmbientGlow);
+    const initial = loadStardustySettings();
+    setPlayerAmbientGlow(initial.playerAmbientGlow);
+    setAdsDisabled(initial.disableAds);
     const handleSettingsChange = (event: Event) => {
       const detail = (event as CustomEvent<StardustySettings>).detail;
-      if (detail && typeof detail.playerAmbientGlow === 'boolean') {
-        setPlayerAmbientGlow(detail.playerAmbientGlow);
-        return;
+      const resolved = detail || loadStardustySettings();
+      setPlayerAmbientGlow(Boolean(resolved.playerAmbientGlow));
+      setAdsDisabled(Boolean(resolved.disableAds));
+      if (resolved.disableAds) {
+        setShowPauseAd(false);
+        setActiveAdMode((prev) => (prev === 'preroll' || prev === 'midroll' ? null : prev));
       }
-      setPlayerAmbientGlow(loadStardustySettings().playerAmbientGlow);
     };
     const handleStorage = () => {
-      setPlayerAmbientGlow(loadStardustySettings().playerAmbientGlow);
+      const latestSettings = loadStardustySettings();
+      setPlayerAmbientGlow(latestSettings.playerAmbientGlow);
+      setAdsDisabled(latestSettings.disableAds);
+      if (latestSettings.disableAds) {
+        setShowPauseAd(false);
+        setActiveAdMode((prev) => (prev === 'preroll' || prev === 'midroll' ? null : prev));
+      }
       setShareUnlockState(getShareUnlockState());
     };
     const handleShareUnlock = () => {
@@ -766,6 +786,22 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   activeAdModeRef.current = activeAdMode;
   const lastAdPlayedAtRef = useRef<number>(0);
   const hasStartedPlaybackRef = useRef<boolean>(false);
+  const customSubtitleBlobUrlsRef = useRef<string[]>([]);
+  const pendingSubtitleLabelRef = useRef<string | null>(null);
+  const userManualSubtitleChoiceRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    return () => {
+      for (const url of customSubtitleBlobUrlsRef.current) {
+        try {
+          URL.revokeObjectURL(url);
+        } catch {
+          // ignore revoke errors
+        }
+      }
+      customSubtitleBlobUrlsRef.current = [];
+    };
+  }, []);
 
   const flushWatchProgress = useCallback(
     (completedOverride?: boolean) => {
@@ -923,6 +959,36 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       }
     }
 
+    if (subtitleTracks.length > 0) {
+      const pendingLabel = pendingSubtitleLabelRef.current;
+      let autoSelectIndex = -1;
+
+      if (pendingLabel) {
+        const uploaded = subtitleTracks.find((t) => t.label === pendingLabel);
+        if (uploaded) {
+          autoSelectIndex = uploaded.index;
+          pendingSubtitleLabelRef.current = null;
+        }
+      } else if (activeSubIndex < 0 && !userManualSubtitleChoiceRef.current) {
+        const prefSub = loadStardustySettings().preferredSubtitle;
+        autoSelectIndex = findPreferredSubtitleIndex(subtitleTracks, prefSub);
+      }
+
+      if (autoSelectIndex >= 0) {
+        if (hls && (hls.subtitleTracks?.length || 0) > 0) {
+          hls.subtitleTrack = autoSelectIndex;
+          hls.subtitleDisplay = true;
+        } else if (video.textTracks) {
+          for (let i = 0; i < video.textTracks.length; i++) {
+            const track = video.textTracks[i];
+            if (!track || track.kind === 'metadata') continue;
+            track.mode = i === autoSelectIndex ? 'showing' : 'disabled';
+          }
+        }
+        activeSubIndex = autoSelectIndex;
+      }
+    }
+
     const activeSrc = streamLinks[activeStreamIndex] || '';
     const isMp4Source =
       endpointRegistry.extractPath(activeSrc).startsWith(API_PATHS.mp4Proxy) ||
@@ -987,6 +1053,16 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     setStreamLinks([]);
     setActiveStreamIndex(0);
     setExternalSubtitles([]);
+    pendingSubtitleLabelRef.current = null;
+    userManualSubtitleChoiceRef.current = false;
+    for (const url of customSubtitleBlobUrlsRef.current) {
+      try {
+        URL.revokeObjectURL(url);
+      } catch {
+        // ignore revoke errors
+      }
+    }
+    customSubtitleBlobUrlsRef.current = [];
     setDubTracks([]);
     setActiveDubId(null);
     setIsScanningDubs(false);
@@ -1000,8 +1076,10 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     setShowPauseAd(false);
     setPauseAdDismissed(false);
     setRewardAction(null);
+    const currentAdsDisabled = loadStardustySettings().disableAds;
     const shouldShowPreRoll = shouldTriggerInPlayerAd({
       enabled: MONETIZATION_CONFIG.vastPreRoll.enabled,
+      adsDisabled: currentAdsDisabled,
       isOffline: isOfflineOpen,
       isLive: Boolean(media.isLive || media.category === 'livetv'),
       isTrailerOnly: isComingSoonMedia(media),
@@ -1299,7 +1377,10 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           normalizedQualSources
         );
 
-        setExternalSubtitles(subs);
+        setExternalSubtitles((prev) => {
+          const customUploads = prev.filter((item) => item.isCustomUpload);
+          return [...subs, ...customUploads];
+        });
         const isKoreanMedia = media.category === 'kdrama' || media.original_language === 'ko';
         const wantedLang =
           preferredDubLangRef.current ||
@@ -2400,6 +2481,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
   const handleSubtitleSelect = useCallback(
     (index: number) => {
+      userManualSubtitleChoiceRef.current = true;
       if (hlsRef.current && (hlsRef.current.subtitleTracks?.length || 0) > 0) {
         hlsRef.current.subtitleTrack = index;
         hlsRef.current.subtitleDisplay = index >= 0;
@@ -2423,6 +2505,56 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       });
     },
     [playerOptions.subtitleTracks, syncPlayerOptions, onNotify]
+  );
+
+  const handleUploadSubtitleFile = useCallback(
+    async (file: File) => {
+      try {
+        const rawText = await file.text();
+        const created = createSubtitleBlobUrl(file.name, rawText);
+        customSubtitleBlobUrlsRef.current.push(created.url);
+        pendingSubtitleLabelRef.current = created.label;
+        userManualSubtitleChoiceRef.current = true;
+        setExternalSubtitles((prev) => [
+          ...prev,
+          {
+            label: created.label,
+            lang: created.lang,
+            url: created.url,
+            isCustomUpload: true
+          }
+        ]);
+        window.setTimeout(() => {
+          const video = videoRef.current;
+          if (video?.textTracks) {
+            let matchedIdx = -1;
+            for (let i = 0; i < video.textTracks.length; i++) {
+              const t = video.textTracks[i];
+              if (!t || t.kind === 'metadata') continue;
+              const match = t.label === created.label;
+              t.mode = match ? 'showing' : 'disabled';
+              if (match) matchedIdx = i;
+            }
+            if (matchedIdx >= 0) {
+              pendingSubtitleLabelRef.current = null;
+            }
+          }
+          syncPlayerOptions();
+        }, 60);
+        onNotify?.({
+          title: 'Subtitles Loaded',
+          description: `${created.label} is now active.`,
+          type: 'success'
+        });
+      } catch (err) {
+        onNotify?.({
+          title: 'Subtitle Load Failed',
+          description: err instanceof Error ? err.message : 'Choose a valid .srt or .vtt subtitle file.',
+          type: 'warning'
+        });
+      }
+    },
+    [syncPlayerOptions, onNotify]
   );
 
   // Keyboard navigation shortcuts
@@ -2613,6 +2745,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     const passSnapshot = getPriorityPassState();
     const shouldShowMidRoll = shouldTriggerInPlayerAd({
       enabled: MONETIZATION_CONFIG.vastMidRoll.enabled,
+      adsDisabled: loadStardustySettings().disableAds,
       isOffline: isOfflineMedia,
       isLive: isLiveMedia,
       isTrailerOnly: media ? isComingSoonMedia(media) : false,
@@ -2700,6 +2833,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     setShowDownloadQualityModal(false);
     const directCap = consumeCappedDirectLinkIfEligible({
       enabled: MONETIZATION_CONFIG.directLinkCap.enabled,
+      adsDisabled: loadStardustySettings().disableAds,
       url: MONETIZATION_CONFIG.directLinkCap.url,
       passActive: isPriorityPassActive(getPriorityPassState())
     });
@@ -2912,6 +3046,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   // Pause-Screen Frosted-Glass Ad (triggers cleanly 2s after genuine playback pause)
   useEffect(() => {
     if (
+      adsDisabled ||
       !MONETIZATION_CONFIG.pauseAd.enabled ||
       isPlaying ||
       isStreamLoading ||
@@ -2932,6 +3067,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     }, MONETIZATION_CONFIG.pauseAd.delayMs);
     return () => window.clearTimeout(timer);
   }, [
+    adsDisabled,
     isPlaying,
     isStreamLoading,
     activeAdMode,
@@ -3166,6 +3302,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     const passSnapshot = getPriorityPassState();
     const shouldShowMidRoll = shouldTriggerInPlayerAd({
       enabled: MONETIZATION_CONFIG.vastMidRoll.enabled,
+      adsDisabled: loadStardustySettings().disableAds,
       isOffline: isOfflineMedia,
       isLive: isLiveMedia,
       isTrailerOnly: isComingSoonMedia(media),
@@ -3294,9 +3431,23 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         setPartyRoom(snapshot);
         setPartyMembers(snapshot.members || []);
         setPartyMessages(snapshot.messages || []);
+        setPartyTypers(snapshot.typers || []);
+        if (
+          snapshot.hostId !== userId &&
+          snapshot.hostOnlyControl &&
+          snapshot.playbackUpdatedAt > lastSyncedPlaybackAtRef.current &&
+          !activeAdModeRef.current
+        ) {
+          lastSyncedPlaybackAtRef.current = snapshot.playbackUpdatedAt;
+          applyRemotePartyPlayback(snapshot);
+        }
       },
       onPlayback: (evt) => {
         if (evt.senderId === userId) return;
+        lastSyncedPlaybackAtRef.current = Math.max(
+          lastSyncedPlaybackAtRef.current,
+          evt.playbackUpdatedAt || Date.now()
+        );
         applyRemotePartyPlayback(evt);
       },
       onChat: (msg) => {
@@ -3313,6 +3464,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       },
       onPresence: (members) => {
         setPartyMembers(members);
+      },
+      onTyping: (typers) => {
+        setPartyTypers(typers);
       },
       onError: () => {
         // SSE auto-reconnects; keep quiet UI
@@ -3333,6 +3487,8 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       setPartyRoom(created);
       setPartyMembers(created.members || []);
       setPartyMessages(created.messages || []);
+      setPartyTypers(created.typers || []);
+      lastSyncedPlaybackAtRef.current = created.playbackUpdatedAt || Date.now();
       onNotify?.({
         title: `Watch Party Created · ${created.code}`,
         description: 'Share the invite link so friends can watch in sync.',
@@ -3367,6 +3523,8 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         setPartyRoom(snapshot);
         setPartyMembers(snapshot.members || []);
         setPartyMessages(snapshot.messages || []);
+        setPartyTypers(snapshot.typers || []);
+        lastSyncedPlaybackAtRef.current = snapshot.playbackUpdatedAt || Date.now();
         applyRemotePartyPlayback(snapshot);
         onNotify?.({
           title: `Joined Watch Party · ${snapshot.code}`,
@@ -3402,7 +3560,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     setPartyRoom(null);
     setPartyMembers([]);
     setPartyMessages([]);
+    setPartyTypers([]);
     setPartyError(null);
+    lastSyncedPlaybackAtRef.current = 0;
   }, [partyRoom?.code]);
 
   const handleSendPartyChat = useCallback(
@@ -3442,6 +3602,52 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         setPartyRoom(snapshot);
         setPartyMembers(snapshot.members || []);
         setPartyMessages(snapshot.messages || []);
+        setPartyTypers(snapshot.typers || []);
+      }
+    },
+    [partyRoom?.code]
+  );
+
+  const handleSendPartyTyping = useCallback(
+    (isTyping: boolean) => {
+      if (!partyRoom?.code) return;
+      void sendWatchPartyAction(partyRoom.code, {
+        type: 'typing',
+        userId: partyUserIdRef.current,
+        userName: getWatchPartyUserName(),
+        isTyping
+      });
+    },
+    [partyRoom?.code]
+  );
+
+  const handleTogglePartyHostControl = useCallback(async () => {
+    if (!partyRoom?.code) return;
+    const snapshot = await sendWatchPartyAction(partyRoom.code, {
+      type: 'host-lock',
+      userId: partyUserIdRef.current,
+      userName: getWatchPartyUserName(),
+      hostOnlyControl: !partyRoom.hostOnlyControl
+    });
+    if (snapshot) {
+      setPartyRoom(snapshot);
+      setPartyMembers(snapshot.members || []);
+      setPartyMessages(snapshot.messages || []);
+      setPartyTypers(snapshot.typers || []);
+    }
+  }, [partyRoom?.code, partyRoom?.hostOnlyControl]);
+
+  const handleUpdatePartyDisplayName = useCallback(
+    async (name: string) => {
+      if (!partyRoom?.code) return;
+      const snapshot = await sendWatchPartyAction(partyRoom.code, {
+        type: 'join',
+        userId: partyUserIdRef.current,
+        userName: name
+      });
+      if (snapshot) {
+        setPartyRoom(snapshot);
+        setPartyMembers(snapshot.members || []);
       }
     },
     [partyRoom?.code]
@@ -3457,6 +3663,8 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     setPartyRoom(latest);
     setPartyMembers(latest.members || []);
     setPartyMessages(latest.messages || []);
+    setPartyTypers(latest.typers || []);
+    lastSyncedPlaybackAtRef.current = latest.playbackUpdatedAt || Date.now();
     applyRemotePartyPlayback(latest);
   }, [partyRoom?.code, applyRemotePartyPlayback]);
 
@@ -3521,6 +3729,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                   data-testid="studio-hd-player"
                   src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(activeStudioVideoId)}?autoplay=1&rel=0&modestbranding=1&playsinline=1`}
                   title={`${media.title} - Official Studio HD Presentation`}
+                  sandbox="allow-scripts allow-same-origin allow-presentation"
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                   allowFullScreen
                   className="w-full h-full border-0"
@@ -3551,7 +3760,11 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                     setPauseAdDismissed(false);
                     setIsPlaying(true);
                     setIsMuted(Boolean(videoRef.current?.muted));
-                    if (partyRoom?.code && !isRemotePartyActionRef.current) {
+                    if (
+                      partyRoom?.code &&
+                      !isRemotePartyActionRef.current &&
+                      canUserControlPlayback({ room: partyRoom, userId: partyUserIdRef.current })
+                    ) {
                       void sendWatchPartyAction(partyRoom.code, {
                         type: 'play',
                         userId: partyUserIdRef.current,
@@ -3564,7 +3777,12 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                     setIsPlaying(false);
                     setPauseAdOfferIndex((prev) => prev + 1);
                     flushWatchProgress();
-                    if (partyRoom?.code && !isRemotePartyActionRef.current && !activeAdModeRef.current) {
+                    if (
+                      partyRoom?.code &&
+                      !isRemotePartyActionRef.current &&
+                      !activeAdModeRef.current &&
+                      canUserControlPlayback({ room: partyRoom, userId: partyUserIdRef.current })
+                    ) {
                       void sendWatchPartyAction(partyRoom.code, {
                         type: 'pause',
                         userId: partyUserIdRef.current,
@@ -3574,7 +3792,12 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                     }
                   }}
                   onSeeked={() => {
-                    if (partyRoom?.code && !isRemotePartyActionRef.current && !activeAdModeRef.current) {
+                    if (
+                      partyRoom?.code &&
+                      !isRemotePartyActionRef.current &&
+                      !activeAdModeRef.current &&
+                      canUserControlPlayback({ room: partyRoom, userId: partyUserIdRef.current })
+                    ) {
                       const now = Date.now();
                       if (now - lastRemoteSeekAtRef.current >= 450) {
                         lastRemoteSeekAtRef.current = now;
@@ -3640,7 +3863,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                   }}
                   onWaiting={() => {
                     if (videoRef.current && videoRef.current.readyState < 3) {
-                      setLoadingStatusText('Buffering adaptive HLS...');
+                      setLoadingStatusText('Buffering…');
                     }
                   }}
                   onPlaying={() => {
@@ -3776,6 +3999,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                       }
                       setShowServerDrawer(true);
                     }}
+                    onUploadSubtitleFile={handleUploadSubtitleFile}
                   />
                 )}
               </>
@@ -3803,11 +4027,23 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                 }
                 onComplete={() => handleAdOverlayFinish(true)}
                 onSkip={() => handleAdOverlayFinish(false)}
+                onDisableAds={() => {
+                  setAdsDisabledSetting(true);
+                  setAdsDisabled(true);
+                  setShowPauseAd(false);
+                  handleAdOverlayFinish(false);
+                  onNotify?.({
+                    title: 'Ads Disabled',
+                    description: 'Pre-roll, pause, and feed ads are turned off in Settings.',
+                    type: 'success'
+                  });
+                }}
               />
             )}
 
             {/* Layer 2: Monochrome Frosted-Glass Auto-Refreshing Pause-Screen Ad */}
-            {showPauseAd &&
+            {!adsDisabled &&
+              showPauseAd &&
               !activeAdMode &&
               !streamError &&
               !activeStudioVideoId &&
@@ -3846,19 +4082,19 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                 data-testid="native-player-error"
                 className="absolute inset-0 z-20 bg-[#080a10]/95 flex flex-col items-center justify-center gap-2.5 sm:gap-4 p-4 sm:p-6 text-center overflow-y-auto"
               >
-                <p className="text-base font-bold text-white">
+                    <p className="text-base font-bold text-white">
                   {isOfflineMedia
                     ? 'Offline playback error'
                     : /theatrical|exclusive|coming soon|not yet released/i.test(streamError) || isComingSoonMedia(media)
-                      ? 'Theatrical / Studio Exclusive'
-                      : 'This source could not start'}
+                      ? 'Theatrical Exclusive'
+                      : 'Source Unavailable'}
                 </p>
                 <p className="text-xs text-[#a5a5b0] max-w-md">
                   {isOfflineMedia
                     ? streamError
                     : /theatrical|exclusive|coming soon|not yet released/i.test(streamError) || isComingSoonMedia(media)
                       ? streamError
-                      : 'Try automatic retry or choose another server.'}
+                      : 'Retry or choose another server.'}
                 </p>
                 {!isOfflineMedia && (
                   <details className="w-full max-w-md text-left text-xs text-[#a5a5b0]">
@@ -3889,7 +4125,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                           className="px-4 py-2 rounded-full bg-white hover:bg-white/90 text-[#0b0b0d] text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-lg"
                         >
                           <Play className="w-3.5 h-3.5 fill-current" />
-                          <span>Watch Official Presentation</span>
+                          <span>Watch Trailer</span>
                         </button>
                       )}
                       <button
@@ -3904,14 +4140,14 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                         className="px-4 py-2 rounded-full bg-white hover:bg-white/90 text-[#0b0b0d] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                       >
                         <RefreshCw className="w-3.5 h-3.5" />
-                        <span>Retry Auto-Switch</span>
+                        <span>Retry</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => setShowServerDrawer(true)}
                         className="px-4 py-2 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs font-semibold cursor-pointer"
                       >
-                        Choose Server ({STREAMING_SERVERS.length} Online)
+                        Choose Server ({STREAMING_SERVERS.length})
                       </button>
                     </>
                   )}
@@ -4505,7 +4741,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             <div className="flex items-center justify-between pb-3 border-b border-neutral-800">
               <h3 className="font-bold text-white text-sm font-sans flex items-center gap-2">
                 <Info className="w-4 h-4 text-white" />
-                Title information
+                Details
               </h3>
               <button
                 onClick={() => setShowTitleInfoModal(false)}
@@ -4562,7 +4798,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               <div>
                 <h3 className="font-bold text-white text-sm sm:text-base flex items-center gap-2">
                   <Languages className="w-4 h-4 text-white" />
-                  Dub Languages, Audio Tracks &amp; Subtitles (CC)
+                  Audio &amp; Subtitles
                 </h3>
                 <p className="text-[11px] text-neutral-400 mt-0.5">
                   Audio:{' '}
@@ -4593,7 +4829,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                     Dub Languages ({allDubOptions.length})
                   </p>
                   {isScanningDubs && (
-                    <span className="text-[10px] text-emerald-400 animate-pulse">Scanning all languages...</span>
+                    <span className="text-[10px] text-emerald-400 animate-pulse">Scanning…</span>
                   )}
                 </div>
                 {allDubOptions.length >= 5 && (
@@ -4603,7 +4839,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                       type="text"
                       value={dubSearchQuery}
                       onChange={(e) => setDubSearchQuery(e.target.value)}
-                      placeholder="Filter language (Hindi, French, Spanish...)"
+                      placeholder="Filter languages…"
                       className="w-full pl-8 pr-2.5 py-1.5 rounded bg-neutral-900 border border-neutral-700 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-white/40"
                     />
                   </div>
@@ -4684,19 +4920,39 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                         : 'text-neutral-300 hover:text-white hover:bg-neutral-800/80 border border-transparent'
                     }`}
                   >
-                    <span>{sub.label}</span>
+                    <span className="truncate">{sub.label}</span>
                     {playerOptions.subtitleIndex === sub.index && (
-                      <Check className="w-3.5 h-3.5 text-white" />
+                      <Check className="w-3.5 h-3.5 text-white shrink-0" />
                     )}
                   </button>
                 ))}
+                <label
+                  data-testid="upload-subtitle-btn"
+                  className="mt-2 w-full text-left px-2.5 py-2 rounded-md flex items-center justify-center gap-2 border border-dashed border-emerald-400/40 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/20 hover:border-emerald-400/70 transition-colors cursor-pointer font-semibold"
+                >
+                  <Upload className="w-3.5 h-3.5 shrink-0" />
+                  <span>Load .SRT / .VTT file</span>
+                  <input
+                    type="file"
+                    accept=".srt,.vtt,text/vtt"
+                    data-testid="upload-subtitle-input"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (file) {
+                        void handleUploadSubtitleFile(file);
+                      }
+                    }}
+                  />
+                </label>
               </div>
             </div>
 
             {!isOfflineMedia && (
               <div className="border-t border-neutral-800 pt-4 space-y-2">
                 <p className="text-[11px] font-bold uppercase tracking-wider text-neutral-400">
-                  All 24+ Dubbed Languages (Tap to Find / Switch)
+                  All Dubbed Languages
                 </p>
                 <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto pr-1 custom-scrollbar">
                   {SUPPORTED_DUB_LANGUAGES.map((lang) => {
@@ -4754,10 +5010,10 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                   id="server-drawer-title"
                   className="text-[11px] font-bold uppercase tracking-[0.07em] text-zinc-200"
                 >
-                  VIDQUEEN SERVERS
+                  SERVERS
                 </h3>
                 <p className="text-[12px] leading-snug text-zinc-400 mt-1">
-                  20 sources listed · Your pick is tried first. If it has nothing, VidQueen tries the others for you.
+                  Pick a source. Auto-failover switches automatically if unavailable.
                 </p>
               </div>
               <button
@@ -4938,10 +5194,10 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             <div className="flex items-start justify-between gap-3 pb-3 border-b border-white/10">
               <div>
                 <h3 id="download-quality-title" className="text-lg font-extrabold text-white">
-                  Choose Download Quality
+                  Download Quality
                 </h3>
                 <p className="text-xs text-white/55 mt-0.5">
-                  Downloads run smoothly in the background so you can keep browsing &amp; watch offline anytime.
+                  Downloads continue in the background.
                 </p>
               </div>
               <button
@@ -5139,6 +5395,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             room={partyRoom}
             members={partyMembers}
             messages={partyMessages}
+            typers={partyTypers}
             userId={partyUserIdRef.current}
             isConnecting={partyConnecting}
             errorText={partyError}
@@ -5148,6 +5405,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             onSendChat={handleSendPartyChat}
             onSendVoice={handleSendPartyVoice}
             onManualSync={handleManualPartySync}
+            onTypingChange={handleSendPartyTyping}
+            onToggleHostControl={handleTogglePartyHostControl}
+            onUpdateDisplayName={handleUpdatePartyDisplayName}
           />
         </React.Suspense>
       )}

@@ -134,7 +134,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     icon: React.ComponentType<{ className?: string }>;
   }> = [
     { id: 'downloads', label: `Downloads (${offlineRecords.length})`, icon: Download },
-    { id: 'watchlist', label: `Watch Later (${watchlistItems.length})`, icon: Bookmark },
+    { id: 'watchlist', label: `Saved (${watchlistItems.length})`, icon: Bookmark },
     { id: 'continue', label: `Continue (${continueEntries.length})`, icon: Clock },
     { id: 'history', label: `History (${historyItems.length})`, icon: History },
     { id: 'reminders', label: `Reminders (${reminders.length})`, icon: Bell }
@@ -148,10 +148,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       <div className="mb-7 flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-white/10 pb-5">
         <div>
           <span className="text-xs font-semibold uppercase tracking-wider text-white/65">
-            Personal Space
+            Personal
           </span>
           <h1 className="flix-display text-3xl sm:text-5xl text-white mt-1.5">
-            My Library
+            Library
           </h1>
         </div>
 
@@ -273,16 +273,16 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           ) : (
             <div className="rounded-3xl border border-white/10 bg-[#121216] px-6 py-16 text-center max-w-xl mx-auto">
               <Download className="mx-auto h-12 w-12 text-white/40 mb-3" />
-              <h2 className="text-lg font-bold text-white">No downloads in your library</h2>
+              <h2 className="text-lg font-bold text-white">No Downloads</h2>
               <p className="mt-1 text-xs text-white/55">
-                Download movies or episodes in your preferred language to watch offline anytime.
+                Download movies or episodes to watch offline.
               </p>
               <button
                 type="button"
                 onClick={() => onSelectTab('movies')}
                 className="mt-5 rounded-full bg-white px-5 py-2.5 text-xs font-bold text-[#0b0b0d] hover:bg-[#e8e8ea] cursor-pointer"
               >
-                Browse Movies
+                Browse
               </button>
             </div>
           )}
@@ -348,9 +348,9 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           ) : (
             <div className="rounded-3xl border border-white/10 bg-[#121216] px-6 py-16 text-center max-w-xl mx-auto">
               <Bookmark className="mx-auto h-12 w-12 text-white/40 mb-3" />
-              <h2 className="text-lg font-bold text-white">Your Watch Later list is empty</h2>
+              <h2 className="text-lg font-bold text-white">Nothing Saved</h2>
               <p className="mt-1 text-xs text-white/55">
-                Tap the + button on any movie or series to save it here for later.
+                Tap + on any title to save it for later.
               </p>
             </div>
           )}
@@ -417,9 +417,9 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           ) : (
             <div className="rounded-3xl border border-white/10 bg-[#121216] px-6 py-16 text-center max-w-xl mx-auto">
               <Clock className="mx-auto h-12 w-12 text-white/40 mb-3" />
-              <h2 className="text-lg font-bold text-white">Nothing paused right now</h2>
+              <h2 className="text-lg font-bold text-white">Nothing in Progress</h2>
               <p className="mt-1 text-xs text-white/55">
-                Start watching any movie or episode and resume right where you left off.
+                Start watching to resume where you left off.
               </p>
             </div>
           )}
@@ -462,8 +462,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           ) : (
             <div className="rounded-3xl border border-white/10 bg-[#121216] px-6 py-16 text-center max-w-xl mx-auto">
               <History className="mx-auto h-12 w-12 text-white/40 mb-3" />
-              <h2 className="text-lg font-bold text-white">No watch history</h2>
-              <p className="mt-1 text-xs text-white/55">Titles you watch will appear here.</p>
+              <h2 className="text-lg font-bold text-white">No History</h2>
+              <p className="mt-1 text-xs text-white/55">Titles you watch appear here.</p>
             </div>
           )}
         </div>
@@ -536,9 +536,9 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           ) : (
             <div className="rounded-3xl border border-white/10 bg-[#121216] px-6 py-16 text-center max-w-xl mx-auto">
               <Bell className="mx-auto h-12 w-12 text-white/40 mb-3" />
-              <h2 className="text-lg font-bold text-white">No active reminders</h2>
+              <h2 className="text-lg font-bold text-white">No Reminders</h2>
               <p className="mt-1 text-xs text-white/55">
-                Set reminders on upcoming shows and movies to get notified.
+                Set reminders on upcoming titles to get notified.
               </p>
             </div>
           )}

@@ -103,9 +103,9 @@ export const ProfilesModal: React.FC<ProfilesModalProps> = ({
               <Users className="h-4.5 w-4.5" />
             </span>
             <div>
-              <h2 className="text-lg font-extrabold tracking-tight">Who&apos;s watching?</h2>
+              <h2 className="text-lg font-extrabold tracking-tight">Who&apos;s Watching?</h2>
               <p className="text-xs text-white/55">
-                Add up to {MAX_PROFILES} profiles on this device.
+                Up to {MAX_PROFILES} profiles on this device.
               </p>
             </div>
           </div>
@@ -270,7 +270,7 @@ export const ProfilesModal: React.FC<ProfilesModalProps> = ({
                 className="h-4 w-4 rounded accent-white"
               />
               <span className="text-xs text-white/80 font-medium">
-                Kids Profile (prioritize Family, Animation &amp; Kids safe titles)
+                Kids Profile (Family-safe catalog)
               </span>
             </label>
 

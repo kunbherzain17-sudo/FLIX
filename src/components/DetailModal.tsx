@@ -574,7 +574,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                     className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-[#151518]/90 px-3.5 py-1 text-xs font-semibold text-white/90"
                   >
                     <span>
-                      Coming Soon · Official Trailer Only
+                      Coming Soon
                       {formattedReleaseDate ? ` · Premieres ${formattedReleaseDate}` : ''}
                     </span>
                   </p>
@@ -589,7 +589,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                       </p>
                       {isCheckingAudio && (
                         <span className="text-[11px] font-medium text-white/50">
-                          Checking available tracks…
+                          Checking audio…
                         </span>
                       )}
                     </div>
@@ -637,7 +637,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                     className="flix-detail-action-play flex items-center justify-center gap-2 px-7 text-sm sm:text-base font-bold transition-all cursor-pointer"
                   >
                     <Play className="h-4 w-4 fill-current" />
-                    {isUpcomingTrailerOnly ? 'Official Trailer' : 'Play Now'}
+                    {isUpcomingTrailerOnly ? 'Trailer' : 'Play'}
                   </button>
 
                   <button
@@ -833,7 +833,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                   {activeSeason && (
                     <span className="text-xs text-white/55">
                       · {activeSeason.name} ({activeSeason.episodes.length} Episodes
-                      {isLoadingSeasons ? ' · Updating...' : ''})
+                      {isLoadingSeasons ? ' · Updating…' : ''})
                     </span>
                   )}
                 </div>
@@ -871,7 +871,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                       className="inline-flex items-center gap-1.5 rounded-full border border-white/18 bg-[#191920] px-4 py-2 text-xs font-bold text-white hover:bg-white hover:text-[#0b0b0d] transition-colors cursor-pointer"
                     >
                       <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Batch Season</span>
+                      <span>Save Season</span>
                     </button>
                   )}
                 </div>
@@ -968,9 +968,9 @@ export const DetailModal: React.FC<DetailModalProps> = ({
             </div>
           )}
 
-          {/* Trailers & Extras */}
+          {/* Trailers & More */}
           <div className="pt-6 border-t border-white/10">
-            <h3 className="text-lg sm:text-xl font-bold text-white mb-4">Trailers &amp; extras</h3>
+            <h3 className="text-lg sm:text-xl font-bold text-white mb-4">Trailers &amp; More</h3>
             <button
               type="button"
               onClick={() => onWatchTrailer(media)}
@@ -994,9 +994,9 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                 </div>
               </div>
               <p className="mt-2 truncate text-sm font-semibold text-white">
-                {media.title} — Official Trailer
+                Official Trailer
               </p>
-              <p className="text-xs text-white/55">Trailer</p>
+              <p className="text-xs text-white/55">{media.title}</p>
             </button>
           </div>
 
@@ -1013,7 +1013,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
             if (credits.length === 0) return null;
             return (
               <div className="pt-6 border-t border-white/10" data-testid="detail-cast-crew">
-                <h3 className="text-lg sm:text-xl font-bold text-white mb-4">Cast &amp; crew</h3>
+                <h3 className="text-lg sm:text-xl font-bold text-white mb-4">Cast &amp; Crew</h3>
                 <div className="flex items-start gap-5 overflow-x-auto no-scrollbar pb-2">
                   {credits.slice(0, 12).map((person) => {
                     const initials = person.name
@@ -1096,16 +1096,18 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                             className="absolute inset-0 w-full h-full object-cover hd-thumbnail text-transparent transition-transform duration-300 group-hover:scale-[1.03]"
                           />
                         )}
-                        <span className="absolute top-2 right-2 text-[10px] font-semibold text-white bg-[#101014]/82 border border-white/15 px-2 py-0.5 rounded-full backdrop-blur">
-                          {item.runtime}
-                        </span>
                       </div>
                       <div className="p-3.5 space-y-1">
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="font-bold text-white truncate pr-2">
+                        <div className="flex items-center justify-between text-xs gap-2">
+                          <span className="font-bold text-white truncate">
                             {item.title}
                           </span>
-                          <span className="text-[#f5c451] shrink-0 font-semibold">★ {item.vote_average.toFixed(1)}</span>
+                          <span className="text-[#f5c451] shrink-0 font-semibold tabular-nums">
+                            ★ {item.vote_average.toFixed(1)}
+                            {item.runtime ? (
+                              <span className="text-white/50 font-normal"> · {item.runtime}</span>
+                            ) : null}
+                          </span>
                         </div>
                         <p className="text-[11px] text-white/55 line-clamp-2">
                           {ensureCleanSynopsis(item.overview, {

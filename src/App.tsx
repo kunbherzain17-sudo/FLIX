@@ -78,6 +78,8 @@ const loadAiMoodCuratorModal = () =>
   import('./components/AiMoodCuratorModal').then((m) => ({ default: m.AiMoodCuratorModal }));
 const loadLibraryView = () =>
   import('./components/LibraryView').then((m) => ({ default: m.LibraryView }));
+const loadStatusModal = () =>
+  import('./components/StatusModal').then((m) => ({ default: m.StatusModal }));
 
 const VideoPlayerModal = React.lazy(loadVideoPlayerModal);
 const DetailModal = React.lazy(loadDetailModal);
@@ -92,6 +94,7 @@ const ReportProblemModal = React.lazy(loadReportProblemModal);
 const PickOneModal = React.lazy(loadPickOneModal);
 const AiMoodCuratorModal = React.lazy(loadAiMoodCuratorModal);
 const LibraryView = React.lazy(loadLibraryView);
+const StatusModal = React.lazy(loadStatusModal);
 import { SmartGrowthPrompts } from './components/SmartGrowthPrompts';
 import {
   parseReferralCodeFromSearch,
@@ -307,6 +310,7 @@ export default function App() {
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
   const [isProfilesOpen, setIsProfilesOpen] = useState<boolean>(false);
   const [isReportOpen, setIsReportOpen] = useState<boolean>(false);
+  const [isStatusOpen, setIsStatusOpen] = useState<boolean>(false);
   const [isPickOneOpen, setIsPickOneOpen] = useState<boolean>(false);
   const [isAiMoodOpen, setIsAiMoodOpen] = useState<boolean>(false);
   const [activeProfileIsKids, setActiveProfileIsKids] = useState<boolean>(
@@ -1604,11 +1608,14 @@ export default function App() {
         ambienceGlow ? 'flix-ambience-on' : ''
       }`}
     >
-      {/* Shared SweetFox Top 10 notch clipPath */}
+      {/* Shared SweetFox Top 10 notch clipPaths (16:9 desktop + 2:3 mobile) */}
       <svg width="0" height="0" aria-hidden="true" className="pointer-events-none absolute">
         <defs>
           <clipPath id="stardusty-top10-notch" clipPathUnits="objectBoundingBox">
             <path d="M 0.1655 0 H 1 V 1 H 0 V 0.2625 A 0.0352 0.0625 0 0 1 0.0352 0.2000 H 0.0951 A 0.0352 0.0625 0 0 0 0.1303 0.1375 V 0.0625 A 0.0352 0.0625 0 0 1 0.1655 0 Z" />
+          </clipPath>
+          <clipPath id="stardusty-top10-notch-portrait" clipPathUnits="objectBoundingBox">
+            <path d="M 0.3200 0 H 1 V 1 H 0 V 0.1911 A 0.0667 0.0444 0 0 1 0.0667 0.1467 H 0.1866 A 0.0667 0.0444 0 0 0 0.2533 0.1023 V 0.0444 A 0.0667 0.0444 0 0 1 0.3200 0 Z" />
           </clipPath>
         </defs>
       </svg>
@@ -1704,6 +1711,7 @@ export default function App() {
               onToggleLike={handleLikeToggle}
               onShare={handleOpenShare}
               onSelectTab={handleSelectTab}
+              onOpenRandom={() => setIsPickOneOpen(true)}
             />
           </React.Suspense>
         ) : showAllContinueWatching ? (
@@ -1717,7 +1725,7 @@ export default function App() {
                   Continue Watching
                 </h1>
                 <p className="mt-1 text-xs sm:text-sm text-white/55">
-                  Resume right where you left off across movies and series.
+                  Resume across movies and series.
                 </p>
               </div>
               <div className="flex items-center gap-2.5 shrink-0">
@@ -1728,7 +1736,7 @@ export default function App() {
                     onClick={() => setIsConfirmingClearContinue(true)}
                     className="rounded-full border border-white/15 bg-[#151518] px-4 py-2 text-xs font-semibold text-white/85 hover:bg-red-900/40 hover:border-red-400/35 hover:text-white transition-colors cursor-pointer"
                   >
-                    Clear all
+                    Clear All
                   </button>
                 )}
                 <button
@@ -1737,7 +1745,7 @@ export default function App() {
                   onClick={() => setShowAllContinueWatching(false)}
                   className="rounded-full bg-white hover:bg-[#e8e8ea] px-5 py-2 text-xs font-bold text-[#0b0b0d] transition-colors cursor-pointer"
                 >
-                  Back to Home
+                  Back
                 </button>
               </div>
             </div>
@@ -1774,13 +1782,13 @@ export default function App() {
               </div>
             ) : (
               <div className="rounded-2xl border border-white/10 bg-[#141418] px-6 py-14 text-center space-y-4 max-w-lg mx-auto">
-                <p className="text-sm text-white/70">Nothing in Continue Watching right now.</p>
+                <p className="text-sm text-white/70">Nothing in Continue Watching.</p>
                 <button
                   type="button"
                   onClick={() => setShowAllContinueWatching(false)}
                   className="rounded-full bg-white hover:bg-[#e8e8ea] px-6 py-2.5 text-xs font-bold text-[#0b0b0d] cursor-pointer"
                 >
-                  Browse Home
+                  Home
                 </button>
               </div>
             )}
@@ -1837,7 +1845,7 @@ export default function App() {
                   onClick={() => setIsOttModalOpen(true)}
                   className="rounded-full border border-white/15 bg-[#151518] px-4 py-2 text-xs font-semibold text-white hover:bg-white/15 transition-colors cursor-pointer"
                 >
-                  Switch Service
+                  Switch
                 </button>
                 <button
                   type="button"
@@ -1848,7 +1856,7 @@ export default function App() {
                   }}
                   className="rounded-full bg-white hover:bg-[#e8e8ea] px-4 py-2 text-xs font-bold text-[#0b0b0d] transition-colors cursor-pointer shadow-sm"
                 >
-                  Clear Service
+                  Clear
                 </button>
               </div>
             </div>
@@ -1900,13 +1908,9 @@ export default function App() {
           <div className="max-w-[1600px] mx-auto flix-myflix-page pt-20 sm:pt-32 xl:pt-24 pb-24 sm:pb-16">
             <div className="flix-page-gutter flix-page-heading pb-6 flex flex-wrap items-end justify-between gap-4">
               <div>
-                <div className="flex items-center gap-2 text-sm font-semibold text-white/75">
-                  <span className="inline-grid h-5 w-5 place-items-center rounded bg-white text-[11px] font-black text-[#0b0b0d]">S</span>
-                  <span>Your activity</span>
-                </div>
-                <h1 className="flix-display text-3xl sm:text-5xl font-extrabold text-white mt-2">My Activity</h1>
+                <h1 className="flix-display text-3xl sm:text-5xl font-extrabold text-white">Activity</h1>
                 <p className="text-sm text-white/55 mt-1">
-                  Your viewing activity, saved items, and offline downloads stay on this device.
+                  Saved items, history, and downloads on this device.
                 </p>
               </div>
               <button
@@ -1915,13 +1919,13 @@ export default function App() {
                 className="inline-flex items-center gap-2 rounded-full border border-white/14 bg-[#151518] px-4 py-2 text-xs font-bold text-white hover:bg-white/15 cursor-pointer"
               >
                 <Download className="h-3.5 w-3.5 text-white/80" />
-                <span>Offline Downloads ({readyDownloadsCount})</span>
+                <span>Downloads ({readyDownloadsCount})</span>
               </button>
             </div>
             {[
               {
                 title: 'Continue Watching',
-                subtitle: 'Resume where you left off',
+                subtitle: 'In progress',
                 items: continueWatchingItems.length > 0 ? continueWatchingItems : historyItems.slice(0, 12)
               },
               {
@@ -1930,12 +1934,12 @@ export default function App() {
                 items: myListItems
               },
               {
-                title: 'Trailers You’ve Watched',
-                subtitle: 'Official trailers opened on Stardusty',
+                title: 'Watched Trailers',
+                subtitle: 'Recently previewed',
                 items: trailerItems
               },
               {
-                title: 'Watch It Again',
+                title: 'History',
                 subtitle: 'Recently played',
                 items: historyItems
               }
@@ -1975,10 +1979,10 @@ export default function App() {
                     <p className="text-xs text-white/50 mt-0.5">{section.subtitle}</p>
                     <p className="text-sm text-white/65 mt-3 rounded-xl border border-white/10 bg-[#141418] px-4 py-5">
                       {section.title === 'My List'
-                        ? 'Add something to My List and it will appear here.'
-                        : section.title === 'Trailers You’ve Watched'
-                          ? 'Watch an official trailer from details to see it here.'
-                          : 'Play something and it will appear here.'}
+                        ? 'Save titles to My List to see them here.'
+                        : section.title === 'Watched Trailers'
+                          ? 'Trailers you play appear here.'
+                          : 'Titles you watch appear here.'}
                     </p>
                   </div>
                 )}
@@ -1994,7 +1998,7 @@ export default function App() {
                 <span>My List</span>
               </h1>
               <p className="text-xs sm:text-sm text-white/55 mt-1">
-                Your saved movies and series
+                Saved movies and series
               </p>
             </div>
 
@@ -2020,15 +2024,15 @@ export default function App() {
                 <div className="w-16 h-16 rounded-full bg-[#151518] border border-white/12 flex items-center justify-center mx-auto text-white/75">
                   <Heart className="w-8 h-8" />
                 </div>
-                <h3 className="text-lg font-bold text-white">Your list is currently empty</h3>
+                <h3 className="text-lg font-bold text-white">My List is Empty</h3>
                 <p className="text-xs text-white/55">
-                  Add movies, series, anime, Bollywood, and dramas to your list to easily watch them later.
+                  Save movies, series, and anime to watch later.
                 </p>
                 <button
                   onClick={() => setActiveTab('home')}
                   className="px-6 py-2.5 bg-white hover:bg-[#e8e8ea] text-[#0b0b0d] font-bold text-xs rounded-full transition-all cursor-pointer"
                 >
-                  Browse Popular
+                  Explore
                 </button>
               </div>
             )}
@@ -2039,10 +2043,10 @@ export default function App() {
             <div className="flix-page-heading pb-4 border-b border-white/10 space-y-3">
               <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight flex items-center gap-2">
                 <Film className="w-6 h-6 text-white/80" />
-                <span>A to Z Complete Catalog Explorer</span>
+                <span>A–Z Index</span>
               </h1>
               <p className="text-xs sm:text-sm text-white/55">
-                Browse catalog alphabetically
+                Browse all titles alphabetically
               </p>
 
               {/* Alphabet Letter Filter */}
@@ -2162,21 +2166,21 @@ export default function App() {
                 <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4">
                   <div className="flex items-center gap-3">
                     <h2 className="text-xl sm:text-3xl font-extrabold text-white tracking-tight flex items-center gap-2">
-                      {activeTab === 'bollywood' && 'Bollywood & Hindi Cinema'}
+                      {activeTab === 'bollywood' && 'Hindi Cinema'}
                       {activeTab === 'sports' && (
                         <>
                           <Trophy className="w-5 h-5 text-white/80" />
-                          <span>Sports & Championship Documentaries</span>
+                          <span>Sports</span>
                         </>
                       )}
                       {activeTab === 'anime' && (
                         <>
                           <Flame className="w-5 h-5 text-white/80" />
-                          <span>Anime Catalog</span>
+                          <span>Anime</span>
                         </>
                       )}
-                      {activeTab === 'kdrama' && 'Asian & K-Drama'}
-                      {activeTab === 'pakistani' && 'Pakistani Drama Serials & Cinema'}
+                      {activeTab === 'kdrama' && 'K-Drama'}
+                      {activeTab === 'pakistani' && 'Pakistani'}
                       {activeTab === 'popular' && 'New & Popular'}
                     </h2>
                   </div>
@@ -2360,7 +2364,6 @@ export default function App() {
                           {continueWatchingItems.length > 0 && (
                             <MediaRow
                               title="Continue Watching"
-                              subtitle="Resume right where you left off"
                               sectionTestId="continue-watching-row"
                               items={continueWatchingItems}
                               progressMap={watchProgressMap}
@@ -2431,31 +2434,31 @@ export default function App() {
                       )}
                     </React.Fragment>
                   ))}
-                  <div className="flix-home-next-page flex flex-wrap items-center justify-center gap-3 px-4 mt-12">
+                  <div className="flix-home-next-page flex flex-wrap items-center justify-center gap-2.5 px-4 mt-14 pt-8 border-t border-white/[0.06] max-w-2xl mx-auto">
+                    <button
+                      type="button"
+                      onClick={() => handleSelectTab('nextpage')}
+                      className="inline-flex items-center justify-center rounded-full bg-white px-6 py-2.5 text-sm font-bold text-[#0b0b0d] transition-colors hover:bg-[#e8e8ea] cursor-pointer whitespace-nowrap"
+                    >
+                      Explore All
+                    </button>
                     <button
                       type="button"
                       data-testid="home-pick-one-button"
                       onClick={() => setIsPickOneOpen(true)}
-                      className="inline-flex items-center justify-center gap-2 rounded-full border border-white/20 bg-white px-6 py-2.5 text-sm font-bold text-[#0b0b0d] transition-all hover:bg-[#e8e8ea] shadow-[0_8px_24px_rgba(0,0,0,0.55)] cursor-pointer"
+                      className="inline-flex items-center justify-center gap-2 rounded-full border border-white/12 bg-white/[0.04] px-5 py-2.5 text-sm font-semibold text-white/90 transition-colors hover:bg-white/[0.1] hover:text-white cursor-pointer whitespace-nowrap"
                     >
-                      <Shuffle className="h-4 w-4" />
-                      <span>Pick One For Me</span>
+                      <Shuffle className="h-4 w-4 text-white/75" />
+                      <span>Random</span>
                     </button>
                     <button
                       type="button"
                       data-testid="home-ai-mood-button"
                       onClick={() => setIsAiMoodOpen(true)}
-                      className="inline-flex items-center justify-center gap-2 rounded-full border border-white/16 bg-[#141418] px-6 py-2.5 text-sm font-semibold text-white transition-all hover:bg-[#1f1f25] hover:border-white/30 shadow-[0_8px_24px_rgba(0,0,0,0.55)] cursor-pointer"
+                      className="inline-flex items-center justify-center gap-2 rounded-full border border-white/12 bg-white/[0.04] px-5 py-2.5 text-sm font-semibold text-white/90 transition-colors hover:bg-white/[0.1] hover:text-white cursor-pointer whitespace-nowrap"
                     >
-                      <Wand2 className="h-4 w-4 text-white/85" />
-                      <span>Mood Curator</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleSelectTab('nextpage')}
-                      className="inline-flex items-center justify-center rounded-full border border-white/14 bg-[#141418] px-7 py-2.5 text-sm font-medium text-white transition-all hover:bg-[#1f1f25] hover:border-white/30 shadow-[0_8px_24px_rgba(0,0,0,0.55)] cursor-pointer"
-                    >
-                      Discover
+                      <Wand2 className="h-4 w-4 text-white/75" />
+                      <span>Moods</span>
                     </button>
                   </div>
                 </>
@@ -2529,7 +2532,7 @@ export default function App() {
                       }}
                       className="inline-flex items-center justify-center rounded-full border border-white/14 bg-[#141418] px-7 py-2.5 text-sm font-medium text-white transition-all hover:bg-[#1f1f25] hover:border-white/30 shadow-[0_8px_24px_rgba(0,0,0,0.55)] cursor-pointer"
                     >
-                      Browse all movies
+                      All Movies
                     </button>
                   </div>
                 </>
@@ -2603,7 +2606,7 @@ export default function App() {
                       }}
                       className="inline-flex items-center justify-center rounded-full border border-white/14 bg-[#141418] px-7 py-2.5 text-sm font-medium text-white transition-all hover:bg-[#1f1f25] hover:border-white/30 shadow-[0_8px_24px_rgba(0,0,0,0.55)] cursor-pointer"
                     >
-                      Browse all series
+                      All Series
                     </button>
                   </div>
                 </>
@@ -2918,6 +2921,15 @@ export default function App() {
         </React.Suspense>
       )}
 
+      {isStatusOpen && (
+        <React.Suspense fallback={null}>
+          <StatusModal
+            isOpen={isStatusOpen}
+            onClose={() => setIsStatusOpen(false)}
+          />
+        </React.Suspense>
+      )}
+
       {isPickOneOpen && (
         <React.Suspense fallback={null}>
           <PickOneModal
@@ -2967,7 +2979,7 @@ export default function App() {
               Clear Continue Watching?
             </h3>
             <p className="mt-2 text-xs text-white/65 leading-relaxed">
-              This will remove your saved resume progress across all titles on this device.
+              Remove resume progress across all titles on this device?
             </p>
             <div className="mt-6 flex items-center justify-end gap-2.5">
               <button
@@ -3001,14 +3013,13 @@ export default function App() {
         >
           <div className="w-full max-w-md rounded-2xl border border-white/15 bg-[#121216] p-6 text-white shadow-[0_24px_64px_rgba(0,0,0,0.9)]">
             <span className="inline-flex items-center rounded-md border border-white/20 bg-white/10 px-2.5 py-0.5 text-[11px] font-bold tracking-wider uppercase text-white">
-              18+ Adults Only
+              18+ Mature
             </span>
             <h3 id="erotic-gate-title" className="mt-3 text-xl font-extrabold tracking-tight">
-              EROTIC Genre Verification
+              Mature Content
             </h3>
             <p className="mt-2 text-sm text-white/65 leading-relaxed">
-              This section contains mature, sexually explicit 18+ films and series intended strictly
-              for adult viewers. By continuing, you confirm you are at least 18 years old.
+              Confirm you are 18 or older to view mature titles.
             </p>
             <div className="mt-6 flex items-center justify-end gap-2.5">
               <button
@@ -3020,7 +3031,7 @@ export default function App() {
                 }}
                 className="rounded-full border border-white/15 bg-white/[0.06] px-4 py-2 text-xs font-semibold text-white/85 hover:bg-white/12 cursor-pointer"
               >
-                Go Back
+                Cancel
               </button>
               <button
                 type="button"
@@ -3101,6 +3112,8 @@ export default function App() {
         onOpenOttModal={() => setIsOttModalOpen(true)}
         onOpenSettings={() => setIsSettingsOpen(true)}
         onOpenReport={() => setIsReportOpen(true)}
+        onOpenStatus={() => setIsStatusOpen(true)}
+        onOpenRandom={() => setIsPickOneOpen(true)}
       />
     </div>
   );

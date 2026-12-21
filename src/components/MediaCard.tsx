@@ -9,7 +9,12 @@ import {
 import { shareMedia } from '../utils/mediaSharing';
 import { prewarmMediaStream } from '../utils/streamPrewarmer';
 import { isComingSoonMedia } from '../utils/catalogRules';
-import { isPosterReady, markPosterReady } from '../utils/posterPrecache';
+import {
+  isPosterReady,
+  markPosterReady,
+  normalizePosterCacheKey,
+  shouldUseMobilePortraitPoster
+} from '../utils/posterPrecache';
 
 interface MediaCardProps {
   media: MediaItem;
@@ -45,18 +50,31 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
   onShare
 }) => {
   const isLandscape = true;
-  const artworkPath = media.backdrop_path || media.poster_path;
-  const artworkKind = 'backdrop';
+  const useMobilePortraitPoster = shouldUseMobilePortraitPoster({
+    progressPercent,
+    isLive: media.isLive
+  });
+  const desktopArtworkPath = media.backdrop_path || media.poster_path;
+  const mobileArtworkPath = useMobilePortraitPoster
+    ? media.poster_path || media.backdrop_path
+    : desktopArtworkPath;
   const artworkSize = 'w500';
   const imageSizes = layout === 'grid' ? '(min-width: 1024px) 380px, 280px' : '(min-width: 640px) 420px, 280px';
-  const nextPosterSrc = artworkPath ? getOptimizedImageUrl(artworkPath, artworkSize) : '';
+  const nextPosterSrc = desktopArtworkPath ? getOptimizedImageUrl(desktopArtworkPath, artworkSize) : '';
+  const nextMobilePosterSrc = mobileArtworkPath ? getOptimizedImageUrl(mobileArtworkPath, artworkSize) : '';
   const [posterSrc, setPosterSrc] = useState<string>(nextPosterSrc);
+  const [mobilePosterSrc, setMobilePosterSrc] = useState<string>(nextMobilePosterSrc);
   const [attemptedLiveResolve, setAttemptedLiveResolve] = useState<boolean>(false);
-  const [isImageFailed, setIsImageFailed] = useState<boolean>(!nextPosterSrc);
+  const [isImageFailed, setIsImageFailed] = useState<boolean>(!nextPosterSrc && !nextMobilePosterSrc);
+  const isMobileOnInit =
+    useMobilePortraitPoster &&
+    typeof window !== 'undefined' &&
+    window.matchMedia('(max-width: 767px)').matches;
+  const initialActiveSrc = isMobileOnInit ? nextMobilePosterSrc : nextPosterSrc;
   const [isImageLoaded, setIsImageLoaded] = useState<boolean>(
-    Boolean(nextPosterSrc && isPosterReady(nextPosterSrc))
+    Boolean(initialActiveSrc && isPosterReady(initialActiveSrc))
   );
-  const imageIdentity = `${media.media_type}:${media.id}:${media.tmdbId}:${artworkPath || ''}`;
+  const imageIdentity = `${media.media_type}:${media.id}:${media.tmdbId}:${desktopArtworkPath || ''}:${mobileArtworkPath || ''}`;
   const imageIdentityRef = useRef(imageIdentity);
   imageIdentityRef.current = imageIdentity;
   const failedUrlsRef = useRef<Set<string>>(new Set());
@@ -83,61 +101,106 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
   useEffect(() => {
     failedUrlsRef.current.clear();
     setPosterSrc((prev) => (prev === nextPosterSrc ? prev : nextPosterSrc));
+    setMobilePosterSrc((prev) => (prev === nextMobilePosterSrc ? prev : nextMobilePosterSrc));
     setAttemptedLiveResolve(false);
-    setIsImageFailed(!nextPosterSrc);
+    setIsImageFailed(!nextPosterSrc && !nextMobilePosterSrc);
     const activeCurrentSrc = imgRef.current?.currentSrc;
+    const isMobile =
+      useMobilePortraitPoster &&
+      typeof window !== 'undefined' &&
+      window.matchMedia('(max-width: 767px)').matches;
+    const expectedSrc = isMobile ? nextMobilePosterSrc : nextPosterSrc;
     const alreadyComplete = Boolean(
-      (nextPosterSrc && isPosterReady(nextPosterSrc)) ||
+      (expectedSrc && isPosterReady(expectedSrc)) ||
         (activeCurrentSrc && isPosterReady(activeCurrentSrc)) ||
         (imgRef.current &&
           imgRef.current.complete &&
           imgRef.current.naturalWidth > 0 &&
-          nextPosterSrc)
+          expectedSrc)
     );
     if (alreadyComplete) {
-      markPosterReady(nextPosterSrc);
+      markPosterReady(expectedSrc);
       markPosterReady(activeCurrentSrc);
     }
     setIsImageLoaded(alreadyComplete);
-  }, [imageIdentity, nextPosterSrc]);
+  }, [imageIdentity, nextPosterSrc, nextMobilePosterSrc, useMobilePortraitPoster]);
 
   useEffect(() => {
-    if (nextPosterSrc || attemptedLiveResolve) return;
+    if (nextPosterSrc || nextMobilePosterSrc || attemptedLiveResolve) return;
     setAttemptedLiveResolve(true);
     const requestIdentity = imageIdentity;
     void resolveLiveArtworkForMedia(media).then((resolved) => {
-      const candidates = [resolved.backdrop, resolved.poster];
-      for (const art of candidates) {
+      const desktopCandidates = [resolved.backdrop, resolved.poster];
+      const mobileCandidates = useMobilePortraitPoster
+        ? [resolved.poster, resolved.backdrop]
+        : desktopCandidates;
+      let updated = false;
+      for (const art of desktopCandidates) {
         if (!art) continue;
         const candidateUrl = getOptimizedImageUrl(art, artworkSize);
         if (
           imageIdentityRef.current === requestIdentity &&
           candidateUrl &&
-          !failedUrlsRef.current.has(candidateUrl)
+          !failedUrlsRef.current.has(normalizePosterCacheKey(candidateUrl))
         ) {
           setPosterSrc(candidateUrl);
-          setIsImageFailed(false);
-          setIsImageLoaded(false);
-          return;
+          updated = true;
+          break;
         }
       }
+      for (const art of mobileCandidates) {
+        if (!art) continue;
+        const candidateUrl = getOptimizedImageUrl(art, artworkSize);
+        if (
+          imageIdentityRef.current === requestIdentity &&
+          candidateUrl &&
+          !failedUrlsRef.current.has(normalizePosterCacheKey(candidateUrl))
+        ) {
+          setMobilePosterSrc(candidateUrl);
+          updated = true;
+          break;
+        }
+      }
+      if (updated && imageIdentityRef.current === requestIdentity) {
+        setIsImageFailed(false);
+        setIsImageLoaded(false);
+      }
     });
-  }, [nextPosterSrc, attemptedLiveResolve, imageIdentity, media, artworkSize]);
+  }, [nextPosterSrc, nextMobilePosterSrc, attemptedLiveResolve, imageIdentity, media, artworkSize, useMobilePortraitPoster]);
 
   const handlePosterError = () => {
-    if (posterSrc) {
-      failedUrlsRef.current.add(posterSrc);
+    const failedSrc = imgRef.current?.currentSrc || (useMobilePortraitPoster ? mobilePosterSrc : posterSrc) || posterSrc;
+    const failedKey = normalizePosterCacheKey(failedSrc);
+    if (failedKey) {
+      failedUrlsRef.current.add(failedKey);
     }
-    const altOwnArtwork = media.poster_path;
-    const altOwnUrl =
-      altOwnArtwork && altOwnArtwork !== artworkPath
-        ? getOptimizedImageUrl(altOwnArtwork, artworkSize)
-        : '';
-    if (altOwnUrl && altOwnUrl !== posterSrc && !failedUrlsRef.current.has(altOwnUrl)) {
-      setPosterSrc(altOwnUrl);
-      setIsImageFailed(false);
-      setIsImageLoaded(false);
-      return;
+
+    const isMobile =
+      useMobilePortraitPoster &&
+      typeof window !== 'undefined' &&
+      window.matchMedia('(max-width: 767px)').matches;
+
+    if (isMobile) {
+      const desktopKey = normalizePosterCacheKey(posterSrc);
+      if (posterSrc && posterSrc !== mobilePosterSrc && (!desktopKey || !failedUrlsRef.current.has(desktopKey))) {
+        setMobilePosterSrc(posterSrc);
+        setIsImageFailed(false);
+        setIsImageLoaded(false);
+        return;
+      }
+    } else {
+      const altOwnArtwork = media.poster_path;
+      const altOwnUrl =
+        altOwnArtwork && altOwnArtwork !== desktopArtworkPath
+          ? getOptimizedImageUrl(altOwnArtwork, artworkSize)
+          : '';
+      const altKey = normalizePosterCacheKey(altOwnUrl);
+      if (altOwnUrl && altOwnUrl !== posterSrc && (!altKey || !failedUrlsRef.current.has(altKey))) {
+        setPosterSrc(altOwnUrl);
+        setIsImageFailed(false);
+        setIsImageLoaded(false);
+        return;
+      }
     }
 
     setIsImageFailed(true);
@@ -146,21 +209,42 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
     setAttemptedLiveResolve(true);
     const requestIdentity = imageIdentity;
     void resolveLiveArtworkForMedia(media).then((resolved) => {
-      const candidates = [resolved.backdrop, resolved.poster];
-      for (const art of candidates) {
+      const desktopCandidates = [resolved.backdrop, resolved.poster];
+      const mobileCandidates = useMobilePortraitPoster
+        ? [resolved.poster, resolved.backdrop]
+        : desktopCandidates;
+      let resolvedAny = false;
+      for (const art of desktopCandidates) {
         if (!art) continue;
         const candidateUrl = getOptimizedImageUrl(art, artworkSize);
         if (
           imageIdentityRef.current === requestIdentity &&
           candidateUrl &&
           candidateUrl !== nextPosterSrc &&
-          !failedUrlsRef.current.has(candidateUrl)
+          !failedUrlsRef.current.has(normalizePosterCacheKey(candidateUrl))
         ) {
           setPosterSrc(candidateUrl);
-          setIsImageFailed(false);
-          setIsImageLoaded(false);
-          return;
+          resolvedAny = true;
+          break;
         }
+      }
+      for (const art of mobileCandidates) {
+        if (!art) continue;
+        const candidateUrl = getOptimizedImageUrl(art, artworkSize);
+        if (
+          imageIdentityRef.current === requestIdentity &&
+          candidateUrl &&
+          candidateUrl !== nextMobilePosterSrc &&
+          !failedUrlsRef.current.has(normalizePosterCacheKey(candidateUrl))
+        ) {
+          setMobilePosterSrc(candidateUrl);
+          resolvedAny = true;
+          break;
+        }
+      }
+      if (resolvedAny && imageIdentityRef.current === requestIdentity) {
+        setIsImageFailed(false);
+        setIsImageLoaded(false);
       }
     });
   };
@@ -174,9 +258,9 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
   const bottomRibbonLabel =
     media.catalogNote ||
     (isUpcomingTrailerOnly
-      ? 'Official Trailer'
+      ? 'Trailer'
       : media.catalogStatus === 'new-episode'
-      ? 'New Episodes'
+      ? 'New'
       : '');
 
   const render4KBadge = show4KBadge && rank === undefined && !bottomRibbonLabel && !isUpcomingTrailerOnly;
@@ -186,9 +270,11 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
   const containerWidthClass =
     layout === 'grid'
       ? 'w-full min-w-0'
-      : rank !== undefined
-        ? 'flix-top10-card flex-none w-[238px] sm:w-[284px] min-w-0'
-        : 'flex-none w-[250px] sm:w-[clamp(268px,24vw,346px)] min-w-0';
+      : useMobilePortraitPoster
+        ? rank !== undefined
+          ? 'flix-top10-card flex-none w-[clamp(136px,38.5vw,176px)] md:w-[284px] min-w-0'
+          : 'flex-none w-[clamp(136px,38.5vw,176px)] md:w-[clamp(268px,24vw,346px)] min-w-0'
+        : 'flex-none w-[250px] md:w-[clamp(268px,24vw,346px)] min-w-0';
 
   return (
     <article
@@ -207,7 +293,9 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
         )}
 
         <div
-          className={`media-card-frame relative w-full overflow-hidden rounded-[12px] bg-[#0f0f0f] aspect-video ${
+          className={`media-card-frame relative w-full overflow-hidden rounded-[12px] bg-[#0f0f0f] ${
+            useMobilePortraitPoster ? 'aspect-[2/3] md:aspect-video' : 'aspect-video'
+          } ${
             rank !== undefined ? 'flix-top10-artwork' : ''
           }`}
         >
@@ -233,47 +321,67 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
             }
             data-testid="media-card-poster"
           >
-            {posterSrc && (
-              <img
-                ref={imgRef}
-                src={posterSrc}
-                srcSet={getResponsiveSrcSet(posterSrc, 'card')}
-                sizes={imageSizes}
-                alt={media.title}
-                onLoad={() => {
-                  const loadedSrc = imgRef.current?.currentSrc || posterSrc;
-                  markPosterReady(posterSrc);
-                  markPosterReady(loadedSrc);
-                  setIsImageFailed(false);
-                  setIsImageLoaded(true);
-                }}
-                onError={handlePosterError}
-                className={`h-full w-full object-cover ${
-                  isLandscape && (!media.backdrop_path || media.backdrop_path === media.poster_path)
-                    ? 'object-[center_20%]'
-                    : ''
-                } text-transparent transition-transform duration-300 group-hover:scale-[1.04] ${
-                  isImageFailed ? 'opacity-0 pointer-events-none' : 'opacity-100'
-                }`}
-                loading={eager ? 'eager' : 'lazy'}
-                fetchPriority={eager ? 'high' : 'auto'}
-                decoding="async"
-              />
+            {(posterSrc || mobilePosterSrc) && (
+              <picture className="contents">
+                {useMobilePortraitPoster && mobilePosterSrc && mobilePosterSrc !== posterSrc && (
+                  <source
+                    media="(max-width: 767px)"
+                    srcSet={getResponsiveSrcSet(mobilePosterSrc, 'card') || mobilePosterSrc}
+                    sizes={
+                      layout === 'grid'
+                        ? '(max-width: 767px) 46vw, 380px'
+                        : '(max-width: 767px) 40vw, 420px'
+                    }
+                  />
+                )}
+                <img
+                  ref={imgRef}
+                  src={posterSrc || mobilePosterSrc}
+                  srcSet={getResponsiveSrcSet(posterSrc || mobilePosterSrc, 'card')}
+                  sizes={imageSizes}
+                  alt={media.title}
+                  onLoad={() => {
+                    const loadedSrc = imgRef.current?.currentSrc || posterSrc || mobilePosterSrc;
+                    markPosterReady(posterSrc);
+                    markPosterReady(mobilePosterSrc);
+                    markPosterReady(loadedSrc);
+                    setIsImageFailed(false);
+                    setIsImageLoaded(true);
+                  }}
+                  onError={handlePosterError}
+                  className={`h-full w-full object-cover ${
+                    isLandscape && (!media.backdrop_path || media.backdrop_path === media.poster_path)
+                      ? 'md:object-[center_20%]'
+                      : ''
+                  } text-transparent transition-transform duration-300 md:group-hover:scale-[1.04] ${
+                    isImageFailed ? 'opacity-0 pointer-events-none' : 'opacity-100'
+                  }`}
+                  loading={eager ? 'eager' : 'lazy'}
+                  fetchPriority={eager ? 'high' : 'auto'}
+                  decoding="async"
+                />
+              </picture>
             )}
           </button>
 
           {bottomRibbonLabel && rank === undefined && (
-            <span className="absolute left-2.5 top-2.5 z-20 max-w-[calc(100%-1.25rem)] truncate rounded-md border border-white/15 bg-[#101014]/92 px-2 py-0.5 text-[10px] font-bold text-white">
+            <span
+              className={`${
+                useMobilePortraitPoster ? 'hidden md:inline-flex' : 'inline-flex'
+              } absolute left-2.5 top-2.5 z-20 max-w-[calc(100%-1.25rem)] truncate rounded-md border border-white/15 bg-[#101014]/92 px-2 py-0.5 text-[10px] font-bold text-white`}
+            >
               {bottomRibbonLabel}
             </span>
           )}
 
           {render4KBadge && (
-            <span className="kino-4k-badge">4K</span>
+            <span className={`kino-4k-badge ${useMobilePortraitPoster ? 'hidden md:inline-flex' : ''}`}>
+              4K
+            </span>
           )}
 
-          {/* SweetFox Hover Overlay: centered frosted circle play cue + top-right glass circles */}
-          <div className="pointer-events-none absolute inset-0 z-30 opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-within:opacity-100 bg-gradient-to-t from-black/65 via-transparent to-black/25">
+          {/* SweetFox Hover Overlay (desktop): centered frosted circle play cue + top-right glass circles */}
+          <div className="hidden md:block pointer-events-none absolute inset-0 z-30 opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-within:opacity-100 bg-gradient-to-t from-black/65 via-transparent to-black/25">
             <span
               aria-hidden="true"
               className="kino-card-play flix-card-play-pill pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
@@ -351,8 +459,8 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
         </div>
       </div>
 
-      {/* SweetFox 2-line caption: white SemiBold title + muted rgba(255,255,255,0.56) meta */}
-      <div className="px-0.5 pt-2.5">
+      {/* Artwork-only on mobile browse posters; full 2-line caption on desktop, Continue Watching, and Live TV */}
+      <div className={useMobilePortraitPoster ? 'hidden md:block px-0.5 pt-2.5' : 'px-0.5 pt-2.5'}>
         <button
           type="button"
           onClick={() => onMoreInfo(media)}
@@ -374,7 +482,7 @@ const MediaCardComponent: React.FC<MediaCardProps> = ({
         ) : (
           <p className="mt-1 truncate text-[13px] sm:text-[15px] leading-[20px] text-white/56 tabular-nums">
             {typeof progressPercent === 'number' && progressPercent > 0 ? (
-              resumeLabel ? `${resumeLabel} · ${progressPercent}% watched` : `${progressPercent}% watched`
+              resumeLabel ? `${resumeLabel} · ${progressPercent}%` : `${progressPercent}%`
             ) : media.isLive ? (
               `LIVE · ${media.channelGroup || media.genres[1] || media.genres[0] || 'Broadcast'}`
             ) : (

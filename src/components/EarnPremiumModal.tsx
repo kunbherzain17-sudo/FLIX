@@ -131,12 +131,12 @@ export const EarnPremiumModal: React.FC<EarnPremiumModalProps> = ({
 
           <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/30 bg-amber-300/12 px-2.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wider text-amber-200">
             <Crown className="h-3 w-3" />
-            <span>Free Premium Rewards</span>
+            <span>Rewards</span>
           </div>
           <h2 className="mt-2.5 text-xl sm:text-2xl font-extrabold tracking-tight leading-tight">
-            Invite 1 New User,
+            Invite a Friend,
             <br />
-            Get 1 Day Free Premium
+            Get 1 Day Free
           </h2>
           <p className="mt-1.5 text-xs text-white/60">
             {passActive
@@ -148,10 +148,10 @@ export const EarnPremiumModal: React.FC<EarnPremiumModalProps> = ({
             type="button"
             data-testid="invite-and-get-premium-cta"
             onClick={handleShareNative}
-            className="mt-4 w-full inline-flex items-center justify-center gap-2 rounded-full bg-[#f5df9c] hover:bg-[#fae8b0] px-5 py-3 text-sm font-black tracking-wide text-[#11100a] shadow-[0_12px_30px_rgba(245,223,156,0.22)] cursor-pointer transition-colors"
+            className="mt-4 w-full inline-flex items-center justify-center gap-2 rounded-full bg-[#f5df9c] hover:bg-[#fae8b0] px-5 py-3 text-sm font-semibold tracking-tight text-[#11100a] shadow-[0_12px_30px_rgba(245,223,156,0.22)] cursor-pointer transition-colors"
           >
             <Share2 className="h-4 w-4" />
-            <span>INVITE &amp; GET PREMIUM</span>
+            <span>Invite &amp; Get Free Pass</span>
           </button>
         </div>
 
@@ -164,18 +164,18 @@ export const EarnPremiumModal: React.FC<EarnPremiumModalProps> = ({
             {[
               {
                 step: '1',
-                title: 'Invite a NEW FRIEND',
-                desc: 'Share your personal invite link or code.'
+                title: 'Invite a Friend',
+                desc: 'Share your invite link or code.'
               },
               {
                 step: '2',
-                title: 'Friend Gets 1 Day Free Premium',
+                title: 'Friend Gets 1 Day Free',
                 desc: 'They open your link or enter your code.'
               },
               {
                 step: '3',
-                title: 'You Get 1 Day Free Premium',
-                desc: 'Both unlock ad-free 4K streaming & +100 pts automatically.'
+                title: 'You Earn 1 Day Free',
+                desc: 'Both unlock ad-free 4K streaming & +100 pts.'
               }
             ].map((row) => (
               <div key={row.step} className="flex items-start gap-3">
@@ -213,12 +213,12 @@ export const EarnPremiumModal: React.FC<EarnPremiumModalProps> = ({
             {/* Tiered Loyalty Milestones */}
             <div className="mt-3 pt-3 border-t border-white/10 space-y-2">
               <p className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
-                Tiered Loyalty Milestones
+                Milestones
               </p>
               <div className="space-y-1.5">
                 {[
                   { count: 1, reward: '+1 Day Ad-Free Pass', unlocked: state.rewardDaysEarned >= 1 },
-                  { count: 3, reward: '+7 Days VIP Pass &amp; 4K Badge', unlocked: state.rewardDaysEarned >= 3 },
+                  { count: 3, reward: '+7 Days VIP Pass & 4K Badge', unlocked: state.rewardDaysEarned >= 3 },
                   { count: 5, reward: '30-Day Stardusty Plus Pass', unlocked: state.rewardDaysEarned >= 5 }
                 ].map((tier) => (
                   <div key={tier.count} className={`flex items-center justify-between rounded-xl px-3 py-2 text-xs border ${tier.unlocked ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200 font-semibold' : 'border-white/10 bg-white/[0.03] text-white/60'}`}>

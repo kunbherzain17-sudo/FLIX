@@ -136,7 +136,7 @@ const PersonalizedMediaRowComponent: React.FC<PersonalizedMediaRowProps> = ({
           <button
             type="button"
             onClick={() => handleScroll('left')}
-            className="hidden sm:grid place-items-center absolute left-4 top-[38%] -translate-y-1/2 z-30 h-10 w-10 rounded-full border border-white/15 bg-[#121216]/85 backdrop-blur-md text-white opacity-90 hover:opacity-100 hover:bg-white/20 transition-all cursor-pointer shadow-lg"
+            className="hidden md:grid place-items-center absolute left-4 top-[38%] -translate-y-1/2 z-30 h-10 w-10 rounded-full border border-white/15 bg-[#121216]/85 backdrop-blur-md text-white opacity-90 hover:opacity-100 hover:bg-white/20 transition-all cursor-pointer shadow-lg"
             aria-label="Scroll left"
           >
             <ChevronLeft className="w-5 h-5" />
@@ -179,7 +179,7 @@ const PersonalizedMediaRowComponent: React.FC<PersonalizedMediaRowProps> = ({
           <button
             type="button"
             onClick={() => handleScroll('right')}
-            className="hidden sm:grid place-items-center absolute right-4 top-[38%] -translate-y-1/2 z-30 h-10 w-10 rounded-full border border-white/15 bg-[#121216]/85 backdrop-blur-md text-white opacity-90 hover:opacity-100 hover:bg-white/20 transition-all cursor-pointer shadow-lg"
+            className="hidden md:grid place-items-center absolute right-4 top-[38%] -translate-y-1/2 z-30 h-10 w-10 rounded-full border border-white/15 bg-[#121216]/85 backdrop-blur-md text-white opacity-90 hover:opacity-100 hover:bg-white/20 transition-all cursor-pointer shadow-lg"
             aria-label="Scroll right"
           >
             <ChevronRight className="w-5 h-5" />
@@ -187,7 +187,7 @@ const PersonalizedMediaRowComponent: React.FC<PersonalizedMediaRowProps> = ({
         )}
       </div>
       ) : (
-        <div className="flix-page-gutter h-[250px] sm:h-[268px]" aria-hidden="true" />
+        <div className="flix-page-gutter h-[225px] md:h-[268px]" aria-hidden="true" />
       )}
     </section>
   );

@@ -3,7 +3,12 @@ import assert from 'node:assert/strict';
 import {
   appendPartyMessageIdempotent,
   buildPartyInviteUrl,
+  canUserControlPlayback,
+  formatTypingIndicatorText,
   formatVoiceDuration,
+  formatWhatsAppTime,
+  getMemberInitials,
+  getMemberWhatsAppColor,
   isValidWatchPartyAudioDataUrl,
   normalizePartyRoomCode,
   parsePartyCodeFromSearch,
@@ -64,4 +69,68 @@ test('formatVoiceDuration formats voice lengths cleanly', () => {
   assert.equal(formatVoiceDuration(0), '0:01');
   assert.equal(formatVoiceDuration(5.4), '0:05');
   assert.equal(formatVoiceDuration(65), '1:05');
+});
+
+test('formatTypingIndicatorText formats 1, 2, and many typers while ignoring self', () => {
+  assert.equal(formatTypingIndicatorText([{ id: 'me', name: 'Ayaan' }], 'me'), null);
+  assert.equal(
+    formatTypingIndicatorText(
+      [
+        { id: 'me', name: 'Ayaan' },
+        { id: 'u1', name: 'Ali' },
+        { id: 'u1', name: 'Ali' }
+      ],
+      'me'
+    ),
+    'Ali is typing...'
+  );
+  assert.equal(
+    formatTypingIndicatorText(
+      [
+        { id: 'u1', name: 'Ali' },
+        { id: 'u2', name: 'Sara' }
+      ],
+      'me'
+    ),
+    'Ali and Sara are typing...'
+  );
+  assert.equal(
+    formatTypingIndicatorText(
+      [
+        { id: 'u1', name: 'Ali' },
+        { id: 'u2', name: 'Sara' },
+        { id: 'u3', name: 'Zoya' },
+        { id: 'u4', name: 'Bilal' }
+      ],
+      'me'
+    ),
+    'Ali, Sara and 2 others are typing...'
+  );
+});
+
+test('canUserControlPlayback enforces host-only lock while allowing open mode', () => {
+  assert.equal(canUserControlPlayback({ room: null, userId: 'u2' }), true);
+  assert.equal(
+    canUserControlPlayback({ room: { hostId: 'u1', hostOnlyControl: true }, userId: 'u1' }),
+    true
+  );
+  assert.equal(
+    canUserControlPlayback({ room: { hostId: 'u1', hostOnlyControl: true }, userId: 'u2' }),
+    false
+  );
+  assert.equal(
+    canUserControlPlayback({ room: { hostId: 'u1', hostOnlyControl: false }, userId: 'u2' }),
+    true
+  );
+});
+
+test('WhatsApp group helper formatters return stable colors, initials, and timestamps', () => {
+  const c1 = getMemberWhatsAppColor('user-alpha');
+  const c2 = getMemberWhatsAppColor('user-alpha');
+  assert.equal(c1, c2);
+  assert.match(c1, /^#[0-9a-f]{6}$/i);
+  assert.equal(getMemberInitials('Ali Khan'), 'AK');
+  assert.equal(getMemberInitials('Zoya'), 'ZO');
+  assert.equal(formatWhatsAppTime(0), '');
+  assert.ok(formatWhatsAppTime(Date.now()).length >= 4);
 });

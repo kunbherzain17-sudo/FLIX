@@ -6,6 +6,11 @@ export interface WatchPartyMember {
   isHost: boolean;
 }
 
+export interface WatchPartyTyper {
+  id: string;
+  name: string;
+}
+
 export interface WatchPartyChatMessage {
   id: string;
   senderId: string;
@@ -33,6 +38,8 @@ export interface WatchPartyMediaRef {
 export interface WatchPartyRoomSnapshot {
   code: string;
   hostId: string;
+  hostOnlyControl?: boolean;
+  typers?: WatchPartyTyper[];
   media: WatchPartyMediaRef | null;
   isPlaying: boolean;
   currentTime: number;
@@ -71,6 +78,16 @@ export function getWatchPartyUserName(): string {
   } catch {
     return 'Viewer';
   }
+}
+
+export function setWatchPartyUserName(name: string): string {
+  const clean = String(name || '').trim().replace(/\s+/g, ' ').slice(0, 24) || 'Viewer';
+  try {
+    localStorage.setItem('flix_profile_name', clean);
+  } catch {
+    // ignore storage quota errors
+  }
+  return clean;
 }
 
 export function normalizePartyRoomCode(raw: string): string {
@@ -170,13 +187,82 @@ export function pickSupportedAudioRecorderMimeType(): string {
 export function appendPartyMessageIdempotent(
   messages: readonly WatchPartyChatMessage[],
   incoming: WatchPartyChatMessage,
-  maxMessages: number = 80
+  maxMessages: number = 200
 ): WatchPartyChatMessage[] {
   if (messages.some((m) => m.id === incoming.id)) {
     return [...messages];
   }
   const next = [...messages, incoming];
   return next.length > maxMessages ? next.slice(next.length - maxMessages) : next;
+}
+
+const WHATSAPP_SENDER_PALETTE = [
+  '#53bdeb',
+  '#ff8a65',
+  '#a5d6a7',
+  '#f48fb1',
+  '#ffd54f',
+  '#80cbc4',
+  '#ce93d8',
+  '#90caf9',
+  '#ffb74d',
+  '#e6ee9c'
+] as const;
+
+export function getMemberWhatsAppColor(senderId: string): string {
+  const key = String(senderId || 'guest');
+  let hash = 0;
+  for (let i = 0; i < key.length; i += 1) {
+    hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
+  }
+  return WHATSAPP_SENDER_PALETTE[hash % WHATSAPP_SENDER_PALETTE.length];
+}
+
+export function getMemberInitials(name: string): string {
+  const parts = String(name || 'V').trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'V';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+}
+
+export function formatWhatsAppTime(timestampMs?: number): string {
+  if (!Number.isFinite(timestampMs) || (timestampMs || 0) <= 0) return '';
+  try {
+    return new Date(timestampMs as number).toLocaleTimeString([], {
+      hour: 'numeric',
+      minute: '2-digit'
+    });
+  } catch {
+    return '';
+  }
+}
+
+export function formatTypingIndicatorText(
+  typers: readonly WatchPartyTyper[],
+  currentUserId: string
+): string | null {
+  const seen = new Set<string>();
+  const names: string[] = [];
+  for (const t of typers) {
+    if (!t?.id || t.id === currentUserId || seen.has(t.id)) continue;
+    seen.add(t.id);
+    const cleanName = String(t.name || 'Someone').trim() || 'Someone';
+    names.push(cleanName);
+  }
+  if (names.length === 0) return null;
+  if (names.length === 1) return `${names[0]} is typing...`;
+  if (names.length === 2) return `${names[0]} and ${names[1]} are typing...`;
+  const others = names.length - 2;
+  return `${names[0]}, ${names[1]} and ${others} ${others === 1 ? 'other' : 'others'} are typing...`;
+}
+
+export function canUserControlPlayback(params: {
+  room: Pick<WatchPartyRoomSnapshot, 'hostId' | 'hostOnlyControl'> | null;
+  userId: string;
+}): boolean {
+  if (!params.room) return true;
+  if (!params.room.hostOnlyControl) return true;
+  return params.room.hostId === params.userId;
 }
 
 export async function createWatchPartyRoom(params: {
@@ -269,6 +355,7 @@ export function subscribeWatchPartyEvents(params: {
   onPlayback: (event: WatchPartyPlaybackEvent) => void;
   onChat: (msg: WatchPartyChatMessage) => void;
   onPresence: (members: WatchPartyMember[]) => void;
+  onTyping?: (typers: WatchPartyTyper[]) => void;
   onMedia?: (payload: { senderId: string; senderName: string; media: WatchPartyMediaRef }) => void;
   onError?: () => void;
 }): () => void {
@@ -322,6 +409,14 @@ export function subscribeWatchPartyEvents(params: {
       try {
         const parsed = JSON.parse((e as MessageEvent).data) as { members?: WatchPartyMember[] };
         if (Array.isArray(parsed.members)) params.onPresence(parsed.members);
+      } catch {
+        // ignore malformed event
+      }
+    });
+    es.addEventListener('typing', (e) => {
+      try {
+        const parsed = JSON.parse((e as MessageEvent).data) as { typers?: WatchPartyTyper[] };
+        if (Array.isArray(parsed.typers)) params.onTyping?.(parsed.typers);
       } catch {
         // ignore malformed event
       }

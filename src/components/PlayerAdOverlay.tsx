@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Volume2, VolumeX, ExternalLink, FastForward } from 'lucide-react';
+import { Volume2, VolumeX, ExternalLink, FastForward, ShieldOff } from 'lucide-react';
 import { MONETIZATION_CONFIG, VastTagConfig } from '../config/monetization';
 import {
   fetchVastXmlText,
@@ -7,6 +7,7 @@ import {
   parseVastXml,
   VastMediaResult
 } from '../utils/monetizationEngine';
+import { setAdsDisabledSetting } from '../utils/stardustySettings';
 
 export type PlayerAdMode = 'preroll' | 'midroll' | 'rewarded';
 
@@ -15,13 +16,15 @@ interface PlayerAdOverlayProps {
   rewardLabel?: string;
   onComplete: () => void;
   onSkip: () => void;
+  onDisableAds?: () => void;
 }
 
 export const PlayerAdOverlay: React.FC<PlayerAdOverlayProps> = ({
   mode,
   rewardLabel = '24h 4K Priority Pass',
   onComplete,
-  onSkip
+  onSkip,
+  onDisableAds
 }) => {
   const cfg: VastTagConfig =
     mode === 'midroll'
@@ -342,31 +345,42 @@ export const PlayerAdOverlay: React.FC<PlayerAdOverlayProps> = ({
         )}
       </div>
 
-      {/* Clickable Ad Video Center Surface */}
-      {activeVideoUrl && hasVideoFrame ? (
-        <a
-          href={targetHref}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={cfg.ctaLabel || 'Open sponsored offer'}
-          className="relative z-10 flex-1 block cursor-pointer"
-        />
-      ) : (
-        <div className="flex-1" />
-      )}
+      {/* Inert video spacer — never hijack clicks across the video surface */}
+      <div className="flex-1" />
 
       {/* Bottom Ad Progress + Skip Control */}
       <div className="relative z-10 px-4 sm:px-6 pb-4 pt-8 bg-gradient-to-t from-black/85 via-black/45 to-transparent space-y-3">
-        <div className="flex items-center justify-between gap-3">
-          <a
-            href={targetHref}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#111111]/92 px-4 py-2 text-xs font-semibold text-white hover:bg-white/15 transition-colors"
-          >
-            <span>{cfg.ctaLabel}</span>
-            <ExternalLink className="h-3.5 w-3.5" />
-          </a>
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2">
+            <a
+              href={targetHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#111111]/92 px-4 py-2 text-xs font-semibold text-white hover:bg-white/15 transition-colors"
+            >
+              <span>{cfg.ctaLabel}</span>
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+            {!isRewarded && (
+              <button
+                type="button"
+                data-testid="overlay-disable-ads-button"
+                onClick={() => {
+                  completedRef.current = true;
+                  setAdsDisabledSetting(true);
+                  if (onDisableAds) {
+                    onDisableAds();
+                  } else {
+                    onSkip();
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-3.5 py-2 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25 transition-colors cursor-pointer"
+              >
+                <ShieldOff className="h-3.5 w-3.5" />
+                <span>Disable Ads</span>
+              </button>
+            )}
+          </div>
 
           {isRewarded ? (
             <div className="flex items-center gap-2">

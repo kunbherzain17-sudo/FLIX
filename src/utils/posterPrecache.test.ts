@@ -6,7 +6,8 @@ import {
   markPosterReady,
   normalizePosterCacheKey,
   pickCardVariantSize,
-  resetPosterPrecacheForTest
+  resetPosterPrecacheForTest,
+  shouldUseMobilePortraitPoster
 } from './posterPrecache';
 
 test('markPosterReady and isPosterReady track and unify responsive TMDB sizes', () => {
@@ -53,4 +54,16 @@ test('collectRowPosterUrls deduplicates across sizes and respects row limit', ()
   assert.match(urls[0], /\/api\/img\?url=/);
   assert.match(urls[0], /w500.*a\.jpg/);
   assert.match(urls[1], /w500.*b\.jpg/);
+
+  const portraitUrls = collectRowPosterUrls(sample, 3, 'w500', true);
+  assert.equal(portraitUrls.length, 2);
+  assert.match(portraitUrls[0], /w500.*pa\.jpg/);
+  assert.match(portraitUrls[1], /w500.*b\.jpg/);
+});
+
+test('shouldUseMobilePortraitPoster preserves 16:9 for Continue Watching and Live TV', () => {
+  assert.equal(shouldUseMobilePortraitPoster({}), true);
+  assert.equal(shouldUseMobilePortraitPoster({ progressPercent: 0, isLive: false }), true);
+  assert.equal(shouldUseMobilePortraitPoster({ progressPercent: 42 }), false);
+  assert.equal(shouldUseMobilePortraitPoster({ isLive: true }), false);
 });

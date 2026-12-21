@@ -10917,14 +10917,28 @@ async function startServer() {
   };
   const WATCH_PARTY_TTL_MS = 12 * 60 * 60 * 1e3;
   const WATCH_PARTY_MAX_ROOMS = 400;
-  const WATCH_PARTY_MAX_MESSAGES = 80;
+  const WATCH_PARTY_MAX_MESSAGES = 200;
+  const WATCH_PARTY_TYPING_TTL_MS = 4500;
   const watchPartyRooms = /* @__PURE__ */ new Map();
+  const getActiveTypers = (room) => {
+    const now = Date.now();
+    const active = [];
+    for (const [uid, entry] of room.typingUsers.entries()) {
+      if (entry.expiresAt <= now) {
+        room.typingUsers.delete(uid);
+      } else {
+        active.push({ id: entry.id, name: entry.name });
+      }
+    }
+    return active;
+  };
   const persistWatchPartyRooms = () => {
     try {
       ensureDataDir();
       const snapshot = Array.from(watchPartyRooms.values()).map((room) => ({
         code: room.code,
         hostId: room.hostId,
+        hostOnlyControl: room.hostOnlyControl,
         createdAt: room.createdAt,
         updatedAt: room.updatedAt,
         media: room.media,
@@ -10948,6 +10962,7 @@ async function startServer() {
           watchPartyRooms.set(String(raw.code), {
             code: String(raw.code),
             hostId: String(raw.hostId || ""),
+            hostOnlyControl: typeof raw.hostOnlyControl === "boolean" ? raw.hostOnlyControl : true,
             createdAt: Number(raw.createdAt || now),
             updatedAt: Number(raw.updatedAt || now),
             media: raw.media || null,
@@ -10956,6 +10971,7 @@ async function startServer() {
             playbackUpdatedAt: Number(raw.playbackUpdatedAt || now),
             members: new Map(Array.isArray(raw.members) ? raw.members : []),
             messages: Array.isArray(raw.messages) ? raw.messages : [],
+            typingUsers: /* @__PURE__ */ new Map(),
             clients: /* @__PURE__ */ new Set()
           });
         }
@@ -10987,6 +11003,8 @@ async function startServer() {
     return {
       code: room.code,
       hostId: room.hostId,
+      hostOnlyControl: room.hostOnlyControl,
+      typers: getActiveTypers(room),
       media: room.media,
       isPlaying: room.isPlaying,
       currentTime: Number((room.currentTime + elapsedSec).toFixed(2)),
@@ -11049,6 +11067,7 @@ data: ${JSON.stringify(payload)}
     const room = {
       code,
       hostId,
+      hostOnlyControl: typeof req.body?.hostOnlyControl === "boolean" ? req.body.hostOnlyControl : true,
       createdAt: now,
       updatedAt: now,
       media,
@@ -11066,6 +11085,7 @@ data: ${JSON.stringify(payload)}
           system: true
         }
       ],
+      typingUsers: /* @__PURE__ */ new Map(),
       clients: /* @__PURE__ */ new Set()
     };
     watchPartyRooms.set(code, room);
@@ -11139,6 +11159,11 @@ data: ${JSON.stringify(serializePartyRoom(room))}
     req.on("close", () => {
       clearInterval(keepAlive);
       room.clients.delete(res);
+      if (userId && room.typingUsers.delete(userId)) {
+        broadcastPartyEvent(room, "typing", {
+          typers: getActiveTypers(room)
+        });
+      }
       room.updatedAt = Date.now();
     });
   });
@@ -11161,7 +11186,51 @@ data: ${JSON.stringify(serializePartyRoom(room))}
         lastSeen: now
       });
     }
-    if (type === "play" || type === "pause" || type === "seek") {
+    const isHostUser = Boolean(userId && userId === room.hostId);
+    if ((type === "play" || type === "pause" || type === "seek" || type === "media" || type === "sync") && room.hostOnlyControl && !isHostUser) {
+      return res.status(403).json({ error: "Host-only playback control is active." });
+    }
+    if (type === "typing") {
+      if (userId) {
+        const isTyping = Boolean(req.body?.isTyping);
+        if (isTyping) {
+          room.typingUsers.set(userId, {
+            id: userId,
+            name: userName,
+            expiresAt: now + WATCH_PARTY_TYPING_TTL_MS
+          });
+        } else {
+          room.typingUsers.delete(userId);
+        }
+        broadcastPartyEvent(room, "typing", {
+          typers: getActiveTypers(room)
+        });
+      }
+      return res.json(serializePartyRoom(room));
+    }
+    if (type === "host-lock") {
+      if (!isHostUser) {
+        return res.status(403).json({ error: "Only the room host can change playback permissions." });
+      }
+      const nextLock = typeof req.body?.hostOnlyControl === "boolean" ? req.body.hostOnlyControl : !room.hostOnlyControl;
+      if (nextLock !== room.hostOnlyControl) {
+        room.hostOnlyControl = nextLock;
+        const lockMsg = {
+          id: `sys-lock-${now}-${Math.random().toString(36).slice(2, 5)}`,
+          senderId: "system",
+          senderName: "Watch Party",
+          text: nextLock ? `${userName} enabled Host-only playback control` : `${userName} allowed everyone to control playback`,
+          createdAt: now,
+          system: true
+        };
+        room.messages.push(lockMsg);
+        if (room.messages.length > WATCH_PARTY_MAX_MESSAGES) {
+          room.messages.shift();
+        }
+        broadcastPartyEvent(room, "chat", lockMsg);
+        broadcastPartyEvent(room, "state", serializePartyRoom(room));
+      }
+    } else if (type === "play" || type === "pause" || type === "seek") {
       const nextTime = Number(req.body?.currentTime);
       if (Number.isFinite(nextTime) && nextTime >= 0) {
         room.currentTime = Number(nextTime.toFixed(2));
@@ -11201,6 +11270,11 @@ data: ${JSON.stringify(serializePartyRoom(room))}
         });
       }
     } else if (type === "chat" || type === "voice") {
+      if (userId && room.typingUsers.delete(userId)) {
+        broadcastPartyEvent(room, "typing", {
+          typers: getActiveTypers(room)
+        });
+      }
       const msgId = String(req.body?.messageId || `msg-${now}-${Math.random().toString(36).slice(2, 6)}`).slice(0, 64);
       if (type === "voice") {
         const audioDataUrl = typeof req.body?.audioDataUrl === "string" ? req.body.audioDataUrl.trim() : "";
@@ -11252,6 +11326,11 @@ data: ${JSON.stringify(serializePartyRoom(room))}
       }
     } else if (type === "leave" && userId) {
       room.members.delete(userId);
+      if (room.typingUsers.delete(userId)) {
+        broadcastPartyEvent(room, "typing", {
+          typers: getActiveTypers(room)
+        });
+      }
       broadcastPartyEvent(room, "presence", {
         members: serializePartyRoom(room).members
       });

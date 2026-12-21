@@ -96,10 +96,10 @@ export const StardustyPlusModal: React.FC<StardustyPlusModalProps> = ({
                   id="stardusty-plus-title"
                   className="mt-3 text-2xl font-extrabold tracking-tight text-white"
                 >
-                  24h Priority Pass &amp; VIP Drops
+                  24h Priority Pass
                 </h2>
                 <p className="mt-1 text-xs sm:text-sm text-white/60 leading-relaxed">
-                  720p &amp; 1080p stay free and instant forever. Activate a 24h Priority Pass or join Telegram for exclusive zero-cost offers.
+                  Stream in 720p &amp; 1080p free anytime, or unlock a 24h ad-free 4K pass.
                 </p>
               </div>
               <button
@@ -122,10 +122,10 @@ export const StardustyPlusModal: React.FC<StardustyPlusModalProps> = ({
                   <p className="text-sm font-bold text-white">
                     {isPassActive
                       ? `Priority Pass Active (${remainingLabel})`
-                      : '4K Priority Pass · Free Upgrade'}
+                      : '4K Priority Pass'}
                   </p>
                   <p className="text-xs text-white/58 mt-0.5">
-                    Skip all player pre-rolls &amp; mid-rolls + unlock Batch Season Downloads for 24h.
+                    Skip pre-rolls and unlock Batch Season Downloads for 24h.
                   </p>
                 </div>
               </div>
@@ -136,7 +136,7 @@ export const StardustyPlusModal: React.FC<StardustyPlusModalProps> = ({
                 onClick={() => setIsWatchingRewardAd(true)}
                 className="shrink-0 rounded-full bg-white px-4 py-2 text-xs font-bold text-[#0b0b0d] hover:bg-[#e8e8ea] transition-colors cursor-pointer"
               >
-                {isPassActive ? 'Extend +24h (15s Ad)' : 'Watch 15s Ad · Unlock Free'}
+                {isPassActive ? 'Extend +24h (15s Ad)' : 'Unlock Free (15s Ad)'}
               </button>
             </div>
 
@@ -145,19 +145,19 @@ export const StardustyPlusModal: React.FC<StardustyPlusModalProps> = ({
               <div className="rounded-2xl border border-white/10 bg-[#15151a] p-3.5 space-y-1">
                 <div className="flex items-center gap-2 font-bold text-white">
                   <Zap className="h-3.5 w-3.5 text-white/80" aria-hidden="true" />
-                  <span>Zero Player Breaks</span>
+                  <span>Ad-Free Playback</span>
                 </div>
                 <p className="text-white/55 leading-relaxed">
-                  Uninterrupted 4K &amp; 1080p binge streaming across all direct HLS servers.
+                  Uninterrupted 4K &amp; 1080p streaming.
                 </p>
               </div>
               <div className="rounded-2xl border border-white/10 bg-[#15151a] p-3.5 space-y-1">
                 <div className="flex items-center gap-2 font-bold text-white">
                   <Layers className="h-3.5 w-3.5 text-white/80" aria-hidden="true" />
-                  <span>Batch Season Downloads</span>
+                  <span>Season Downloads</span>
                 </div>
                 <p className="text-white/55 leading-relaxed">
-                  Save full seasons offline in one click inside the Download menu.
+                  Save full seasons offline in one tap.
                 </p>
               </div>
             </div>
@@ -170,7 +170,7 @@ export const StardustyPlusModal: React.FC<StardustyPlusModalProps> = ({
                   <span>Join Telegram · {TELEGRAM_HANDLE}</span>
                 </p>
                 <p className="text-xs text-white/60 mt-0.5">
-                  Daily 4K movie drops, title requests, APK updates &amp; exclusive sponsor promos for free.
+                  New 4K drops, title requests, and updates.
                 </p>
               </div>
               <a

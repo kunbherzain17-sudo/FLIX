@@ -1,11 +1,16 @@
 import React, { useState, useEffect } from 'react';
-import { X, Monitor, PlayCircle, Subtitles, UserRound, BellRing, Send } from 'lucide-react';
+import { X, Monitor, PlayCircle, Subtitles, UserRound, BellRing, Send, ShieldCheck } from 'lucide-react';
 import {
   getPushAlertPreference,
   isPushNotificationSupported,
   requestReleaseAlertsPermission
 } from '../utils/pushNotifications';
-import { TELEGRAM_CHANNEL_URL, TELEGRAM_HANDLE } from '../config/community';
+import {
+  DISCORD_INVITE_URL,
+  GITHUB_REPO_URL,
+  TELEGRAM_CHANNEL_URL,
+  TELEGRAM_HANDLE
+} from '../config/community';
 import {
   StardustySettings,
   DEFAULT_STARDUSTY_SETTINGS,
@@ -98,7 +103,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
               Settings
             </h1>
-            <p className="mt-1.5 text-sm text-white/55">Saved automatically on this device.</p>
+            <p className="mt-1.5 text-sm text-white/55">Saved on this device.</p>
           </div>
           <button
             type="button"
@@ -140,11 +145,44 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <div className="md:col-span-9 rounded-2xl border border-white/10 bg-[#121216] divide-y divide-white/[0.08] overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.65)]">
             {section === 'browsing' && (
               <>
+                <div className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white/[0.02]">
+                  <div>
+                    <h2 className="text-base font-bold text-white flex items-center gap-2">
+                      <ShieldCheck className="h-4 w-4 text-emerald-400" />
+                      <span>Disable Ads &amp; Popups</span>
+                    </h2>
+                    <p className="mt-1 text-xs text-white/60">
+                      Block all in-player ads, banners, and popups.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={settings.disableAds}
+                    aria-label="Disable Ads and Popups"
+                    data-testid="settings-disable-ads-toggle"
+                    onClick={() => updateSettings({ disableAds: !settings.disableAds })}
+                    className={`relative h-7 w-12 shrink-0 rounded-full border transition-colors cursor-pointer ${
+                      settings.disableAds
+                        ? 'border-emerald-400 bg-emerald-500'
+                        : 'border-white/20 bg-[#1c1c22]'
+                    }`}
+                  >
+                    <span
+                      className={`block h-5 w-5 rounded-full shadow transition-transform ${
+                        settings.disableAds
+                          ? 'translate-x-6 bg-white'
+                          : 'translate-x-1 bg-white/80'
+                      }`}
+                    />
+                  </button>
+                </div>
+
                 <div className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div>
-                    <h2 className="text-base font-bold text-white">Ambience</h2>
+                    <h2 className="text-base font-bold text-white">Ambient Stars</h2>
                     <p className="mt-1 text-xs text-white/55">
-                      Off by default. Enables subtle ambient surface lighting and gentle falling stars in the background.
+                      Subtle background glow and falling stars.
                     </p>
                   </div>
                   <button
@@ -172,9 +210,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                 <div className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div>
-                    <h2 className="text-base font-bold text-white">Fancy Navigation &amp; Animations</h2>
+                    <h2 className="text-base font-bold text-white">Motion Effects</h2>
                     <p className="mt-1 text-xs text-white/55">
-                      Off by default for maximum speed. Turn on for animated navigation shimmer, floating pill sheen, and spring card motion.
+                      Animated pill sheen and spring card motion.
                     </p>
                   </div>
                   <button
@@ -204,9 +242,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                 <div className="p-6 space-y-3">
                   <div>
-                    <h2 className="text-base font-bold text-white">Featured Hero Carousel</h2>
+                    <h2 className="text-base font-bold text-white">Hero Carousel</h2>
                     <p className="mt-1 text-xs text-white/55">
-                      Automatically rotate through featured cinema highlights on the home screen.
+                      Rotate featured titles on Home.
                     </p>
                   </div>
                   <div className="grid grid-cols-2 gap-3 max-w-md">
@@ -243,9 +281,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <>
                 <div className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div>
-                    <h2 className="text-base font-bold text-white">Video Player Ambient Glow</h2>
+                    <h2 className="text-base font-bold text-white">Ambient Glow</h2>
                     <p className="mt-1 text-xs text-white/55">
-                      Projects a soft CSS-based ambient glow behind the video player frame while watching.
+                      Soft lighting behind the video frame.
                     </p>
                   </div>
                   <button
@@ -275,9 +313,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                 <div className="p-6 space-y-3">
                   <div>
-                    <h2 className="text-base font-bold text-white">Preferred Audio Language</h2>
+                    <h2 className="text-base font-bold text-white">Audio Language</h2>
                     <p className="mt-1 text-xs text-white/55">
-                      Automatically favor this dubbed or original audio track when available.
+                      Default audio track when available.
                     </p>
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
@@ -300,9 +338,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                 <div className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div>
-                    <h2 className="text-base font-bold text-white">Autoplay Next Episode</h2>
+                    <h2 className="text-base font-bold text-white">Autoplay Next</h2>
                     <p className="mt-1 text-xs text-white/55">
-                      Queue and start the next episode cleanly when the current episode finishes.
+                      Play the next episode automatically.
                     </p>
                   </div>
                   <button
@@ -334,9 +372,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             {section === 'subtitles' && (
               <div className="p-6 space-y-3">
                 <div>
-                  <h2 className="text-base font-bold text-white">Default Subtitles</h2>
+                  <h2 className="text-base font-bold text-white">Subtitles</h2>
                   <p className="mt-1 text-xs text-white/55">
-                    Choose your default caption preference when real subtitle tracks are present.
+                    Default captions when available.
                   </p>
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
@@ -361,14 +399,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             {section === 'account' && (
               <div className="p-6 space-y-4">
                 <div>
-                  <h2 className="text-base font-bold text-white">Device Profile</h2>
+                  <h2 className="text-base font-bold text-white">Profile</h2>
                   <p className="mt-1 text-xs text-white/55">
-                    Your profile, watchlist, watch history, and preferences are stored locally in your browser.
+                    Stored locally in your browser.
                   </p>
                 </div>
                 <div className="max-w-sm">
                   <label htmlFor="settings-profile-name" className="block text-xs font-semibold text-white/85 mb-1.5">
-                    Display name
+                    Display Name
                   </label>
                   <input
                     id="settings-profile-name"
@@ -384,10 +422,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <div>
                       <h3 className="text-sm font-bold text-white flex items-center gap-2">
                         <BellRing className="h-4 w-4 text-white/80" />
-                        <span>New Releases Alerts</span>
+                        <span>Release Alerts</span>
                       </h3>
                       <p className="text-xs text-white/55 mt-0.5">
-                        Instant notifications for new movies, series, episodes, and anime.
+                        Notify me about new drops.
                       </p>
                     </div>
                     <button
@@ -432,20 +470,42 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                 <div className="pt-4 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
-                    <h3 className="text-sm font-bold text-white">Join Stardusty Telegram</h3>
+                    <h3 className="text-sm font-bold text-white">Community</h3>
                     <p className="text-xs text-white/60 mt-0.5">
-                      Get latest movie drops, request titles &amp; official mirror alerts.
+                      Updates, requests, and mirrors.
                     </p>
                   </div>
-                  <a
-                    href={TELEGRAM_CHANNEL_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.08] px-4 py-2 text-xs font-bold text-white hover:bg-white/15 transition-colors shrink-0"
-                  >
-                    <Send className="h-3.5 w-3.5 text-[#38bdf8]" />
-                    <span>Join {TELEGRAM_HANDLE}</span>
-                  </a>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <a
+                      href={TELEGRAM_CHANNEL_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.08] px-4 py-2 text-xs font-bold text-white hover:bg-white/15 transition-colors shrink-0"
+                    >
+                      <Send className="h-3.5 w-3.5 text-[#38bdf8]" />
+                      <span>{TELEGRAM_HANDLE}</span>
+                    </a>
+                    {DISCORD_INVITE_URL && (
+                      <a
+                        href={DISCORD_INVITE_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.08] px-4 py-2 text-xs font-bold text-white hover:bg-white/15 transition-colors shrink-0"
+                      >
+                        <span>Discord</span>
+                      </a>
+                    )}
+                    {GITHUB_REPO_URL && (
+                      <a
+                        href={GITHUB_REPO_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.08] px-4 py-2 text-xs font-bold text-white hover:bg-white/15 transition-colors shrink-0"
+                      >
+                        <span>GitHub</span>
+                      </a>
+                    )}
+                  </div>
                 </div>
               </div>
             )}

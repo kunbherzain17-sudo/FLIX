@@ -103,11 +103,11 @@ export const OttPlatformsRow: React.FC<OttPlatformsRowProps> = ({
               data-testid={`ott-platform-card-${platform.id}`}
               onClick={() => onSelectPlatform(platform.id)}
               aria-label={`Browse ${platform.name}`}
-              className={`group shrink-0 w-[144px] sm:w-[168px] rounded-2xl border p-2.5 flex flex-col items-center gap-2 transition-colors cursor-pointer ${
-                isSelected
-                  ? 'border-white bg-white/[0.12]'
-                  : 'border-white/10 bg-[#101116] hover:border-white/30 hover:bg-[#171922]'
-              }`}
+                className={`group shrink-0 w-[144px] sm:w-[168px] rounded-2xl border p-2.5 flex flex-col items-center gap-2 transition-colors cursor-pointer ${
+                  isSelected
+                    ? 'border-white/75 bg-white/[0.12]'
+                    : 'border-white/[0.06] bg-white/[0.025] hover:border-white/20 hover:bg-white/[0.07]'
+                }`}
             >
               <ServiceBrandLogo
                 platform={platform}

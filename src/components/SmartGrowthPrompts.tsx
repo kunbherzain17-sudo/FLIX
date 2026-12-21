@@ -59,6 +59,12 @@ export const SmartGrowthPrompts: React.FC = () => {
     return null;
   }
 
+  // Keep the browsing canvas free of unprompted floating promotional overlays;
+  // community links, app install, and notifications remain cleanly accessible in Navbar, Settings, and Footer.
+  if (!showIOSGuide) {
+    return null;
+  }
+
   const handleDismissInstall = () => {
     setPwaDismissed(true);
     try {

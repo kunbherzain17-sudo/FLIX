@@ -8,7 +8,6 @@ import {
   Moon,
   Swords,
   Skull,
-  Play,
   Star,
   Search
 } from 'lucide-react';
@@ -40,7 +39,7 @@ const VIBES: VibePreset[] = [
   },
   {
     id: 'chill',
-    label: 'Chill & Cozy',
+    label: 'Cozy',
     subtitle: 'Warm dramas, romance & comedy',
     Icon: Coffee,
     filter: (m) =>
@@ -62,7 +61,7 @@ const VIBES: VibePreset[] = [
   },
   {
     id: 'anime',
-    label: 'Anime Worlds',
+    label: 'Anime',
     subtitle: 'Shonen, fantasy & animation',
     Icon: Swords,
     filter: (m) =>
@@ -133,7 +132,7 @@ export const AiMoodCuratorModal: React.FC<AiMoodCuratorModalProps> = ({
                 Mood Curator
               </h2>
               <p className="text-xs text-white/55">
-                Match your mood in seconds
+                Pick a vibe
               </p>
             </div>
           </div>
@@ -156,7 +155,7 @@ export const AiMoodCuratorModal: React.FC<AiMoodCuratorModalProps> = ({
               type="text"
               value={moodQuery}
               onChange={(e) => setMoodQuery(e.target.value)}
-              placeholder="Filter by mood, genre, or keyword (e.g. heist, anime, space)..."
+              placeholder="Mood, genre, or keyword…"
               aria-label="Filter picks by mood or keyword"
               className="w-full rounded-xl border border-white/12 bg-[#121319] pl-10 pr-9 py-2.5 text-xs sm:text-sm text-white placeholder-white/40 focus:outline-none focus:border-white/35"
             />
@@ -246,7 +245,7 @@ export const AiMoodCuratorModal: React.FC<AiMoodCuratorModalProps> = ({
                         />
                       )}
                     </div>
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/35 to-transparent flex flex-col justify-end p-2.5">
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/30 to-transparent flex flex-col justify-end p-3">
                       {item.vote_average > 0 && (
                         <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#f5c451]">
                           <Star className="h-2.5 w-2.5 fill-current" />
@@ -256,10 +255,6 @@ export const AiMoodCuratorModal: React.FC<AiMoodCuratorModalProps> = ({
                       <p className="text-xs font-bold text-white line-clamp-1 mt-0.5">
                         {item.title}
                       </p>
-                      <span className="mt-1.5 inline-flex items-center justify-center gap-1 rounded-full bg-white text-[#0b0b0d] py-1 text-[10.5px] font-extrabold opacity-90 group-hover:opacity-100">
-                        <Play className="h-2.5 w-2.5 fill-current" />
-                        <span>View</span>
-                      </span>
                     </div>
                   </button>
                 );

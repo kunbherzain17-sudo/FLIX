@@ -57,10 +57,10 @@ export const OttModal: React.FC<OttModalProps> = ({
             </div>
             <div>
               <h2 id="ott-modal-title" className="text-lg sm:text-xl font-extrabold tracking-tight text-white">
-                Streaming Platforms
+                Services
               </h2>
               <p className="text-xs text-white/55">
-                Browse titles by network
+                Browse by platform
               </p>
             </div>
           </div>
@@ -68,7 +68,7 @@ export const OttModal: React.FC<OttModalProps> = ({
           <button
             onClick={onClose}
             className="w-9 h-9 rounded-full border border-white/12 bg-white/[0.06] hover:bg-white/15 text-white/80 hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0 ml-4"
-            aria-label="Close Streaming Platforms"
+            aria-label="Close Services"
           >
             <X className="w-4 h-4" />
           </button>
@@ -79,7 +79,7 @@ export const OttModal: React.FC<OttModalProps> = ({
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full py-0.5">
             {[
               { id: 'all', label: `All (${OTT_PLATFORMS.length})` },
-              { id: 'global', label: 'Streaming Giants' },
+              { id: 'global', label: 'Popular' },
               { id: 'anime', label: 'Anime' }
             ].map((cat) => (
               <button
@@ -110,7 +110,7 @@ export const OttModal: React.FC<OttModalProps> = ({
             )}
             <input
               type="text"
-              placeholder="Filter platforms..."
+              placeholder="Filter services…"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full sm:w-48 bg-[#14151b] border border-white/12 rounded-full px-3.5 py-1.5 text-xs text-white placeholder-white/40 focus:outline-none focus:border-white/35"
@@ -173,7 +173,7 @@ export const OttModal: React.FC<OttModalProps> = ({
 
         {/* Footer info strip */}
         <div className="flix-ott-footer p-4 px-6 border-t border-white/[0.08] bg-[#0e1016] flex items-center justify-between text-xs text-white/60 gap-3">
-          <span>{OTT_PLATFORMS.length} streaming platforms</span>
+          <span>{OTT_PLATFORMS.length} services</span>
           <button
             onClick={onClose}
             className="px-5 py-1.5 rounded-full bg-white hover:bg-[#e8e8ea] text-[#0b0b0d] font-bold text-xs transition-colors cursor-pointer"

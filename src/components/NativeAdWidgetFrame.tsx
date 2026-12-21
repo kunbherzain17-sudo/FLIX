@@ -8,6 +8,7 @@ import {
   parseVastXml,
   VastMediaResult
 } from '../utils/monetizationEngine';
+import { useAdsDisabled } from '../hooks/useAdsDisabled';
 
 interface NativeAdWidgetFrameProps {
   vastTagUrl?: string;
@@ -55,9 +56,10 @@ export const NativeAdWidgetFrame: React.FC<NativeAdWidgetFrameProps> = ({
   const [hasWidgetSlot, setHasWidgetSlot] = useState(false);
   const firedKeyRef = useRef<string>('');
 
-  const hasWidget = isValidExternalAdUrl(widgetScriptUrl);
-  const hasVast = isValidExternalAdUrl(vastTagUrl);
-  const hasFallbackMp4 = isValidExternalAdUrl(fallbackClipUrl);
+  const adsDisabled = useAdsDisabled();
+  const hasWidget = !adsDisabled && isValidExternalAdUrl(widgetScriptUrl);
+  const hasVast = !adsDisabled && isValidExternalAdUrl(vastTagUrl);
+  const hasFallbackMp4 = !adsDisabled && isValidExternalAdUrl(fallbackClipUrl);
 
   // Cap live third-party ad widget iframes so scrolling rows never spawns a flood of live iframes
   useEffect(() => {
@@ -182,8 +184,12 @@ export const NativeAdWidgetFrame: React.FC<NativeAdWidgetFrameProps> = ({
     };
   }, [frameId, refreshKey, widgetScriptUrl, widgetSrcDoc]);
 
-  const showActiveOutstream = Boolean(activeVideoUrl && hasOutstreamFrame);
-  const showActiveWidget = Boolean(widgetSrcDoc && !widgetFailed && !activeVideoUrl);
+  const showActiveOutstream = !adsDisabled && Boolean(activeVideoUrl && hasOutstreamFrame);
+  const showActiveWidget = !adsDisabled && Boolean(widgetSrcDoc && !widgetFailed && !activeVideoUrl);
+
+  if (adsDisabled) {
+    return null;
+  }
 
   return (
     <div className={`relative overflow-hidden bg-[#0e0f14] ${className}`}>
@@ -243,7 +249,7 @@ export const NativeAdWidgetFrame: React.FC<NativeAdWidgetFrameProps> = ({
             key={frameId}
             title="Advertisement"
             srcDoc={widgetSrcDoc}
-            sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox allow-same-origin"
+            sandbox="allow-scripts allow-same-origin"
             loading="lazy"
             onError={() => setWidgetFailed(true)}
             className="h-full w-full border-0 bg-transparent"

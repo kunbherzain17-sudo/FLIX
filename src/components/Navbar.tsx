@@ -26,7 +26,8 @@ import {
   BellRing,
   Bookmark,
   Camera,
-  Check
+  Check,
+  LayoutGrid
 } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { MediaItem } from '../types/media';
@@ -171,14 +172,14 @@ const MORE_NAV_ITEMS: ReadonlyArray<{
   label: string;
   Icon: React.ComponentType<{ className?: string }>;
 }> = [
-  { id: 'library', label: 'My Library', Icon: Bookmark },
-  { id: 'anime', label: 'Anime & Animation', Icon: Sparkles },
-  { id: 'bollywood', label: 'Hindi & Bollywood', Icon: Clapperboard },
-  { id: 'kdrama', label: 'Korean Dramas', Icon: Tv },
-  { id: 'pakistani', label: 'Pakistani Dramas', Icon: Film },
-  { id: 'sports', label: 'Sports & Fightzone', Icon: Trophy },
-  { id: 'nextpage', label: 'Discover All', Icon: Compass },
-  { id: 'popular', label: 'Trending Now', Icon: TrendingUp }
+  { id: 'library', label: 'Library', Icon: Bookmark },
+  { id: 'anime', label: 'Anime', Icon: Sparkles },
+  { id: 'bollywood', label: 'Hindi', Icon: Clapperboard },
+  { id: 'kdrama', label: 'K-Drama', Icon: Tv },
+  { id: 'pakistani', label: 'Pakistani', Icon: Film },
+  { id: 'sports', label: 'Sports', Icon: Trophy },
+  { id: 'nextpage', label: 'Discover', Icon: Compass },
+  { id: 'popular', label: 'Trending', Icon: TrendingUp }
 ];
 
 function getNotificationKey(item: MediaItem): string {
@@ -474,8 +475,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
   const renderNotificationsMenu = () => (
     <div className="flix-notification-menu absolute right-0 mt-3 w-72 sm:w-80 max-w-[calc(100vw-1.5rem)] py-2 z-50 text-xs animate-fade-in">
       <div className="px-4 py-2.5 border-b border-white/10 flex items-center justify-between">
-        <span className="font-bold text-white tracking-wide">Stardusty Updates</span>
-        <span className="text-[11px] text-white/55">New releases &amp; episodes</span>
+        <span className="font-bold text-white tracking-tight">Notifications</span>
       </div>
       <div className="max-h-72 overflow-y-auto divide-y divide-white/[0.06]">
         {notifications.map((item) => (
@@ -566,7 +566,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
       )}
       {notifications.length === 0 && reminders.length === 0 && (
         <p className="px-4 py-6 text-center text-white/55">
-          No new title updates right now.
+          No updates yet.
         </p>
       )}
     </div>
@@ -591,9 +591,6 @@ const NavbarComponent: React.FC<NavbarProps> = ({
               </span>
             )}
           </p>
-          <p className="text-[11px] text-white/50 font-medium truncate">
-            {customAvatar ? 'Custom profile photo' : 'Default profile photo'}
-          </p>
         </div>
       </div>
 
@@ -607,13 +604,13 @@ const NavbarComponent: React.FC<NavbarProps> = ({
               onClick={handleResetAvatar}
               className="text-[11px] text-white/50 hover:text-white transition-colors cursor-pointer"
             >
-              Reset to default
+              Reset
             </button>
           )}
         </div>
         <label className="flex items-center justify-center gap-2 w-full py-2 px-3 rounded-xl border border-white/12 bg-white/[0.04] hover:bg-white/[0.08] hover:border-white/25 text-white text-xs font-semibold cursor-pointer transition-all">
           <Camera className="w-3.5 h-3.5 text-white/70" />
-          <span>{customAvatar ? 'Change Photo' : 'Upload Any Photo'}</span>
+          <span>{customAvatar ? 'Change Photo' : 'Upload Photo'}</span>
           <input
             type="file"
             accept="image/*"
@@ -655,7 +652,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
         {isSaveSuccess && (
           <div className="mt-2 flex items-center gap-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 px-3 py-1.5 text-[11px] font-bold text-emerald-400 animate-fade-in">
             <Check className="w-3.5 h-3.5 shrink-0" />
-            <span>Profile name saved successfully!</span>
+            <span>Saved</span>
           </div>
         )}
         {profileSaveMessage && (
@@ -682,14 +679,14 @@ const NavbarComponent: React.FC<NavbarProps> = ({
           className="w-full text-left px-4 py-2 hover:bg-white/[0.06] text-white/85 hover:text-white flex items-center gap-2.5 cursor-pointer"
         >
           <Bookmark className="w-4 h-4 text-white/65" />
-          <span>My Library</span>
+          <span>Library</span>
         </button>
         <button
           onClick={() => handleNavigation('downloads')}
           className="w-full text-left px-4 py-2 hover:bg-white/[0.06] text-white/85 hover:text-white flex items-center gap-2.5 cursor-pointer"
         >
           <Download className="w-4 h-4 text-white/65" />
-          <span>Offline Downloads</span>
+          <span>Downloads</span>
           {downloadsCount > 0 && (
             <span className="ml-auto text-[11px] text-white/45 tabular-nums">{downloadsCount}</span>
           )}
@@ -699,7 +696,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
           className="w-full text-left px-4 py-2 hover:bg-white/[0.06] text-white/85 hover:text-white flex items-center gap-2.5 cursor-pointer"
         >
           <UserRound className="w-4 h-4 text-white/65" />
-          <span>My Activity</span>
+          <span>Activity</span>
         </button>
         <button
           type="button"
@@ -712,9 +709,9 @@ const NavbarComponent: React.FC<NavbarProps> = ({
           aria-label="View notifications"
         >
           <Bell className="h-4 w-4 text-white/65" />
-          <span>Updates</span>
+          <span>Notifications</span>
           {unreadNotificationCount > 0 && (
-            <span className="ml-auto rounded-full bg-[#ff3b5c] px-1.5 text-[10px] font-bold text-white">
+            <span className="ml-auto text-[11px] text-white/45 tabular-nums">
               {unreadNotificationCount}
             </span>
           )}
@@ -730,7 +727,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
             className="w-full cursor-pointer px-4 py-2 text-left text-white/85 transition-colors hover:bg-white/[0.06] hover:text-white flex items-center gap-2.5"
           >
             <Users className="h-4 w-4 text-white/65" />
-            <span>Switch / Add Profile</span>
+            <span>Switch Profile</span>
           </button>
         )}
         {onOpenReport && (
@@ -744,7 +741,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
             className="w-full cursor-pointer px-4 py-2 text-left text-white/85 transition-colors hover:bg-white/[0.06] hover:text-white flex items-center gap-2.5"
           >
             <Flag className="h-4 w-4 text-white/65" />
-            <span>Report a Problem</span>
+            <span>Report Issue</span>
           </button>
         )}
         {onOpenSettings && (
@@ -767,7 +764,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
           className="w-full cursor-pointer px-4 py-2 text-left text-white/55 transition-colors hover:bg-white/[0.06] hover:text-white flex items-center gap-2.5 border-t border-white/[0.08]"
         >
           <LogOut className="h-4 w-4 text-white/45" />
-          <span>Close Menu</span>
+          <span>Done</span>
         </button>
       </div>
     </div>
@@ -789,18 +786,13 @@ const NavbarComponent: React.FC<NavbarProps> = ({
           : 'fixed inset-x-4 bottom-[82px] mx-auto max-w-[364px] max-h-[calc(100dvh-165px)] overflow-y-auto rounded-[24px] border border-white/[0.14] bg-[#11131c]/97 backdrop-blur-2xl p-4 shadow-[0_28px_72px_rgba(0,0,0,0.88),inset_0_1px_0_rgba(255,255,255,0.14)] z-50 text-xs animate-fade-in'
       }
     >
-      <div className="px-1 pb-3 mb-3 flex items-center justify-between border-b border-white/[0.08]">
+      <div className="px-1 pb-2.5 mb-2.5 flex items-center justify-between border-b border-white/[0.08]">
         <div className="flex items-center gap-2">
-          <span className="grid h-6 w-6 place-items-center rounded-lg bg-white/[0.08] text-white/90">
-            <Compass className="h-3.5 w-3.5" />
-          </span>
-          <span className="text-xs font-bold uppercase tracking-wider text-white">
-            Categories
+          <Compass className="h-3.5 w-3.5 text-white/75" />
+          <span className="text-xs font-bold tracking-wide text-white">
+            Explore Categories
           </span>
         </div>
-        <span className="rounded-full border border-white/10 bg-white/[0.06] px-2.5 py-0.5 text-[10px] font-semibold text-white/70">
-          Ultra HD
-        </span>
       </div>
 
       <div className="grid grid-cols-2 gap-2">
@@ -834,6 +826,21 @@ const NavbarComponent: React.FC<NavbarProps> = ({
           );
         })}
       </div>
+
+      {onOpenPickOne && (
+        <button
+          type="button"
+          data-testid="more-random-btn"
+          onClick={() => {
+            setIsMoreOpen(false);
+            onOpenPickOne();
+          }}
+          className="mt-2.5 w-full flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[0.06] hover:bg-white hover:text-[#0b0b0d] px-3 py-2 text-xs font-bold text-white transition-colors cursor-pointer"
+        >
+          <Shuffle className="h-3.5 w-3.5" />
+          <span>Random Title</span>
+        </button>
+      )}
     </div>
   );
 
@@ -900,6 +907,24 @@ const NavbarComponent: React.FC<NavbarProps> = ({
             ref={desktopToolsRef}
             className="flix-header-tools relative flex items-center shrink-0"
           >
+            {onOpenPickOne && (
+              <button
+                type="button"
+                data-testid="navbar-random-btn"
+                onClick={() => {
+                  setIsMoreOpen(false);
+                  setIsProfileOpen(false);
+                  setIsNotificationsOpen(false);
+                  onOpenPickOne();
+                }}
+                className="kn-icon"
+                aria-label="Random title"
+                title="Random title"
+              >
+                <Shuffle className="w-[17px] h-[17px]" strokeWidth={2.1} />
+              </button>
+            )}
+
             <button
               type="button"
               onClick={handleSearchToggle}
@@ -925,9 +950,10 @@ const NavbarComponent: React.FC<NavbarProps> = ({
               >
                 <Bell className="h-[18px] w-[18px]" strokeWidth={2} aria-hidden="true" />
                 {unreadNotificationCount > 0 && (
-                  <span className="kn-badge">
-                    {unreadNotificationCount}
-                  </span>
+                  <span
+                    aria-label={`${unreadNotificationCount} unread updates`}
+                    className="kn-badge-dot"
+                  />
                 )}
               </button>
               {isNotificationsOpen && renderNotificationsMenu()}
@@ -986,9 +1012,10 @@ const NavbarComponent: React.FC<NavbarProps> = ({
             >
               <Bell className="h-[18px] w-[18px]" strokeWidth={2} aria-hidden="true" />
               {unreadNotificationCount > 0 && (
-                <span className="kn-badge">
-                  {unreadNotificationCount}
-                </span>
+                <span
+                  aria-label={`${unreadNotificationCount} unread updates`}
+                  className="kn-badge-dot"
+                />
               )}
             </button>
             {isNotificationsOpen && renderNotificationsMenu()}
@@ -1047,9 +1074,11 @@ const NavbarComponent: React.FC<NavbarProps> = ({
           aria-label="More categories"
           className={`kn-dtab ${isMobileMoreActive ? 'is-on' : ''}`}
         >
-          <ChevronDown
-            className={`h-[18px] w-[18px] shrink-0 transition-transform ${isMoreOpen ? 'rotate-180' : ''}`}
-          />
+          {isMoreOpen ? (
+            <X className="h-[18px] w-[18px] shrink-0" />
+          ) : (
+            <LayoutGrid className="h-[18px] w-[18px] shrink-0" />
+          )}
           {isMobileMoreActive && <span>{activeMoreItem?.label || 'More'}</span>}
         </button>
 
@@ -1089,9 +1118,9 @@ const NavbarComponent: React.FC<NavbarProps> = ({
               <StardustyMark className="h-12 w-auto" />
               <div>
                 <h3 id="stardusty-app-modal-title" className="font-extrabold text-lg text-white">
-                  Get Stardusty App
+                  Get Stardusty
                 </h3>
-                <p className="text-xs text-white/55">Seamless 4K streaming &amp; offline playback</p>
+                <p className="text-xs text-white/55">4K streaming &amp; offline downloads</p>
               </div>
             </div>
 
@@ -1099,24 +1128,24 @@ const NavbarComponent: React.FC<NavbarProps> = ({
               <div className="flex items-center gap-3 p-3 rounded-2xl bg-white/[0.04] border border-white/[0.08]">
                 <Smartphone className="h-5 w-5 text-white/80 shrink-0" />
                 <div>
-                  <p className="font-bold text-white">1-Tap Launch &amp; Full Screen</p>
-                  <p className="text-[11px] text-white/55">Standalone native experience, zero address bar clutter.</p>
+                  <p className="font-bold text-white">Full-Screen App</p>
+                  <p className="text-[11px] text-white/55">Launch directly without browser bars.</p>
                 </div>
               </div>
               <div className="flex items-center gap-3 p-3 rounded-2xl bg-white/[0.04] border border-white/[0.08]">
                 <Download className="h-5 w-5 text-white/80 shrink-0" />
                 <div>
                   <p className="font-bold text-white">Offline Downloads</p>
-                  <p className="text-[11px] text-white/55">Download movies and full seasons to watch offline anywhere.</p>
+                  <p className="text-[11px] text-white/55">Save movies and full seasons for offline viewing.</p>
                 </div>
               </div>
             </div>
 
             <div className="rounded-2xl bg-white/[0.03] border border-white/[0.08] p-4 mb-6 text-xs text-white/75 space-y-2">
-              <p className="font-bold text-white text-[11px] uppercase tracking-wider">How to install on your device:</p>
-              <p>• <strong>Chrome / Edge / Desktop</strong>: Click the install icon in the URL bar, or click &ldquo;Install App&rdquo; below.</p>
-              <p>• <strong>iPhone / iPad</strong>: Tap <strong>Share</strong> in Safari, then tap <strong>Add to Home Screen</strong>.</p>
-              <p>• <strong>Android</strong>: Tap the menu (⋮) in Chrome and select <strong>Install app</strong> or <strong>Add to Home screen</strong>.</p>
+              <p className="font-bold text-white text-[11px] uppercase tracking-wider">How to install</p>
+              <p>• <strong>Chrome / Edge</strong>: Click the install icon in the address bar.</p>
+              <p>• <strong>iPhone / iPad</strong>: Tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>.</p>
+              <p>• <strong>Android</strong>: Open the browser menu (⋮) and tap <strong>Install app</strong>.</p>
             </div>
 
             <div className="flex gap-2.5">
@@ -1130,7 +1159,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                   className="flex-1 rounded-full bg-white hover:bg-[#eaeaea] py-3 text-xs font-bold text-[#0b0b0d] transition-colors cursor-pointer flex items-center justify-center gap-2"
                 >
                   <Download className="h-4 w-4" />
-                  <span>Install App Now</span>
+                  <span>Install App</span>
                 </button>
               )}
               <button
@@ -1141,7 +1170,7 @@ const NavbarComponent: React.FC<NavbarProps> = ({
                 }}
                 className="flex-1 rounded-full border border-white/20 bg-white/10 hover:bg-white/15 py-3 text-xs font-bold text-white transition-colors cursor-pointer text-center"
               >
-                Go to Offline Library
+                Open Downloads
               </button>
             </div>
           </div>

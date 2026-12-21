@@ -6,6 +6,7 @@ import {
   normalizeRefreshIntervalMs
 } from '../utils/monetizationEngine';
 import { NativeAdWidgetFrame } from './NativeAdWidgetFrame';
+import { useAdsDisabled } from '../hooks/useAdsDisabled';
 
 interface PauseScreenAdCardProps {
   offers?: readonly PauseSponsorOffer[];
@@ -21,23 +22,25 @@ export const PauseScreenAdCard: React.FC<PauseScreenAdCardProps> = ({
   const [refreshCycle, setRefreshCycle] = useState(0);
   const [impressionCount, setImpressionCount] = useState(1);
 
+  const adsDisabled = useAdsDisabled();
   const safeIntervalMs = normalizeRefreshIntervalMs(refreshIntervalMs);
 
   // Auto-refresh the real pause banner periodically while paused
   useEffect(() => {
+    if (adsDisabled) return;
     const timer = window.setInterval(() => {
       setRefreshCycle((prev) => prev + 1);
       setImpressionCount((prev) => prev + 1);
     }, safeIntervalMs);
     return () => window.clearInterval(timer);
-  }, [safeIntervalMs]);
+  }, [adsDisabled, safeIntervalMs]);
 
   const hasExternalMedia =
     isValidExternalAdUrl(MONETIZATION_CONFIG.pauseAd.outstream.vastTagUrl) ||
     isValidExternalAdUrl(MONETIZATION_CONFIG.pauseAd.outstream.fallbackClipUrl) ||
     isValidExternalAdUrl(MONETIZATION_CONFIG.pauseAd.widget.scriptUrl);
 
-  if (!hasExternalMedia) return null;
+  if (adsDisabled || !hasExternalMedia) return null;
 
   return (
     <aside
